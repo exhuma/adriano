@@ -3,6 +3,7 @@
 import functools
 import logging
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -60,12 +61,17 @@ def registry(fake: FakeGitLab) -> SourceTypeRegistry:
     return result
 
 
-def make_config(tmp_path: Path, fake: FakeGitLab) -> CatalogConfig:
+def make_config(
+    tmp_path: Path,
+    fake: FakeGitLab,
+    scope: str = "{groups: [platform], include_subgroups: true}",
+) -> CatalogConfig:
     """
     Load a one-registration ``gitlab`` configuration.
 
     :param tmp_path: Directory to write ``catalog.yaml`` into.
     :param fake: Fake GitLab.
+    :param scope: The ``scope`` mapping, as YAML flow text.
     :returns: The configuration.
     """
     path = tmp_path / "catalog.yaml"
@@ -75,7 +81,7 @@ def make_config(tmp_path: Path, fake: FakeGitLab) -> CatalogConfig:
         "    type: gitlab\n"
         f"    base_url: {BASE_URL}\n"
         "    token_env: GL_TOKEN\n"
-        "    scope: {groups: [platform], include_subgroups: true}\n"
+        f"    scope: {scope}\n"
         "    published_ref: '@project-default'\n",
         encoding="utf-8",
     )
@@ -235,6 +241,45 @@ async def test_failed_group_listing_deletes_nothing(
 
     assert outcome.status is PollStatus.PARTIAL
     assert tokens(provider) == before
+
+
+EXPLICIT = "{groups: [platform], include_subgroups: true, projects: [ext/one]}"
+
+
+@pytest.mark.parametrize(
+    ("break_it", "code"),
+    [
+        (lambda fake: fake.repos.pop("ext/one"), "project_not_found"),
+        (lambda fake: fake.down.add("project"), "project_unavailable"),
+    ],
+    ids=["deleted", "unavailable"],
+)
+async def test_lost_explicit_project_affects_only_itself(
+    tmp_path: Path,
+    provider: PostgresStoreProvider,
+    fake: FakeGitLab,
+    break_it: Callable[[FakeGitLab], object],
+    code: str,
+) -> None:
+    """Ensure a lost explicit project keeps its records, others reconcile."""
+    fake.repo("ext/one").put(A, adr("Ext"))
+    polling = service(provider, make_config(tmp_path, fake, EXPLICIT))
+    await polling.poll_source("gl")
+    break_it(fake)
+    repo(fake, "platform/api").remove(B)
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.PARTIAL
+    assert [(p.code, p.project) for p in outcome.problems] == [
+        (code, "ext/one")
+    ]
+    assert outcome.counts.deleted == 1
+    assert set(tokens(provider)) == {
+        ("ext/one", A),
+        ("platform/api", A),
+        ("platform/team/pay", C),
+    }
 
 
 async def test_archived_project_is_removed_on_a_complete_listing(

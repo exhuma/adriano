@@ -35,7 +35,10 @@ last_status / last_error`` are set.
 Reconciliation rules: nothing is deleted unless the project listing was
 complete; within a project, nothing is deleted unless its document
 listing was complete. A vanished project (complete project listing)
-loses its published rows. Candidates are never deleted by polling.
+loses its published rows, except a project named by a project issue
+that keeps its records (not found or unavailable): such an issue only
+ever affects its own project. Every project issue is reported and makes
+the run ``partial``. Candidates are never deleted by polling.
 :meth:`~PollingService.poll_all` also clears the not-indexed poll
 entries of registrations no longer configured.
 

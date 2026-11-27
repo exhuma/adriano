@@ -26,9 +26,14 @@ Poll steps:
    projects of every scoped group (``with_shared=false``) plus each
    explicit project; archived and out-of-scope projects are dropped
    (so a complete listing removes their records), as are empty
-   repositories without a default branch. A missing group/project or a
-   persistently failing request makes the listing incomplete (nothing
-   is deleted); 401/403 fails the poll.
+   repositories without a default branch. A missing group or a
+   persistently failing group request makes the listing incomplete
+   (nothing is deleted); 401/403 fails the poll. An explicit project
+   only ever affects itself: a 404 is a ``project_not_found`` issue and
+   any other failure a ``project_unavailable`` issue (its records are
+   kept, every other project is reconciled). GitLab answers a renamed
+   project's old path with the project under its new path; that project
+   is listed under the new path with a ``project_renamed`` issue.
 2. :meth:`GitLabAdapter.list_documents` -- reads the branch head. When
    the stored tokens prove nothing changed (see below) all documents
    are reported unchanged without listing the tree. Otherwise the
@@ -84,6 +89,8 @@ from app.sources.gitlab_settings import (
 from app.sources.port import (
     DocumentListing,
     FetchedDocument,
+    ProjectIssue,
+    ProjectIssueCode,
     ProjectListing,
     SourceAccessError,
     SourceDocument,
@@ -255,20 +262,20 @@ class GitLabAdapter:
         """
         List the non-archived, in-scope projects.
 
-        :returns: The listing; incomplete when a group or project could
-            not be read.
+        :returns: The listing; incomplete when a group could not be
+            read, with an issue per explicit project that could not be
+            read or was renamed.
         :raises SourceAccessError: If GitLab refuses the token.
         """
         found: dict[int, _Project] = {}
         problems: list[str] = []
+        issues: list[ProjectIssue] = []
         for group in self._groups:
             await self._gather(
                 self._group_projects(group), f"group {group}", found, problems
             )
         for path in self._projects:
-            await self._gather(
-                self._one_project(path), f"project {path}", found, problems
-            )
+            await self._explicit(path, found, issues)
         projects: list[SourceProject] = []
         for item in sorted(found.values(), key=lambda p: p.path_with_namespace):
             source_project = self._source_project(item)
@@ -278,6 +285,7 @@ class GitLabAdapter:
             projects=tuple(projects),
             complete=not problems,
             problems=tuple(problems),
+            issues=tuple(issues),
         )
 
     async def _gather(
@@ -310,6 +318,60 @@ class GitLabAdapter:
                 continue
             found[item.id] = item
 
+    async def _explicit(
+        self,
+        path: str,
+        found: dict[int, _Project],
+        issues: list[ProjectIssue],
+    ) -> None:
+        """
+        Add one explicitly configured project, or an issue about it.
+
+        :param path: Configured project path.
+        :param found: Projects by id (updated).
+        :param issues: Project issues (updated).
+        :raises SourceAccessError: If GitLab refuses the token.
+        """
+        try:
+            item = await self._one_project(path)
+        except SourceAccessError:
+            raise
+        except SourceNotFoundError:
+            issues.append(
+                ProjectIssue(
+                    code=ProjectIssueCode.NOT_FOUND,
+                    project=path,
+                    message=(
+                        f"project {path} not found (deleted, or renamed "
+                        "without a redirect); its records are kept. Fix "
+                        "or remove it in catalog.yaml"
+                    ),
+                )
+            )
+            return
+        except SourceError as exc:
+            issues.append(
+                ProjectIssue(
+                    code=ProjectIssueCode.UNAVAILABLE,
+                    project=path,
+                    message=f"project {path}: {exc.message}",
+                )
+            )
+            return
+        if item.path_with_namespace.casefold() != path.casefold():
+            issues.append(
+                ProjectIssue(
+                    code=ProjectIssueCode.RENAMED,
+                    project=path,
+                    message=(
+                        f"project {path} was renamed to "
+                        f"{item.path_with_namespace}; update catalog.yaml"
+                    ),
+                )
+            )
+        if not item.archived:
+            found[item.id] = item
+
     async def _group_projects(self, group: str) -> list[_Project]:
         """
         List the projects of one group (paginated).
@@ -329,15 +391,15 @@ class GitLabAdapter:
         items = await self._api.get_pages(url, params)
         return [parse_model(_Project, item, url) for item in items]
 
-    async def _one_project(self, path: str) -> list[_Project]:
+    async def _one_project(self, path: str) -> _Project:
         """
         Read one explicitly scoped project.
 
         :param path: Project path.
-        :returns: The project as a one-item list.
+        :returns: The project (under its current path if renamed).
         """
         url = f"projects/{_quoted(path)}"
-        return [parse_model(_Project, await self._api.get_json(url), url)]
+        return parse_model(_Project, await self._api.get_json(url), url)
 
     def _source_project(self, item: _Project) -> SourceProject | None:
         """
