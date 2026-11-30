@@ -89,8 +89,14 @@ const POLL_PROBLEM_HEADLINES: Record<string, string> = {
   listing_incomplete:
     "The file list could not be fully read; some files may be missing",
   fetch_failed: "Couldn't fetch a changed file",
-  ownership_conflict: "Skipped — already handled by an earlier registration",
   not_pollable: "This registration can't be polled",
+  project_not_found:
+    "A project listed in the configuration no longer exists; " +
+    "its records are kept",
+  project_unavailable:
+    "A project listed in the configuration couldn't be read; " +
+    "its records are kept",
+  project_renamed: "A project listed in the configuration was renamed",
 };
 
 /**
@@ -201,10 +207,15 @@ const POLL_PROBLEM_HINTS: Record<string, string | null> = {
   fetch_failed:
     "Poll again; if it keeps failing, check whether the file still " +
     "exists at that path and ref.",
-  ownership_conflict:
-    "Remove the overlapping scope from one of the registrations in " +
-    "catalog.yaml.",
   not_pollable: null,
+  project_not_found:
+    "Fix or remove the project under `projects:` in catalog.yaml; " +
+    "prefer listing its group instead.",
+  project_unavailable:
+    "Poll again; if it keeps happening, check the project's " +
+    "permissions.",
+  project_renamed:
+    "Update the project's path under `projects:` in catalog.yaml.",
 };
 
 /** Fallback next step when no stable code names a more specific one

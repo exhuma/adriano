@@ -1,8 +1,10 @@
 """End-to-end polling tests for the GitLab adapter (real Postgres)."""
 
+import datetime
 import functools
 import logging
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -21,14 +23,16 @@ B = "doc/decisions/sub/2024-01-02-b.md"
 C = "doc/decisions/2024-02-02-c.md"
 
 
-def adr(title: str) -> str:
+def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
     """
-    Build a valid ADR document with a fresh UUID.
+    Build a valid ADR document.
 
     :param title: Title.
+    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
     :returns: The text.
     """
-    return f"---\nuuid: {uuid.uuid4()}\ntitle: {title}\n---\nBody.\n"
+    adr_uuid = adr_uuid or uuid.uuid4()
+    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
 
 
 async def no_sleep(_seconds: float) -> None:
@@ -58,12 +62,17 @@ def registry(fake: FakeGitLab) -> SourceTypeRegistry:
     return result
 
 
-def make_config(tmp_path: Path, fake: FakeGitLab) -> CatalogConfig:
+def make_config(
+    tmp_path: Path,
+    fake: FakeGitLab,
+    scope: str = "{groups: [platform], include_subgroups: true}",
+) -> CatalogConfig:
     """
     Load a one-registration ``gitlab`` configuration.
 
     :param tmp_path: Directory to write ``catalog.yaml`` into.
     :param fake: Fake GitLab.
+    :param scope: The ``scope`` mapping, as YAML flow text.
     :returns: The configuration.
     """
     path = tmp_path / "catalog.yaml"
@@ -73,7 +82,7 @@ def make_config(tmp_path: Path, fake: FakeGitLab) -> CatalogConfig:
         "    type: gitlab\n"
         f"    base_url: {BASE_URL}\n"
         "    token_env: GL_TOKEN\n"
-        "    scope: {groups: [platform], include_subgroups: true}\n"
+        f"    scope: {scope}\n"
         "    published_ref: '@project-default'\n",
         encoding="utf-8",
     )
@@ -167,7 +176,8 @@ async def test_moved_head_fetches_only_changed_blobs(
     polling = service(provider, make_config(tmp_path, fake))
     await polling.poll_source("gl")
     blobs = fake.calls("blob")
-    repo(fake, "platform/api").put(B, adr("B2"))
+    kept = tokens(provider)[("platform/api", B)].adr_uuid
+    repo(fake, "platform/api").put(B, adr("B2", kept))
 
     outcome = await polling.poll_source("gl")
 
@@ -234,6 +244,45 @@ async def test_failed_group_listing_deletes_nothing(
     assert tokens(provider) == before
 
 
+EXPLICIT = "{groups: [platform], include_subgroups: true, projects: [ext/one]}"
+
+
+@pytest.mark.parametrize(
+    ("break_it", "code"),
+    [
+        (lambda fake: fake.repos.pop("ext/one"), "project_not_found"),
+        (lambda fake: fake.down.add("project"), "project_unavailable"),
+    ],
+    ids=["deleted", "unavailable"],
+)
+async def test_lost_explicit_project_affects_only_itself(
+    tmp_path: Path,
+    provider: PostgresStoreProvider,
+    fake: FakeGitLab,
+    break_it: Callable[[FakeGitLab], object],
+    code: str,
+) -> None:
+    """Ensure a lost explicit project keeps its records, others reconcile."""
+    fake.repo("ext/one").put(A, adr("Ext"))
+    polling = service(provider, make_config(tmp_path, fake, EXPLICIT))
+    await polling.poll_source("gl")
+    break_it(fake)
+    repo(fake, "platform/api").remove(B)
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.PARTIAL
+    assert [(p.code, p.project) for p in outcome.problems] == [
+        (code, "ext/one")
+    ]
+    assert outcome.counts.deleted == 1
+    assert set(tokens(provider)) == {
+        ("ext/one", A),
+        ("platform/api", A),
+        ("platform/team/pay", C),
+    }
+
+
 async def test_archived_project_is_removed_on_a_complete_listing(
     tmp_path: Path, provider: PostgresStoreProvider, fake: FakeGitLab
 ) -> None:
@@ -289,3 +338,62 @@ async def test_token_never_appears_in_logs_or_problems(
         row = store.get_registration("gl")
     assert row is not None
     assert TOKEN not in repr(row)
+
+
+def first_seen(
+    provider: PostgresStoreProvider, project: str, path: str
+) -> datetime.datetime:
+    """
+    Read when a stored published row was first seen.
+
+    :param provider: Store provider.
+    :param project: Project path.
+    :param path: File path.
+    :returns: The row's ``first_seen_at``.
+    """
+    entry = tokens(provider)[(project, path)]
+    with provider.unit_of_work() as store:
+        record = store.get_published(entry.adr_uuid)
+    assert record is not None
+    return record.first_seen_at
+
+
+async def test_renamed_project_moves_its_records(
+    tmp_path: Path, provider: PostgresStoreProvider, fake: FakeGitLab
+) -> None:
+    """Ensure a rename inside a scoped group moves rows, deletes none."""
+    polling = service(provider, make_config(tmp_path, fake))
+    await polling.poll_source("gl")
+    before = first_seen(provider, "platform/api", A)
+    fake.rename("platform/api", "platform/core")
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.OK
+    assert (outcome.counts.moved, outcome.counts.deleted) == (2, 0)
+    assert set(tokens(provider)) == {
+        ("platform/core", A),
+        ("platform/core", B),
+        ("platform/team/pay", C),
+    }
+    assert first_seen(provider, "platform/core", A) == before
+
+
+async def test_renamed_explicit_project_is_moved_and_flagged(
+    tmp_path: Path, provider: PostgresStoreProvider, fake: FakeGitLab
+) -> None:
+    """Ensure a redirected explicit project moves and asks for config."""
+    fake.repo("ext/one").put(A, adr("Ext"))
+    polling = service(provider, make_config(tmp_path, fake, EXPLICIT))
+    await polling.poll_source("gl")
+    before = first_seen(provider, "ext/one", A)
+    fake.rename("ext/one", "ext/two")
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.PARTIAL
+    assert (outcome.counts.moved, outcome.counts.deleted) == (1, 0)
+    assert ("project_renamed", "ext/one") in {
+        (p.code, p.project) for p in outcome.problems
+    }
+    assert first_seen(provider, "ext/two", A) == before

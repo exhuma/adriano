@@ -71,8 +71,10 @@ describe("pollProblemLabel", () => {
     "listing_failed",
     "listing_incomplete",
     "fetch_failed",
-    "ownership_conflict",
     "not_pollable",
+    "project_not_found",
+    "project_unavailable",
+    "project_renamed",
   ];
 
   it.each(codes)(
@@ -178,7 +180,9 @@ describe("recoveryHint", () => {
       "listing_failed",
       "listing_incomplete",
       "fetch_failed",
-      "ownership_conflict",
+      "project_not_found",
+      "project_unavailable",
+      "project_renamed",
     ];
     for (const code of codes) {
       const problem: SourceProblemDisplay = {

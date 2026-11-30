@@ -11,7 +11,9 @@ Polling drives an adapter in three steps:
 
 1. :meth:`SourceAdapter.list_projects` -- the in-scope projects with the
    resolved published ref of each. ``complete=False`` means the listing
-   may miss projects; polling then deletes nothing.
+   may miss projects; polling then deletes nothing. A problem scoped to
+   one known project is a :class:`ProjectIssue` instead: polling keeps
+   that project's records and still reconciles every other project.
 2. :meth:`SourceAdapter.list_documents` -- the ADR files of one project
    under the registration ``path`` with their change tokens. The adapter
    receives the stored tokens and marks each document ``changed`` or
@@ -30,7 +32,9 @@ messages must be actionable and must never contain secrets.
 
 Public API: :class:`SourceProject`, :class:`ProjectListing`,
 :class:`SourceDocument`, :class:`DocumentListing`,
-:class:`FetchedDocument`, :class:`SourceAdapter`, :class:`SourceError`,
+:class:`FetchedDocument`, :class:`ProjectIssueCode`,
+:data:`KEEP_RECORDS`, :class:`ProjectIssue`, :class:`SourceAdapter`,
+:class:`SourceError`,
 :class:`ConfigErrorCode`, :class:`SourceConfigError`,
 :class:`SourceUnavailableError`,
 :class:`SourceAccessError`, :class:`SourceNotFoundError`.
@@ -130,6 +134,47 @@ class SourceProject:
     ref: str
 
 
+class ProjectIssueCode(StrEnum):
+    """
+    Stable reason why one configured project needs attention.
+
+    - ``project_not_found`` -- the source says the project does not
+      exist (deleted, or renamed without a redirect). Its records are
+      kept until the configuration no longer names it.
+    - ``project_unavailable`` -- the project could not be read this
+      time (network, timeout, server error). Its records are kept.
+    - ``project_renamed`` -- the configured path now leads to a project
+      with another path. The project is listed under its new path; the
+      configuration should be updated.
+    """
+
+    NOT_FOUND = "project_not_found"
+    UNAVAILABLE = "project_unavailable"
+    RENAMED = "project_renamed"
+
+
+#: Issue codes whose project is missing from the listing and whose
+#: stored records must therefore be kept.
+KEEP_RECORDS = frozenset(
+    {ProjectIssueCode.NOT_FOUND, ProjectIssueCode.UNAVAILABLE}
+)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProjectIssue:
+    """
+    A problem with one configured project.
+
+    :param code: Stable reason.
+    :param project: The project path as configured.
+    :param message: Actionable, secret-free description.
+    """
+
+    code: ProjectIssueCode
+    project: str
+    message: str
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ProjectListing:
     """
@@ -137,13 +182,18 @@ class ProjectListing:
 
     :param projects: Projects found, without duplicates.
     :param complete: ``True`` only if no in-scope project can be
-        missing (all pages read, no project skipped by an error).
-    :param problems: Actionable descriptions of skipped parts.
+        missing, apart from the projects named by *issues* (all pages
+        read, no group skipped by an error).
+    :param problems: Actionable descriptions of skipped parts that make
+        the listing incomplete.
+    :param issues: Problems scoped to one configured project; they do
+        not make the listing incomplete.
     """
 
     projects: tuple[SourceProject, ...]
     complete: bool = True
     problems: tuple[str, ...] = ()
+    issues: tuple[ProjectIssue, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -13,6 +13,7 @@ from app.sources import gitlab_api
 from app.sources.gitlab import GitLabAdapter, validate_settings
 from app.sources.port import (
     ConfigErrorCode,
+    ProjectIssueCode,
     SourceAccessError,
     SourceConfigError,
     SourceNotFoundError,
@@ -229,6 +230,52 @@ async def test_missing_group_makes_the_listing_incomplete() -> None:
     assert not listing.complete
     assert [p.path for p in listing.projects] == ["platform/a"]
     assert "group ghost" in listing.problems[0]
+
+
+async def test_missing_explicit_project_is_an_issue_only() -> None:
+    """Ensure a 404 project is an issue and keeps the listing complete."""
+    fake = FakeGitLab()
+    fake.repo("platform/a")
+
+    async with opened(
+        fake, scope={"groups": ["platform"], "projects": ["other/gone"]}
+    ) as adapter:
+        listing = await adapter.list_projects()
+
+    assert listing.complete
+    assert [p.path for p in listing.projects] == ["platform/a"]
+    assert [(i.code, i.project) for i in listing.issues] == [
+        (ProjectIssueCode.NOT_FOUND, "other/gone")
+    ]
+
+
+async def test_failing_explicit_project_is_unavailable() -> None:
+    """Ensure a failing explicit project does not make the rest partial."""
+    fake = FakeGitLab()
+    fake.repo("other/one")
+    fake.down.add("project")
+
+    async with opened(fake, scope={"projects": ["other/one"]}) as adapter:
+        listing = await adapter.list_projects()
+
+    assert listing.complete
+    assert [i.code for i in listing.issues] == [ProjectIssueCode.UNAVAILABLE]
+
+
+async def test_renamed_explicit_project_is_listed_under_its_new_path() -> None:
+    """Ensure a redirected project keeps polling and is flagged."""
+    fake = FakeGitLab()
+    fake.repo("other/old")
+    fake.rename("other/old", "other/new")
+
+    async with opened(fake, scope={"projects": ["other/old"]}) as adapter:
+        listing = await adapter.list_projects()
+
+    assert [p.path for p in listing.projects] == ["other/new"]
+    assert [(i.code, i.project) for i in listing.issues] == [
+        (ProjectIssueCode.RENAMED, "other/old")
+    ]
+    assert "other/new" in listing.issues[0].message
 
 
 async def test_rejected_token_raises_access_error() -> None:
