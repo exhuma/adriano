@@ -1,5 +1,6 @@
 """End-to-end polling tests for the GitLab adapter (real Postgres)."""
 
+import datetime
 import functools
 import logging
 import uuid
@@ -337,3 +338,62 @@ async def test_token_never_appears_in_logs_or_problems(
         row = store.get_registration("gl")
     assert row is not None
     assert TOKEN not in repr(row)
+
+
+def first_seen(
+    provider: PostgresStoreProvider, project: str, path: str
+) -> datetime.datetime:
+    """
+    Read when a stored published row was first seen.
+
+    :param provider: Store provider.
+    :param project: Project path.
+    :param path: File path.
+    :returns: The row's ``first_seen_at``.
+    """
+    entry = tokens(provider)[(project, path)]
+    with provider.unit_of_work() as store:
+        record = store.get_published(entry.adr_uuid)
+    assert record is not None
+    return record.first_seen_at
+
+
+async def test_renamed_project_moves_its_records(
+    tmp_path: Path, provider: PostgresStoreProvider, fake: FakeGitLab
+) -> None:
+    """Ensure a rename inside a scoped group moves rows, deletes none."""
+    polling = service(provider, make_config(tmp_path, fake))
+    await polling.poll_source("gl")
+    before = first_seen(provider, "platform/api", A)
+    fake.rename("platform/api", "platform/core")
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.OK
+    assert (outcome.counts.moved, outcome.counts.deleted) == (2, 0)
+    assert set(tokens(provider)) == {
+        ("platform/core", A),
+        ("platform/core", B),
+        ("platform/team/pay", C),
+    }
+    assert first_seen(provider, "platform/core", A) == before
+
+
+async def test_renamed_explicit_project_is_moved_and_flagged(
+    tmp_path: Path, provider: PostgresStoreProvider, fake: FakeGitLab
+) -> None:
+    """Ensure a redirected explicit project moves and asks for config."""
+    fake.repo("ext/one").put(A, adr("Ext"))
+    polling = service(provider, make_config(tmp_path, fake, EXPLICIT))
+    await polling.poll_source("gl")
+    before = first_seen(provider, "ext/one", A)
+    fake.rename("ext/one", "ext/two")
+
+    outcome = await polling.poll_source("gl")
+
+    assert outcome.status is PollStatus.PARTIAL
+    assert (outcome.counts.moved, outcome.counts.deleted) == (1, 0)
+    assert ("project_renamed", "ext/one") in {
+        (p.code, p.project) for p in outcome.problems
+    }
+    assert first_seen(provider, "ext/two", A) == before
