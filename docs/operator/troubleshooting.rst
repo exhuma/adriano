@@ -310,8 +310,8 @@ Push answers 403 ``push_disabled`` or ``project_out_of_scope``
    *Check:* the registration in the catalog file.
 
 Push answers 409 ``duplicate_uuid``
-   *Cause:* the ``adr_uuid`` is held by a published record of another
-   project or registration.
+   *Cause:* the ``adr_uuid`` is held by a published record, or by a
+   candidate of the same ref, in another project or registration.
 
    *Check:* that the file has its own UUID and that ``project`` is the
    project the record lives in.

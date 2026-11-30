@@ -40,8 +40,9 @@ and a ``hint``; see ``docs``/the router for the HTTP status):
 10. document without usable frontmatter or UUID -> 422
     ``invalid_document`` with the ``issues`` list; document UUID other
     than ``adr_uuid`` -> 422 ``uuid_mismatch``;
-11. the UUID is held by a published ADR of another registration or
-    project -> 409 ``duplicate_uuid`` (the holder rule of
+11. the UUID is held by a published ADR, or by a candidate of the
+    same ref, of another registration or project -> 409
+    ``duplicate_uuid`` (the holder rule of
     :mod:`app.services.intake_queue`; a UUID nobody holds, or held in
     the same project, is accepted);
 12. ``POST`` and the candidate ``(adr_uuid, ref)`` exists -> 409

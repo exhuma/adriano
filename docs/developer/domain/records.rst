@@ -126,6 +126,8 @@ A push follows a narrower rule: it is accepted for a UUID that
 nobody holds or whose published holder is in the same registration and
 project, and refused with ``409 duplicate_uuid`` otherwise
 (see :doc:`/operator/ci-push`).
+The candidate of the pushed ref counts as a holder too,
+so a push never replaces another project's candidate.
 
 Documents that are not indexed
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

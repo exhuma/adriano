@@ -4,7 +4,9 @@ The holder rule and the not-indexed list for CI push intake.
 An ADR's UUID is held by the file already indexed under it (its
 published row). A push may carry a UUID that nobody holds, or one whose
 published holder lives in the **same registration and project** as the
-push (the same repository, so a branch of the holder's own file). Any
+push (the same repository, so a branch of the holder's own file). The
+candidate of the pushed ref counts as a holder as well, so a push never
+replaces another project's candidate of the same UUID and ref. Any
 other push claims a UUID held elsewhere and is refused:
 :func:`ensure_not_held_elsewhere` raises ``duplicate_uuid`` (409). The
 message names the UUID but not where it is held: the caller holds only
@@ -79,17 +81,25 @@ def ensure_not_held_elsewhere(
     submission: CandidateSubmission,
 ) -> None:
     """
-    Refuse a UUID whose published holder is in another project.
+    Refuse a UUID held in another registration or project.
+
+    The holder is the published row of the UUID or, for the pushed ref,
+    its candidate: a push never replaces another project's candidate.
 
     :param store: Store of the caller's (locked) unit of work.
     :param source: The authenticated registration.
     :param submission: The validated body.
     :raises app.errors.ConflictError: ``duplicate_uuid``.
     """
-    holder = store.get_published(submission.adr_uuid)
-    if holder is None:
-        return
-    if (holder.source_id, holder.project) == (source.id, submission.project):
+    here = (source.id, submission.project)
+    holders = (
+        store.get_published(submission.adr_uuid),
+        store.get_candidate(submission.adr_uuid, submission.ref),
+    )
+    if all(
+        holder is None or (holder.source_id, holder.project) == here
+        for holder in holders
+    ):
         return
     raise ConflictError(
         f"UUID {submission.adr_uuid} is already held by another ADR "

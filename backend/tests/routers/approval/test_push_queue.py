@@ -98,6 +98,27 @@ def test_a_uuid_held_by_another_source_is_refused(
     assert _entries(client, source_id="other")[0]["origin"] == "push"
 
 
+def test_another_projects_candidate_of_the_ref_is_not_replaced(
+    client: TestClient, provider: PostgresStoreProvider
+) -> None:
+    """Ensure a push cannot overwrite another project's candidate."""
+    first = push(client, candidate(ADR, project="platform", ref=REF))
+    assert first.status_code == 201
+
+    response = push(
+        client,
+        candidate(ADR, source_id="other", path=PUSHED_PATH, ref=REF),
+        token=OTHER_TOKEN,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "duplicate_uuid"
+    with provider.lock_registration("central") as store:
+        kept = store.get_candidate(ADR, REF)
+    assert kept is not None
+    assert (kept.source_id, kept.project) == ("central", "platform")
+
+
 def test_the_holders_own_project_may_push_any_ref_and_path(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
