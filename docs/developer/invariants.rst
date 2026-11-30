@@ -61,6 +61,16 @@ An incomplete listing deletes nothing
    ``test_failed_group_listing_deletes_nothing``
    (``services/test_gitlab_polling.py``).
 
+A problem with one project affects only that project
+   A ``ProjectIssue`` (:py:obj:`app.sources.port.ProjectIssue`) keeps
+   the named project's records without making the listing incomplete;
+   every other project is still reconciled.
+
+   *Tests:* ``test_lost_explicit_project_affects_only_itself``
+   (``services/test_gitlab_polling.py``),
+   ``test_missing_explicit_project_is_an_issue_only``
+   (``sources/test_gitlab.py``).
+
 Unchanged content is not fetched again
    Adapters compare change tokens; only documents marked changed are
    fetched.
@@ -110,7 +120,9 @@ The authored UUID is the only identity
    the same UUID is not indexed, and a push for a UUID held in another
    registration or project is refused with 409 ``duplicate_uuid``.
 
-   *Tests:* ``services/test_poll_identity.py``
+   *Tests:* ``services/test_poll_identity.py``,
+   ``test_renamed_project_moves_its_records``
+   (``services/test_gitlab_polling.py``)
    (``test_renamed_file_keeps_its_identity``,
    ``test_move_across_projects_keeps_identity``,
    ``test_existing_holder_wins_over_a_new_file``),
