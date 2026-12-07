@@ -58,6 +58,20 @@ GitLab
       individually.
 
    Upper and lower case do not matter.
+
+   .. warning::
+
+      Prefer ``groups``.
+      List individual projects only for a project outside every
+      scoped group.
+      A listed project that is deleted, or renamed or moved without a
+      redirect, is flagged on every poll (``project_not_found``)
+      until you fix or remove its entry, and its records stay in the
+      catalog until then.
+      A renamed project that GitLab still redirects is followed but
+      flagged (``project_renamed``) until you update the path.
+      Either way only that project is affected; the rest of the
+      registration keeps working.
 ``published_ref`` : required
    The branch whose content counts as published:
    a branch name, or ``"@project-default"`` for each project's own
@@ -87,11 +101,20 @@ What Adriano does with the projects
   default branch any more loses its published records at the next
   poll.
 - A project whose published branch is missing keeps its records.
-- If a listed group or project cannot be found, or requests keep
-  failing, nothing is removed;
+- If a listed group cannot be found, or requests keep failing,
+  nothing is removed;
   the poll ends as ``partial`` or ``failed``.
+- If a project listed under ``scope.projects`` cannot be found or
+  read, only that project keeps its records;
+  all other projects are updated and cleaned up as usual, and the
+  poll ends as ``partial``, naming the project.
   Remove a project you deleted in GitLab from ``scope.projects``
   if you want its records gone.
+- When a project is renamed or moved within the scope, its ADRs keep
+  their records and approvals:
+  Adriano recognises each ADR by its ``uuid`` and moves it to the new
+  path (counted as ``moved`` in the poll summary).
+  See :doc:`/developer/decisions/0025-project-problems-stay-local`.
 - Temporary GitLab errors and rate limits are retried a few times
   with increasing waits before a request counts as failed.
 

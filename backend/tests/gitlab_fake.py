@@ -95,6 +95,8 @@ class FakeGitLab:
     down: set[str] = field(default_factory=set)
     retry_after: str | None = None
     requests: list[httpx.Request] = field(default_factory=list)
+    #: Old path -> new path of renamed projects (GitLab redirects).
+    redirects: dict[str, str] = field(default_factory=dict)
 
     def repo(
         self,
@@ -114,6 +116,21 @@ class FakeGitLab:
         repo = FakeRepo(path, default_branch, archived)
         self.repos[path] = repo
         self.groups.add(path.rpartition("/")[0])
+        return repo
+
+    def rename(self, old: str, new: str) -> FakeRepo:
+        """
+        Rename a project; its old path keeps redirecting to it.
+
+        :param old: Current full path.
+        :param new: New full path.
+        :returns: The repo.
+        """
+        repo = self.repos.pop(old)
+        repo.path = new
+        self.repos[new] = repo
+        self.groups.add(new.rpartition("/")[0])
+        self.redirects[old] = new
         return repo
 
     def transport(self) -> httpx.MockTransport:
@@ -253,7 +270,9 @@ class FakeGitLab:
         :returns: The response.
         """
         del request
-        repo = self.repos.get(path)
+        repo = self.repos.get(path) or self.repos.get(
+            self.redirects.get(path, "")
+        )
         if repo is None:
             return httpx.Response(404, json={"message": "404 Project"})
         return httpx.Response(200, json=self._json(repo))

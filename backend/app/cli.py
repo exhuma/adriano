@@ -351,7 +351,7 @@ def _print_outcome(outcome: PollOutcome, out: TextIO) -> None:
         f"{outcome.source_id}: {outcome.status} (projects {c.projects}, "
         f"documents {c.documents}, fetched {c.fetched}, unchanged "
         f"{c.unchanged}, created {c.created}, updated {c.updated}, "
-        f"deleted {c.deleted}, failed {c.failed})",
+        f"deleted {c.deleted}, moved {c.moved}, failed {c.failed})",
         file=out,
     )
     for problem in outcome.problems:

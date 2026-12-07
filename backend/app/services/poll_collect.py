@@ -31,7 +31,9 @@ from app.services.poll_plan import (
     plan_vanished_project,
 )
 from app.sources.port import (
+    KEEP_RECORDS,
     DocumentListing,
+    ProjectListing,
     SourceAdapter,
     SourceDocument,
     SourceError,
@@ -45,6 +47,29 @@ from app.storage.port import (
     NotIndexedKey,
     NotIndexedWrite,
 )
+
+
+def _report_listing(listing: ProjectListing, plan: PollPlan) -> None:
+    """
+    Record the problems and project issues of a project listing.
+
+    :param listing: The project listing.
+    :param plan: Plan to fill.
+    """
+    for message in listing.problems:
+        plan.fail(PollProblem(code="projects_incomplete", message=message))
+    plan.complete = plan.complete and listing.complete
+    for issue in listing.issues:
+        problem = PollProblem(
+            code=issue.code.value,
+            message=issue.message,
+            project=issue.project,
+        )
+        if issue.code in KEEP_RECORDS:
+            plan.fail(problem)
+        else:
+            plan.problems.append(problem)
+            plan.complete = False
 
 
 class PollCollector:
@@ -98,20 +123,21 @@ class PollCollector:
         async with source.binding.open_adapter() as adapter:
             listing = await adapter.list_projects()
             plan.counts.projects = len(listing.projects)
-            for message in listing.problems:
-                plan.fail(
-                    PollProblem(code="projects_incomplete", message=message)
-                )
-            plan.complete = plan.complete and listing.complete
+            _report_listing(listing, plan)
             to_fetch = await self._list_all(adapter, listing.projects, plan)
             await self._fetch_all(source, adapter, to_fetch, plan)
         if not listing.complete:
             plan.forget_vanished()
             return
         listed = {project.path for project in listing.projects}
+        kept = {
+            issue.project.casefold()
+            for issue in listing.issues
+            if issue.code in KEEP_RECORDS
+        }
         stored = plan.stored
         for project in set(stored.own) | set(stored.queued):
-            if project not in listed:
+            if project not in listed and project.casefold() not in kept:
                 plan_vanished_project(project, plan)
 
     async def _list_all(

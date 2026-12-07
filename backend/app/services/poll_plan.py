@@ -44,7 +44,9 @@ class PollProblem:
 
     :param code: Stable code: ``source_error``, ``projects_incomplete``,
         ``listing_failed``, ``listing_incomplete``, ``fetch_failed``,
-        ``not_pollable``, ``internal_error``.
+        ``not_pollable``, ``internal_error``, or a project issue
+        (``project_not_found``, ``project_unavailable``,
+        ``project_renamed``).
     :param message: Actionable, secret-free description.
     :param project: Affected project, if any.
     :param path: Affected file path, if any.
