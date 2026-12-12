@@ -19,6 +19,10 @@ From the resolved links the index derives, for one record:
 - display status: ``obsoleted`` if anything obsoletes it, else
   ``updated`` if anything updates it, else ``active``.
 
+**Drafts.** The ``updates``/``obsoletes`` links of a draft are
+*dormant*: they are listed (marked :attr:`InboundLink.dormant`) but
+leave the target's display status unchanged until the flag is removed.
+
 Public API: :class:`DisplayStatus`, :class:`InboundType`,
 :class:`RecordSummary`, :class:`ResolvedLink`, :class:`InboundLink`,
 :class:`RelationshipView`, :class:`RelationshipIndex`,
@@ -64,11 +68,13 @@ class RecordSummary:
     :param adr_uuid: The ADR's UUID (its identity).
     :param links: Validated outbound links of the shown content.
     :param record_kind: Decision or erratum.
+    :param draft: Whether the shown content is a draft.
     """
 
     adr_uuid: uuid.UUID
     links: Links = Links()
     record_kind: RecordKind = RecordKind.DECISION
+    draft: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,10 +99,13 @@ class InboundLink:
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
     :param source_uuid: UUID of the linking record.
+    :param dormant: Whether the linking record is a draft, so the link
+        has no effect yet.
     """
 
     link_type: InboundType
     source_uuid: uuid.UUID
+    dormant: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +227,9 @@ class RelationshipIndex:
         outbound = self._outbound(self._records[adr_uuid])
         reverse = self._reverse.get(adr_uuid, [])
         inbound = tuple(
-            InboundLink(_INBOUND[link_type], source)
+            InboundLink(
+                _INBOUND[link_type], source, self._records[source].draft
+            )
             for link_type, source in reverse
             if link_type in _INBOUND
         )
@@ -242,12 +253,12 @@ class RelationshipIndex:
 
 def _status(inbound: tuple[InboundLink, ...]) -> DisplayStatus:
     """
-    Derive the display status from inbound links.
+    Derive the display status from inbound links that are not dormant.
 
     :param inbound: Inbound links of the record.
     :returns: ``obsoleted`` before ``updated`` before ``active``.
     """
-    types = {link.link_type for link in inbound}
+    types = {link.link_type for link in inbound if not link.dormant}
     if InboundType.OBSOLETED_BY in types:
         return DisplayStatus.OBSOLETED
     if InboundType.UPDATED_BY in types:

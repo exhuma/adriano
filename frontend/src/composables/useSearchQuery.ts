@@ -2,13 +2,13 @@
  * Two-way URL sync for the search landing page's filters.
  *
  * Keeps `q`, `source`, `project`, `state`, `needs_approval`,
- * `record_type`, and `page` in the route's query string, so a search
+ * `record_type`, `draft`, and `page` in the route's query string, so a search
  * is shareable by link and browser back/forward restores it
  * (module-ux-principles "Feedback & visibility of system status":
  * the URL is always an honest reflection of what is on screen).
  * Typing into the free-text field is debounced before it reaches the
  * URL -- and therefore before it triggers a new request -- while the
- * source/project/state/needs_approval/record_type filters and
+ * source/project/state/needs_approval/record_type/draft filters and
  * pagination apply immediately. Changing any filter other than
  * `page` resets pagination back to page 1.
  */
@@ -23,6 +23,7 @@ import {
   useUrlQuerySync,
 } from "@/composables/urlQuery";
 import type {
+  DraftFilter,
   RecordState,
   RecordTypeFilter,
   SearchSort,
@@ -35,6 +36,9 @@ export type StateFilter = RecordState | "";
  *  cluttering shared links with the common case. */
 export const DEFAULT_RECORD_TYPE: RecordTypeFilter = "decision";
 
+/** Drafts are shown with the rest by default (omitted from the URL). */
+export const DEFAULT_DRAFT_FILTER: DraftFilter = "show";
+
 const FILTER_KEYS = [
   "q",
   "source",
@@ -42,6 +46,7 @@ const FILTER_KEYS = [
   "state",
   "needs_approval",
   "record_type",
+  "draft",
   "sort",
   "page",
 ] as const;
@@ -62,6 +67,42 @@ function readBoolean(value: unknown): boolean {
  */
 export function readRecordType(value: unknown): RecordTypeFilter {
   return value === "erratum" || value === "all" ? value : DEFAULT_RECORD_TYPE;
+}
+
+/**
+ * Normalise a raw `draft` query value, which mirrors the API's own
+ * `draft` parameter: `true` shows only drafts, `false` hides them, and
+ * anything else (missing or invalid) shows them with the rest.
+ *
+ * :param value: Raw `route.query.draft` value.
+ * :returns: The draft filter.
+ */
+export function readDraftFilter(value: unknown): DraftFilter {
+  if (value === "true") {
+    return "only";
+  }
+  return value === "false" ? "hide" : DEFAULT_DRAFT_FILTER;
+}
+
+/**
+ * The API's `draft` parameter for a draft filter, also used as its URL
+ * value.
+ *
+ * :param filter: The draft filter.
+ * :returns: `true` for only drafts, `false` to hide them, `undefined`
+ *     (omitted) to show them with the rest.
+ */
+export function draftParam(filter: DraftFilter): boolean | undefined {
+  if (filter === "show") {
+    return undefined;
+  }
+  return filter === "only";
+}
+
+/** The URL value of a draft filter: the API parameter as text. */
+function draftQueryValue(filter: DraftFilter): string | undefined {
+  const param = draftParam(filter);
+  return param === undefined ? undefined : String(param);
 }
 
 /** The sort used when `sort` is omitted: `relevance` when a query is
@@ -133,6 +174,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   const state = ref<StateFilter>(readString(route.query.state) as StateFilter);
   const needsApproval = ref(readBoolean(route.query.needs_approval));
   const recordType = ref<RecordTypeFilter>(readRecordType(route.query.record_type));
+  const draft = ref<DraftFilter>(readDraftFilter(route.query.draft));
   // The user's last explicit sort choice, or `null` when none has
   // been made yet (P11-R-02) -- *not* a concrete `SearchSort` read
   // once at mount time, which would otherwise permanently shadow
@@ -170,6 +212,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     const nextState = readString(query.state) as StateFilter;
     const nextNeedsApproval = readBoolean(query.needs_approval);
     const nextRecordType = readRecordType(query.record_type);
+    const nextDraft = readDraftFilter(query.draft);
     // `readExplicitSort`, not `readSort`: a URL navigated to with
     // no `sort` param must restore "no explicit choice" (`null`),
     // not a concrete value locked in via the `sort` setter below
@@ -186,6 +229,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     if (state.value !== nextState) state.value = nextState;
     if (needsApproval.value !== nextNeedsApproval) needsApproval.value = nextNeedsApproval;
     if (recordType.value !== nextRecordType) recordType.value = nextRecordType;
+    if (draft.value !== nextDraft) draft.value = nextDraft;
     if (rawSort.value !== nextRawSort) rawSort.value = nextRawSort;
     if (page.value !== nextPage) page.value = nextPage;
   }
@@ -201,6 +245,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
       state: state.value || undefined,
       needs_approval: needsApproval.value ? "true" : undefined,
       record_type: recordType.value !== DEFAULT_RECORD_TYPE ? recordType.value : undefined,
+      draft: draftQueryValue(draft.value),
       sort: sort.value !== defaultSort(q.value !== "") ? sort.value : undefined,
       page: page.value > 1 ? String(page.value) : undefined,
     }),
@@ -215,7 +260,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   // not jump the URL ahead of `q`'s own debounce -- it is picked up
   // naturally once that debounce commits and `currentQuery()` reads
   // the (by-then up to date) `sort.value` getter.
-  watch([source, project, state, needsApproval, recordType, rawSort], () =>
+  watch([source, project, state, needsApproval, recordType, draft, rawSort], () =>
     applyFilterChange(false),
   );
 
@@ -227,7 +272,8 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
       project.value !== "" ||
       state.value !== "" ||
       needsApproval.value ||
-      recordType.value !== DEFAULT_RECORD_TYPE,
+      recordType.value !== DEFAULT_RECORD_TYPE ||
+      draft.value !== DEFAULT_DRAFT_FILTER,
   );
 
   /** Resets every filter and pagination to defaults and clears the URL. */
@@ -239,6 +285,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
       state.value = "";
       needsApproval.value = false;
       recordType.value = DEFAULT_RECORD_TYPE;
+      draft.value = DEFAULT_DRAFT_FILTER;
       rawSort.value = null;
       page.value = 1;
     });
@@ -251,6 +298,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     state,
     needsApproval,
     recordType,
+    draft,
     sort,
     page,
     hasActiveFilters,

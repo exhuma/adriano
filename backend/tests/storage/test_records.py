@@ -120,6 +120,7 @@ def test_record_round_trips_all_fields(
             links=Links(updates=(U2,)),
             source_url="https://example.com/a.md",
             author="dev@example.com",
+            draft=True,
         )
         store.upsert_published(write)
         row = store.get_published(U1)

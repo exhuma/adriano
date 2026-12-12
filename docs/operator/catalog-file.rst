@@ -121,7 +121,7 @@ The common fields are below; the type-specific fields are in
    Which projects belong to this registration (see :doc:`sources`).
 ``intake`` : optional, default ``[poll]``
    ``poll`` indexes the source on a schedule;
-   ``push`` lets CI push draft records (candidates) for it.
+   ``push`` lets CI push candidates for it.
    Use ``[poll, push]`` for both.
 ``push_tokens_env`` : optional
    Names of the environment variables that hold this registration's

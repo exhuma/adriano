@@ -255,3 +255,33 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
     expect(wrapper.text()).not.toContain("decisions are refused");
   });
 });
+
+describe("ApprovalCard draft", () => {
+  it("shows 'Draft', no buttons, and says why only once", () => {
+    const wrapper = mount(ApprovalCard, {
+      props: {
+        approval: {
+          ...baseApproval(),
+          state: "draft",
+          needs_approval: false,
+          can_decide: false,
+          decide_blocked_code: "draft",
+          decide_blocked_reason: "this content is a draft",
+        },
+        kind: "candidate",
+        recordKind: "decision",
+        adrUuid: "11111111-1111-1111-1111-111111111111",
+        candidateRef: "feature/x",
+        recordTitle: RECORD_TITLE,
+      },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.text()).toContain("Draft");
+    expect(wrapper.findAll("button").map((b) => b.text())).not.toContain(
+      "Accept",
+    );
+    expect(wrapper.text()).not.toContain("its author removes the draft flag");
+    expect(wrapper.text().split('"draft: true"').length - 1).toBe(1);
+  });
+});

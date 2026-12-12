@@ -98,6 +98,19 @@ def test_erratum_round_trips_for_published_and_candidate(
     assert candidate_row.kind is RecordState.CANDIDATE
 
 
+def test_errata_carry_the_draft_flag(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure the reverse lookup reports which errata are drafts."""
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=TARGET))
+        draft = erratum_write(store, E1, TARGET)
+        store.upsert_published(dataclasses.replace(draft, draft=True))
+        store.upsert_published(erratum_write(store, E2, TARGET))
+        rows = store.list_errata_for(TARGET)
+    assert {row.adr_uuid: row.draft for row in rows} == {E1: True, E2: False}
+
+
 def test_decision_rows_store_sql_null(
     provider: PostgresStoreProvider, engine: Engine
 ) -> None:

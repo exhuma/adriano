@@ -193,6 +193,7 @@ def put_record(
         decision_date=datetime.date(2024, 1, 1),
         decision_date_inferred=False,
         record_kind=RecordKind.DECISION,
+        draft=False,
         links=Links(),
         rendered_html=f"<p>{body}</p>",
         issues=issues,

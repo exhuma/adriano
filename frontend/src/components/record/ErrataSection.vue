@@ -3,8 +3,10 @@
  * Record detail page's errata section (`#errata`, the target of
  * `RecordHeader`'s "View errata" link): published errata first, then
  * a "Proposed errata" group for candidates pushed from a branch but
- * not yet merged. Hidden entirely when there are none, so the empty
- * state is simply absent rather than an empty card.
+ * not yet merged, then a "Draft errata" group for errata whose authors
+ * have not removed the draft flag yet (published or proposed). Hidden
+ * entirely when there are none, so the empty state is simply absent
+ * rather than an empty card.
  */
 import { computed } from "vue";
 
@@ -23,15 +25,30 @@ function erratumKey(erratum: ErratumOut): string {
   return `${erratum.adr_uuid}@${erratum.ref}`;
 }
 
-const published = computed(() => props.errata.filter((e) => e.kind === "published"));
-const proposed = computed(() => props.errata.filter((e) => e.kind === "candidate"));
+/** Whether an erratum is a draft: it gets its own group, like it gets
+ *  its own count in the errata summary. */
+function isDraft(erratum: ErratumOut): boolean {
+  return erratum.approval_state === "draft";
+}
 
-/** "Errata — N errata · M proposed" -- counts published errata
- *  separately from proposed (candidate) ones, matching the header
+const published = computed(() =>
+  props.errata.filter((e) => e.kind === "published" && !isDraft(e)),
+);
+const proposed = computed(() =>
+  props.errata.filter((e) => e.kind === "candidate" && !isDraft(e)),
+);
+const drafts = computed(() => props.errata.filter(isDraft));
+
+/** "Errata — N errata · M proposed · K draft" -- counts published,
+ *  proposed (candidate) and draft errata apart, matching the header
  *  link's counts (`RecordHeader`'s `errataLinkText`), so the two
  *  never contradict each other. Never shows a bare "(0)" (R-13). */
 const heading = computed(() =>
-  errataHeadingText(published.value.length, proposed.value.length),
+  errataHeadingText(
+    published.value.length,
+    proposed.value.length,
+    drafts.value.length,
+  ),
 );
 </script>
 
@@ -47,6 +64,13 @@ const heading = computed(() =>
       <h3 class="text-title-small mt-3 mb-2">Proposed errata</h3>
       <ul class="erratum-list ma-0 pa-0 d-flex flex-column ga-3">
         <ErratumEntry v-for="erratum in proposed" :key="erratumKey(erratum)" :erratum="erratum" />
+      </ul>
+    </template>
+
+    <template v-if="drafts.length > 0">
+      <h3 class="text-title-small mt-3 mb-2">Draft errata</h3>
+      <ul class="erratum-list ma-0 pa-0 d-flex flex-column ga-3">
+        <ErratumEntry v-for="erratum in drafts" :key="erratumKey(erratum)" :erratum="erratum" />
       </ul>
     </template>
   </section>

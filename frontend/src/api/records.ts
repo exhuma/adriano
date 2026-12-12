@@ -21,15 +21,18 @@ export type { RecordDetail, SearchItem, SearchPage, SearchParams };
 /**
  * Search the catalog with the phase 1 filters.
  *
- * :param params: Free text, source/project/state/record-type filters,
- *     result order (`sort`; omitted for the server default -- see
- *     `SearchParams.sort`), and pagination. `toQueryString` drops
+ * :param params: Free text, source/project/state/record-type/draft
+ *     filters, result order (`sort`; omitted for the server default --
+ *     see `SearchParams.sort`), and pagination. `toQueryString` drops
  *     `sort` from the request whenever it is `undefined`, exactly
- *     like every other optional filter.
+ *     like every other optional filter. It also drops `false`, so
+ *     `draft` is sent as text: `draft=false` leaves drafts out.
  * :returns: The matching page of results.
  */
 export function searchRecords(params: SearchParams): Promise<SearchPage> {
-  return api.get<SearchPage>(`/api/v1/records${toQueryString(params)}`);
+  const draft = params.draft === undefined ? undefined : String(params.draft);
+  const query = toQueryString({ ...params, draft });
+  return api.get<SearchPage>(`/api/v1/records${query}`);
 }
 
 /**

@@ -73,6 +73,9 @@ defineProps<{
    *  `corrects` link is replaced by `erratum_for` (shown in the
    *  status banner) and never appears here. */
   outboundLinks: OutboundLinkOut[];
+  /** Whether this record is a draft, so its outbound links have no
+   *  effect yet. */
+  draft: boolean;
   /** Other records linking to this one. */
   inboundLinks: InboundLinkOut[];
   /** Other published/candidate rows of this ADR. */
@@ -140,6 +143,7 @@ const infoCardDefaults = {
       <RecordLinksCard
         :outbound-links="outboundLinks"
         :inbound-links="inboundLinks"
+        :draft="draft"
       />
 
       <RecordSiblingsCard :siblings="siblings" />

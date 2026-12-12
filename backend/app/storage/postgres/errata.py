@@ -56,6 +56,7 @@ _ERRATUM_COLUMNS = (
     RECORD.c.erratum,
     RECORD.c.updated_at,
     RECORD.c.issues,
+    RECORD.c.draft,
 )
 
 

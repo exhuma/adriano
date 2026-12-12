@@ -56,7 +56,8 @@ export type DecideBlockedCode =
   | "not_approvable"
   | "self_approval"
   | "already_decided"
-  | "anonymous";
+  | "anonymous"
+  | "draft";
 
 /** Error codes `POST /records/{uuid}/decisions` may return. */
 export type DecisionErrorCode =
@@ -67,4 +68,5 @@ export type DecisionErrorCode =
   | "not_approvable"
   | "not_eligible"
   | "self_approval"
-  | "record_not_found";
+  | "record_not_found"
+  | "draft";

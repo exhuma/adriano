@@ -28,9 +28,10 @@ const router = createRouter({
 function mountCard(
   outboundLinks: OutboundLinkOut[],
   inboundLinks: InboundLinkOut[] = [],
+  draft = false,
 ) {
   return mount(RecordLinksCard, {
-    props: { outboundLinks, inboundLinks },
+    props: { outboundLinks, inboundLinks, draft },
     global: { plugins: [router, vuetify] },
   });
 }
@@ -91,7 +92,7 @@ describe("RecordLinksCard", () => {
     const sourceId = "55555555-5555-5555-5555-555555555555";
     const wrapper = mountCard(
       [],
-      [{ link_type: "updated_by", source_uuid: sourceId, source_title: "v2" }],
+      [{ link_type: "updated_by", source_uuid: sourceId, source_title: "v2", draft: false }],
     );
 
     expect(wrapper.find(`a[href='/records/${sourceId}']`).exists()).toBe(true);
@@ -156,6 +157,7 @@ describe("RecordLinksCard", () => {
           link_type: "updated_by",
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
+          draft: false,
         },
       ],
     );
@@ -201,6 +203,7 @@ describe("RecordLinksCard", () => {
           link_type: "updated_by",
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
+          draft: false,
         },
       ],
     );
@@ -213,5 +216,41 @@ describe("RecordLinksCard", () => {
     expect(subtitle.attributes("style")).toContain(
       "--v-list-item-subtitle-opacity: 1",
     );
+  });
+
+  it("marks only a draft's inbound link as having no effect yet", () => {
+    const wrapper = mountCard(
+      [],
+      [
+        {
+          link_type: "obsoleted_by",
+          source_uuid: "55555555-5555-5555-5555-555555555555",
+          source_title: "Use PostgreSQL v2",
+          draft: true,
+        },
+        {
+          link_type: "updated_by",
+          source_uuid: "66666666-6666-6666-6666-666666666666",
+          source_title: "Use PostgreSQL v3",
+          draft: false,
+        },
+      ],
+    );
+
+    const rows = wrapper.findAll(".v-list-item");
+    expect(rows[0].text()).toContain("Draft — no effect yet");
+    expect(rows[1].text()).not.toContain("Draft");
+  });
+
+  it("marks the outbound links of a draft as having no effect yet", () => {
+    const link: OutboundLinkOut = {
+      link_type: "obsoletes",
+      target_uuid: TARGET_UUID,
+      resolved: true,
+      target_title: "Adopt gRPC for internal APIs",
+    };
+
+    expect(mountCard([link], [], true).text()).toContain("Draft — no effect yet");
+    expect(mountCard([link]).text()).not.toContain("Draft");
   });
 });

@@ -126,7 +126,7 @@ Needs approval: set-based joins
    over PostgreSQL's JIT thresholds, adding 0.4 to 0.8 s of JIT
    compilation per statement (P95 1.85 s at concurrency 1,
    4.16 s at concurrency 8).
-   :py:obj:`app.storage.postgres.search.approval_join` now uses one
+   :py:obj:`app.storage.postgres.approval_sql.approval_join` now uses one
    ``LEFT JOIN`` on UUID and digest
    (the unique constraint guarantees at most one match)
    and one ``EXISTS`` for "accepted elsewhere".

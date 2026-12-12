@@ -44,9 +44,10 @@ Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
 
-Public API: :class:`RecordTypeFilter`, :class:`IssueCounts`,
-:class:`CatalogSearchItem`, :class:`CatalogSearchPage`,
-:func:`resolve_sort`, :func:`search_records`.
+Public API: :class:`RecordTypeFilter`, :class:`SearchRequest`,
+:class:`IssueCounts`, :class:`CatalogSearchItem`,
+:class:`CatalogSearchPage`, :func:`resolve_sort`,
+:func:`search_records`.
 """
 
 import uuid
@@ -71,6 +72,7 @@ __all__ = [
     "CatalogSearchPage",
     "IssueCounts",
     "RecordTypeFilter",
+    "SearchRequest",
     "resolve_sort",
     "search_records",
 ]
@@ -83,12 +85,37 @@ class RecordTypeFilter(StrEnum):
     ERRATUM = "erratum"
     ALL = "all"
 
+    @property
+    def record_kind(self) -> RecordKind | None:
+        """
+        Translate the choice into the store's ``record_kind`` filter.
 
-_RECORD_KIND = {
-    RecordTypeFilter.DECISION: RecordKind.DECISION,
-    RecordTypeFilter.ERRATUM: RecordKind.ERRATUM,
-    RecordTypeFilter.ALL: None,
-}
+        :returns: The record kind, or ``None`` for both.
+        """
+        return None if self is RecordTypeFilter.ALL else RecordKind(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchRequest:
+    """
+    What a caller asks the catalog search for.
+
+    :param query: Free text, or ``None``/blank for all records.
+    :param filters: The filters (see
+        :class:`~app.storage.port.SearchFilters`); their
+        ``needs_approval`` is evaluated in SQL by the store.
+    :param page: 1-based page number.
+    :param page_size: Page size, 1 to
+        :data:`~app.storage.port.MAX_PAGE_SIZE`.
+    :param sort: Result order, or ``None`` for the default (see
+        :func:`resolve_sort`).
+    """
+
+    query: str | None
+    filters: SearchFilters
+    page: int
+    page_size: int
+    sort: SearchSort | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -253,53 +280,24 @@ def resolve_sort(sort: SearchSort | None, query: str | None) -> SearchSort:
 
 
 def search_records(
-    store: CatalogStore,
-    *,
-    query: str | None,
-    source_id: str | None,
-    project: str | None,
-    kind: RecordState | None,
-    page: int,
-    page_size: int,
-    policy: Policy | None,
-    needs_approval: bool = False,
-    record_type: RecordTypeFilter = RecordTypeFilter.DECISION,
-    sort: SearchSort | None = None,
+    store: CatalogStore, request: SearchRequest, *, policy: Policy | None
 ) -> CatalogSearchPage:
     """
-    Search the catalog with the Phase 1 filters.
+    Search the catalog.
 
     :param store: Store of the caller's unit of work.
-    :param query: Free text, or ``None``/blank for all records.
-    :param source_id: Restrict to one registration, or ``None``.
-    :param project: Restrict to one project, or ``None``.
-    :param kind: Restrict to published or candidate, or ``None``.
-    :param page: 1-based page number.
-    :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
+    :param request: Query, filters, page and order.
     :param policy: The configured policy, or ``None``.
-    :param needs_approval: Only records whose current content does not
-        satisfy the policy (pending, rejected, changed since acceptance,
-        policy missing); evaluated in SQL by the store.
-    :param record_type: Decisions (default), errata, or both.
-    :param sort: Result order, or ``None`` for the default (see
-        :func:`resolve_sort`).
     :returns: The page.
-    :raises ValueError: If *page* or *page_size* is out of bounds.
+    :raises ValueError: If the page or page size is out of bounds.
     """
-    filters = SearchFilters(
-        source_id=source_id,
-        project=project,
-        kind=kind,
-        needs_approval=needs_approval,
-        record_kind=_RECORD_KIND[record_type],
-    )
     page_result = store.search(
-        query,
-        filters,
-        page,
-        page_size,
+        request.query,
+        request.filters,
+        request.page,
+        request.page_size,
         policy=policy,
-        sort=resolve_sort(sort, query),
+        sort=resolve_sort(request.sort, request.query),
     )
     titles = _target_titles(store, page_result.items)
     return CatalogSearchPage(

@@ -189,6 +189,7 @@ The storage port and its PostgreSQL implementation.
    app.storage.search_values
    app.storage.session_port
    app.storage.postgres
+   app.storage.postgres.approval_sql
    app.storage.postgres.convert
    app.storage.postgres.errata
    app.storage.postgres.events

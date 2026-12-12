@@ -196,6 +196,29 @@ Unapprovable content cannot be decided
    *Tests:* ``test_unapprovable_records_cannot_be_decided``
    (``routers/approval/test_decisions.py``).
 
+A draft cannot be decided
+   ``draft: true`` gives the state ``draft`` before every other rule,
+   and every decision is refused with 409 ``draft``,
+   whatever the policy says.
+   A flag that is not a boolean fails closed: the record is a draft.
+
+   *Tests:* ``routers/approval/test_drafts.py``
+   (``test_published_draft_cannot_be_decided``,
+   ``test_draft_is_refused_before_the_policy_is_checked``,
+   ``test_removing_the_flag_makes_the_content_decidable``),
+   ``test_draft_comes_before_every_other_state``
+   (``domain/test_approval.py``),
+   ``test_invalid_value_makes_a_draft`` (``domain/test_drafts.py``).
+
+The links of a draft have no effect
+   A draft's ``updates`` and ``obsoletes`` are listed but never change
+   the target's display status.
+
+   *Tests:* ``test_draft_obsoletes_leaves_the_target_active``
+   (``domain/test_relationships.py``),
+   ``test_draft_obsoletes_is_listed_without_effect``
+   (``routers/approval/test_drafts.py``).
+
 Acceptance follows the digest, never the row
    Identical content on the published ref is accepted with its history;
    edited content is ``changed_since_acceptance``.

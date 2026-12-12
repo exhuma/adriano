@@ -403,7 +403,12 @@ def list_relationship_candidates(
     """
     target = str(self_uuid)
     stmt = (
-        select(RECORD.c.adr_uuid, RECORD.c.links, RECORD.c.record_kind)
+        select(
+            RECORD.c.adr_uuid,
+            RECORD.c.links,
+            RECORD.c.record_kind,
+            RECORD.c.draft,
+        )
         .where(
             _PUBLISHED,
             RECORD.c.adr_uuid != self_uuid,
@@ -421,6 +426,7 @@ def list_relationship_candidates(
             adr_uuid=row["adr_uuid"],
             links=Links.from_dict(row["links"]),
             record_kind=RecordKind(row["record_kind"]),
+            draft=row["draft"],
         )
         for row in session.execute(stmt).mappings()
     ]

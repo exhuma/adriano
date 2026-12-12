@@ -27,6 +27,7 @@ function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
       decision_date_inferred: false,
       kind: "candidate",
       record_kind: "decision",
+      draft: false,
       title: "Use PostgreSQL",
       title_source: "frontmatter",
       digest: "sha256-v1:abc",
@@ -59,6 +60,7 @@ function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
       rejected: 0,
       changed: 0,
       proposed: 0,
+      draft: 0,
     },
     erratum: null,
     erratum_for: null,
@@ -209,8 +211,8 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
     const { view } = mountView(
       baseDetail({
         inbound_links: [
-          { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC" },
-          { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2" },
+          { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+          { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
         ],
       }),
     );
@@ -219,6 +221,27 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
     expect(view.updatedByLinks.value).toHaveLength(1);
     expect(view.obsoletedByLinks.value[0].source_uuid).toBe("aaa");
     expect(view.updatedByLinks.value[0].source_uuid).toBe("bbb");
+  });
+
+  it("keeps a draft's link out of the lifecycle notice and in the sidebar", () => {
+    const draftLink = {
+      link_type: "obsoleted_by" as const,
+      source_uuid: "ccc",
+      source_title: "Use CockroachDB",
+      draft: true,
+    };
+    const { view } = mountView(
+      baseDetail({
+        status: "obsoleted",
+        inbound_links: [
+          { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+          draftLink,
+        ],
+      }),
+    );
+
+    expect(view.obsoletedByLinks.value.map((l) => l.source_uuid)).toEqual(["aaa"]);
+    expect(view.sidebarInboundLinks.value).toEqual([draftLink]);
   });
 });
 
@@ -261,6 +284,7 @@ describe("useRecordDetailView chip visibility (R-05) and errata link (R-04)", ()
           rejected: 0,
           changed: 0,
           proposed: 0,
+          draft: 0,
         },
       }),
     );

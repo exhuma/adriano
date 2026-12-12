@@ -3,7 +3,8 @@
  * Catalog search landing page.
  *
  * The free-text search field is the primary control. All filters
- * (`q`, `source`, `project`, `state`, `needs_approval`, `record_type`),
+ * (`q`, `source`, `project`, `state`, `needs_approval`, `record_type`,
+ * `draft`),
  * the sort order (`sort`; not itself a filter), and pagination live
  * in the URL query string via `useSearchQuery`, so a search is
  * shareable by link and restored by back/forward navigation. Results
@@ -30,8 +31,11 @@ import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import {
+  DEFAULT_DRAFT_FILTER,
   DEFAULT_RECORD_TYPE,
   defaultSort,
+  draftParam,
+  readDraftFilter,
   readRecordType,
   readSort,
   useSearchQuery,
@@ -60,6 +64,7 @@ const {
   state,
   needsApproval,
   recordType,
+  draft,
   sort,
   page,
   clearFilters,
@@ -123,6 +128,7 @@ const committedParams = computed<SearchParams>(() => {
     needs_approval: query.needs_approval === "true" ? true : undefined,
     record_type:
       normalizedRecordType === DEFAULT_RECORD_TYPE ? undefined : normalizedRecordType,
+    draft: draftParam(readDraftFilter(query.draft)),
     sort:
       normalizedSort === defaultSort(Boolean(rawQ))
         ? undefined
@@ -139,7 +145,8 @@ const hasActiveFilters = computed(
     Boolean(committedParams.value.project) ||
     Boolean(committedParams.value.state) ||
     Boolean(committedParams.value.needs_approval) ||
-    Boolean(committedParams.value.record_type),
+    Boolean(committedParams.value.record_type) ||
+    committedParams.value.draft !== undefined,
 );
 
 /**
@@ -158,6 +165,7 @@ const activeChips = computed<ActiveFilterChip[]>(() =>
     project: project.value,
     state: state.value,
     recordType: recordType.value,
+    draft: draft.value,
   }),
 );
 
@@ -179,6 +187,9 @@ function clearFilter(key: FilterKey): void {
     case "recordType":
       recordType.value = DEFAULT_RECORD_TYPE;
       break;
+    case "draft":
+      draft.value = DEFAULT_DRAFT_FILTER;
+      break;
   }
 }
 
@@ -194,6 +205,7 @@ function clearActiveFilters(): void {
   project.value = "";
   state.value = "";
   recordType.value = DEFAULT_RECORD_TYPE;
+  draft.value = DEFAULT_DRAFT_FILTER;
 }
 
 function describeError(error: unknown): string {
@@ -306,6 +318,7 @@ const clearActionLabel = computed(() =>
       v-model:project="project"
       v-model:state="state"
       v-model:record-type="recordType"
+      v-model:draft="draft"
       v-model:sort="sort"
       v-model:needs-approval="needsApproval"
       :source-options="sourceOptions"

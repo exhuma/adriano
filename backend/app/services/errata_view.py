@@ -16,8 +16,9 @@ of all errata are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.list_decisions_for`), so the
 detail endpoint's query count does not grow with the number of errata.
 
-Summary counts (published errata only; candidates are proposals and
-are counted in ``proposed``):
+Summary counts (drafts are counted in ``draft``, whether published or
+proposed; of the others, candidates are proposals and are counted in
+``proposed``, published errata by state):
 
 - ``accepted`` -> ``verified``;
 - ``not_required`` -> ``verified`` as well: the policy requires no
@@ -29,7 +30,8 @@ are counted in ``proposed``):
   edited; not counted as verified);
 - ``pending`` and ``policy_missing`` -> ``reported``.
 
-``total`` is ``verified + reported + rejected + changed``.
+``total`` is ``verified + reported + rejected + changed``: drafts and
+proposals are not part of it.
 
 An erratum's own page gets no rows (errata correct decisions, see
 :mod:`app.services.record_relationships`), so its summary is all
@@ -42,7 +44,7 @@ Public API: :class:`ErratumContentInfo`, :class:`ErratumInfo`,
 
 import datetime
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -156,7 +158,8 @@ class ErrataSummary:
     :param reported: Published errata awaiting review.
     :param rejected: Published errata rejected.
     :param changed: Published errata changed since acceptance.
-    :param proposed: Candidate (proposed) errata.
+    :param proposed: Candidate (proposed) errata that are not drafts.
+    :param draft: Draft errata, published or proposed.
     """
 
     total: int
@@ -165,6 +168,7 @@ class ErrataSummary:
     rejected: int
     changed: int
     proposed: int
+    draft: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -179,6 +183,8 @@ class ErrataView:
     errata: tuple[ErratumInfo, ...]
     summary: ErrataSummary
 
+
+_PUBLISHED_BUCKETS = ("verified", "reported", "rejected", "changed")
 
 _BUCKET: dict[ApprovalStateCode, str] = {
     ApprovalStateCode.ACCEPTED: "verified",
@@ -226,7 +232,9 @@ def _info(
     :returns: The value.
     """
     approvable = is_approvable(row)
-    state = evaluate(policy, events, row.digest, approvable).state
+    state = evaluate(
+        policy, events, row.digest, approvable, draft=row.draft
+    ).state
     content = row.erratum
     return ErratumInfo(
         adr_uuid=row.adr_uuid,
@@ -251,6 +259,20 @@ def _info(
     )
 
 
+def _bucket(item: ErratumInfo) -> str:
+    """
+    Pick the summary count of one erratum (module docstring).
+
+    :param item: The erratum.
+    :returns: The name of the :class:`ErrataSummary` count.
+    """
+    if item.approval_state is ApprovalStateCode.DRAFT:
+        return "draft"
+    if item.kind is RecordState.CANDIDATE:
+        return "proposed"
+    return _BUCKET[item.approval_state]
+
+
 def _summary(errata: Iterable[ErratumInfo]) -> ErrataSummary:
     """
     Count errata for the top notice.
@@ -258,17 +280,13 @@ def _summary(errata: Iterable[ErratumInfo]) -> ErrataSummary:
     :param errata: The record's errata.
     :returns: The counts.
     """
-    counts: dict[str, int] = dict.fromkeys(
-        ("verified", "reported", "rejected", "changed"), 0
-    )
-    proposed = 0
-    for item in errata:
-        if item.kind is RecordState.CANDIDATE:
-            proposed += 1
-        else:
-            counts[_BUCKET[item.approval_state]] += 1
+    counts = Counter(_bucket(item) for item in errata)
+    published = {name: counts[name] for name in _PUBLISHED_BUCKETS}
     return ErrataSummary(
-        total=sum(counts.values()), proposed=proposed, **counts
+        total=sum(published.values()),
+        proposed=counts["proposed"],
+        draft=counts["draft"],
+        **published,
     )
 
 

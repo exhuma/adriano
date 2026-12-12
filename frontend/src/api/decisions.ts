@@ -21,7 +21,7 @@ export type { DecisionIn, DecisionSummaryOut };
  * :param ref: A candidate's ref; omitted to decide the published
  *     row.
  * :returns: The stored decision event.
- * :throws ApiError: 409 (`digest_changed`, `already_decided`,
+ * :throws ApiError: 409 (`draft`, `digest_changed`, `already_decided`,
  *     `policy_missing`, `approval_not_required`, `not_approvable`),
  *     403 (`not_eligible`, `self_approval`), or 404
  *     (`record_not_found`).

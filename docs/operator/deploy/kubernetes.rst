@@ -258,7 +258,7 @@ Bring-up
       kubectl logs job/adriano-poll-first
 
    See :doc:`../polling` for what ``partial`` and ``failed`` mean.
-#. If CI should push draft records, hand out the push tokens
+#. If CI should push candidates, hand out the push tokens
    (:doc:`../ci-push`).
 
 Verification

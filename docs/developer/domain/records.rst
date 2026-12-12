@@ -44,6 +44,16 @@ Kind
    ``erratum-for``, otherwise ``decision``.
    It is derived, never authored; see :doc:`errata`.
 
+Draft
+   ``draft`` is true when the frontmatter says ``draft: true``
+   (:doc:`/developer/decisions/0026-draft-flag`).
+   Only a YAML boolean is accepted
+   (:py:obj:`app.domain.fields.parse_flag`);
+   any other value is a ``bad_field_type`` error and the record is
+   stored as a draft, so a mistyped flag fails closed.
+   The flag is part of the digested bytes like every other header
+   field.
+
 Rendering
    The Markdown body is rendered with markdown-it-py (CommonMark plus
    tables and strikethrough) and sanitized with nh3 at ingest.
@@ -242,6 +252,13 @@ else ``active``.
 There is no authored status field
 (:doc:`/developer/decisions/0014-derived-display-status`).
 
+The links of a draft are dormant
+(:doc:`/developer/decisions/0026-draft-flag`).
+They are listed on both ends (``InboundLinkOut.draft`` marks them)
+but do not count for the display status.
+Whether a linking ADR is a draft is read from its published row,
+like its links.
+
 Relationships are resolved on the detail request only, from the
 published rows that can affect that record plus its own siblings
 (:doc:`/developer/decisions/0018-read-time-relationship-issues`).
@@ -283,7 +300,8 @@ Stored at ingest
 
 ``bad_field_type`` : error
    A known field has the wrong shape,
-   for example ``updates`` that is not a list of UUIDs.
+   for example ``updates`` that is not a list of UUIDs,
+   or a ``draft`` that is not a boolean.
 
 ``missing_date`` : warning
    No ``decision-date``.

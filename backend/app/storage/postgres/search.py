@@ -1,49 +1,17 @@
 """
-Full-text search and the SQL approval-state expression.
+Full-text search over the record rows.
 
-:func:`approval_join` mirrors :func:`app.domain.approval.evaluate` rule
-by rule (see that module's docstring) as a set-based SQL expression
-over ``decision_event``, so the "needs approval" filter is applied
-before pagination:
-
-1. no valid policy -> ``policy_missing``;
-2. policy not required -> ``not_required``;
-3. the event for (ADR UUID, current digest) is accepted ->
-   ``accepted``;
-4. that event is rejected -> ``rejected``;
-5. an accepted event for the UUID exists (necessarily for another
-   digest, because rules 3/4 did not apply) ->
-   ``changed_since_acceptance``;
-6. otherwise ``pending``.
-
-Rules 1 and 2 depend only on the policy and are resolved in Python to a
-constant. A parity test compares this expression with the domain
-function on a fixture set.
-
-Rules 3/4 join ``decision_event`` on UUID and digest directly: the
-unique constraint ``uq_decision_event_uuid_digest`` (one formal
-decision per content hash, see
-``docs/developer/decisions/0006-content-digest-approval.rst``) guarantees at
-most one event, so that event *is* the domain's "latest event for the
-current digest" and the join never duplicates a record row. Rule 5
-is an ``EXISTS`` over the UUID's accepted events, which
-PostgreSQL plans as a hashed subplan (one scan of the accepted events)
-when many rows are evaluated and as per-row probes of
-``uq_decision_event_uuid_digest`` (UUID prefix) for a single
-page. This replaced two correlated ``ORDER BY ... LIMIT 1`` subqueries
-that ran ~20,000 index probes per statement at 20,000 records and
-whose cost estimate pushed PostgreSQL into ~0.4-0.8 s of JIT
-compilation per statement (see ``docs/developer/performance.rst``); the new
-statements cost far below ``jit_above_cost``, so JIT stays off without
-any setting.
+Each hit carries its approval state from
+:func:`app.storage.postgres.approval_sql.approval_join`, the SQL mirror
+of :func:`app.domain.approval.evaluate`.
 
 Without the "needs approval" filter the state does not restrict the
 rows, so the page is selected first and only its rows are joined to
 the decision events; with the filter the join precedes ``LIMIT``.
 
-The ``record_kind`` filter (decisions / errata) is a plain WHERE
-condition shared by both paths, so it combines with every other filter
-including "needs approval".
+The ``record_kind`` filter (decisions / errata) and the ``draft``
+filter are plain WHERE conditions shared by both paths, so they combine
+with every other filter including "needs approval".
 
 **Order.** :class:`~app.storage.port.SearchSort` picks a descending
 leading key (text rank for ``relevance`` with a query, ``updated_at``
@@ -65,8 +33,7 @@ filter set, the filter picks the row kind instead: ``published`` is
 already one row per ADR, ``candidate`` keeps the newest candidate of
 each ADR. The text query and the other filters apply to that row.
 
-Public API: :data:`NEEDS_APPROVAL_STATES`, :func:`approval_join`,
-:func:`search`.
+Public API: :func:`search`.
 """
 
 from sqlalchemy import (
@@ -74,9 +41,7 @@ from sqlalchemy import (
     FromClause,
     Label,
     Select,
-    Table,
     and_,
-    case,
     exists,
     func,
     literal,
@@ -86,7 +51,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
-from app.domain.approval import ApprovalStateCode, DecisionAction, Policy
+from app.domain.approval import Policy
 from app.storage.port import (
     MAX_PAGE_SIZE,
     RecordState,
@@ -95,21 +60,11 @@ from app.storage.port import (
     SearchSort,
 )
 from app.storage.postgres import convert
-from app.storage.postgres.models import DecisionEventRow
-from app.storage.postgres.records import RECORD
-
-DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
-
-#: States for which :func:`app.domain.approval.evaluate` reports
-#: ``needs_approval``.
-NEEDS_APPROVAL_STATES: frozenset[ApprovalStateCode] = frozenset(
-    {
-        ApprovalStateCode.POLICY_MISSING,
-        ApprovalStateCode.REJECTED,
-        ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE,
-        ApprovalStateCode.PENDING,
-    }
+from app.storage.postgres.approval_sql import (
+    NEEDS_APPROVAL_STATES,
+    approval_join,
 )
+from app.storage.postgres.records import RECORD
 
 _SIMPLE = literal_column("'simple'::regconfig")
 _ENGLISH = literal_column("'english'::regconfig")
@@ -124,6 +79,7 @@ _SEARCH_COLUMNS = (
     "digest",
     "title",
     "record_kind",
+    "draft",
     "decision_date",
     "decision_date_inferred",
     "issues",
@@ -149,56 +105,6 @@ def _same_uuid(left: FromClause, right: FromClause) -> ColumnElement[bool]:
     :returns: The equality.
     """
     return left.c.adr_uuid == right.c.adr_uuid
-
-
-def approval_join(
-    base: FromClause, policy: Policy | None
-) -> tuple[FromClause, ColumnElement[str]]:
-    """
-    Join record rows to the evidence their approval state depends on.
-
-    :param base: ``record`` or a subquery of it exposing ``adr_uuid``
-        and ``digest``.
-    :param policy: The configured policy, or ``None`` if missing or
-        invalid.
-    :returns: The relation to select from (*base* itself when the
-        policy alone decides the state) and the state expression
-        yielding an :class:`~app.domain.approval.ApprovalStateCode`
-        value per row.
-    """
-    if policy is None:
-        return base, literal(ApprovalStateCode.POLICY_MISSING.value)
-    if not policy.required:
-        return base, literal(ApprovalStateCode.NOT_REQUIRED.value)
-    current = DECISION.alias("current_decision")
-    accepted = DECISION.alias("accepted_decision")
-    accepted_any = exists().where(
-        _same_uuid(accepted, base),
-        accepted.c.action == DecisionAction.ACCEPTED.value,
-    )
-    joined = base.outerjoin(
-        current,
-        and_(
-            _same_uuid(current, base),
-            current.c.digest == base.c.digest,
-        ),
-    )
-    state = case(
-        (
-            current.c.action == DecisionAction.ACCEPTED.value,
-            ApprovalStateCode.ACCEPTED.value,
-        ),
-        (
-            current.c.action == DecisionAction.REJECTED.value,
-            ApprovalStateCode.REJECTED.value,
-        ),
-        (
-            accepted_any,
-            ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE.value,
-        ),
-        else_=ApprovalStateCode.PENDING.value,
-    )
-    return joined, state
 
 
 def _tsquery(query: str | None) -> ColumnElement | None:
@@ -264,6 +170,8 @@ def _conditions(
         result.append(RECORD.c.project == filters.project)
     if filters.record_kind is not None:
         result.append(RECORD.c.record_kind == filters.record_kind.value)
+    if filters.draft is not None:
+        result.append(RECORD.c.draft == filters.draft)
     if tsquery is not None:
         result.append(RECORD.c.search.op("@@")(tsquery))
     return result

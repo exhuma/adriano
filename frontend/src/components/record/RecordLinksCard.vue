@@ -33,10 +33,16 @@
  * hook for overriding it per-instance, set inline to `1` only on the
  * subtitle rows that actually hold this link -- the
  * missing-target rows keep the default fade, unchanged.
+ *
+ * A link made by a draft is listed like any other, with a
+ * "Draft — no effect yet" chip: it changes the target's status only
+ * once the draft flag is removed. That is every resolved outbound
+ * link of a draft, and each inbound link whose source is a draft.
  */
 import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
+import StatusChip from "@/components/StatusChip.vue";
 import type { InboundLinkOut, OutboundLinkOut } from "@/types/records";
-import { linkTypeLabel } from "@/utils/labels";
+import { DRAFT_LINK_LABEL, linkTypeLabel } from "@/utils/labels";
 import { recordPath } from "@/utils/recordPaths";
 
 defineProps<{
@@ -46,6 +52,9 @@ defineProps<{
   outboundLinks: OutboundLinkOut[];
   /** Other records linking to this one. */
   inboundLinks: InboundLinkOut[];
+  /** Whether the viewed record is a draft, so its outbound links have
+   *  no effect yet. */
+  draft: boolean;
 }>();
 </script>
 
@@ -79,6 +88,7 @@ defineProps<{
                 :value="link.target_uuid"
                 label="target UUID"
               />
+              <StatusChip v-if="draft" v-bind="DRAFT_LINK_LABEL" />
             </span>
           </template>
           <span
@@ -110,12 +120,15 @@ defineProps<{
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
         <v-list-item-subtitle style="--v-list-item-subtitle-opacity: 1">
-          <router-link
-            :to="`/records/${link.source_uuid}`"
-            class="d-inline-block py-1 text-primary"
-          >
-            {{ link.source_title }}
-          </router-link>
+          <span class="d-inline-flex align-center flex-wrap ga-1">
+            <router-link
+              :to="`/records/${link.source_uuid}`"
+              class="d-inline-block py-1 text-primary"
+            >
+              {{ link.source_title }}
+            </router-link>
+            <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
+          </span>
         </v-list-item-subtitle>
       </v-list-item>
     </v-list>

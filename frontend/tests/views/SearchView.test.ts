@@ -409,6 +409,19 @@ describe("SearchView", () => {
     expect(wrapper.text()).toContain("No indexed records yet");
   });
 
+  it("sends the draft filter from the URL and shows it as an active filter", async () => {
+    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
+    searchRecords.mockResolvedValue(page);
+
+    const { wrapper } = await mountSearchView("/?draft=false");
+
+    expect(searchRecords).toHaveBeenCalledWith(
+      expect.objectContaining({ draft: false }),
+    );
+    expect(wrapper.text()).toContain("Drafts: Hidden");
+    expect(wrapper.text()).not.toContain("No indexed records yet");
+  });
+
   it("gives the needs-approval tooltip activator an accessible name (S-03)", async () => {
     const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
     searchRecords.mockResolvedValue(page);

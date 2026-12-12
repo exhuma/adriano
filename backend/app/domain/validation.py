@@ -22,6 +22,11 @@ relationships: on an erratum they are validated, then dropped with the
 names another erratum needs the target's kind and is checked at read
 time (``erratum_target_is_erratum``).
 
+``draft`` marks a decision or an erratum as a draft. Only a YAML
+boolean is accepted; any other value yields ``bad_field_type`` and the
+record is treated as a draft (fail closed), so a typo never makes a
+draft decidable.
+
 Public API: :data:`KNOWN_FIELDS`, :data:`DECISION_FIELDS`,
 :data:`ERRATUM_FIELDS`, :data:`LEGACY_ERRATUM_FIELDS`,
 :class:`FieldValues`, :func:`parse_fields`.
@@ -37,9 +42,8 @@ from app.domain.errata import ErratumHeader
 from app.domain.issues import Issue, IssueCode, error, warning
 from app.domain.values import Links
 
-_COMMON_FIELDS = frozenset(
-    {"uuid", "title", "updates", "obsoletes", "deprecates", "signed-off-by"}
-)
+_LINK_FIELDS = frozenset({"updates", "obsoletes", "deprecates"})
+_COMMON_FIELDS = _LINK_FIELDS | {"uuid", "title", "draft", "signed-off-by"}
 
 #: Frontmatter fields understood on a decision.
 DECISION_FIELDS = _COMMON_FIELDS | {"decision-date"}
@@ -85,6 +89,8 @@ class FieldValues:
     :param links: Outbound links; empty when there is no valid UUID.
     :param legacy_signoff: Legacy ``signed-off-by`` entries.
     :param issues: Issues in a stable order.
+    :param draft: Whether the record is a draft (also when ``draft``
+        has an invalid value).
     """
 
     adr_uuid: uuid.UUID | None
@@ -94,6 +100,7 @@ class FieldValues:
     links: Links
     legacy_signoff: tuple[str, ...]
     issues: tuple[Issue, ...]
+    draft: bool = False
 
     @classmethod
     def empty(cls) -> FieldValues:
@@ -166,6 +173,22 @@ def _uuid_field(
         )
         return None
     return _single(data, "uuid", fv.parse_uuid, issues)
+
+
+def _draft(data: Mapping[str, object], issues: list[Issue]) -> bool:
+    """
+    Read the ``draft`` flag, failing closed on an invalid value.
+
+    :param data: Frontmatter fields.
+    :param issues: Issue list to append to.
+    :returns: The flag; ``False`` when absent, ``True`` when invalid.
+    """
+    if "draft" not in data:
+        return False
+    value, issue = fv.parse_flag(data["draft"], "draft")
+    if issue is not None:
+        issues.append(issue)
+    return True if value is None else value
 
 
 def _date_field(
@@ -431,6 +454,7 @@ def parse_fields(
     issues: list[Issue] = []
     adr_uuid = _uuid_field(data, issues)
     title = _single(data, "title", fv.parse_text, issues)
+    draft = _draft(data, issues)
     is_erratum = "erratum-for" in data
     if is_erratum:
         erratum = _erratum_header(data, issues)
@@ -458,4 +482,5 @@ def parse_fields(
         links=links if adr_uuid is not None else Links(),
         legacy_signoff=signoff,
         issues=tuple(issues),
+        draft=draft,
     )

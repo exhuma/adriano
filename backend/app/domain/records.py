@@ -14,6 +14,9 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   with :attr:`ParsedRecord.not_indexed_reasons`.
 - ``title`` -- optional; fallback to the first Markdown H1, then to the
   humanised filename slug (:attr:`ParsedRecord.title_source`).
+- ``draft`` -- optional YAML boolean (:attr:`ParsedRecord.draft`); a
+  draft cannot be decided and its links have no effect yet. Any other
+  value is an error and the record counts as a draft.
 - ``decision-date`` -- optional ``YYYY-MM-DD``. The filename date is
   never substituted silently: it is exposed as
   :attr:`ParsedRecord.inferred_date` and flagged by
@@ -105,6 +108,7 @@ class ParsedRecord:
     :param issues: Validation issues in a stable order.
     :param encoding_ok: ``False`` if the bytes were not valid UTF-8.
     :param erratum: Erratum content, ``None`` for a decision.
+    :param draft: Whether the record is a draft.
     """
 
     body: str
@@ -119,6 +123,7 @@ class ParsedRecord:
     issues: tuple[Issue, ...]
     encoding_ok: bool = True
     erratum: ErratumContent | None = None
+    draft: bool = False
 
     @property
     def record_kind(self) -> RecordKind:
@@ -311,4 +316,5 @@ def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
         issues=tuple(issues),
         encoding_ok=encoding_issue is None,
         erratum=erratum,
+        draft=parsed.draft,
     )

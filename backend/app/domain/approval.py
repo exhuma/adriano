@@ -6,6 +6,8 @@ passes only the decision events of one ADR; :func:`evaluate` then
 derives the state of the record's **current digest**. Rules, applied in
 this order (storage queries that filter by state must mirror them):
 
+0. the content is a draft -> ``draft`` (no approval needed, and nobody
+   can decide it; see :mod:`app.services.decisions`);
 1. no valid policy -> ``policy_missing`` (needs approval);
 2. policy ``required: false`` -> ``not_required`` (no approval needed);
 3. the latest event for the current digest is ``accepted`` ->
@@ -89,8 +91,9 @@ class DecisionEventView:
 
 
 class ApprovalStateCode(StrEnum):
-    """The six approval states of a record's current content."""
+    """The seven approval states of a record's current content."""
 
+    DRAFT = "draft"
     POLICY_MISSING = "policy_missing"
     NOT_REQUIRED = "not_required"
     ACCEPTED = "accepted"
@@ -138,6 +141,8 @@ def evaluate(
     identity_events: Iterable[DecisionEventView],
     current_digest: str,
     approvable: bool,
+    *,
+    draft: bool,
 ) -> ApprovalState:
     """
     Evaluate the approval state of a record's current digest.
@@ -148,8 +153,11 @@ def evaluate(
         UUID (any digest).
     :param current_digest: Digest string of the record's current content.
     :param approvable: Whether the content may be decided at all.
+    :param draft: Whether the content is a draft.
     :returns: The state; see the module docstring for the rules.
     """
+    if draft:
+        return ApprovalState(ApprovalStateCode.DRAFT, False)
     if policy is None:
         return ApprovalState(ApprovalStateCode.POLICY_MISSING, True)
     if not policy.required:

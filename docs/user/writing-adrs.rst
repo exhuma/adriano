@@ -97,6 +97,11 @@ obsoletes : optional
    Write it on the **newer** decision.
    The older decision then shows "This decision is obsolete".
 
+draft : optional
+   ``true`` while you are still writing the decision.
+   Nobody can accept or reject a draft, and its ``updates`` and
+   ``obsoletes`` have no effect yet; see `Drafts`_.
+
 Fields that Adriano does not know produce a warning, which usually
 points to a typo.
 
@@ -131,6 +136,40 @@ Complete example
 
    Services that need external exposure carry a small amount of
    extra generated code.
+
+Drafts
+------
+
+To push a decision before it is finished, add ``draft: true`` to its
+header:
+
+.. code-block:: markdown
+
+   ---
+   title: Add a REST gateway in front of gRPC services
+   uuid: 1790fef2-54d8-4191-84a1-3b7104c4940c
+   draft: true
+   obsoletes: [70cba06c-46f1-4000-a088-0fe467a12a2c]
+   ---
+
+While the flag is there:
+
+* The decision is labelled **Draft** everywhere.
+  Reviewers can read it but cannot accept or reject it,
+  and it is not listed under **Needs approval**.
+* Its ``updates`` and ``obsoletes`` are listed on both decisions,
+  marked "Draft — no effect yet".
+  The older decision keeps its status.
+
+When the text is ready for review, remove the line.
+The catalog picks up the change on its next read,
+and the decision then waits for review like any other.
+Reviewers decide the version without the flag.
+
+Write ``true`` or ``false``.
+A value that YAML does not read as true or false, such as ``"true"``
+in quotes or ``soon``, is an error,
+and the decision is treated as a draft until you fix it.
 
 Older files
 -----------
@@ -177,6 +216,11 @@ type : required
 section : optional
    Where the problem is, such as ``Consequences``.
    It also forms the title when you give none.
+
+draft : optional
+   ``true`` while you are still writing the erratum,
+   as for a decision (see `Drafts`_).
+   Nobody can verify or reject it until you remove the flag.
 
 reported-by : optional
    Who found the problem.

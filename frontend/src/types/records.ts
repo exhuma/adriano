@@ -72,6 +72,9 @@ export type RecordDetail = components["schemas"]["RecordDetailOut"];
 export type RecordTypeFilter = components["schemas"]["RecordTypeFilter"];
 /** Search result order: relevance, title A-Z, or recently changed. */
 export type SearchSort = components["schemas"]["SearchSort"];
+/** Search filter for drafts: show them with the rest (the default),
+ *  hide them, or show only drafts. */
+export type DraftFilter = "show" | "hide" | "only";
 
 /** Query parameters accepted by `GET /api/v1/records`. */
 export interface SearchParams {
@@ -87,6 +90,8 @@ export interface SearchParams {
   needs_approval?: boolean;
   /** Restrict to decisions (default), errata, or both. */
   record_type?: RecordTypeFilter;
+  /** `true`: only drafts; `false`: leave drafts out; omitted: both. */
+  draft?: boolean;
   /** Result order; omitted for the server default (see `SearchSort`). */
   sort?: SearchSort;
   /** 1-based page number. */

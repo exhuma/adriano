@@ -48,6 +48,7 @@ from app.storage.port import (
     MAX_PAGE_SIZE,
     CatalogStoreProvider,
     RecordState,
+    SearchFilters,
     SearchSort,
 )
 
@@ -102,6 +103,13 @@ def list_records(
             "or `all`. Combines with every other filter."
         ),
     ),
+    draft: bool | None = Query(
+        default=None,
+        description=(
+            "`true`: only drafts; `false`: leave drafts out; omitted: "
+            "both. Combines with every other filter."
+        ),
+    ),
     sort: SearchSort | None = Query(
         default=None,
         description=(
@@ -127,6 +135,7 @@ def list_records(
     :param state: Restrict to ``published`` or ``candidate``.
     :param needs_approval: Restrict to records that need approval.
     :param record_type: Decisions (default), errata, or both.
+    :param draft: Only drafts, no drafts, or both (omitted).
     :param sort: Result order, or omitted for the default.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
@@ -135,20 +144,22 @@ def list_records(
     :returns: The page.
     """
     policy, _status = _policy(runtime)
-    with provider.unit_of_work() as store:
-        page_result = search.search_records(
-            store,
-            query=q,
+    request = search.SearchRequest(
+        query=q,
+        filters=SearchFilters(
             source_id=source,
             project=project,
             kind=state,
-            page=page,
-            page_size=page_size,
-            policy=policy,
             needs_approval=needs_approval,
-            record_type=record_type,
-            sort=sort,
-        )
+            record_kind=record_type.record_kind,
+            draft=draft,
+        ),
+        page=page,
+        page_size=page_size,
+        sort=sort,
+    )
+    with provider.unit_of_work() as store:
+        page_result = search.search_records(store, request, policy=policy)
     return SearchPageOut.model_validate(page_result)
 
 

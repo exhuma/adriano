@@ -65,6 +65,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
         "decision_date": record.decision_date,
         "decision_date_inferred": record.decision_date_inferred,
         "record_kind": record.record_kind.value,
+        "draft": record.draft,
         "links": record.links.to_dict(),
         "rendered_html": record.rendered_html,
         "issues": [issue.to_dict() for issue in record.issues],
@@ -153,6 +154,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
         decision_date=row["decision_date"],
         decision_date_inferred=row["decision_date_inferred"],
         record_kind=RecordKind(row["record_kind"]),
+        draft=row["draft"],
         links=Links.from_dict(row["links"]),
         rendered_html=row["rendered_html"],
         issues=_issues(row["issues"]),
@@ -184,6 +186,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
         erratum=stored_erratum(row["erratum"]),
         updated_at=row["updated_at"],
         issues=_issues(row["issues"]),
+        draft=row["draft"],
     )
 
 
@@ -207,6 +210,7 @@ def search_item(row: RowMapping) -> SearchItem:
         decision_date=row["decision_date"],
         decision_date_inferred=row["decision_date_inferred"],
         issues=_issues(row["issues"]),
+        draft=row["draft"],
         approval_state=ApprovalStateCode(row["approval_state"]),
         corrects=Links.from_dict(row["links"]).corrects,
     )

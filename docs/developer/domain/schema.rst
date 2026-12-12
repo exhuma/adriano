@@ -57,6 +57,7 @@ Tables
        text digest FK
        text previous_digest FK
        text record_kind "decision or erratum"
+       boolean draft "draft: true in the header"
        jsonb links
        jsonb erratum "errata only"
        tsvector search

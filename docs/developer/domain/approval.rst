@@ -63,6 +63,7 @@ evaluated from all decision events of its ADR UUID.
 
    flowchart TD
      start(["record with current digest"])
+     d{"draft?"}
      p{"policy configured<br/>and valid?"}
      r{"policy required?"}
      e{"decision for this<br/>UUID and digest?"}
@@ -74,8 +75,11 @@ evaluated from all decision events of its ADR UUID.
      rj["rejected<br/>needs approval"]
      cs["changed_since_acceptance<br/>needs approval"]
      pe["pending<br/>needs approval"]
+     dr["draft<br/>no approval needed"]
 
-     start --> p
+     start --> d
+     d -- "yes" --> dr
+     d -- "no" --> p
      p -- "no" --> pm
      p -- "yes" --> r
      r -- "no" --> nr
@@ -87,11 +91,20 @@ evaluated from all decision events of its ADR UUID.
      o -- "yes" --> cs
      o -- "no" --> pe
 
-The "Needs approval" filter returns every state except ``accepted`` and
-``not_required``.
-:py:obj:`app.storage.postgres.search.approval_join` mirrors the same rules in
-SQL so the filter paginates correctly;
+The "Needs approval" filter returns every state except ``draft``,
+``accepted`` and ``not_required``.
+:py:obj:`app.storage.postgres.approval_sql.approval_join`
+mirrors the same rules in SQL so the filter paginates correctly;
 ``tests/storage/test_approval_parity.py`` keeps the two in step.
+
+A draft is content whose header says ``draft: true``
+(:doc:`/developer/decisions/0026-draft-flag`).
+The flag is read when the content is stored (``record.draft``),
+so the SQL rule is a ``CASE`` on that column.
+It wins over every other rule, also over a missing policy:
+nobody can decide a draft, so it never needs approval.
+Removing the flag changes the digest,
+and the content without it is evaluated by the usual rules.
 
 ``approvable`` does not change the state.
 A record with bad encoding shows ``pending``
@@ -153,15 +166,16 @@ and reason:
    (the optional ``ref`` query parameter picks a candidate; without it
    the published row is decided, or the newest candidate when there is
    no published row);
-2. the policy is configured, else 409 ``policy_missing``;
-3. the policy requires approval, else 409 ``approval_not_required``;
-4. the caller is eligible, else 403 ``not_eligible``;
-5. the record is approvable, else 409 ``not_approvable``;
-6. it is not a self-approval, else 403 ``self_approval``;
-7. ``expected_digest``, when sent, equals the current digest,
+2. the record is not a draft, else 409 ``draft``;
+3. the policy is configured, else 409 ``policy_missing``;
+4. the policy requires approval, else 409 ``approval_not_required``;
+5. the caller is eligible, else 403 ``not_eligible``;
+6. the record is approvable, else 409 ``not_approvable``;
+7. it is not a self-approval, else 403 ``self_approval``;
+8. ``expected_digest``, when sent, equals the current digest,
    else 409 ``digest_changed`` (a reviewer never decides content they
    did not see);
-8. no decision exists yet for this UUID and digest,
+9. no decision exists yet for this UUID and digest,
    else 409 ``already_decided``.
 
 The event is appended with ``ON CONFLICT DO NOTHING`` against
