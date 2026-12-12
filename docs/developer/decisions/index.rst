@@ -40,3 +40,4 @@ the status line then says which entry supersedes it.
    0023-uuid-is-the-only-identity
    0024-not-indexed-list
    0025-project-problems-stay-local
+   0026-draft-flag

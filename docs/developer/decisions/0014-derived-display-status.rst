@@ -1,7 +1,8 @@
 0014: Derive display status from links
 ======================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0026-draft-flag`.
+   The links of a draft do not change the display status.
 :Date: 2026-10-19
 
 Context
