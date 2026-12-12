@@ -16,8 +16,10 @@
  * fact once -- the dedicated `ErrataSection` already covers the
  * detail), and the erratum-for notice no longer repeats its own
  * approval-state chip, which the sidebar and the Approval card
- * already show (R-11). Purely presentational: the parent computes
- * every prop from the loaded record detail.
+ * already show (R-11). A draft gets its own notice first: its links
+ * have no effect and nobody can decide it until its author removes
+ * the draft flag. Purely presentational: the parent computes every
+ * prop from the loaded record detail.
  * both notices' `router-link`s had no colour
  * class, so each rendered in the browser's own link colour instead
  * of the theme (4.14:1 in dark). `text-primary` fixes both; it stays
@@ -31,13 +33,17 @@ import type { DisplayStatus, ErratumForOut, InboundLinkOut } from "@/types/recor
 import { recordPath } from "@/utils/recordPaths";
 
 const props = defineProps<{
+  /** Whether the record is a draft (`draft: true` in its header);
+   *  shows the draft notice. */
+  draft: boolean;
   /** The record's derived lifecycle status, from inbound links;
    *  picks which lifecycle notice, if any, to show. */
   status: DisplayStatus;
-  /** Inbound `obsoleted_by` links, used when `status` is
-   *  `"obsoleted"`. */
+  /** Inbound `obsoleted_by` links that take effect (none from a
+   *  draft), used when `status` is `"obsoleted"`. */
   obsoletedBy: InboundLinkOut[];
-  /** Inbound `updated_by` links, used when `status` is `"updated"`. */
+  /** Inbound `updated_by` links that take effect (none from a
+   *  draft), used when `status` is `"updated"`. */
   updatedBy: InboundLinkOut[];
   /** The decision this record corrects, when it is itself an
    *  erratum; `null` for an ordinary decision. */
@@ -67,6 +73,17 @@ const lifecycleNotice = computed(() => {
 </script>
 
 <template>
+  <v-alert
+    v-if="draft"
+    type="info"
+    variant="tonal"
+    icon="mdi-file-document-edit-outline"
+    class="mb-3"
+  >
+    This is a draft. Its links have no effect yet, and nobody can decide
+    it until its author removes "draft: true" from its header.
+  </v-alert>
+
   <v-alert
     v-if="lifecycleNotice"
     type="warning"

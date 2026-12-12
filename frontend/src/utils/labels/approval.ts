@@ -20,7 +20,11 @@ import type {
 } from "@/types/records";
 
 import { erratumStatusLabel } from "./errata";
-import { BLOCKED_EXPLANATION, BLOCKED_STATUS_LABEL } from "./shared";
+import {
+  BLOCKED_EXPLANATION,
+  BLOCKED_STATUS_LABEL,
+  DRAFT_STATUS_LABEL,
+} from "./shared";
 import type { StatusLabel } from "./shared";
 
 /**
@@ -36,6 +40,8 @@ export function approvalStateLabel(
   kind: RecordState,
 ): StatusLabel {
   switch (state) {
+    case "draft":
+      return DRAFT_STATUS_LABEL;
     case "accepted":
       return kind === "candidate"
         ? {
@@ -82,7 +88,8 @@ export function approvalStateLabel(
  * reviewer delay. When the content itself cannot be decided (a content
  * problem, not a policy or reviewer one -- R-02), this overrides the
  * ordinary "Awaiting review" wording, matching the "Blocked" chip
- * from {@link approvalDisplayLabel}.
+ * from {@link approvalDisplayLabel}. A draft overrides both: nothing
+ * else matters until its author removes the draft flag.
  *
  * :param state: Approval state of the record's current content.
  * :param policyStatus: Configuration status of the global policy.
@@ -97,6 +104,13 @@ export function approvalStateExplanation(
   recordKind: RecordKind = "decision",
   approvable = true,
 ): string {
+  if (state === "draft") {
+    return recordKind === "erratum"
+      ? "This erratum is a draft: it can't be verified or rejected " +
+        "until its author removes \"draft: true\" from its header."
+      : "This is a draft: it can't be accepted or rejected until its " +
+        "author removes \"draft: true\" from its header.";
+  }
   if (!approvable) {
     return BLOCKED_EXPLANATION;
   }
@@ -186,7 +200,8 @@ export function divergenceLabel(kind: DivergenceKind): StatusLabel {
 /**
  * Describe a record's approval state for display, overriding to the
  * neutral "Blocked" status whenever the content itself cannot be
- * decided (R-02). This is the single place a record's approval chip
+ * decided (R-02), unless it is a draft: "Draft" wins, as it does on
+ * the backend. This is the single place a record's approval chip
  * is derived on the record page (the sidebar summary card, the
  * approval card, the siblings card, the divergence banner's
  * competing candidates and each erratum entry -- every payload
@@ -214,7 +229,7 @@ export function approvalDisplayLabel(
   recordKind: RecordKind = "decision",
   ref?: string,
 ): StatusLabel {
-  if (!approval.approvable) {
+  if (approval.state !== "draft" && !approval.approvable) {
     return BLOCKED_STATUS_LABEL;
   }
   return recordKind === "erratum"
@@ -259,6 +274,9 @@ export function decideBlockedLabel(
     already_decided:
       "This exact content was already decided and can't be decided again.",
     anonymous: "Sign in as a reviewer to decide this.",
+    draft:
+      "This is a draft: it can't be decided until its author removes " +
+      "the draft flag.",
   };
   return messages[code] ?? null;
 }

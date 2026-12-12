@@ -15,6 +15,8 @@ import {
 } from "@/utils/labels";
 import type { ApprovalStateCode, ErrataSummaryOut } from "@/types/records";
 
+import { ALL_APPROVAL_STATES } from "./approvalStates";
+
 function errataSummary(
   overrides: Partial<ErrataSummaryOut> = {},
 ): ErrataSummaryOut {
@@ -25,6 +27,7 @@ function errataSummary(
     rejected: 0,
     changed: 0,
     proposed: 0,
+    draft: 0,
     ...overrides,
   };
 }
@@ -54,6 +57,20 @@ describe("erratumStatusLabel", () => {
   it("falls back to a plain 'Proposed' suffix without a ref", () => {
     const label = erratumStatusLabel("pending", "candidate");
     expect(label.text).toBe("Reported — Proposed");
+  });
+
+  it.each(ALL_APPROVAL_STATES)(
+    "has its own label for every approval state: %s",
+    (state) => {
+      expect(erratumStatusLabel(state, "published").text).not.toBe(state);
+    },
+  );
+
+  it("labels a proposed draft erratum, also for assistive tech", () => {
+    const label = erratumStatusLabel("draft", "candidate", "feature-x");
+
+    expect(label.text).toBe("Draft — Proposed (ref feature-x)");
+    expect(label.ariaLabel).toContain("Proposed (ref feature-x)");
   });
 });
 
@@ -108,6 +125,12 @@ describe("errataHeaderLinkText", () => {
       "1 erratum",
     );
   });
+
+  it("falls back to the draft count when there are only drafts", () => {
+    expect(errataHeaderLinkText(errataSummary({ draft: 2 }))).toBe(
+      "2 draft errata",
+    );
+  });
 });
 
 describe("errataHeadingText", () => {
@@ -122,5 +145,10 @@ describe("errataHeadingText", () => {
 
   it("joins both halves when both counts are positive", () => {
     expect(errataHeadingText(1, 1)).toBe("Errata — 1 erratum · 1 proposed");
+  });
+
+  it("counts drafts apart, and only when there are some", () => {
+    expect(errataHeadingText(1, 0, 2)).toBe("Errata — 1 erratum · 2 draft");
+    expect(errataHeadingText(0, 0, 1)).toBe("Errata — 1 draft");
   });
 });

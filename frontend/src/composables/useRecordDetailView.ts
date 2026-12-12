@@ -9,7 +9,7 @@ import { computed, type Ref } from "vue";
 
 import { ApiError } from "@/api";
 import type { DecisionAction } from "@/types/approval";
-import type { RecordDetail } from "@/types/records";
+import type { InboundLinkOut, RecordDetail } from "@/types/records";
 import { forbiddenText, isForbidden } from "@/utils/apiErrors";
 import { hasComparableRevision } from "@/utils/diff";
 import { freshnessBannerText, provenanceText } from "@/utils/freshness";
@@ -210,21 +210,26 @@ export function useRecordDetailView(
     return erratum?.section ? `Section: ${erratum.section}` : null;
   });
 
-  const obsoletedByLinks = computed(() =>
-    detail.value
-      ? detail.value.inbound_links.filter((link) => link.link_type === "obsoleted_by")
-      : [],
-  );
+  /** The inbound links of one type that take effect: a draft's link
+   *  does not change the status, so the lifecycle notice leaves it
+   *  out. */
+  function effectiveLinks(type: InboundLinkOut["link_type"]): InboundLinkOut[] {
+    return detail.value
+      ? detail.value.inbound_links.filter(
+          (link) => link.link_type === type && !link.draft,
+        )
+      : [];
+  }
 
-  const updatedByLinks = computed(() =>
-    detail.value
-      ? detail.value.inbound_links.filter((link) => link.link_type === "updated_by")
-      : [],
-  );
+  const obsoletedByLinks = computed(() => effectiveLinks("obsoleted_by"));
 
-  /** The link type the lifecycle notice currently states, matching
-   *  `RecordStatusBanners`' own priority (obsoleted over updated),
-   *  or `null` when no notice shows. */
+  const updatedByLinks = computed(() => effectiveLinks("updated_by"));
+
+  /** The inbound links for the sidebar's "Referenced by" card: every
+   *  link except those of the type the lifecycle notice currently
+   *  states (matching `RecordStatusBanners`' own priority, obsoleted
+   *  over updated). A draft's links stay, since the notice never
+   *  lists them. */
   const sidebarInboundLinks = computed(() => {
     if (!detail.value) {
       return [];
@@ -236,7 +241,7 @@ export function useRecordDetailView(
           ? "updated_by"
           : null;
     return detail.value.inbound_links.filter(
-      (link) => link.link_type !== statedType,
+      (link) => link.draft || link.link_type !== statedType,
     );
   });
 

@@ -126,10 +126,12 @@ const blockedDetails = computed(() =>
  * state explanation paragraph (`approvalStateExplanation`) already
  * renders the exact same "can't be decided until its problems are
  * fixed" sentence for that code, so showing it again would say the
- * same thing twice (P11-R-07).
+ * same thing twice (P11-R-07). The same holds for `draft`, whose
+ * explanation already says the draft flag must go first.
  */
 const showBlockedReason = computed(
-  () => blockedCode.value !== "not_approvable",
+  () =>
+    blockedCode.value !== "not_approvable" && blockedCode.value !== "draft",
 );
 </script>
 

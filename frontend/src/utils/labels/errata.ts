@@ -12,6 +12,7 @@ import type {
   RecordState,
 } from "@/types/records";
 
+import { DRAFT_STATUS_LABEL } from "./shared";
 import type { StatusLabel } from "./shared";
 
 /**
@@ -33,6 +34,8 @@ export function erratumStatusLabel(
 ): StatusLabel {
   const base = ((): StatusLabel => {
     switch (state) {
+      case "draft":
+        return DRAFT_STATUS_LABEL;
       case "pending":
       case "policy_missing":
         return {
@@ -67,7 +70,11 @@ export function erratumStatusLabel(
     return base;
   }
   const proposed = ref ? `Proposed (ref ${ref})` : "Proposed";
-  return { ...base, text: `${base.text} — ${proposed}` };
+  const label = { ...base, text: `${base.text} — ${proposed}` };
+  if (base.ariaLabel) {
+    label.ariaLabel = `${base.ariaLabel} — ${proposed}`;
+  }
+  return label;
 }
 
 /**
@@ -106,12 +113,12 @@ export function pluralizeErrata(count: number): string {
  * sentence "has N errata" banner with a short link (R-04: say each
  * fact once -- the dedicated `ErrataSection` already covers the
  * detail). Counts published errata when any are published; falls
- * back to the proposed count when nothing is published yet, so the
- * link never reads "0 errata".
+ * back to the proposed count when nothing is published yet, then to
+ * the draft count, so the link never reads "0 errata".
  *
  * :param summary: Errata counts for this decision.
  * :returns: The count phrase, or `null` when there are no errata at
- *     all (published or proposed).
+ *     all (published, proposed or draft).
  */
 export function errataHeaderLinkText(summary: ErrataSummaryOut): string | null {
   if (summary.total > 0) {
@@ -120,28 +127,40 @@ export function errataHeaderLinkText(summary: ErrataSummaryOut): string | null {
   if (summary.proposed > 0) {
     return `${summary.proposed} proposed ${pluralizeErrata(summary.proposed)}`;
   }
+  if (summary.draft > 0) {
+    return `${summary.draft} draft ${pluralizeErrata(summary.draft)}`;
+  }
   return null;
 }
 
 /**
  * The errata section's heading text (e.g. "Errata — 2 errata ·
- * 1 proposed", or "Errata — 1 proposed" when nothing is published
- * yet). Never renders a bare "(0)" count (R-13): each half of the
- * heading is omitted entirely, rather than shown as zero, when that
- * half's count is zero.
+ * 1 proposed · 1 draft", or "Errata — 1 proposed" when nothing is
+ * published yet). Never renders a bare "(0)" count (R-13): each part
+ * of the heading is omitted entirely, rather than shown as zero, when
+ * that part's count is zero.
  *
- * :param published: Count of published errata.
- * :param proposed: Count of proposed (candidate) errata.
+ * :param published: Count of published errata that are not drafts.
+ * :param proposed: Count of proposed (candidate) errata that are not
+ *     drafts.
+ * :param drafts: Count of draft errata, published or proposed.
  * :returns: The heading text. The caller only renders it when at
- *     least one of the two counts is positive.
+ *     least one of the counts is positive.
  */
-export function errataHeadingText(published: number, proposed: number): string {
+export function errataHeadingText(
+  published: number,
+  proposed: number,
+  drafts = 0,
+): string {
   const parts: string[] = [];
   if (published > 0) {
     parts.push(`${published} ${pluralizeErrata(published)}`);
   }
   if (proposed > 0) {
     parts.push(`${proposed} proposed`);
+  }
+  if (drafts > 0) {
+    parts.push(`${drafts} draft`);
   }
   return `Errata — ${parts.join(" · ")}`;
 }

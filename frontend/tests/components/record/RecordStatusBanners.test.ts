@@ -16,6 +16,7 @@ import RecordStatusBanners from "@/components/record/RecordStatusBanners.vue";
 import type { DisplayStatus, ErratumForOut, InboundLinkOut } from "@/types/records";
 
 async function mountBanners(props: {
+  draft?: boolean;
   status?: DisplayStatus;
   obsoletedBy?: InboundLinkOut[];
   updatedBy?: InboundLinkOut[];
@@ -35,6 +36,7 @@ async function mountBanners(props: {
   await router.push("/");
   const wrapper = mount(RecordStatusBanners, {
     props: {
+      draft: props.draft ?? false,
       status: props.status ?? "active",
       obsoletedBy: props.obsoletedBy ?? [],
       updatedBy: props.updatedBy ?? [],
@@ -56,7 +58,7 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC" },
+        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
     });
 
@@ -71,7 +73,7 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "updated",
       updatedBy: [
-        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2" },
+        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
@@ -84,10 +86,10 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC" },
+        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
       updatedBy: [
-        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2" },
+        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
@@ -125,5 +127,14 @@ describe("RecordStatusBanners", () => {
     expect(wrapper.text()).not.toContain("33333333-3333-3333-3333-333333333333");
     const code = wrapper.find("code");
     expect(code.attributes("title")).toBe("33333333-3333-3333-3333-333333333333");
+  });
+
+  it("shows the draft notice only for a draft", async () => {
+    const draft = await mountBanners({ draft: true });
+    const final = await mountBanners({ draft: false });
+
+    expect(draft.text()).toContain("This is a draft.");
+    expect(draft.text()).toContain('"draft: true"');
+    expect(final.text()).not.toContain("draft");
   });
 });

@@ -50,6 +50,7 @@ function baseDetail(): RecordDetail {
       decision_date_inferred: false,
       kind: "candidate",
       record_kind: "decision",
+      draft: false,
       title: "Use PostgreSQL",
       title_source: "frontmatter",
       digest: "sha256-v1:abc",
@@ -82,6 +83,7 @@ function baseDetail(): RecordDetail {
       rejected: 0,
       changed: 0,
       proposed: 0,
+      draft: 0,
     },
     erratum: null,
     erratum_for: null,
@@ -346,7 +348,7 @@ describe("RecordView status banners and layout", () => {
     const detail = baseDetail();
     detail.status = "obsoleted";
     detail.inbound_links = [
-      { link_type: "obsoleted_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC" },
+      { link_type: "obsoleted_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC", draft: false },
     ];
     getRecord.mockResolvedValue(detail);
 
@@ -365,11 +367,13 @@ describe("RecordView status banners and layout", () => {
         link_type: "obsoleted_by",
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Use gRPC",
+        draft: false,
       },
       {
         link_type: "updated_by",
         source_uuid: "44444444-4444-4444-4444-444444444444",
         source_title: "Use PostgreSQL v2",
+        draft: false,
       },
     ];
     getRecord.mockResolvedValue(detail);
@@ -392,7 +396,7 @@ describe("RecordView status banners and layout", () => {
     const detail = baseDetail();
     detail.status = "updated";
     detail.inbound_links = [
-      { link_type: "updated_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2" },
+      { link_type: "updated_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2", draft: false },
     ];
     getRecord.mockResolvedValue(detail);
 
@@ -411,6 +415,7 @@ describe("RecordView status banners and layout", () => {
       rejected: 0,
       changed: 0,
       proposed: 0,
+      draft: 0,
     };
     detail.errata = [
       {

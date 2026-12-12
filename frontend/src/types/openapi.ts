@@ -209,6 +209,7 @@ export interface paths {
          *     :param state: Restrict to ``published`` or ``candidate``.
          *     :param needs_approval: Restrict to records that need approval.
          *     :param record_type: Decisions (default), errata, or both.
+         *     :param draft: Only drafts, no drafts, or both (omitted).
          *     :param sort: Result order, or omitted for the default.
          *     :param page: 1-based page number.
          *     :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
@@ -637,10 +638,10 @@ export interface components {
         };
         /**
          * ApprovalStateCode
-         * @description The six approval states of a record's current content.
+         * @description The seven approval states of a record's current content.
          * @enum {string}
          */
-        ApprovalStateCode: "policy_missing" | "not_required" | "accepted" | "rejected" | "changed_since_acceptance" | "pending";
+        ApprovalStateCode: "draft" | "policy_missing" | "not_required" | "accepted" | "rejected" | "changed_since_acceptance" | "pending";
         /**
          * CandidateResultOut
          * @description Outcome of ``PUT``/``POST /api/v1/candidates``.
@@ -860,7 +861,8 @@ export interface components {
          *
          *     ``total``/``verified``/``reported``/``rejected``/``changed`` count
          *     published errata only (``not_required`` counts as verified);
-         *     ``proposed`` counts candidate errata.
+         *     ``proposed`` counts candidate errata; ``draft`` counts draft errata,
+         *     published or proposed, which are in none of the other counts.
          */
         ErrataSummaryOut: {
             /** Total */
@@ -875,6 +877,8 @@ export interface components {
             changed: number;
             /** Proposed */
             proposed: number;
+            /** Draft */
+            draft: number;
         };
         /**
          * ErratumContentOut
@@ -917,8 +921,9 @@ export interface components {
          *     ``approval_state`` is the erratum's own state: ``pending`` /
          *     ``policy_missing`` = reported, ``accepted`` = verified,
          *     ``rejected``, ``changed_since_acceptance``; ``not_required`` means
-         *     no review is required. ``has_content`` is false (and the content
-         *     fields empty) for a row stored before erratum content was.
+         *     no review is required; ``draft`` means it is still being written.
+         *     ``has_content`` is false (and the content fields empty) for a row
+         *     stored before erratum content was.
          */
         ErratumOut: {
             /**
@@ -1022,6 +1027,9 @@ export interface components {
         /**
          * InboundLinkOut
          * @description A link from another record to the one being viewed.
+         *
+         *     ``draft`` is true when the linking record is a draft: the link is
+         *     listed but does not change ``status`` yet.
          */
         InboundLinkOut: {
             link_type: components["schemas"]["InboundType"];
@@ -1032,6 +1040,8 @@ export interface components {
             source_uuid: string;
             /** Source Title */
             source_title: string;
+            /** Draft */
+            draft: boolean;
         };
         /**
          * InboundType
@@ -1121,6 +1131,8 @@ export interface components {
             decision_date_inferred: boolean;
             kind: components["schemas"]["RecordState"];
             record_kind: components["schemas"]["RecordKind"];
+            /** Draft */
+            draft: boolean;
             /** Title */
             title: string;
             title_source: components["schemas"]["TitleSource"];
@@ -1744,6 +1756,8 @@ export interface operations {
                 needs_approval?: boolean;
                 /** @description Which records to return: `decision` (default), `erratum`, or `all`. Combines with every other filter. */
                 record_type?: components["schemas"]["RecordTypeFilter"];
+                /** @description `true`: only drafts; `false`: leave drafts out; omitted: both. Combines with every other filter. */
+                draft?: boolean | null;
                 /** @description Result order: `relevance` (text rank, best first), `title` (A-Z) or `recent` (content last changed, newest first). Default: `relevance` when `q` is set, else `title`; `relevance` without `q` falls back to `title`. Ties are broken by title, then UUID, state and ref. */
                 sort?: components["schemas"]["SearchSort"] | null;
                 page?: number;

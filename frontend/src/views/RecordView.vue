@@ -251,6 +251,7 @@ async function onDigestChanged(): Promise<void> {
       </v-snackbar>
 
       <RecordStatusBanners
+        :draft="detail.metadata.draft"
         :status="detail.status"
         :obsoleted-by="obsoletedByLinks"
         :updated-by="updatedByLinks"
@@ -329,6 +330,7 @@ async function onDigestChanged(): Promise<void> {
             :provenance="detail.provenance"
             :freshness="detail.freshness"
             :outbound-links="detail.outbound_links"
+            :draft="detail.metadata.draft"
             :inbound-links="sidebarInboundLinks"
             :siblings="detail.siblings"
             :legacy-signoff-entries="detail.legacy_signoff_unverified"

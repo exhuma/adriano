@@ -75,6 +75,7 @@ function baseProps(): SidebarProps {
         link_type: "updated_by",
         source_uuid: "ddd",
         source_title: "Use PostgreSQL v2",
+        draft: false,
       },
     ],
     siblings: [
@@ -94,6 +95,7 @@ function baseProps(): SidebarProps {
       },
     ],
     legacySignoffEntries: ["Jane Doe <jane@example.com>"],
+    draft: false,
   };
 }
 

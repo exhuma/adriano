@@ -91,6 +91,29 @@ describe("ErrataSection", () => {
     expect(html.indexOf("Proposed errata")).toBeLessThan(html.indexOf("bbbbbbbb"));
   });
 
+  it("groups draft errata apart, published or proposed", async () => {
+    const final = erratum({ adr_uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" });
+    const draft = erratum({
+      adr_uuid: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      approval_state: "draft",
+    });
+    const proposal = erratum({
+      adr_uuid: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      kind: "candidate",
+      ref: "feature-x",
+      approval_state: "draft",
+    });
+    const wrapper = await mountSection([final, draft, proposal]);
+
+    expect(wrapper.find("h2").text()).toBe("Errata — 1 erratum · 2 draft");
+    expect(wrapper.text()).not.toContain("Proposed errata");
+    const html = wrapper.html();
+    const group = html.indexOf("Draft errata");
+    expect(html.indexOf("aaaaaaaa")).toBeLessThan(group);
+    expect(group).toBeLessThan(html.indexOf("cccccccc"));
+    expect(group).toBeLessThan(html.indexOf("dddddddd"));
+  });
+
   it("shows status and type chips for each erratum", async () => {
     const wrapper = await mountSection([erratum({ approval_state: "accepted", type: "editorial" })]);
 

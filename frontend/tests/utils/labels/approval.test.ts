@@ -22,6 +22,8 @@ import type {
 } from "@/types/approval";
 import type { ApprovalStateCode } from "@/types/records";
 
+import { ALL_APPROVAL_STATES } from "./approvalStates";
+
 describe("approvalStateLabel", () => {
   it("distinguishes accepted candidates from accepted published " +
     "records", () => {
@@ -198,6 +200,7 @@ describe("decideBlockedLabel", () => {
     "self_approval",
     "already_decided",
     "anonymous",
+    "draft",
   ];
 
   it.each(codes)("gives a non-empty message for every code: %s", (code) => {
@@ -261,5 +264,47 @@ describe("approvalDisplayLabel", () => {
       "erratum",
     );
     expect(label.text).toBe("Blocked");
+  });
+});
+
+describe("drafts", () => {
+  it.each(ALL_APPROVAL_STATES)(
+    "every approval state has its own label and explanation: %s",
+    (state) => {
+      expect(approvalStateLabel(state, "published").text).not.toBe(state);
+      expect(approvalStateExplanation(state, "configured")).not.toBe("");
+      expect(
+        approvalStateExplanation(state, "configured", "erratum"),
+      ).not.toBe("");
+    },
+  );
+
+  it("labels a draft as a neutral 'Draft'", () => {
+    const label = approvalStateLabel("draft", "candidate");
+
+    expect(label.text).toBe("Draft");
+    expect(label.color).toBeUndefined();
+  });
+
+  it("shows 'Draft', not 'Blocked', for a draft that is not approvable", () => {
+    const label = approvalDisplayLabel(
+      { state: "draft", approvable: false },
+      "published",
+    );
+
+    expect(label.text).toBe("Draft");
+  });
+
+  it("explains that the draft flag must go first, whatever else holds", () => {
+    const decision = approvalStateExplanation("draft", "missing", "decision", false);
+    const erratum = approvalStateExplanation("draft", "configured", "erratum");
+
+    expect(decision).toContain("accepted or rejected");
+    expect(decision).toContain('"draft: true"');
+    expect(erratum).toContain("verified or rejected");
+  });
+
+  it("gives the 'draft' blocker a message", () => {
+    expect(decideBlockedLabel("draft")).toContain("draft");
   });
 });
