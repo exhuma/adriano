@@ -1,0 +1,148 @@
+"""
+Tests for deciding drafts (``draft: true`` in the header).
+
+A draft answers 409 ``draft`` whatever else holds, and its detail page
+says why the caller cannot decide it. Removing the flag gives content
+with a new digest that can be decided.
+"""
+
+import uuid
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.storage.postgres.store import PostgresStoreProvider
+from tests.routers.approval.support import (
+    ClientFactory,
+    adr_text,
+    as_user,
+    candidate,
+    decide,
+    push,
+)
+from tests.routers.conftest import adr, seed
+
+_DRAFT = "draft: true\n"
+
+
+def _draft_text(adr_uuid: uuid.UUID) -> str:
+    """Render a draft ADR document."""
+    return adr_text(adr_uuid).replace("---\n", f"---\n{_DRAFT}", 1)
+
+
+def _push_draft(client: TestClient) -> str:
+    """Push a draft candidate and return its UUID."""
+    adr_uuid = uuid.uuid4()
+    body = candidate(adr_uuid, content=_draft_text(adr_uuid))
+    response = push(client, body)
+    assert response.status_code == 201, response.text
+    return str(adr_uuid)
+
+
+def _approval(client: TestClient, record_id: str) -> dict[str, object]:
+    """Read the approval block of a record's detail."""
+    return client.get(f"/api/v1/records/{record_id}").json()["approval"]
+
+
+def test_draft_candidate_cannot_be_accepted(
+    client: TestClient, router_settings: Settings
+) -> None:
+    """Ensure accepting a draft candidate answers 409 ``draft``."""
+    record_id = _push_draft(client)
+    as_user(client)
+
+    response = decide(client, record_id)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "draft"
+
+
+def test_draft_candidate_cannot_be_rejected(
+    client: TestClient, router_settings: Settings
+) -> None:
+    """Ensure rejecting a draft candidate answers 409 ``draft``."""
+    record_id = _push_draft(client)
+    as_user(client)
+
+    response = decide(client, record_id, "rejected")
+
+    assert response.json()["code"] == "draft"
+
+
+def test_detail_explains_why_a_draft_cannot_be_decided(
+    client: TestClient, router_settings: Settings
+) -> None:
+    """Ensure the detail page blocks a reviewer with the ``draft`` code."""
+    record_id = _push_draft(client)
+    as_user(client)
+
+    approval = _approval(client, record_id)
+
+    assert (approval["can_decide"], approval["decide_blocked_code"]) == (
+        False,
+        "draft",
+    )
+
+
+def test_published_draft_cannot_be_decided(
+    client: TestClient,
+    provider: PostgresStoreProvider,
+    router_settings: Settings,
+) -> None:
+    """Ensure a polled (published) draft answers 409 ``draft``."""
+    with provider.lock_registration("central") as store:
+        record_id = seed(store, content=adr(uuid.uuid4(), extra=_DRAFT))
+    as_user(client)
+
+    response = decide(client, str(record_id))
+
+    assert response.json()["code"] == "draft"
+
+
+def test_draft_erratum_cannot_be_decided(
+    client: TestClient,
+    provider: PostgresStoreProvider,
+    router_settings: Settings,
+) -> None:
+    """Ensure a draft erratum answers 409 ``draft``."""
+    target = uuid.uuid4()
+    extra = f"erratum-for: {target}\ntype: editorial\n{_DRAFT}"
+    with provider.lock_registration("central") as store:
+        seed(store, content=adr(target))
+        record_id = seed(
+            store,
+            path="doc/decisions/errata/2024-01-02-fix.md",
+            content=adr(uuid.uuid4(), extra=extra, body="## Corrected text"),
+        )
+    as_user(client)
+
+    response = decide(client, str(record_id))
+
+    assert response.json()["code"] == "draft"
+
+
+def test_draft_is_refused_before_the_policy_is_checked(
+    make_client: ClientFactory,
+) -> None:
+    """Ensure ``draft`` wins over ``policy_missing``."""
+    client = make_client(None)
+    record_id = _push_draft(client)
+    as_user(client)
+
+    response = decide(client, record_id)
+
+    assert response.json()["code"] == "draft"
+
+
+def test_removing_the_flag_makes_the_content_decidable(
+    client: TestClient, router_settings: Settings
+) -> None:
+    """Ensure the content without the flag can be accepted."""
+    record_id = _push_draft(client)
+    final = candidate(uuid.UUID(record_id))
+    assert push(client, final).status_code == 200
+    as_user(client)
+
+    response = decide(client, record_id)
+
+    assert response.status_code == 201

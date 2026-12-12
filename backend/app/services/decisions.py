@@ -9,21 +9,23 @@ event id and timestamp. Checks, in this order (the same rules give the detail
 page's ``can_decide`` through :func:`decision_blocker`):
 
 1. the record exists -> else 404 ``record_not_found``;
-2. the approval policy is configured -> else 409 ``policy_missing``;
-3. the policy requires approval -> else 409 ``approval_not_required``;
-4. the caller is a policy reviewer (``issuer|subject`` or a role) ->
+2. the content is not a draft (``draft: true``, or an invalid
+   ``draft`` value) -> else 409 ``draft``;
+3. the approval policy is configured -> else 409 ``policy_missing``;
+4. the policy requires approval -> else 409 ``approval_not_required``;
+5. the caller is a policy reviewer (``issuer|subject`` or a role) ->
    else 403 ``not_eligible``;
-5. the content is approvable (valid UTF-8) -> else 409
+6. the content is approvable (valid UTF-8) -> else 409
    ``not_approvable``;
-6. not a self-approval (when the policy disallows it) -> else 403
+7. not a self-approval (when the policy disallows it) -> else 403
    ``self_approval``. Self-approval means the reviewer's verified
    email equals the record ``author`` (case-insensitive), or the author
    equals the reviewer's ``issuer|subject`` exactly. Records without an
    author (polled filesystem/GitLab rows) cannot be detected;
-7. ``expected_digest``, when sent, equals the current digest -> else
+8. ``expected_digest``, when sent, equals the current digest -> else
    409 ``digest_changed`` (the reviewer never decides content they did
    not see);
-8. no decision exists for (UUID, digest) -> else 409
+9. no decision exists for (UUID, digest) -> else 409
    ``already_decided`` (also on a concurrent race, through the unique
    constraint).
 
@@ -160,10 +162,19 @@ def _is_self(policy: Policy, reviewer: Reviewer, author: str | None) -> bool:
     return author.strip() == principal(reviewer.issuer, reviewer.subject)
 
 
+_DRAFT_BLOCKER = DecisionBlocker(
+    code="draft",
+    message="this content is a draft; a draft cannot be accepted or rejected",
+    hint="the author removes `draft: true` from the header when the "
+    "content is ready for review; the change is picked up on the next "
+    "poll or push",
+)
+
+
 def _policy_blocker(
     policy_config: PolicyConfig | None, reviewer: Reviewer
 ) -> DecisionBlocker | None:
-    """Apply checks 2-4 of the module docstring."""
+    """Apply checks 3-5 of the module docstring."""
     policy = policy_config.policy if policy_config is not None else None
     if policy_config is None or policy is None:
         return DecisionBlocker(
@@ -203,7 +214,7 @@ def _content_blocker(
     reviewer: Reviewer,
     expected_digest: str | None,
 ) -> DecisionBlocker | None:
-    """Apply checks 5-8 of the module docstring."""
+    """Apply checks 6-9 of the module docstring."""
     reason = approval_blocker(record)
     if reason is not None:
         return DecisionBlocker(
@@ -254,6 +265,8 @@ def decision_blocker(
     :param expected_digest: Digest the caller saw, if sent.
     :returns: The first failing check (module docstring), or ``None``.
     """
+    if record.draft:
+        return _DRAFT_BLOCKER
     blocker = _policy_blocker(policy_config, reviewer)
     if blocker is not None or policy_config is None:
         return blocker
@@ -298,8 +311,9 @@ def record_decision(
     :returns: The stored event.
     :raises NotFoundError: ``record_not_found``.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
-    :raises ConflictError: ``policy_missing``, ``approval_not_required``,
-        ``not_approvable``, ``digest_changed``, ``already_decided``.
+    :raises ConflictError: ``draft``, ``policy_missing``,
+        ``approval_not_required``, ``not_approvable``,
+        ``digest_changed``, ``already_decided``.
     """
     with provider.unit_of_work() as store:
         record = find_record(store, address)
