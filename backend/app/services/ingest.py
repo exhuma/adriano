@@ -228,6 +228,7 @@ def _record(
         decision_date=parsed.display_date,
         decision_date_inferred=parsed.decision_date_inferred,
         record_kind=parsed.record_kind,
+        draft=parsed.draft,
         links=parsed.links,
         rendered_html=render_markdown(parsed.body),
         issues=parsed.issues,

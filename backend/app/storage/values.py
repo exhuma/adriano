@@ -197,6 +197,7 @@ class RecordWrite:
     :param decision_date_inferred: Whether the date is only inferred from
         the filename.
     :param record_kind: Decision or erratum.
+    :param draft: Whether the content is a draft (``draft: true``).
     :param links: Validated outbound links.
     :param rendered_html: Sanitized HTML rendering of the body.
     :param issues: Validation issues.
@@ -218,6 +219,7 @@ class RecordWrite:
     decision_date: datetime.date | None
     decision_date_inferred: bool
     record_kind: RecordKind
+    draft: bool
     links: Links
     rendered_html: str
     issues: tuple[Issue, ...]
@@ -287,6 +289,7 @@ class ErratumRow:
         content could not be parsed as an erratum.
     :param updated_at: When the content digest last changed.
     :param issues: Validation issues.
+    :param draft: Whether the erratum is a draft.
     """
 
     kind: RecordState
@@ -300,6 +303,7 @@ class ErratumRow:
     erratum: StoredErratum | None
     updated_at: datetime.datetime
     issues: tuple[Issue, ...]
+    draft: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

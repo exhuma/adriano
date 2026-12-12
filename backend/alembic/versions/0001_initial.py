@@ -121,6 +121,7 @@ def _create_record() -> None:
         sa.Column("decision_date", sa.Date),
         sa.Column("decision_date_inferred", sa.Boolean, nullable=False),
         sa.Column("record_kind", sa.Text, nullable=False),
+        sa.Column("draft", sa.Boolean, nullable=False, server_default="false"),
         sa.Column("links", JSONB, nullable=False),
         sa.Column("rendered_html", sa.Text, nullable=False),
         sa.Column("erratum", JSONB),
@@ -351,6 +352,7 @@ _COMMENTS: dict[str, str] = {
         "True when decision_date comes from the filename only."
     ),
     "COLUMN record.record_kind": "ADR kind: decision or erratum.",
+    "COLUMN record.draft": "True for a draft: it cannot be decided yet.",
     "COLUMN record.links": "Validated outbound UUID links as JSON.",
     "COLUMN record.rendered_html": "Body rendered and sanitized at ingest.",
     "COLUMN record.erratum": (

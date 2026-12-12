@@ -143,6 +143,9 @@ class RecordRow(Base):
         Boolean, nullable=False
     )
     record_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    draft: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     links: Mapped[Any] = mapped_column(JSONB, nullable=False)
     rendered_html: Mapped[str] = mapped_column(Text, nullable=False)
     erratum: Mapped[Any] = mapped_column(
