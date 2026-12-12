@@ -308,7 +308,7 @@ def _sibling(
         decision_date=sibling.decision_date,
         decision_date_inferred=sibling.decision_date_inferred,
         approval_state=evaluate(
-            policy, events, sibling.digest, approvable
+            policy, events, sibling.digest, approvable, draft=sibling.draft
         ).state,
         approvable=approvable,
     )

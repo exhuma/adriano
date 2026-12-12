@@ -20,6 +20,7 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
+from tests.routers.approval.test_errata import TARGET, erratum_text
 from tests.routers.conftest import adr, seed
 
 _DRAFT = "draft: true\n"
@@ -146,3 +147,38 @@ def test_removing_the_flag_makes_the_content_decidable(
     response = decide(client, record_id)
 
     assert response.status_code == 201
+
+
+def test_draft_errata_have_their_own_count(
+    client: TestClient,
+    provider: PostgresStoreProvider,
+    router_settings: Settings,
+) -> None:
+    """Ensure draft errata are counted apart, published or proposed."""
+    final, draft, proposal = (uuid.uuid5(TARGET, n) for n in "fdp")
+    with provider.lock_registration("central") as store:
+        target = seed(store, content=adr(TARGET))
+        for number, own in enumerate((final, draft)):
+            text = erratum_text(own)
+            if own == draft:
+                text = text.replace("---\n", f"---\n{_DRAFT}", 1)
+            seed(
+                store,
+                path=f"doc/decisions/errata/2024-04-0{number}-fix.md",
+                content=text.encode(),
+            )
+    text = erratum_text(proposal).replace("---\n", f"---\n{_DRAFT}", 1)
+    body = candidate(proposal, content=text, path="errata/proposal.md")
+    assert push(client, body).status_code == 201
+
+    detail = client.get(f"/api/v1/records/{target}").json()
+
+    summary = detail["errata_summary"]
+    assert (summary["total"], summary["reported"]) == (1, 1)
+    assert (summary["proposed"], summary["draft"]) == (0, 2)
+    states = {e["adr_uuid"]: e["approval_state"] for e in detail["errata"]}
+    assert states == {
+        str(final): "pending",
+        str(draft): "draft",
+        str(proposal): "draft",
+    }

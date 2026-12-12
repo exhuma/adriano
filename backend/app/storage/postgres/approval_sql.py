@@ -6,6 +6,7 @@ by rule (see that module's docstring) as a set-based SQL expression
 over ``decision_event``, so a filter on the state (such as "needs
 approval") is applied before pagination:
 
+0. ``record.draft`` is true -> ``draft``;
 1. no valid policy -> ``policy_missing``;
 2. policy not required -> ``not_required``;
 3. the event for (ADR UUID, current digest) is accepted ->
@@ -16,9 +17,10 @@ approval") is applied before pagination:
    ``changed_since_acceptance``;
 6. otherwise ``pending``.
 
-Rules 1 and 2 depend only on the policy and are resolved in Python to a
-constant. A parity test compares this expression with the domain
-function on a fixture set.
+Rule 0 reads the row alone and wraps every other rule. Rules 1 and 2
+depend only on the policy and are resolved in Python to a constant. A
+parity test compares this expression with the domain function on a
+fixture set.
 
 Rules 3/4 join ``decision_event`` on UUID and digest directly: the
 unique constraint ``uq_decision_event_uuid_digest`` (one formal
@@ -73,14 +75,29 @@ def approval_join(
     """
     Join record rows to the evidence their approval state depends on.
 
-    :param base: ``record`` or a subquery of it exposing ``adr_uuid``
-        and ``digest``.
+    :param base: ``record`` or a subquery of it exposing ``adr_uuid``,
+        ``digest`` and ``draft``.
     :param policy: The configured policy, or ``None`` if missing or
         invalid.
     :returns: The relation to select from (*base* itself when the
         policy alone decides the state) and the state expression
         yielding an :class:`~app.domain.approval.ApprovalStateCode`
         value per row.
+    """
+    source, state = _decided_state(base, policy)
+    draft = ApprovalStateCode.DRAFT.value
+    return source, case((base.c.draft, draft), else_=state)
+
+
+def _decided_state(
+    base: FromClause, policy: Policy | None
+) -> tuple[FromClause, ColumnElement[str]]:
+    """
+    Apply rules 1 to 6 of the module docstring (everything but drafts).
+
+    :param base: See :func:`approval_join`.
+    :param policy: See :func:`approval_join`.
+    :returns: See :func:`approval_join`.
     """
     if policy is None:
         return base, literal(ApprovalStateCode.POLICY_MISSING.value)

@@ -79,6 +79,7 @@ _SEARCH_COLUMNS = (
     "digest",
     "title",
     "record_kind",
+    "draft",
     "decision_date",
     "decision_date_inferred",
     "issues",

@@ -56,6 +56,7 @@ class SearchItem:
     :param decision_date: Displayed decision date.
     :param decision_date_inferred: Whether the date is inferred.
     :param issues: Validation issues.
+    :param draft: Whether the content is a draft.
     :param approval_state: Approval state of the current digest, computed
         by the store with the same rules as
         :func:`app.domain.approval.evaluate`.
@@ -74,6 +75,7 @@ class SearchItem:
     decision_date: datetime.date | None
     decision_date_inferred: bool
     issues: tuple[Issue, ...]
+    draft: bool
     approval_state: ApprovalStateCode
     corrects: uuid.UUID | None = None
 

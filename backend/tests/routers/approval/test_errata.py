@@ -129,6 +129,7 @@ def test_published_erratum_is_reported_then_verified_then_rejected(
         "rejected": 0,
         "changed": 0,
         "proposed": 0,
+        "draft": 0,
     }
 
     as_user(client)

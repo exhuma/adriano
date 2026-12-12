@@ -393,7 +393,7 @@ def _competing_candidate(
         path=sibling.path,
         digest=sibling.digest,
         approval_state=evaluate(
-            policy, views, sibling.digest, approvable
+            policy, views, sibling.digest, approvable, draft=sibling.draft
         ).state,
         approvable=approvable,
     )
@@ -448,7 +448,13 @@ def build_approval(
     """
     views = [event.as_view() for event in events]
     blocker_reason = approval_blocker(record)
-    state = evaluate(policy, views, record.digest, blocker_reason is None)
+    state = evaluate(
+        policy,
+        views,
+        record.digest,
+        blocker_reason is None,
+        draft=record.draft,
+    )
     code, reason = _caller_blocker(
         record, events, policy, policy_status, reviewer
     )

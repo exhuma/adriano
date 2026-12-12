@@ -7,7 +7,8 @@ must equal the domain evaluation over the UUID's stored events. The
 browse path (state joined after paging) and the filtered path (state
 joined before paging) are both checked, with and without a text query
 and across page boundaries. Erratum rows (:data:`ERRATA`) check that
-the ``record_kind`` filter combines with both paths.
+the ``record_kind`` filter combines with both paths, and draft rows
+(:data:`DRAFTS`) check that ``draft`` comes before every other state.
 """
 
 import dataclasses
@@ -120,18 +121,49 @@ ERRATA: dict[str, tuple[list[DecisionAction], str]] = {
     "erratum_rejected": ([R], "rejected"),
 }
 
+#: ADRs with draft rows. name -> (rows as ref -> (content label,
+#: draft), events as (content label, action), expected required state
+#: per ref). A label without a row ("old") is another revision.
+DRAFTS: dict[
+    str,
+    tuple[
+        dict[str, tuple[str, bool]],
+        list[tuple[str, DecisionAction]],
+        dict[str, str],
+    ],
+] = {
+    "draft_undecided": ({"main": ("pub", True)}, [], {"main": "draft"}),
+    "draft_after_acceptance": (
+        {"main": ("pub", True)},
+        [("old", A)],
+        {"main": "draft"},
+    ),
+    "draft_with_decided_digest": (
+        {"main": ("pub", True)},
+        [("pub", A)],
+        {"main": "draft"},
+    ),
+    "draft_candidate_of_accepted": (
+        {"main": ("pub", False), "feature": ("cand", True)},
+        [("pub", A)],
+        {"main": "accepted", "feature": "draft"},
+    ),
+    "draft_candidate_rejected": (
+        {"feature": ("cand", True)},
+        [("cand", R)],
+        {"feature": "draft"},
+    ),
+}
+
 #: Search hits per ``state`` filter: one row per ADR (the published row,
 #: else the newest candidate; with ``state=candidate`` the newest
 #: candidate of every ADR that has one).
-ADR_COUNT = len(SCENARIOS) + len(MULTI_ROW) + len(ERRATA)
+_ROW_SETS = [rows for rows, _, _ in (*MULTI_ROW.values(), *DRAFTS.values())]
+ADR_COUNT = len(SCENARIOS) + len(ERRATA) + len(_ROW_SETS)
 PUBLISHED_COUNT = (
-    len(SCENARIOS)
-    + len(ERRATA)
-    + sum("main" in rows for rows, _, _ in MULTI_ROW.values())
+    len(SCENARIOS) + len(ERRATA) + sum("main" in rows for rows in _ROW_SETS)
 )
-CANDIDATE_COUNT = sum(
-    any(ref != "main" for ref in rows) for rows, _, _ in MULTI_ROW.values()
-)
+CANDIDATE_COUNT = sum(any(ref != "main" for ref in rows) for rows in _ROW_SETS)
 EXPECTED_TOTAL = {
     None: ADR_COUNT,
     RecordState.PUBLISHED: PUBLISHED_COUNT,
@@ -260,6 +292,40 @@ def _store_errata(store: CatalogStore) -> None:
             _decide(store, write.adr_uuid, write.digest, action)
 
 
+def _store_drafts(store: CatalogStore) -> None:
+    """
+    Store the rows and events of every :data:`DRAFTS` ADR.
+
+    Rows carry the title ``<name>/<content label>`` and the body word
+    ``divergent``, like :func:`_store_multi`.
+
+    :param store: Store in the current unit of work.
+    """
+    for name, (rows, events, _) in DRAFTS.items():
+        adr_uuid = scenario_uuid(name)
+        digests: dict[str, str] = {}
+        for ref, (label, draft) in rows.items():
+            write = put_record(
+                store,
+                adr_uuid=adr_uuid,
+                path=f"{name}.md",
+                ref=ref,
+                title=f"{name}/{label}",
+                body=f"divergent {label} draft={draft}",
+            )
+            write = dataclasses.replace(write, draft=draft)
+            if ref == "main":
+                store.upsert_published(write)
+            else:
+                store.upsert_candidate(write)
+            digests[label] = write.digest
+        for label, action in events:
+            if label not in digests:
+                other = put_record(store, adr_uuid=adr_uuid, body=label)
+                digests[label] = other.digest
+            _decide(store, adr_uuid, digests[label], action)
+
+
 @pytest.fixture
 def scenarios(provider: PostgresStoreProvider) -> PostgresStoreProvider:
     """
@@ -272,6 +338,7 @@ def scenarios(provider: PostgresStoreProvider) -> PostgresStoreProvider:
         _store_single(store)
         _store_multi(store)
         _store_errata(store)
+        _store_drafts(store)
     return provider
 
 
@@ -343,6 +410,7 @@ def test_sql_state_matches_domain(
                 [event.as_view() for event in events],
                 item.digest,
                 approvable=True,
+                draft=item.draft,
             )
     # Candidate bodies never contain the word "body".
     assert page.items or (query == "body" and kind is RecordState.CANDIDATE)
@@ -403,6 +471,9 @@ def test_fixture_covers_every_required_state(
             key = (scenario_uuid(name), ref)
             if key in by_ref:  # a search hit is one row per ADR
                 assert by_ref[key] == state, (name, ref)
+    for name, (_, _, states) in DRAFTS.items():
+        for ref, state in states.items():
+            assert by_ref[scenario_uuid(name), ref] == state, (name, ref)
     # Of competing candidates only the newest is a hit.
     assert (scenario_uuid("competing_candidates"), "feature-b") in by_ref
 

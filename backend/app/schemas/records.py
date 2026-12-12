@@ -141,8 +141,9 @@ class ErratumOut(BaseModel):
     ``approval_state`` is the erratum's own state: ``pending`` /
     ``policy_missing`` = reported, ``accepted`` = verified,
     ``rejected``, ``changed_since_acceptance``; ``not_required`` means
-    no review is required. ``has_content`` is false (and the content
-    fields empty) for a row stored before erratum content was.
+    no review is required; ``draft`` means it is still being written.
+    ``has_content`` is false (and the content fields empty) for a row
+    stored before erratum content was.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -174,7 +175,8 @@ class ErrataSummaryOut(BaseModel):
 
     ``total``/``verified``/``reported``/``rejected``/``changed`` count
     published errata only (``not_required`` counts as verified);
-    ``proposed`` counts candidate errata.
+    ``proposed`` counts candidate errata; ``draft`` counts draft errata,
+    published or proposed, which are in none of the other counts.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -185,6 +187,7 @@ class ErrataSummaryOut(BaseModel):
     rejected: int
     changed: int
     proposed: int
+    draft: int
 
 
 class ErratumContentOut(BaseModel):
