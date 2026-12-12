@@ -144,7 +144,7 @@ Bring-up
    Each registration prints one line with its status and counts.
    See :doc:`../polling` for what ``partial`` and ``failed`` mean.
 #. Schedule polls, as described in the next section.
-#. If CI should push draft records, hand out the push tokens
+#. If CI should push candidates, hand out the push tokens
    (:doc:`../ci-push`).
 
 Scheduling polls
