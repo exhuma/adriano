@@ -8,7 +8,8 @@ never raise for bad content. They are used by
 
 Public API: :data:`ISO_DATE_RE`, :data:`UUID_RE`, :func:`parse_uuid`,
 :func:`parse_uuid_list`, :func:`parse_iso_date`, :func:`parse_date`,
-:func:`parse_text`, :func:`parse_erratum_type`, :func:`parse_text_list`.
+:func:`parse_text`, :func:`parse_erratum_type`, :func:`parse_text_list`,
+:func:`parse_flag`.
 """
 
 import datetime
@@ -209,3 +210,21 @@ def parse_text_list(
         else:
             issues.append(_type_issue(field, "a list of text entries", item))
     return tuple(found), issues
+
+
+def parse_flag(value: object, field: str) -> tuple[bool | None, Issue | None]:
+    """
+    Validate a boolean flag.
+
+    Only YAML booleans count. The frontmatter is read as YAML 1.1, so
+    ``yes``/``no`` and ``on``/``off`` (unquoted) are booleans as well;
+    a quoted ``"true"``, a number or an empty value is not.
+
+    :param value: The loaded value.
+    :param field: Field name used in the message.
+    :returns: The flag and ``None``, or ``None`` and a
+        ``bad_field_type`` issue.
+    """
+    if isinstance(value, bool):
+        return value, None
+    return None, _type_issue(field, "true or false", value)
