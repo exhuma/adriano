@@ -1,0 +1,117 @@
+"""
+The approval state of record rows as a SQL expression.
+
+:func:`approval_join` mirrors :func:`app.domain.approval.evaluate` rule
+by rule (see that module's docstring) as a set-based SQL expression
+over ``decision_event``, so a filter on the state (such as "needs
+approval") is applied before pagination:
+
+1. no valid policy -> ``policy_missing``;
+2. policy not required -> ``not_required``;
+3. the event for (ADR UUID, current digest) is accepted ->
+   ``accepted``;
+4. that event is rejected -> ``rejected``;
+5. an accepted event for the UUID exists (necessarily for another
+   digest, because rules 3/4 did not apply) ->
+   ``changed_since_acceptance``;
+6. otherwise ``pending``.
+
+Rules 1 and 2 depend only on the policy and are resolved in Python to a
+constant. A parity test compares this expression with the domain
+function on a fixture set.
+
+Rules 3/4 join ``decision_event`` on UUID and digest directly: the
+unique constraint ``uq_decision_event_uuid_digest`` (one formal
+decision per content hash, see
+``docs/developer/decisions/0006-content-digest-approval.rst``) guarantees at
+most one event, so that event *is* the domain's "latest event for the
+current digest" and the join never duplicates a record row. Rule 5
+is an ``EXISTS`` over the UUID's accepted events, which
+PostgreSQL plans as a hashed subplan (one scan of the accepted events)
+when many rows are evaluated and as per-row probes of
+``uq_decision_event_uuid_digest`` (UUID prefix) for a single
+page. This replaced two correlated ``ORDER BY ... LIMIT 1`` subqueries
+that ran ~20,000 index probes per statement at 20,000 records and
+whose cost estimate pushed PostgreSQL into ~0.4-0.8 s of JIT
+compilation per statement (see ``docs/developer/performance.rst``); the new
+statements cost far below ``jit_above_cost``, so JIT stays off without
+any setting.
+
+Public API: :data:`NEEDS_APPROVAL_STATES`, :func:`approval_join`.
+"""
+
+from sqlalchemy import (
+    ColumnElement,
+    FromClause,
+    Table,
+    and_,
+    case,
+    exists,
+    literal,
+)
+
+from app.domain.approval import ApprovalStateCode, DecisionAction, Policy
+from app.storage.postgres.models import DecisionEventRow
+
+DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
+
+#: States for which :func:`app.domain.approval.evaluate` reports
+#: ``needs_approval``.
+NEEDS_APPROVAL_STATES: frozenset[ApprovalStateCode] = frozenset(
+    {
+        ApprovalStateCode.POLICY_MISSING,
+        ApprovalStateCode.REJECTED,
+        ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE,
+        ApprovalStateCode.PENDING,
+    }
+)
+
+
+def approval_join(
+    base: FromClause, policy: Policy | None
+) -> tuple[FromClause, ColumnElement[str]]:
+    """
+    Join record rows to the evidence their approval state depends on.
+
+    :param base: ``record`` or a subquery of it exposing ``adr_uuid``
+        and ``digest``.
+    :param policy: The configured policy, or ``None`` if missing or
+        invalid.
+    :returns: The relation to select from (*base* itself when the
+        policy alone decides the state) and the state expression
+        yielding an :class:`~app.domain.approval.ApprovalStateCode`
+        value per row.
+    """
+    if policy is None:
+        return base, literal(ApprovalStateCode.POLICY_MISSING.value)
+    if not policy.required:
+        return base, literal(ApprovalStateCode.NOT_REQUIRED.value)
+    current = DECISION.alias("current_decision")
+    accepted = DECISION.alias("accepted_decision")
+    accepted_any = exists().where(
+        accepted.c.adr_uuid == base.c.adr_uuid,
+        accepted.c.action == DecisionAction.ACCEPTED.value,
+    )
+    joined = base.outerjoin(
+        current,
+        and_(
+            current.c.adr_uuid == base.c.adr_uuid,
+            current.c.digest == base.c.digest,
+        ),
+    )
+    state = case(
+        (
+            current.c.action == DecisionAction.ACCEPTED.value,
+            ApprovalStateCode.ACCEPTED.value,
+        ),
+        (
+            current.c.action == DecisionAction.REJECTED.value,
+            ApprovalStateCode.REJECTED.value,
+        ),
+        (
+            accepted_any,
+            ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE.value,
+        ),
+        else_=ApprovalStateCode.PENDING.value,
+    )
+    return joined, state

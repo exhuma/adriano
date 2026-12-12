@@ -89,7 +89,7 @@ evaluated from all decision events of its ADR UUID.
 
 The "Needs approval" filter returns every state except ``accepted`` and
 ``not_required``.
-:py:obj:`app.storage.postgres.search.approval_join` mirrors the same rules in
+:py:obj:`app.storage.postgres.approval_sql.approval_join` mirrors the same rules in
 SQL so the filter paginates correctly;
 ``tests/storage/test_approval_parity.py`` keeps the two in step.
 
