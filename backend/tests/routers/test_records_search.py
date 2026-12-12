@@ -225,3 +225,38 @@ def test_invalid_sort_is_422(client: TestClient) -> None:
     response = client.get("/api/v1/records", params={"sort": "newest"})
 
     assert response.status_code == 422
+
+
+def test_draft_filter_shows_hides_or_keeps_drafts(
+    client: TestClient, provider: PostgresStoreProvider
+) -> None:
+    """Ensure ``draft`` keeps only drafts, leaves them out, or keeps all."""
+    with provider.lock_registration("central") as store:
+        seed(store, content=adr(POSTGRES_UUID, title="Final"))
+        seed(
+            store,
+            path="doc/decisions/2024-01-02-b.md",
+            content=adr(GITLAB_UUID, title="Draft", extra="draft: true\n"),
+        )
+
+    def titles(**params: str) -> list[str]:
+        response = client.get("/api/v1/records", params=params)
+        return [item["title"] for item in response.json()["items"]]
+
+    assert titles() == ["Draft", "Final"]
+    assert titles(draft="true") == ["Draft"]
+    assert titles(draft="false") == ["Final"]
+
+
+def test_drafts_are_not_listed_as_needing_approval(
+    client: TestClient, provider: PostgresStoreProvider
+) -> None:
+    """Ensure a draft is searchable but never needs approval."""
+    with provider.lock_registration("central") as store:
+        seed(store, content=adr(POSTGRES_UUID, extra="draft: true\n"))
+
+    every = client.get("/api/v1/records").json()
+    needs = client.get("/api/v1/records", params={"needs_approval": "true"})
+
+    assert [i["approval_state"] for i in every["items"]] == ["draft"]
+    assert needs.json()["total"] == 0

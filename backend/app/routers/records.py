@@ -103,6 +103,13 @@ def list_records(
             "or `all`. Combines with every other filter."
         ),
     ),
+    draft: bool | None = Query(
+        default=None,
+        description=(
+            "`true`: only drafts; `false`: leave drafts out; omitted: "
+            "both. Combines with every other filter."
+        ),
+    ),
     sort: SearchSort | None = Query(
         default=None,
         description=(
@@ -128,6 +135,7 @@ def list_records(
     :param state: Restrict to ``published`` or ``candidate``.
     :param needs_approval: Restrict to records that need approval.
     :param record_type: Decisions (default), errata, or both.
+    :param draft: Only drafts, no drafts, or both (omitted).
     :param sort: Result order, or omitted for the default.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
@@ -144,6 +152,7 @@ def list_records(
             kind=state,
             needs_approval=needs_approval,
             record_kind=record_type.record_kind,
+            draft=draft,
         ),
         page=page,
         page_size=page_size,

@@ -231,3 +231,23 @@ def test_fixture_covers_every_erratum_state(
     states = {item.title: item.approval_state.value for item in page.items}
     assert states == {name: state for name, (_, state) in ERRATA.items()}
     assert {item.corrects for item in page.items} == {scenario_uuid("none")}
+
+
+@pytest.mark.parametrize("needs_approval", [False, True])
+@pytest.mark.parametrize("draft", [True, False])
+@pytest.mark.parametrize("policy_name", list(POLICIES))
+def test_draft_filter_matches_unfiltered_rows(
+    scenarios: PostgresStoreProvider,
+    policy_name: str,
+    draft: bool,
+    needs_approval: bool,
+) -> None:
+    """Ensure the draft filter keeps exactly the matching rows."""
+    policy = POLICIES[policy_name]
+    unfiltered = SearchFilters(needs_approval=needs_approval)
+    filtered = SearchFilters(needs_approval=needs_approval, draft=draft)
+    with scenarios.unit_of_work() as store:
+        whole = _all_pages(store, None, unfiltered, policy, MAX_PAGE_SIZE)
+        paged = _all_pages(store, None, filtered, policy, page_size=4)
+    assert paged == [item for item in whole if item.draft is draft]
+    assert paged or needs_approval

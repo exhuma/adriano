@@ -30,6 +30,8 @@ class SearchFilters:
     :param needs_approval: Only records whose approval state needs
         approval (:func:`app.domain.approval.evaluate`).
     :param record_kind: Only decisions or only errata.
+    :param draft: ``True`` for drafts only, ``False`` to leave drafts
+        out; ``None`` keeps both.
     """
 
     source_id: str | None = None
@@ -37,6 +39,7 @@ class SearchFilters:
     kind: RecordState | None = None
     needs_approval: bool = False
     record_kind: RecordKind | None = None
+    draft: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
