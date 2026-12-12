@@ -134,6 +134,12 @@ Obsolete ``kind`` line
    ``central/doc/decisions/2025-08-01-add-trace-id-propagation.md``
    points at the earlier record it updates.
 
+Draft
+   ``platform/doc/decisions/2025-09-01-move-feature-flags-into-config.md``
+   is a draft that ``obsoletes`` the feature-flag decision.
+   Nobody can decide it, and the feature-flag decision stays active
+   until the ``draft`` line is removed.
+
 Errata
    ``platform/doc/decisions/errata/2025-05-01-grpc-adoption-erratum.md``
    is a technical erratum with original text, corrected text and
