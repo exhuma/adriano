@@ -163,3 +163,34 @@ def test_unknown_uuid_raises_key_error() -> None:
     """Ensure viewing a UUID outside the index fails loudly."""
     with pytest.raises(KeyError):
         resolve_relationships([summary(OLD)], NEW)
+
+
+def test_draft_obsoletes_leaves_the_target_active() -> None:
+    """Ensure a draft's ``obsoletes`` does not change the status."""
+    old = summary(OLD)
+    draft = RecordSummary(NEW, Links(obsoletes=(OLD,)), draft=True)
+
+    view = resolve_relationships([old, draft], OLD)
+
+    assert view.status is DisplayStatus.ACTIVE
+
+
+def test_draft_link_is_listed_as_dormant() -> None:
+    """Ensure a draft's link is still listed, marked dormant."""
+    old = summary(OLD)
+    draft = RecordSummary(NEW, Links(updates=(OLD,)), draft=True)
+
+    view = resolve_relationships([old, draft], OLD)
+
+    assert [(i.source_uuid, i.dormant) for i in view.inbound] == [(NEW, True)]
+
+
+def test_draft_obsoletes_does_not_hide_a_final_update() -> None:
+    """Ensure links of final records still count beside dormant ones."""
+    old = summary(OLD)
+    draft = RecordSummary(NEW, Links(obsoletes=(OLD,)), draft=True)
+    final = summary(FIX, links=Links(updates=(OLD,)))
+
+    view = resolve_relationships([old, draft, final], OLD)
+
+    assert view.status is DisplayStatus.UPDATED

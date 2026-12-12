@@ -89,6 +89,7 @@ class RecordMetadata:
         from the filename.
     :param kind: Published or candidate.
     :param record_kind: Decision or erratum.
+    :param draft: Whether the content is a draft.
     :param title: Display title.
     :param title_source: Where the title came from.
     :param digest: Canonical digest of the current content.
@@ -100,6 +101,7 @@ class RecordMetadata:
     decision_date_inferred: bool
     kind: RecordState
     record_kind: RecordKind
+    draft: bool
     title: str
     title_source: TitleSource
     digest: str
@@ -239,6 +241,7 @@ def _metadata(record: StoredRecord) -> RecordMetadata:
         decision_date_inferred=record.decision_date_inferred,
         kind=record.kind,
         record_kind=record.record_kind,
+        draft=record.draft,
         title=record.title,
         title_source=record.title_source,
         digest=record.digest,

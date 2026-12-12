@@ -82,6 +82,7 @@ class MetadataOut(BaseModel):
     decision_date_inferred: bool
     kind: RecordState
     record_kind: RecordKind
+    draft: bool
     title: str
     title_source: TitleSource
     digest: str
@@ -125,13 +126,19 @@ class OutboundLinkOut(BaseModel):
 
 
 class InboundLinkOut(BaseModel):
-    """A link from another record to the one being viewed."""
+    """
+    A link from another record to the one being viewed.
+
+    ``draft`` is true when the linking record is a draft: the link is
+    listed but does not change ``status`` yet.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
     source_uuid: uuid.UUID
     source_title: str
+    draft: bool
 
 
 class ErratumOut(BaseModel):

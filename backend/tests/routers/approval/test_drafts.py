@@ -1,9 +1,11 @@
 """
-Tests for deciding drafts (``draft: true`` in the header).
+Tests for drafts (``draft: true`` in the header), end to end.
 
 A draft answers 409 ``draft`` whatever else holds, and its detail page
 says why the caller cannot decide it. Removing the flag gives content
-with a new digest that can be decided.
+with a new digest that can be decided. A draft's links are listed but
+leave the target's status unchanged, and draft errata have their own
+count.
 """
 
 import uuid
@@ -182,3 +184,48 @@ def test_draft_errata_have_their_own_count(
         str(draft): "draft",
         str(proposal): "draft",
     }
+
+
+def test_draft_obsoletes_is_listed_without_effect(
+    client: TestClient,
+    provider: PostgresStoreProvider,
+    router_settings: Settings,
+) -> None:
+    """Ensure a draft's ``obsoletes`` leaves its target active."""
+    target, replacement = uuid.uuid4(), uuid.uuid4()
+    with provider.lock_registration("central") as store:
+        seed(store, content=adr(target))
+        seed(
+            store,
+            path="doc/decisions/2024-01-02-b.md",
+            content=adr(replacement, extra=f"obsoletes: [{target}]\n{_DRAFT}"),
+        )
+
+    detail = client.get(f"/api/v1/records/{target}").json()
+    draft = client.get(f"/api/v1/records/{replacement}").json()
+
+    assert detail["status"] == "active"
+    assert [
+        (i["source_uuid"], i["draft"]) for i in detail["inbound_links"]
+    ] == [(str(replacement), True)]
+    assert draft["metadata"]["draft"] is True
+
+
+def test_removing_the_flag_gives_the_link_its_effect(
+    client: TestClient,
+    provider: PostgresStoreProvider,
+    router_settings: Settings,
+) -> None:
+    """Ensure the target is obsoleted once the flag is removed."""
+    target, replacement = uuid.uuid4(), uuid.uuid4()
+    path = "doc/decisions/2024-01-02-b.md"
+    links = f"obsoletes: [{target}]\n"
+    with provider.lock_registration("central") as store:
+        seed(store, content=adr(target))
+        seed(store, path=path, content=adr(replacement, extra=links + _DRAFT))
+        seed(store, path=path, content=adr(replacement, extra=links))
+
+    detail = client.get(f"/api/v1/records/{target}").json()
+
+    assert detail["status"] == "obsoleted"
+    assert detail["inbound_links"][0]["draft"] is False

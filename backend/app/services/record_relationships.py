@@ -95,11 +95,14 @@ class InboundLinkInfo:
     :param link_type: ``updated_by`` or ``obsoleted_by``.
     :param source_uuid: UUID of the linking record (a published ADR).
     :param source_title: Title of the linking record.
+    :param draft: Whether the linking record is a draft: the link has no
+        effect on the status yet.
     """
 
     link_type: InboundType
     source_uuid: uuid.UUID
     source_title: str
+    draft: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -159,6 +162,7 @@ def _summaries(
         adr_uuid=record.adr_uuid,
         links=record.links,
         record_kind=record.record_kind,
+        draft=record.draft,
     )
     return summaries
 
@@ -249,6 +253,7 @@ def _inbound_links(
             link_type=link.link_type,
             source_uuid=link.source_uuid,
             source_title=titles.get(link.source_uuid, ""),
+            draft=link.dormant,
         )
         for link in links
     )
