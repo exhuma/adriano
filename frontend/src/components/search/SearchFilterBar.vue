@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The search page's filter bar: source/project/state/record-type
+ * The search page's filter bar: source/project/state/record-type/draft
  * selectors, the sort control, and the "needs approval" switch,
  * extracted from `SearchView.vue` along a natural seam: everything here is a
  * pure, stateless
@@ -15,6 +15,7 @@ import { computed } from "vue";
 
 import type { SelectOption } from "@/types/ui";
 import type {
+  DraftFilter,
   RecordState,
   RecordTypeFilter,
   SearchSort,
@@ -30,6 +31,8 @@ const props = defineProps<{
   state: StateFilter;
   /** Current `record_type` filter. */
   recordType: RecordTypeFilter;
+  /** Whether drafts are shown with the rest, hidden, or shown alone. */
+  draft: DraftFilter;
   /** Current sort order. */
   sort: SearchSort;
   /** Whether the "needs approval" filter is active. */
@@ -55,6 +58,8 @@ const emit = defineEmits<{
   "update:state": [value: StateFilter];
   /** The record-type filter changed. */
   "update:recordType": [value: RecordTypeFilter];
+  /** The draft filter changed. */
+  "update:draft": [value: DraftFilter];
   /** The sort order changed. */
   "update:sort": [value: SearchSort];
   /** The needs-approval filter changed. */
@@ -76,6 +81,10 @@ const state = computed({
 const recordType = computed({
   get: () => props.recordType,
   set: (value: RecordTypeFilter) => emit("update:recordType", value),
+});
+const draft = computed({
+  get: () => props.draft,
+  set: (value: DraftFilter) => emit("update:draft", value),
 });
 const sort = computed({
   get: () => props.sort,
@@ -153,6 +162,19 @@ const filterBarDefaults = {
           { title: 'Both', value: 'all' },
         ]"
         label="Show"
+        variant="outlined"
+        min-width="130"
+        max-width="170"
+      />
+
+      <v-select
+        v-model="draft"
+        :items="[
+          { title: 'Show', value: 'show' },
+          { title: 'Hide', value: 'hide' },
+          { title: 'Only drafts', value: 'only' },
+        ]"
+        label="Drafts"
         variant="outlined"
         min-width="130"
         max-width="170"

@@ -16,6 +16,7 @@ const NONE: ActiveFilterInput = {
   project: "",
   state: "",
   recordType: "decision",
+  draft: "show",
 };
 
 describe("activeFilterChips", () => {
@@ -30,6 +31,7 @@ describe("activeFilterChips", () => {
       project: "payments",
       state: "candidate",
       recordType: "erratum",
+      draft: "hide",
     });
 
     expect(chips.map((chip) => chip.key)).toEqual([
@@ -38,6 +40,7 @@ describe("activeFilterChips", () => {
       "project",
       "state",
       "recordType",
+      "draft",
     ]);
   });
 
@@ -49,6 +52,7 @@ describe("activeFilterChips", () => {
       project: "payments",
       state: "candidate",
       recordType: "erratum",
+      draft: "only",
     });
 
     expect(chips.map((chip) => chip.label)).toEqual([
@@ -57,6 +61,7 @@ describe("activeFilterChips", () => {
       "Project: payments",
       "State: Candidate",
       "Show: Errata",
+      "Drafts: Only drafts",
     ]);
   });
 
@@ -65,11 +70,13 @@ describe("activeFilterChips", () => {
       ...NONE,
       state: "published",
       recordType: "all",
+      draft: "hide",
     });
 
     expect(chips.map((chip) => chip.label)).toEqual([
       "State: Published",
       "Show: Decisions and errata",
+      "Drafts: Hidden",
     ]);
   });
 

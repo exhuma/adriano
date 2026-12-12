@@ -143,7 +143,7 @@ describe("useSearchQuery", () => {
   it("clearFilters resets every filter (including needs_approval and record_type) and clears the URL", async () => {
     const { router, api } = await mountSearchQuery(
       "/?q=postgres&source=central&project=platform&state=candidate" +
-        "&needs_approval=true&record_type=all&page=2",
+        "&needs_approval=true&record_type=all&draft=false&page=2",
     );
 
     api.clearFilters();
@@ -155,6 +155,7 @@ describe("useSearchQuery", () => {
     expect(api.state.value).toBe("");
     expect(api.needsApproval.value).toBe(false);
     expect(api.recordType.value).toBe("decision");
+    expect(api.draft.value).toBe("show");
     expect(api.page.value).toBe(1);
     expect(router.currentRoute.value.query).toEqual({});
   });
@@ -189,6 +190,36 @@ describe("useSearchQuery", () => {
     const { api } = await mountSearchQuery("/?record_type=bogus");
 
     expect(api.recordType.value).toBe("decision");
+  });
+
+  it.each([
+    ["true", "only", true],
+    ["false", "hide", true],
+    ["bogus", "show", false],
+  ])(
+    "reads draft=%s from the URL as '%s'",
+    async (value, expected, active) => {
+      const { api } = await mountSearchQuery(`/?draft=${value}`);
+
+      expect(api.draft.value).toBe(expected);
+      expect(api.hasActiveFilters.value).toBe(active);
+    },
+  );
+
+  it("applies the draft filter immediately and omits the default from the URL", async () => {
+    const { router, api } = await mountSearchQuery("/");
+
+    api.draft.value = "hide";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBe("false");
+
+    api.draft.value = "only";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBe("true");
+
+    api.draft.value = "show";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBeUndefined();
   });
 
   it("clearFilters discards a pending debounced q change", async () => {

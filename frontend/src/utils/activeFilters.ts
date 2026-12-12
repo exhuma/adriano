@@ -16,7 +16,11 @@
  * filter mode either (it reorders, rather than narrows, the result
  * set) and gets no chip.
  */
-import type { RecordState, RecordTypeFilter } from "@/types/records";
+import type {
+  DraftFilter,
+  RecordState,
+  RecordTypeFilter,
+} from "@/types/records";
 
 /** Identifies one filterable mode, in no particular order. */
 export type FilterKey =
@@ -24,7 +28,8 @@ export type FilterKey =
   | "source"
   | "project"
   | "state"
-  | "recordType";
+  | "recordType"
+  | "draft";
 
 /** Current value of every filterable mode (the state filter's
  *  button-toggle value, or `""` for "all"). */
@@ -34,6 +39,7 @@ export interface ActiveFilterInput {
   project: string;
   state: RecordState | "";
   recordType: RecordTypeFilter;
+  draft: DraftFilter;
 }
 
 /** One active filter mode, rendered as a closable chip. */
@@ -74,6 +80,7 @@ const ORDER: readonly FilterKey[] = [
   "project",
   "state",
   "recordType",
+  "draft",
 ];
 
 function stateChipLabel(state: RecordState | ""): string | null {
@@ -92,6 +99,16 @@ function recordTypeChipLabel(recordType: RecordTypeFilter): string | null {
   }
   if (recordType === "all") {
     return "Show: Decisions and errata";
+  }
+  return null;
+}
+
+function draftChipLabel(draft: DraftFilter): string | null {
+  if (draft === "hide") {
+    return "Drafts: Hidden";
+  }
+  if (draft === "only") {
+    return "Drafts: Only drafts";
   }
   return null;
 }
@@ -141,6 +158,17 @@ function buildChip(
             key,
             label,
             icon: "mdi-file-multiple-outline",
+            color: "primary",
+          }
+        : null;
+    }
+    case "draft": {
+      const label = draftChipLabel(input.draft);
+      return label
+        ? {
+            key,
+            label,
+            icon: "mdi-file-document-edit-outline",
             color: "primary",
           }
         : null;
