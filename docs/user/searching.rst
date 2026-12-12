@@ -32,6 +32,7 @@ Each result shows its title, source and project, and a few chips:
   the published version.
 * The approval state, such as "Pending approval" or "Accepted".
   For a correction it reads "Reported" or "Verified" instead.
+  A draft, which its author is still writing, shows "Draft".
 * **Erratum**, if the result is a correction.
 * The number of problems found in the file, such as "1 error".
 
@@ -58,6 +59,13 @@ Show
    Choose **Decisions** (the default), **Errata** or **Both**.
    Errata are corrections to decisions; see :doc:`errata`.
 
+Drafts
+   Choose **Show** (the default) to list drafts with everything else,
+   **Hide** to leave them out, or **Only drafts** to list nothing
+   else.
+   A draft is still being written by its author;
+   see :doc:`writing-adrs`.
+
 Sort by
    **Title A–Z**, **Recently changed**, or **Relevance** (offered
    only once you have typed something).
@@ -65,6 +73,7 @@ Sort by
 Needs approval
    Show only what is not accepted yet: pending, rejected or changed
    since acceptance.
+   Drafts are not included, because nobody can decide them yet.
    Reviewers use this to find their work; see :doc:`reviewing`.
 
 A line above the list tells you how many records match, for example

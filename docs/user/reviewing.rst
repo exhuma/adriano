@@ -15,6 +15,7 @@ Find work to review
 
 The list shows every decision that is pending, rejected or changed
 since it was accepted.
+Drafts are not in it: their authors are still writing them.
 To review corrections, set **Show** to **Errata** or **Both**.
 
 .. figure:: /_static/screenshots/search-needs-approval.png
@@ -145,6 +146,12 @@ This content does not require approval.
 
 Sign in as a reviewer to decide this.
    You are not signed in.
+
+A draft shows neither buttons nor a reason line.
+Its status reads **Draft**, and the **Approval** card says that its
+author must first remove ``draft: true`` from the header.
+Nobody can decide it until then;
+the decision then appears under **Needs approval**.
 
 .. figure:: /_static/screenshots/record-reader-no-decision.png
    :alt: A candidate record page where the Approval card shows

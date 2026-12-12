@@ -72,7 +72,15 @@ Errata that come from another ref (for example a branch)
 and are not yet published are **proposed**.
 They appear in their own group, **Proposed errata**, with a status
 such as "Reported — Proposed (ref ...)".
-Treat them as drafts.
+Treat them as suggestions until they are published.
+
+Errata whose author marked them ``draft: true`` are still being
+written.
+They appear in a group of their own, **Draft errata**, with the
+status "Draft", whether they are published or proposed.
+Nobody can verify or reject them yet,
+and the heading counts them apart, for example "Errata — 1 erratum ·
+1 draft".
 
 .. figure:: /_static/screenshots/erratum-proposed-on-decision.png
    :alt: A decision page with a Proposed errata group listing an

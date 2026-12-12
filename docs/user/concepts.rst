@@ -61,6 +61,11 @@ earlier approval no longer covers the new text.
 
 A decision is always in one of these states:
 
+Draft
+   The author is still writing it and has marked it with
+   ``draft: true`` in its header.
+   Nobody can accept or reject it until the author removes the flag.
+
 Pending approval
    Nobody has decided on this text yet.
 
@@ -91,7 +96,10 @@ Approval not required
       state "Rejected" as Rejected
       state "Changed since acceptance" as Changed
       state "Blocked" as Blocked
+      state "Draft" as Draft
 
+      [*] --> Draft: author marks it as a draft
+      Draft --> Pending: author removes the flag
       [*] --> Pending: record appears in the catalog
       [*] --> Blocked: file is not valid text
       Blocked --> Pending: author fixes the file
@@ -107,6 +115,7 @@ If edited text goes back to exactly what was accepted, the earlier
 acceptance applies again.
 A decision rejected, then edited, returns to "Pending approval" if it
 was never accepted, and to "Changed since acceptance" if it was.
+The same holds for a draft once its author removes the flag.
 
 The state of one version never affects another.
 Accepting a candidate does not accept the published version, unless
@@ -118,12 +127,13 @@ Where this appears in the catalog
 ---------------------------------
 
 In search results the chips are shortened: "Accepted",
-"Pending approval", "Rejected", "Changed" and "Blocked".
+"Pending approval", "Rejected", "Changed", "Blocked" and "Draft".
 On the decision page you see the full wording.
 
 The filter **Needs approval** shows every decision that is not
 accepted: pending, rejected, changed since acceptance, and, if your
 administrators have not set up approval yet, all of them.
+Drafts are not in it, because nobody can decide them yet.
 See :doc:`searching`.
 
 Relationships and lifecycle
@@ -145,6 +155,10 @@ Obsoleted
    A newer decision replaces it.
    Read the replacement instead.
 
+The links of a draft have no effect yet.
+They are listed on both decisions, marked "Draft — no effect yet",
+and the older decision keeps its status until the author removes the
+flag.
 See :doc:`reading-a-record`.
 
 Errata
@@ -186,6 +200,9 @@ Changed since verification
       ErrChanged --> Verified: reviewer verifies the new text
       ErrChanged --> ErrRejected: reviewer rejects the new text
       ErrRejected --> Reported: erratum text is edited
+
+An erratum can be a draft too.
+It then shows "Draft", and nobody can verify or reject it yet.
 
 An erratum can also be **Technical** (it changes the meaning) or
 **Editorial** (wording only, such as a typo).

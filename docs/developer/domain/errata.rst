@@ -92,6 +92,10 @@ approval state of each erratum's own UUID and digest:
 ``total`` is the sum of these four.
 Candidate errata are proposals and are counted separately as
 ``proposed``.
+Draft errata, published or candidate, are counted only as ``draft``
+and are in neither ``total`` nor ``proposed``
+(:doc:`/developer/decisions/0026-draft-flag`).
+The detail page lists them in a group of their own.
 The decision events of all errata of a record are read with one query,
 so the detail request does not grow with the number of errata.
 

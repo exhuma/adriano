@@ -16,8 +16,10 @@ Every screen shows the "DEV LOGIN" chip, because they were
 taken with dev sign-in; mention this when a guide is about real
 OIDC sign-in.
 
-Nothing is flagged "older UI, recapture later":
-every kept image matches the current frontend
+Older UI, recapture later:
+the search images (``search-*.png`` and ``mobile-search.png``) show
+the filter bar without the **Drafts** select.
+Every other kept image matches the current frontend
 (checked against the app bar, record sidebar, decision dialogs and
 the Sources problem sub-row in ``frontend/src``).
 
