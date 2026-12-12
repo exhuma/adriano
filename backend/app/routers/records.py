@@ -48,6 +48,7 @@ from app.storage.port import (
     MAX_PAGE_SIZE,
     CatalogStoreProvider,
     RecordState,
+    SearchFilters,
     SearchSort,
 )
 
@@ -135,20 +136,21 @@ def list_records(
     :returns: The page.
     """
     policy, _status = _policy(runtime)
-    with provider.unit_of_work() as store:
-        page_result = search.search_records(
-            store,
-            query=q,
+    request = search.SearchRequest(
+        query=q,
+        filters=SearchFilters(
             source_id=source,
             project=project,
             kind=state,
-            page=page,
-            page_size=page_size,
-            policy=policy,
             needs_approval=needs_approval,
-            record_type=record_type,
-            sort=sort,
-        )
+            record_kind=record_type.record_kind,
+        ),
+        page=page,
+        page_size=page_size,
+        sort=sort,
+    )
+    with provider.unit_of_work() as store:
+        page_result = search.search_records(store, request, policy=policy)
     return SearchPageOut.model_validate(page_result)
 
 
