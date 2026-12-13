@@ -16,7 +16,9 @@ policy status is missing or invalid, so its records show
 
 Every namespace may grant permissions to IdP roles (``access``, see
 :mod:`app.config_access`); its grants include those of the top-level
-``access`` block. Without either, nobody can read it.
+``access`` block. Without either, nobody can read it. Only its own
+block can make it public (``public: true``): callers who cannot read
+it then see its published records.
 
 Public API: :class:`NamespaceConfig`, :func:`parse_namespaces`.
 """
@@ -48,7 +50,7 @@ class NamespaceConfig:
     :param policy: The approval policy it references, or why it has
         none.
     :param grants: The roles granted each permission on it, top-level
-        grants included.
+        grants included, and whether it is public.
     """
 
     id: str

@@ -26,7 +26,9 @@ a restart. Validation never aborts the whole load:
 - ``access`` grants permissions on every namespace to IdP roles,
   ``namespaces[].access`` on one namespace (see
   :mod:`app.config_access`). A missing block grants nothing; an
-  invalid one is an error and grants nothing.
+  invalid one is an error and grants nothing. ``public`` makes a
+  namespace public in its own block only; in ``access`` it is an error
+  and is ignored.
 - The former top-level ``approval_policy`` and ``rbac`` sections are
   errors that name their replacements, and they are ignored.
 - A missing or unparseable file yields an empty configuration with
@@ -280,7 +282,7 @@ def parse_catalog_config(
     ctx = ConfigContext(env=env, registry=registry, base_dir=base_dir)
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
-    access = parse_grants(data.get("access"), "access", ctx)
+    access = parse_grants(data.get("access"), "access", ctx, top_level=True)
     namespaces = parse_namespaces(data.get("namespaces"), ctx, policies, access)
     sources = parse_sources(
         data.get("sources"), ctx, [ns.id for ns in namespaces]
