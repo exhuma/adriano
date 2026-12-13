@@ -19,6 +19,7 @@ import LoadingState from "@/components/LoadingState.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import NotIndexedLinks from "@/components/notIndexed/NotIndexedLinks.vue";
 import NotIndexedReasons from "@/components/notIndexed/NotIndexedReasons.vue";
+import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
 import { readString } from "@/composables/urlQuery";
 import type { NotIndexedDetail, NotIndexedLocation } from "@/types/notIndexed";
@@ -30,6 +31,7 @@ import { notIndexedListLocation } from "@/utils/notIndexedPaths";
 type LoadState = "loading" | "loaded" | "cleared" | "error";
 
 const route = useRoute();
+const { namespaceTitle } = useMe();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const entry = ref<NotIndexedDetail | null>(null);
@@ -113,7 +115,8 @@ watch(location, load, { immediate: true });
         {{ entry.path }}
       </h1>
       <p class="text-body-medium text-medium-emphasis mb-2">
-        {{ entry.source_id }} / {{ entry.project }} @ {{ entry.ref }}
+        {{ namespaceTitle(entry.namespace) }} · {{ entry.source_id }} /
+        {{ entry.project }} @ {{ entry.ref }}
       </p>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
         <StatusChip

@@ -46,6 +46,7 @@ import {
   describeRecordLoadError,
   useRecordDetailView,
 } from "@/composables/useRecordDetailView";
+import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
 import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordDetail } from "@/types/records";
@@ -63,6 +64,8 @@ const props = defineProps<{
 }>();
 
 type LoadState = "loading" | "loaded" | "not-found" | "error";
+
+const { namespaceTitle } = useMe();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
@@ -237,6 +240,7 @@ async function onDigestChanged(): Promise<void> {
 
     <template v-else-if="detail">
       <RecordHeader
+        :namespace-title="namespaceTitle(detail.metadata.namespace)"
         :title="pageTitle"
         :subtitle="pageSubtitle"
         :record-kind="detail.metadata.record_kind"

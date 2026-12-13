@@ -16,6 +16,23 @@ export function readString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** A repeatable query parameter as a list; a single value reads as
+ *  a one-item list, anything else (and empty values) as `[]`. */
+export function readStringList(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : [value];
+  return items.filter(
+    (item): item is string => typeof item === "string" && item !== "",
+  );
+}
+
+/** Whether two raw query values (strings or repeated values) are the
+ *  same, treating a missing value as empty. */
+function sameQueryValue(a: unknown, b: unknown): boolean {
+  const text = (value: unknown): string =>
+    Array.isArray(value) ? value.join("\u0000") : String(value ?? "");
+  return text(a) === text(b);
+}
+
 /** A 1-based page number; anything invalid reads as page 1. */
 export function readPage(value: unknown): number {
   const parsed = Number.parseInt(readString(value), 10);
@@ -61,7 +78,7 @@ export function useUrlQuerySync(options: UrlQuerySyncOptions) {
   function pushQuery(): void {
     const query = currentQuery();
     const unchanged = keys.every(
-      (key) => (query[key] ?? "") === (route.query[key] ?? ""),
+      (key) => sameQueryValue(query[key], route.query[key]),
     );
     if (!unchanged) {
       void router.replace({ query });

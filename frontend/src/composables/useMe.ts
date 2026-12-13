@@ -111,6 +111,14 @@ export function useMe() {
     );
   }
 
+  /** The namespaces the caller can read, in the order `/me` lists
+   *  them: the ones whose records and entries they can see. */
+  function readableNamespaces(): { id: string; title: string }[] {
+    return (me.value?.namespaces ?? [])
+      .filter((ns) => ns.permissions.includes("read"))
+      .map(({ id, title }) => ({ id, title }));
+  }
+
   /** Title of a namespace the caller has a grant on, else its id. */
   function namespaceTitle(namespace: string): string {
     return me.value?.namespaces.find((ns) => ns.id === namespace)?.title ?? namespace;
@@ -124,6 +132,7 @@ export function useMe() {
     clear,
     can,
     canAnywhere,
+    readableNamespaces,
     namespaceTitle,
   };
 }

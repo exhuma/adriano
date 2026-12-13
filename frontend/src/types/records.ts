@@ -84,6 +84,9 @@ export interface SearchParams {
   source?: string;
   /** Restrict to one project path. */
   project?: string;
+  /** Restrict to these namespaces (repeatable); omitted: every
+   *  namespace the caller can read. */
+  namespace?: string[];
   /** Restrict to `published` or `candidate`. */
   state?: RecordState;
   /** Restrict to records whose current content needs approval. */

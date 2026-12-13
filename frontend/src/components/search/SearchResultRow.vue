@@ -23,6 +23,9 @@ import {
 defineProps<{
   /** The search-result item to render. */
   item: SearchItem;
+  /** Title of the record's namespace, shown on the second line; `null`
+   *  hides it (the caller sees only one namespace, so it adds nothing). */
+  namespaceTitle?: string | null;
   /** Whether a divider renders above this row (every row but the
    *  first in the list). */
   divided: boolean;
@@ -63,6 +66,7 @@ function rowTitle(item: SearchItem): string {
       </span>
       <div class="d-flex flex-wrap align-center ga-2 mt-1">
         <span class="text-body-medium text-medium-emphasis">
+          <template v-if="namespaceTitle">{{ namespaceTitle }} · </template>
           {{ item.source_id }} / {{ item.project }}
           <template v-if="candidateBranchText(item.kind, item.ref)">
             · {{ candidateBranchText(item.kind, item.ref) }}

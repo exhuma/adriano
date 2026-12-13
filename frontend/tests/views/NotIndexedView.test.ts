@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
 import vuetify from "@/plugins/vuetify";
+import { useMe } from "@/composables/useMe";
+import type { MeOut } from "@/types/auth";
 import type { NotIndexedItem, NotIndexedPage } from "@/types/notIndexed";
 import NotIndexedView from "@/views/NotIndexedView.vue";
 
@@ -21,9 +23,29 @@ const listSources = vi.fn();
 vi.mock("@/api/notIndexed", () => ({
   listNotIndexed: (...args: unknown[]) => listNotIndexed(...args),
 }));
+const getMe = vi.fn();
+vi.mock("@/api/auth", () => ({
+  getMe: (...args: unknown[]) => getMe(...args),
+}));
 vi.mock("@/api/sources", () => ({
   listSources: (...args: unknown[]) => listSources(...args),
 }));
+
+function meWith(...ids: string[]): MeOut {
+  return {
+    issuer: "adriano-dev",
+    subject: "alice",
+    display: "Alice",
+    email: null,
+    roles: [],
+    namespaces: ids.map((id) => ({
+      id,
+      title: id === "platform" ? "Platform engineering" : "Payments",
+      permissions: ["read" as const],
+      reviewer: { eligible: false, reason: "n/a" },
+    })),
+  };
+}
 
 const HOLDER = "11111111-1111-1111-1111-111111111111";
 
@@ -239,5 +261,57 @@ describe("NotIndexedView", () => {
 
     expect(wrapper.text()).toContain("Couldn't load the not-indexed list");
     expect(wrapper.text()).toContain("status 500");
+  });
+
+  describe("namespaces", () => {
+    afterEach(() => {
+      useMe().clear();
+    });
+
+    function hasNamespaceSelect(wrapper: ReturnType<typeof mount>): boolean {
+      return wrapper.findAll("label").some((label) => label.text() === "Namespace");
+    }
+
+    it("names the namespace of each entry by its title", async () => {
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(wrapper.text()).toContain("Platform engineering · central / platform @ main");
+    });
+
+    it("hides the namespace filter when the caller reads one namespace", async () => {
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(hasNamespaceSelect(wrapper)).toBe(false);
+    });
+
+    it("shows the namespace filter when the caller reads several", async () => {
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(hasNamespaceSelect(wrapper)).toBe(true);
+    });
+
+    it("sends the namespaces of the URL as a repeated filter", async () => {
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([]));
+
+      await mountView("/not-indexed?namespace=platform&namespace=payments");
+
+      expect(listNotIndexed).toHaveBeenLastCalledWith(
+        expect.objectContaining({ namespace: ["platform", "payments"] }),
+      );
+    });
   });
 });

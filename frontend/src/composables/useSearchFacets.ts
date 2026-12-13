@@ -1,6 +1,6 @@
 /**
  * Loads the catalog's search facets (sources and their projects) and
- * derives the `source`/`project` filter dropdown options from them,
+ * derives the `namespace`/`source`/`project` filter dropdown options from them,
  * narrowing the project list to the current source when one is
  * selected. Extracted from `SearchView.vue`
  * along a
@@ -37,6 +37,20 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
       facetsFailed.value = true;
     }
   });
+
+  // Titles are shown, ids are the values (and what the URL holds).
+  const namespaceOptions = computed<FacetOption<string>[]>(() =>
+    (facets.value?.namespaces ?? []).map((entry) => ({
+      title: `${entry.title} (${entry.count})`,
+      value: entry.id,
+    })),
+  );
+
+  /** The facet title of a namespace id (the id itself until the
+   *  facets are loaded, or for an id they do not list). */
+  function namespaceLabel(id: string): string {
+    return facets.value?.namespaces.find((entry) => entry.id === id)?.title ?? id;
+  }
 
   const sourceOptions = computed<FacetOption<string>[]>(() => {
     if (!facets.value) {
@@ -82,5 +96,11 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
     }
   });
 
-  return { facetsFailed, sourceOptions, projectOptions };
+  return {
+    facetsFailed,
+    namespaceLabel,
+    namespaceOptions,
+    sourceOptions,
+    projectOptions,
+  };
 }

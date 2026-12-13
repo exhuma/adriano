@@ -13,6 +13,7 @@
  */
 import { computed } from "vue";
 
+import NamespaceSelect from "@/components/NamespaceSelect.vue";
 import type { SelectOption } from "@/types/ui";
 import type {
   DraftFilter,
@@ -23,6 +24,8 @@ import type {
 import type { StateFilter } from "@/composables/useSearchQuery";
 
 const props = defineProps<{
+  /** Current `namespace` filter ids; empty for all namespaces. */
+  namespaces: string[];
   /** Current `source` filter value, `""` for "all sources". */
   source: string;
   /** Current `project` filter value, `""` for "all projects". */
@@ -37,6 +40,9 @@ const props = defineProps<{
   sort: SearchSort;
   /** Whether the "needs approval" filter is active. */
   needsApproval: boolean;
+  /** Namespace facet options (title shown, id as value); the select
+   *  is hidden unless there is more than one. */
+  namespaceOptions: SelectOption<string>[];
   /** Source facet options, derived from the loaded catalog facets. */
   sourceOptions: SelectOption<string>[];
   /** Project facet options, narrowed to the current source if any. */
@@ -50,6 +56,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** The namespace filter changed. */
+  "update:namespaces": [value: string[]];
   /** The source filter changed. */
   "update:source": [value: string];
   /** The project filter changed. */
@@ -66,6 +74,10 @@ const emit = defineEmits<{
   "update:needsApproval": [value: boolean];
 }>();
 
+const namespaces = computed({
+  get: () => props.namespaces,
+  set: (value: string[]) => emit("update:namespaces", value),
+});
 const source = computed({
   get: () => props.source,
   set: (value: string) => emit("update:source", value),
@@ -119,6 +131,11 @@ const filterBarDefaults = {
   -->
   <v-defaults-provider :defaults="filterBarDefaults">
     <div class="d-flex flex-wrap align-center ga-3 mt-2">
+      <NamespaceSelect
+        v-model="namespaces"
+        :options="namespaceOptions"
+        :disabled="facetsFailed"
+      />
       <v-select
         v-model="source"
         :items="[{ title: 'All sources', value: '' }, ...sourceOptions]"

@@ -25,6 +25,7 @@ import type {
 /** Identifies one filterable mode, in no particular order. */
 export type FilterKey =
   | "needsApproval"
+  | "namespace"
   | "source"
   | "project"
   | "state"
@@ -35,6 +36,8 @@ export type FilterKey =
  *  button-toggle value, or `""` for "all"). */
 export interface ActiveFilterInput {
   needsApproval: boolean;
+  /** Titles of the selected namespaces (not their ids). */
+  namespaces: string[];
   source: string;
   project: string;
   state: RecordState | "";
@@ -76,6 +79,7 @@ export interface ActiveFilterChip {
  *  order the filter bar presents them in. */
 const ORDER: readonly FilterKey[] = [
   "needsApproval",
+  "namespace",
   "source",
   "project",
   "state",
@@ -124,6 +128,15 @@ function buildChip(
             key,
             label: "Needs approval",
             icon: "mdi-clipboard-alert-outline",
+            color: "primary",
+          }
+        : null;
+    case "namespace":
+      return input.namespaces.length > 0
+        ? {
+            key,
+            label: `Namespace: ${input.namespaces.join(", ")}`,
+            icon: "mdi-shape-outline",
             color: "primary",
           }
         : null;

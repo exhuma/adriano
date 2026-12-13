@@ -12,6 +12,7 @@ import {
 
 const NONE: ActiveFilterInput = {
   needsApproval: false,
+  namespaces: [],
   source: "",
   project: "",
   state: "",
@@ -27,6 +28,7 @@ describe("activeFilterChips", () => {
   it("returns one chip per active filter, in the fixed display order", () => {
     const chips = activeFilterChips({
       needsApproval: true,
+      namespaces: ["Platform"],
       source: "central",
       project: "payments",
       state: "candidate",
@@ -36,6 +38,7 @@ describe("activeFilterChips", () => {
 
     expect(chips.map((chip) => chip.key)).toEqual([
       "needsApproval",
+      "namespace",
       "source",
       "project",
       "state",
@@ -109,5 +112,16 @@ describe("activeFilterChips", () => {
         color: "primary",
       },
     ]);
+  });
+
+  it("names the selected namespaces by title in one chip", () => {
+    const chips = activeFilterChips({
+      ...NONE,
+      namespaces: ["Platform", "Payments"],
+    });
+
+    expect(chips).toHaveLength(1);
+    expect(chips[0].key).toBe("namespace");
+    expect(chips[0].label).toBe("Namespace: Platform, Payments");
   });
 });

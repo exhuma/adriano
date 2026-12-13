@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The not-indexed list's filter bar: source, project, reason and
+ * The not-indexed list's filter bar: namespace, source, project, reason and
  * origin. Pure and stateless -- bound to the caller's refs with
  * `v-model:*`; the options are passed in. One shared control density
  * for the bar via `<v-defaults-provider>` (Vuetify-first ladder
@@ -8,10 +8,13 @@
  */
 import { computed } from "vue";
 
+import NamespaceSelect from "@/components/NamespaceSelect.vue";
 import type { SelectOption } from "@/types/ui";
 import type { OriginFilter } from "@/composables/useNotIndexedQuery";
 
 const props = defineProps<{
+  /** Current `namespace` filter ids; empty for all namespaces. */
+  namespaces: string[];
   /** Current `source` filter, `""` for all registrations. */
   source: string;
   /** Current `project` filter, `""` for all projects. */
@@ -20,6 +23,8 @@ const props = defineProps<{
   reason: string;
   /** Current `origin` filter, `""` for both intakes. */
   origin: OriginFilter;
+  /** Namespaces to offer; the select is hidden unless more than one. */
+  namespaceOptions: SelectOption<string>[];
   /** Registrations to offer. */
   sourceOptions: SelectOption<string>[];
   /** Reasons to offer. */
@@ -27,12 +32,17 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  "update:namespaces": [value: string[]];
   "update:source": [value: string];
   "update:project": [value: string];
   "update:reason": [value: string];
   "update:origin": [value: OriginFilter];
 }>();
 
+const namespaces = computed({
+  get: () => props.namespaces,
+  set: (value: string[]) => emit("update:namespaces", value),
+});
 const source = computed({
   get: () => props.source,
   set: (value: string) => emit("update:source", value ?? ""),
@@ -59,6 +69,7 @@ const filterBarDefaults = {
 <template>
   <v-defaults-provider :defaults="filterBarDefaults">
     <div class="d-flex flex-wrap align-center ga-3 mt-2">
+      <NamespaceSelect v-model="namespaces" :options="namespaceOptions" />
       <v-select
         v-model="source"
         :items="[{ title: 'All sources', value: '' }, ...sourceOptions]"

@@ -9,22 +9,52 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
+import { useMe } from "@/composables/useMe";
+import type { MeOut } from "@/types/auth";
 import SearchView from "@/views/SearchView.vue";
 import type { FacetsOut } from "@/types/sources";
 import type { SearchPage } from "@/types/records";
 
 const searchRecords = vi.fn();
+const getMe = vi.fn();
 const getFacets = vi.fn();
 
 // `vi.mock` calls are hoisted above these imports by Vitest's
 // transform, so `SearchView` above already resolves against the
 // mocked module.
+vi.mock("@/api/auth", () => ({
+  getMe: (...args: unknown[]) => getMe(...args),
+}));
 vi.mock("@/api/records", () => ({
   searchRecords: (...args: unknown[]) => searchRecords(...args),
   getFacets: (...args: unknown[]) => getFacets(...args),
 }));
 
 const emptyFacets: FacetsOut = { namespaces: [], sources: [] };
+
+const TWO_NAMESPACES: FacetsOut = {
+  namespaces: [
+    { id: "platform", title: "Platform engineering", count: 3 },
+    { id: "payments", title: "Payments", count: 1 },
+  ],
+  sources: [],
+};
+
+function meWith(...ids: string[]): MeOut {
+  return {
+    issuer: "adriano-dev",
+    subject: "alice",
+    display: "Alice",
+    email: null,
+    roles: [],
+    namespaces: ids.map((id) => ({
+      id,
+      title: id === "platform" ? "Platform engineering" : "Payments",
+      permissions: ["read" as const],
+      reviewer: { eligible: false, reason: "n/a" },
+    })),
+  };
+}
 
 function makeRouter(initialPath = "/"): Promise<Router> {
   const router = createRouter({
@@ -759,5 +789,109 @@ describe("SearchView", () => {
 
     expect(searchRecords).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain("No indexed records yet");
+  });
+
+  describe("namespace filter", () => {
+    const emptyPage: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
+
+    function hasNamespaceSelect(wrapper: ReturnType<typeof mount>): boolean {
+      return wrapper.findAll("label").some((label) => label.text() === "Namespace");
+    }
+
+    it("is hidden when the facets list a single namespace", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getFacets.mockResolvedValue({
+        ...TWO_NAMESPACES,
+        namespaces: [TWO_NAMESPACES.namespaces[0]],
+      });
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(hasNamespaceSelect(wrapper)).toBe(false);
+    });
+
+    it("is shown when the facets list more than one namespace", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getFacets.mockResolvedValue(TWO_NAMESPACES);
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(hasNamespaceSelect(wrapper)).toBe(true);
+    });
+
+    it("sends the namespaces of the URL as a repeated filter and names them by title", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getFacets.mockResolvedValue(TWO_NAMESPACES);
+
+      const { wrapper } = await mountSearchView(
+        "/?namespace=platform&namespace=payments",
+      );
+
+      expect(searchRecords).toHaveBeenLastCalledWith(
+        expect.objectContaining({ namespace: ["platform", "payments"] }),
+      );
+      expect(wrapper.text()).toContain("Namespace: Platform engineering, Payments");
+    });
+
+    it("sends no namespace filter when the URL has none", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getFacets.mockResolvedValue(TWO_NAMESPACES);
+
+      await mountSearchView("/");
+
+      expect(searchRecords.mock.calls[0][0].namespace).toBeUndefined();
+    });
+  });
+
+  describe("namespace on a hit", () => {
+    const hit = (namespace: string): SearchPage => ({
+      items: [
+        {
+          namespace,
+          adr_uuid: "11111111-1111-1111-1111-111111111111",
+          title: "Use PostgreSQL",
+          source_id: "central",
+          project: "platform",
+          path: "doc/decisions/x.md",
+          ref: "main",
+          kind: "published",
+          record_kind: "decision",
+          approval_state: "pending",
+          approvable: true,
+          issue_counts: { error: 0, warning: 0 },
+          erratum_for_title: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+    });
+
+    afterEach(() => {
+      useMe().clear();
+    });
+
+    it("shows the namespace title when the caller can see more than one namespace", async () => {
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      searchRecords.mockResolvedValue(hit("payments"));
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(wrapper.find(".result-link").text()).toMatch(
+        /Payments ·\s+central \/ platform/,
+      );
+    });
+
+    it("leaves the namespace out when the caller sees only one", async () => {
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      searchRecords.mockResolvedValue(hit("platform"));
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(wrapper.find(".result-link").text()).not.toContain("Platform engineering");
+      expect(wrapper.find(".result-link").text()).toContain("central / platform");
+    });
   });
 });

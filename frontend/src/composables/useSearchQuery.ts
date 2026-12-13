@@ -1,7 +1,7 @@
 /**
  * Two-way URL sync for the search landing page's filters.
  *
- * Keeps `q`, `source`, `project`, `state`, `needs_approval`,
+ * Keeps `q`, the repeatable `namespace`, `source`, `project`, `state`, `needs_approval`,
  * `record_type`, `draft`, and `page` in the route's query string, so a search
  * is shareable by link and browser back/forward restores it
  * (module-ux-principles "Feedback & visibility of system status":
@@ -20,6 +20,7 @@ import {
   DEFAULT_DEBOUNCE_MS,
   readPage,
   readString,
+  readStringList,
   useUrlQuerySync,
 } from "@/composables/urlQuery";
 import type {
@@ -41,6 +42,7 @@ export const DEFAULT_DRAFT_FILTER: DraftFilter = "show";
 
 const FILTER_KEYS = [
   "q",
+  "namespace",
   "source",
   "project",
   "state",
@@ -169,6 +171,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   const route = useRoute();
 
   const q = ref(readString(route.query.q));
+  const namespaces = ref<string[]>(readStringList(route.query.namespace));
   const source = ref(readString(route.query.source));
   const project = ref(readString(route.query.project));
   const state = ref<StateFilter>(readString(route.query.state) as StateFilter);
@@ -207,6 +210,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   // so it cannot overwrite the state the user navigated to.
   function restoreFromQuery(query: LocationQuery): void {
     const nextQ = readString(query.q);
+    const nextNamespaces = readStringList(query.namespace);
     const nextSource = readString(query.source);
     const nextProject = readString(query.project);
     const nextState = readString(query.state) as StateFilter;
@@ -224,6 +228,9 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     const nextRawSort = readExplicitSort(query.sort);
     const nextPage = readPage(query.page);
     if (q.value !== nextQ) q.value = nextQ;
+    if (namespaces.value.join("\u0000") !== nextNamespaces.join("\u0000")) {
+      namespaces.value = nextNamespaces;
+    }
     if (source.value !== nextSource) source.value = nextSource;
     if (project.value !== nextProject) project.value = nextProject;
     if (state.value !== nextState) state.value = nextState;
@@ -240,6 +247,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     debounceMs,
     currentQuery: () => ({
       q: q.value || undefined,
+      namespace: namespaces.value.length > 0 ? [...namespaces.value] : undefined,
       source: source.value || undefined,
       project: project.value || undefined,
       state: state.value || undefined,
@@ -260,7 +268,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   // not jump the URL ahead of `q`'s own debounce -- it is picked up
   // naturally once that debounce commits and `currentQuery()` reads
   // the (by-then up to date) `sort.value` getter.
-  watch([source, project, state, needsApproval, recordType, draft, rawSort], () =>
+  watch([namespaces, source, project, state, needsApproval, recordType, draft, rawSort], () =>
     applyFilterChange(false),
   );
 
@@ -268,6 +276,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   const hasActiveFilters = computed(
     () =>
       q.value !== "" ||
+      namespaces.value.length > 0 ||
       source.value !== "" ||
       project.value !== "" ||
       state.value !== "" ||
@@ -280,6 +289,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   function clearFilters(): void {
     clearUrlFilters(() => {
       q.value = "";
+      namespaces.value = [];
       source.value = "";
       project.value = "";
       state.value = "";
@@ -293,6 +303,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
 
   return {
     q,
+    namespaces,
     source,
     project,
     state,

@@ -159,6 +159,14 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer");
   });
 
+  it("names the record's namespace in the header, by id when /me does not name it", async () => {
+    getRecord.mockResolvedValue(baseDetail());
+
+    const wrapper = await mountRecordView();
+
+    expect(wrapper.find("[aria-label='Namespace: platform']").exists()).toBe(true);
+  });
+
   it("loads the ADR page by UUID, and a candidate by UUID and slashed ref", async () => {
     getRecord.mockResolvedValue(baseDetail());
     const router = await makeRouter();
