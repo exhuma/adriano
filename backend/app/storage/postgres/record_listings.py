@@ -178,7 +178,8 @@ def list_relationship_candidates(
     :param visibility: What the caller may see.
     :returns: One summary per matching visible published ADR, ordered
         by namespace and UUID, and the links of the hidden linkers to
-        *self_id*, ordered by namespace.
+        *self_id*, ordered only by what they show (namespace, link type,
+        draft flag) so their order reveals nothing of their UUIDs.
     """
     stmt = _relationship_rows(self_id, link_targets, visibility)
     summaries: list[RecordSummary] = []
@@ -188,6 +189,7 @@ def list_relationship_candidates(
             summaries.append(_summary(row))
         else:
             hidden.extend(_hidden_links(row, self_id))
+    hidden.sort(key=lambda link: (link.namespace, link.link_type, link.dormant))
     return summaries, hidden
 
 

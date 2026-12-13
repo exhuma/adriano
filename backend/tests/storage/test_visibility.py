@@ -378,3 +378,26 @@ def test_redacted_linker_is_never_a_link_target(
     assert [issue.code for issue in found.issues] == [
         IssueCode.UNKNOWN_NAMESPACE
     ]
+
+
+@pytest.mark.parametrize(
+    "uuids", [(U1, U2), (U2, U1)], ids=["ascending", "descending"]
+)
+def test_hidden_links_do_not_reveal_uuid_order(
+    provider: PostgresStoreProvider, uuids: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    """Ensure hidden links are ordered only by what they show."""
+    viewed = AdrId("test", U4)
+    updater, obsoleter = uuids
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=U4, path="v.md"))
+        _linker(store, updater, Links(updates=(viewed,)), draft=False)
+        _linker(store, obsoleter, Links(obsoletes=(viewed,)), draft=False)
+        _related, hidden = store.list_relationship_candidates(
+            viewed, [], visibility=Visibility.internal(["test"])
+        )
+
+    assert [link.link_type for link in hidden] == [
+        InboundType.OBSOLETED_BY,
+        InboundType.UPDATED_BY,
+    ]
