@@ -6,36 +6,14 @@ P next to A and B, and stores P's rows (see
 :mod:`tests.routers.access.public.support`).
 """
 
-import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.identity import AdrId
-from app.domain.visibility import Visibility
-from app.storage.port import CatalogStore, PollStatus, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.access.public.support import (
-    OPEN_NAMESPACE,
-    OPEN_SOURCE,
-    P_ACTOR_DISPLAY,
-    P_ACTOR_EMAIL,
-    P_ACTOR_ISSUER,
-    P_ACTOR_SUBJECT,
-    P_COMMENT,
-    P_DRAFT,
-    P_ENTRY,
-    P_HIDDEN,
-    P_PROVENANCE,
-    P_PUB,
-    P_TITLE,
-    P,
-)
-from tests.routers.access.support import ACCESS, GRANTS, not_indexed_entry
-from tests.routers.approval.support import as_user, catalog_yaml
-from tests.routers.conftest import adr, seed
-from tests.storage.conftest import new_decision
+from tests.routers.access.public.support import public_catalog, seed_open
+from tests.routers.approval.support import as_user
 
 
 @pytest.fixture
@@ -48,76 +26,9 @@ def catalog_file(tmp_path: Path) -> Path:
     """
     root = tmp_path / "root"
     root.mkdir()
-    text = catalog_yaml(
-        root,
-        second="global",
-        access=ACCESS,
-        namespace_access=GRANTS,
-        extra_namespaces=OPEN_NAMESPACE,
-        extra_sources=OPEN_SOURCE.format(root=root),
-    )
     path = tmp_path / "catalog.yaml"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(public_catalog(root), encoding="utf-8")
     return path
-
-
-def _accept_published(store: CatalogStore) -> None:
-    """
-    Accept P's published record, with canaries for who and why.
-
-    :param store: Store of ``opensrc``'s locked unit of work.
-    """
-    published = store.get_published(
-        AdrId(P, P_PUB), visibility=Visibility.internal([P])
-    )
-    assert published is not None
-    store.append_decision(
-        new_decision(
-            published.id,
-            published.digest,
-            actor_issuer=P_ACTOR_ISSUER,
-            actor_subject=P_ACTOR_SUBJECT,
-            actor_display=P_ACTOR_DISPLAY,
-            actor_email=P_ACTOR_EMAIL,
-            comment=P_COMMENT,
-            policy_version=3,
-            provenance={"kind": "published", "ref": P_PROVENANCE},
-        )
-    )
-
-
-def _seed_open(provider: PostgresStoreProvider) -> None:
-    """
-    Store P's published record, its hidden rows, entry and poll error.
-
-    :param provider: Store provider.
-    """
-    with provider.lock_registration("opensrc") as store:
-        seed(store, source_id="opensrc", content=adr(P_PUB, title=P_TITLE))
-        _accept_published(store)
-        seed(
-            store,
-            source_id="opensrc",
-            ref="feature",
-            kind=RecordState.CANDIDATE,
-            content=adr(P_PUB, title=f"{P_HIDDEN} candidate"),
-        )
-        seed(
-            store,
-            source_id="opensrc",
-            path="doc/decisions/draft.md",
-            ref="draft",
-            kind=RecordState.CANDIDATE,
-            content=adr(P_DRAFT, title=f"{P_HIDDEN} draft"),
-        )
-    with provider.unit_of_work() as store:
-        store.put_not_indexed(not_indexed_entry(P_ENTRY, P, P_PUB))
-        store.update_poll_status(
-            "opensrc",
-            PollStatus.FAILED,
-            datetime.datetime.now(datetime.UTC),
-            {"message": f"{P_HIDDEN} opensrc is broken"},
-        )
 
 
 @pytest.fixture
@@ -131,7 +42,7 @@ def anonymous(
     :param provider: Store provider.
     :returns: The client, without a session.
     """
-    _seed_open(provider)
+    seed_open(provider)
     seeded.cookies.clear()
     return seeded
 

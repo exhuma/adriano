@@ -13,26 +13,43 @@ own (:data:`DECISION_CANARIES`). Every canary of A and B, and the
 reviewers the approval policy lists (:data:`REVIEWERS`), must stay
 hidden as well: :data:`PRIVATE` holds them all.
 
-The fixtures live in ``tests/routers/access/public/conftest.py``.
+:func:`public_catalog` renders the catalog and :func:`seed_open` stores
+P's rows; the fixtures live in
+``tests/routers/access/public/conftest.py``.
 """
 
+import datetime
 import uuid
+from pathlib import Path
 
 from httpx import Response
 
 from app.auth.dev import DEV_ISSUER
-from app.storage.port import NotIndexedKey
+from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
+from app.storage.port import (
+    CatalogStore,
+    NotIndexedKey,
+    PollStatus,
+    RecordState,
+)
+from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.support import (
     A_ERROR,
     A_PUB,
+    ACCESS,
     B_DRAFT,
     B_PUB,
     CANARIES,
+    GRANTS,
     UNKNOWN,
     B,
     leaks,
+    not_indexed_entry,
 )
-from tests.routers.conftest import record_path
+from tests.routers.approval.support import catalog_yaml
+from tests.routers.conftest import adr, record_path, seed
+from tests.storage.conftest import new_decision
 
 P = "open"
 P_PUB = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000001")
@@ -104,6 +121,82 @@ OPEN_SOURCE = """  - id: opensrc
     root: {root}
     published_ref: local
 """
+
+
+def public_catalog(root: Path) -> str:
+    """
+    Render the catalog of A and B plus the public namespace P.
+
+    :param root: Filesystem root shared by the registrations.
+    :returns: The YAML text.
+    """
+    return catalog_yaml(
+        root,
+        second="global",
+        access=ACCESS,
+        namespace_access=GRANTS,
+        extra_namespaces=OPEN_NAMESPACE,
+        extra_sources=OPEN_SOURCE.format(root=root),
+    )
+
+
+def _accept_published(store: CatalogStore) -> None:
+    """
+    Accept P's published record, with canaries for who and why.
+
+    :param store: Store of ``opensrc``'s locked unit of work.
+    """
+    published = store.get_published(
+        AdrId(P, P_PUB), visibility=Visibility.internal([P])
+    )
+    assert published is not None
+    store.append_decision(
+        new_decision(
+            published.id,
+            published.digest,
+            actor_issuer=P_ACTOR_ISSUER,
+            actor_subject=P_ACTOR_SUBJECT,
+            actor_display=P_ACTOR_DISPLAY,
+            actor_email=P_ACTOR_EMAIL,
+            comment=P_COMMENT,
+            policy_version=3,
+            provenance={"kind": "published", "ref": P_PROVENANCE},
+        )
+    )
+
+
+def seed_open(provider: PostgresStoreProvider) -> None:
+    """
+    Store P's published record, its hidden rows, entry and poll error.
+
+    :param provider: Store provider.
+    """
+    with provider.lock_registration("opensrc") as store:
+        seed(store, source_id="opensrc", content=adr(P_PUB, title=P_TITLE))
+        _accept_published(store)
+        seed(
+            store,
+            source_id="opensrc",
+            ref="feature",
+            kind=RecordState.CANDIDATE,
+            content=adr(P_PUB, title=f"{P_HIDDEN} candidate"),
+        )
+        seed(
+            store,
+            source_id="opensrc",
+            path="doc/decisions/draft.md",
+            ref="draft",
+            kind=RecordState.CANDIDATE,
+            content=adr(P_DRAFT, title=f"{P_HIDDEN} draft"),
+        )
+    with provider.unit_of_work() as store:
+        store.put_not_indexed(not_indexed_entry(P_ENTRY, P, P_PUB))
+        store.update_poll_status(
+            "opensrc",
+            PollStatus.FAILED,
+            datetime.datetime.now(datetime.UTC),
+            {"message": f"{P_HIDDEN} opensrc is broken"},
+        )
 
 
 def private_leaks(response: Response) -> list[str]:

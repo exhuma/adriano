@@ -7,12 +7,12 @@ Namespace ``test`` (A; registrations ``central``, ``other``,
 grants ``read`` to ``reader-b``. ``admin`` reads and operates both
 through the top-level ``access`` block; ``nobody`` has no grant.
 
-B holds a canary of every kind (:func:`seed_records`,
-:func:`break_sources`): a published record with a candidate, a
-candidate-only draft, a decision, a Not indexed entry and a
-registration with errors. Their UUIDs, titles, paths and error texts
-are recognisable (:data:`CANARIES`), so a response that leaks one of
-them is found by :func:`leaks`.
+B holds a canary of every kind (:func:`seed_access`): a published
+record with a candidate, a candidate-only draft, a decision, a Not
+indexed entry and a registration with errors. Their UUIDs, titles,
+paths, error texts and the decision's reviewer and comment are
+recognisable (:data:`CANARIES`), so a response that leaks one of them,
+in its body or a header, is found by :func:`leaks`.
 
 Links cross the two namespaces: B's published record obsoletes A's,
 another B record updates it and a B draft obsoletes it, and A's
@@ -63,6 +63,10 @@ UNKNOWN = uuid.UUID("c0c0c0c0-0000-4000-8000-000000000003")
 CANARY = "CANARY-B"
 A_ERROR = "A-ERROR central is broken"
 B_ERROR = f"{CANARY} remote is broken"
+#: Who decided B's record and why.
+B_REVIEWER = f"{CANARY}-reviewer"
+B_REVIEWER_NAME = f"{CANARY} Reviewer"
+B_COMMENT = f"{CANARY} comment"
 
 #: Strings that must never reach a caller who cannot read B.
 CANARIES = (
@@ -128,7 +132,28 @@ def seed_records(provider: PostgresStoreProvider) -> None:
             AdrId(B, B_PUB), visibility=Visibility.internal([B])
         )
         assert published is not None
-        store.append_decision(new_decision(published.id, published.digest))
+        store.append_decision(
+            new_decision(
+                published.id,
+                published.digest,
+                actor_subject=B_REVIEWER,
+                actor_display=B_REVIEWER_NAME,
+                comment=B_COMMENT,
+            )
+        )
+
+
+def seed_access(provider: PostgresStoreProvider) -> None:
+    """
+    Store every row of A and B: records, entries and broken sources.
+
+    :param provider: Store provider.
+    """
+    seed_records(provider)
+    with provider.unit_of_work() as store:
+        store.put_not_indexed(not_indexed_entry(B_ENTRY, B))
+        store.put_not_indexed(not_indexed_entry(A_ENTRY, A))
+    break_sources(provider)
 
 
 def _seed_b_links(store: CatalogStore) -> None:
@@ -252,6 +277,8 @@ def leaks(
     """
     Find canaries in a response, outside a placeholder's allowed keys.
 
+    The body and every header are scanned.
+
     :param response: The response.
     :param canaries: The strings to look for; default: those of B.
     :returns: The canaries it contains.
@@ -259,6 +286,9 @@ def leaks(
     text = response.text
     if response.headers.get("content-type") == "application/json":
         text = json.dumps(without_placeholder_keys(response.json()))
+    text += "".join(
+        f"\n{name}: {value}" for name, value in response.headers.multi_items()
+    )
     return [canary for canary in canaries if canary in text]
 
 
