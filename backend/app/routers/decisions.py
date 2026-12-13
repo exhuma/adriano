@@ -16,13 +16,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import Caller, Principal, require_permission
-from app.auth.rbac import Permission
+from app.auth.deps import Caller, Principal, require_any
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
+from app.config_access import Permission
 from app.routers.request_params import ref_address
 from app.schemas.approval import DecisionIn
 from app.schemas.records import DecisionSummaryOut
@@ -33,7 +33,7 @@ from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["decisions"])
 
-_read = require_permission(Permission.READ)
+_read = require_any(Permission.READ)
 
 _ERROR = {"description": "Error body `{detail, code, hint}`."}
 _RESPONSES: dict[int | str, dict[str, Any]] = {

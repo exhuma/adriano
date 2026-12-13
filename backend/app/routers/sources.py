@@ -1,26 +1,31 @@
 """
 HTTP routes for source registration status and operator polls.
 
-``GET /api/v1/sources`` (``read``) reports the configuration and
-freshness of every registration; the ``stale`` flag uses
-``ADRIANO_STALE_AFTER_MINUTES`` (see
+``GET /api/v1/sources`` (``read`` or ``operate`` on some namespace)
+reports the configuration and freshness of the registrations of every
+namespace the caller can read or operate; error details only for the
+namespaces the caller operates (see
+:func:`app.services.sources_view.list_sources`). The ``stale`` flag
+uses ``ADRIANO_STALE_AFTER_MINUTES`` (see
 :func:`app.services.sources_view.is_stale`).
 
-``POST /api/v1/sources/poll`` and ``POST /api/v1/sources/{id}/poll``
-(``operate``) validate the request, then run the polling service in a
-background worker thread and answer **202** with the accepted
-registration ids. Unknown id: 404; disabled or push-only registration
-(or nothing pollable at all): 409. Progress is visible through
-``GET /api/v1/sources``. See :mod:`app.services.poll_trigger`.
+``POST /api/v1/sources/poll`` (``operate`` on some namespace) polls the
+registrations of the namespaces the caller operates; ``POST
+/api/v1/sources/{id}/poll`` needs ``operate`` on the registration's
+namespace. Both validate the request, then run the polling service in
+a background worker thread and answer **202** with the accepted
+registration ids. Unknown id, or one in a namespace the caller can
+neither read nor operate: 404 (same body); read only: 403; disabled or
+push-only registration (or nothing pollable at all): 409. Progress is
+visible through ``GET /api/v1/sources``. See
+:mod:`app.services.poll_trigger`.
 """
 
 import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
-from app.auth.access import CallerAccess
-from app.auth.deps import Caller, get_access, require_permission
-from app.auth.rbac import Permission
+from app.auth.deps import Caller, get_caller, require_any
 from app.catalog_config import CatalogConfig
 from app.composition import (
     CatalogRuntime,
@@ -29,6 +34,7 @@ from app.composition import (
     get_store_provider,
 )
 from app.config import Settings, get_settings
+from app.config_access import Permission
 from app.domain.approval import principal as principal_key
 from app.domain.frontmatter import JsonValue
 from app.errors import ConfigurationError
@@ -40,16 +46,16 @@ from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["sources"])
 
-_read = Depends(require_permission(Permission.READ))
-_operate = require_permission(Permission.OPERATE)
+_read_or_operate = require_any(Permission.READ, Permission.OPERATE)
+_operate = require_any(Permission.OPERATE)
 
 
-@router.get("/sources", response_model=list[SourceOut], dependencies=[_read])
+@router.get("/sources", response_model=list[SourceOut])
 def list_sources(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    access: CallerAccess = Depends(get_access),
+    caller: Caller = Depends(_read_or_operate),
 ) -> list[SourceOut]:
     """
     List the stored source registrations the caller may see.
@@ -57,7 +63,7 @@ def list_sources(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
-    :param access: What the caller may read.
+    :param caller: The caller, with ``read`` or ``operate`` somewhere.
     :returns: One entry per visible registration, ordered by id.
     """
     config_sources = runtime.config.sources if runtime is not None else ()
@@ -67,7 +73,7 @@ def list_sources(
             config_sources,
             now=datetime.datetime.now(datetime.UTC),
             stale_after_minutes=settings.stale_after_minutes,
-            visibility=access.visibility,
+            access=caller.access,
         )
     return [SourceOut.model_validate(summary) for summary in summaries]
 
@@ -103,7 +109,7 @@ def _accept(
     :returns: The accepted ids.
     """
     config = _config(runtime)
-    targets = select_poll_targets(config, source_id)
+    targets = select_poll_targets(config, source_id, caller.access)
     trigger: JsonValue = {
         "trigger": "api",
         "principal": principal_key(
@@ -132,11 +138,12 @@ def poll_all_sources(
     Poll every pollable registration in the background.
 
     :param background: Background task queue.
-    :param caller: The operator (``operate`` permission).
+    :param caller: The operator (``operate`` on some namespace).
     :param runtime: Startup state.
     :param provider: Storage provider (overridden by tests).
     :returns: The accepted ids (HTTP 202).
-    :raises app.errors.ConflictError: If nothing is pollable.
+    :raises app.errors.ConflictError: If nothing the caller operates is
+        pollable.
     """
     return _accept(None, caller, runtime, provider, background)
 
@@ -149,20 +156,28 @@ def poll_all_sources(
 def poll_one_source(
     source_id: str,
     background: BackgroundTasks,
-    caller: Caller = Depends(_operate),
+    caller: Caller = Depends(get_caller),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     provider: CatalogStoreProvider = Depends(get_store_provider),
 ) -> PollAcceptedOut:
     """
     Poll one registration in the background.
 
+    Not guarded by :func:`~app.auth.deps.require_any`: whether the
+    caller may poll depends on the registration's namespace, and a
+    caller without any grant on it gets the same 404 as for an unknown
+    id.
+
     :param source_id: Registration id.
     :param background: Background task queue.
-    :param caller: The operator (``operate`` permission).
+    :param caller: The authenticated caller and their access.
     :param runtime: Startup state.
     :param provider: Storage provider (overridden by tests).
     :returns: The accepted id (HTTP 202).
-    :raises app.errors.NotFoundError: If the id is not configured.
+    :raises app.errors.NotFoundError: If the id is not configured, or
+        the caller can neither read nor operate its namespace.
+    :raises app.errors.ForbiddenError: If the caller can only read its
+        namespace.
     :raises app.errors.ConflictError: If it cannot be polled.
     """
     return _accept(source_id, caller, runtime, provider, background)

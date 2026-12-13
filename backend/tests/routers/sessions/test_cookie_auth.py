@@ -33,7 +33,7 @@ def test_healthz_and_docs_stay_public(make_client: ClientFactory) -> None:
 
     assert health.status_code == 200
     assert health.json()["auth"] == "dev"
-    assert health.json()["rbac"] == "configured"
+    assert "rbac" not in health.json()
     assert schema.status_code == 200
 
 
@@ -88,7 +88,7 @@ def test_dev_session_authenticates_api_requests(
     assert me.json()["issuer"] == DEV_ISSUER
     assert me.json()["subject"] == "alice"
     assert me.json()["display"] == "Alice"
-    assert me.json()["permissions"] == ["read"]
+    assert [ns["permissions"] for ns in me.json()["namespaces"]] == [["read"]]
 
 
 def test_nested_roles_claim_is_supported(make_client: ClientFactory) -> None:
@@ -99,7 +99,7 @@ def test_nested_roles_claim_is_supported(make_client: ClientFactory) -> None:
     body = client.get("/api/v1/me").json()
 
     assert body["roles"] == ["adr-reader", "x"]
-    assert body["permissions"] == ["read"]
+    assert [ns["permissions"] for ns in body["namespaces"]] == [["read"]]
 
 
 def test_bearer_token_is_ignored_on_user_routes(

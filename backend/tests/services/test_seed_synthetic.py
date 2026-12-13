@@ -42,7 +42,7 @@ sources:
     type: filesystem
     root: ./does-not-exist
     published_ref: bench
-rbac: {roles: {admin: [read, operate]}}
+access: {read: [admin], operate: [admin]}
 """
 
 _TODAY = datetime.date(2026, 10, 19)

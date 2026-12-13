@@ -11,7 +11,7 @@ The fixtures live in ``tests/routers/approval/conftest.py``.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -43,12 +43,12 @@ approval_policies:
     allow_self_approval: false
 """
 
-RBAC = """
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
-    adr-reviewer: [read]
+#: Grants on every namespace: ``admin`` reads and operates,
+#: ``adr-reader`` and ``adr-reviewer`` read.
+ACCESS = """
+access:
+  read: [admin, adr-reader, adr-reviewer]
+  operate: [admin]
 """
 
 
@@ -64,34 +64,15 @@ REMOTE = """  - id: remote
 """
 
 
-def catalog_yaml(
-    root: Path,
-    policy: str | None = POLICY,
-    *,
-    second: str | None = None,
-) -> str:
-    """
-    Render the test catalog.
-
-    :param root: Filesystem root shared by the registrations.
-    :param policy: ``approval_policies`` section text, or ``None``.
-    :param second: Add namespace ``second`` and the registration
-        ``remote`` in it; the value is the ``approval_policy`` line
-        reference of the namespace (``""`` for none).
-    :returns: The YAML text.
-    """
-    extra_namespace = remote = ""
-    if second is not None:
-        extra_namespace = SECOND_NAMESPACE
-        if second:
-            extra_namespace += f"    approval_policy: {second}\n"
-        remote = REMOTE.format(root=root)
-    sources = f"""
+#: Namespace ``test`` and its registrations ``central`` (poll and
+#: push), ``other`` (push only) and ``pollonly``; ``{second}`` adds
+#: namespace ``second``.
+SOURCES = """
 namespaces:
   - id: test
     title: Test
     approval_policy: global
-{extra_namespace}
+{test_access}{second}
 sources:
   - id: central
     namespace: test
@@ -114,8 +95,44 @@ sources:
     root: {root}
     published_ref: local
     push_tokens_env: [ADRIANO_PUSH_TOKEN_POLLONLY]
-{remote}"""
-    return sources + (policy or "") + RBAC
+"""
+
+
+def catalog_yaml(
+    root: Path,
+    policy: str | None = POLICY,
+    *,
+    second: str | None = None,
+    access: str = ACCESS,
+    namespace_access: Mapping[str, str] | None = None,
+) -> str:
+    """
+    Render the test catalog.
+
+    :param root: Filesystem root shared by the registrations.
+    :param policy: ``approval_policies`` section text, or ``None``.
+    :param second: Add namespace ``second`` and the registration
+        ``remote`` in it; the value is the ``approval_policy`` line
+        reference of the namespace (``""`` for none).
+    :param access: The top-level ``access`` section text.
+    :param namespace_access: Flow-style ``access`` block per namespace
+        id, e.g. ``{"test": "{read: [r]}"}``.
+    :returns: The YAML text.
+    """
+    blocks = {
+        namespace: f"    access: {block}\n"
+        for namespace, block in (namespace_access or {}).items()
+    }
+    extra_namespace = remote = ""
+    if second is not None:
+        extra_namespace = SECOND_NAMESPACE + blocks.get("second", "")
+        if second:
+            extra_namespace += f"    approval_policy: {second}\n"
+        remote = REMOTE.format(root=root)
+    sources = SOURCES.format(
+        root=root, test_access=blocks.get("test", ""), second=extra_namespace
+    )
+    return sources + remote + (policy or "") + access
 
 
 def set_push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:

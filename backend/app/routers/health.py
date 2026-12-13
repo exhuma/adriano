@@ -9,8 +9,7 @@ configured approval policy, else ``ok``) and ``registrations`` (startup
 sync ``synced``, ``skipped`` or ``failed``). ``auth`` reports the
 configured token validators (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``; with ``unconfigured`` every protected route answers
-503) and ``rbac`` whether any role grants a permission (``configured``
-or ``empty``).
+503).
 ``version`` is the running application version (``ADRIANO_VERSION``).
 Configuration problems never make the probe fail: restarting the
 container would not fix them. The route is public and reports no
@@ -52,8 +51,8 @@ def _config_status(runtime: CatalogRuntime | None) -> _Health:
     Summarise the startup configuration state.
 
     :param runtime: Startup state, ``None`` if the lifespan did not run.
-    :returns: ``config``, ``namespaces``, ``policies``,
-        ``registrations`` and ``rbac`` keys.
+    :returns: ``config``, ``namespaces``, ``policies`` and
+        ``registrations`` keys.
     """
     if runtime is None:
         return {
@@ -61,14 +60,12 @@ def _config_status(runtime: CatalogRuntime | None) -> _Health:
             "namespaces": _UNKNOWN,
             "policies": _UNKNOWN,
             "registrations": _UNKNOWN,
-            "rbac": _UNKNOWN,
         }
     return {
         "config": runtime.config.file_status.value,
         "namespaces": len(runtime.config.namespaces),
         "policies": _policies_status(runtime.config),
         "registrations": runtime.sync.value,
-        "rbac": "configured" if runtime.config.rbac.roles else "empty",
     }
 
 
@@ -91,8 +88,8 @@ def healthz(
     :param runtime: Startup state of the catalog.
     :param settings: Application settings (auth status).
     :returns: A mapping with ``status``, ``database``, ``config``,
-        ``namespaces``, ``policies``, ``registrations``, ``rbac``,
-        ``auth`` and ``version`` keys.
+        ``namespaces``, ``policies``, ``registrations``, ``auth`` and
+        ``version`` keys.
     """
     details = _config_status(runtime)
     details["auth"] = auth_status(settings).value

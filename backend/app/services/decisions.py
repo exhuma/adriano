@@ -50,7 +50,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.auth.rbac import reviewer_eligibility
+from app.auth.access import policy_eligibility
 from app.catalog_config import PolicyConfig
 from app.domain.approval import (
     DecisionAction,
@@ -218,7 +218,7 @@ def _policy_blocker(
             "require approval",
             hint="no decision is needed",
         )
-    eligibility = reviewer_eligibility(
+    eligibility = policy_eligibility(
         policy_config,
         issuer=reviewer.issuer,
         subject=reviewer.subject,

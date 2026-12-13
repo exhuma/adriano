@@ -6,9 +6,9 @@ Request and response models for identity, sessions and poll triggers.
 - :class:`LogoutOut` -- ``POST /auth/logout``.
 - :class:`DevLoginIn` -- ``POST /auth/dev/login`` (mounted only when
   dev auth is enabled).
-- :class:`DevRoleOut` / :class:`DevNamespaceReviewersOut` /
-  :class:`DevRolesOut` -- ``GET /auth/dev/roles`` (mounted only when
-  dev auth is enabled).
+- :class:`DevRoleOut` / :class:`DevRoleNamespaceOut` /
+  :class:`DevNamespaceReviewersOut` / :class:`DevRolesOut` -- ``GET
+  /auth/dev/roles`` (mounted only when dev auth is enabled).
 - :class:`PollAcceptedOut` -- ``POST /api/v1/sources/poll`` and
   ``POST /api/v1/sources/{id}/poll``.
 """
@@ -17,7 +17,7 @@ import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.auth.rbac import Permission
+from app.config_access import Permission
 
 
 class ReviewerOut(BaseModel):
@@ -30,12 +30,16 @@ class ReviewerOut(BaseModel):
 
 
 class MeNamespaceOut(BaseModel):
-    """A configured namespace and whether the caller may decide in it."""
+    """A namespace the caller has a grant on, and what they may do."""
 
     id: str
     title: str
+    permissions: list[Permission] = Field(
+        description="The caller's permissions on this namespace."
+    )
     reviewer: ReviewerOut = Field(
-        description="Eligibility under the namespace's approval policy."
+        description="Whether the caller may decide in this namespace: "
+        "needs read and eligibility under its approval policy."
     )
 
 
@@ -47,9 +51,9 @@ class MeOut(BaseModel):
     display: str
     email: str | None
     roles: list[str]
-    permissions: list[Permission]
     namespaces: list[MeNamespaceOut] = Field(
-        description="Every configured namespace, in configuration order."
+        description="Every namespace the caller has a grant on, in "
+        "configuration order."
     )
 
 
@@ -82,13 +86,28 @@ class DevLoginIn(BaseModel):
     roles: list[str] = Field(default_factory=list, max_length=50)
 
 
+class DevRoleNamespaceOut(BaseModel):
+    """What one role grants on one namespace."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    permissions: list[Permission]
+
+
 class DevRoleOut(BaseModel):
-    """One ``rbac`` role of the loaded catalog and what it grants."""
+    """One role granted access by the loaded catalog."""
 
     model_config = ConfigDict(from_attributes=True)
 
     name: str
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="Every permission the role grants on some namespace."
+    )
+    namespaces: list[DevRoleNamespaceOut] = Field(
+        description="The namespaces it grants something on, in "
+        "configuration order."
+    )
 
 
 class DevNamespaceReviewersOut(BaseModel):

@@ -44,7 +44,7 @@ Authentication paths
      deny["401"]
      forbid["403 csrf_failed"]
      principal["Principal<br/>issuer, subject, email, roles"]
-     perm["require_permission<br/>read or operate"]
+     perm["require_any<br/>read or operate"]
 
      req --> pub
      pub -- "yes" --> pubok["public, no record data"]

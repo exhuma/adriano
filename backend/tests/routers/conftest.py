@@ -66,11 +66,9 @@ sources:
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
-    poller: [operate]
+access:
+  read: [admin, adr-reader]
+  operate: [admin, poller]
 """
 
 

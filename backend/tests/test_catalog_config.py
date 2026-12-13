@@ -36,15 +36,14 @@ approval_policies:
       users: ["https://idp.example.com|subject-123"]
       roles: [adr-reviewer]
     allow_self_approval: false
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
+access:
+  read: [admin, adr-reviewer]
+  operate: [admin]
 """
 
 
 def test_valid_configuration_loads_everything(tmp_path: Path) -> None:
-    """Ensure a valid file yields enabled registrations, policy and RBAC."""
+    """Ensure a valid file yields registrations, policy and grants."""
     config = load(
         tmp_path,
         """
@@ -52,6 +51,7 @@ namespaces:
   - id: ns
     title: Namespace
     approval_policy: global
+    access: {read: [adr-reader]}
 sources:
   - id: one
     namespace: ns
@@ -77,7 +77,11 @@ sources:
     policy = config.policy_for("ns")
     assert policy is not None
     assert policy.reviewer_roles == {"adr-reviewer"}
-    assert config.rbac.permissions_for(["adr-reader", "x"]) == {Permission.READ}
+    (namespace,) = config.namespaces
+    assert namespace.grants.permissions_for(["adr-reader", "x"]) == {
+        Permission.READ
+    }
+    assert namespace.grants.permissions_for(["admin"]) == set(Permission)
 
 
 def test_invalid_entry_is_disabled_and_others_keep_working(
@@ -203,7 +207,7 @@ sources:
 
 def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
     """Ensure no approval_policies yields the missing status."""
-    config = load(tmp_path, "sources: []\nrbac: {roles: {}}\n" + NAMESPACES)
+    config = load(tmp_path, "sources: []\n" + NAMESPACES)
 
     policy = config.policy_config_for("ns")
     assert policy.status is PolicyStatus.MISSING
@@ -230,14 +234,6 @@ def test_invalid_policy_is_invalid(tmp_path: Path, policy: str) -> None:
     assert status.policy is None
     assert status.message
     assert config.approval_policies == ()
-
-
-def test_invalid_rbac_grants_nothing(tmp_path: Path) -> None:
-    """Ensure an unknown permission invalidates the RBAC section."""
-    config = load(tmp_path, POLICY.replace("[read]", "[read, delete]"))
-
-    assert config.rbac.roles == {}
-    assert any(p.location == "rbac" for p in config.problems)
 
 
 @pytest.mark.parametrize(

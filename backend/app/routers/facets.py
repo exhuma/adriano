@@ -10,13 +10,13 @@ caller can read are counted and listed.
 from fastapi import APIRouter, Depends
 
 from app.auth.access import CallerAccess
-from app.auth.deps import get_access, require_permission
-from app.auth.rbac import Permission
+from app.auth.deps import get_access, require_any
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
+from app.config_access import Permission
 from app.schemas.sources import FacetsOut
 from app.services import sources_view
 from app.storage.port import CatalogStoreProvider
@@ -24,7 +24,7 @@ from app.storage.port import CatalogStoreProvider
 router = APIRouter(
     prefix="/api/v1",
     tags=["facets"],
-    dependencies=[Depends(require_permission(Permission.READ))],
+    dependencies=[Depends(require_any(Permission.READ))],
 )
 
 

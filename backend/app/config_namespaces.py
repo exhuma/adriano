@@ -14,6 +14,10 @@ or invalid policy, is an error, but the namespace still exists: its
 policy status is missing or invalid, so its records show
 ``policy_missing`` and decisions in it are refused.
 
+Every namespace may grant permissions to IdP roles (``access``, see
+:mod:`app.config_access`); its grants include those of the top-level
+``access`` block. Without either, nobody can read it.
+
 Public API: :class:`NamespaceConfig`, :func:`parse_namespaces`.
 """
 
@@ -27,6 +31,7 @@ from pydantic import (
     ValidationError,
 )
 
+from app.config_access import Grants, parse_grants, warn_access
 from app.config_policies import PolicyCatalog, PolicyConfig
 from app.domain.identity import NAMESPACE_PATTERN
 from app.source_config import ConfigContext, NonEmptyStr, duplicate_id_message
@@ -42,11 +47,14 @@ class NamespaceConfig:
     :param title: Human-readable name.
     :param policy: The approval policy it references, or why it has
         none.
+    :param grants: The roles granted each permission on it, top-level
+        grants included.
     """
 
     id: str
     title: str
     policy: PolicyConfig
+    grants: Grants = Grants()
 
 
 class _NamespaceEntry(BaseModel):
@@ -57,31 +65,42 @@ class _NamespaceEntry(BaseModel):
     id: Annotated[str, StringConstraints(pattern=NAMESPACE_PATTERN)]
     title: NonEmptyStr
     approval_policy: NonEmptyStr | None = None
+    access: object = None
 
 
 def _namespace(
     entry: _NamespaceEntry,
     location: str,
     policies: PolicyCatalog,
+    access: Grants,
     ctx: ConfigContext,
 ) -> NamespaceConfig:
     """
-    Build a namespace and report a policy it cannot use.
+    Build a namespace and report a policy or grants it cannot use.
 
     :param entry: Validated entry.
     :param location: Where in the file.
     :param policies: The parsed approval policies.
+    :param access: The top-level grants, which apply to it too.
     :param ctx: Parse context.
     :returns: The namespace.
     """
     policy = policies.resolve(entry.approval_policy)
     if policy.policy is None:
         ctx.error(location, policy.message or "no approval policy")
-    return NamespaceConfig(id=entry.id, title=entry.title, policy=policy)
+    where = f"{location}.access"
+    grants = access.union(parse_grants(entry.access, where, ctx))
+    warn_access(entry.id, where, grants, policy.policy, ctx)
+    return NamespaceConfig(
+        id=entry.id, title=entry.title, policy=policy, grants=grants
+    )
 
 
 def parse_namespaces(
-    raw: object, ctx: ConfigContext, policies: PolicyCatalog
+    raw: object,
+    ctx: ConfigContext,
+    policies: PolicyCatalog,
+    access: Grants,
 ) -> tuple[NamespaceConfig, ...]:
     """
     Validate the ``namespaces`` section.
@@ -90,6 +109,8 @@ def parse_namespaces(
     :param ctx: Parse context.
     :param policies: The parsed approval policies, to resolve each
         namespace's ``approval_policy``.
+    :param access: The top-level grants, which apply to every
+        namespace.
     :returns: The valid namespaces in file order.
     """
     if not raw:
@@ -116,5 +137,5 @@ def parse_namespaces(
         if any(ns.id == entry.id for ns in result):
             ctx.error(location, duplicate_id_message(entry.id))
             continue
-        result.append(_namespace(entry, location, policies, ctx))
+        result.append(_namespace(entry, location, policies, access, ctx))
     return tuple(result)

@@ -71,12 +71,14 @@ def list_dev_roles(
     List the role names of the loaded catalog for dev sign-in presets.
 
     Unauthenticated like the login route: the dev dialog calls it
-    before anyone is signed in. It exposes role names and permissions
+    before anyone is signed in. It exposes role names, the namespaces
+    they grant permissions on and the reviewer roles per namespace
     only, never reviewer users.
 
     :param runtime: Startup state (loaded configuration).
-    :returns: The ``rbac`` roles with their permissions and, per
-        namespace, the reviewer roles of its approval policy.
+    :returns: The roles granted access with their permissions per
+        namespace and, per namespace, the reviewer roles of its approval
+        policy.
     """
     config = runtime.config if runtime is not None else None
     return DevRolesOut.model_validate(dev_role_catalog(config))

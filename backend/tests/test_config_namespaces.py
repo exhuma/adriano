@@ -14,13 +14,14 @@ def warnings(config: CatalogConfig) -> list[str]:
     Collect the locations of namespace and source warnings.
 
     :param config: Loaded configuration.
-    :returns: The locations (policy and RBAC findings are left out).
+    :returns: The locations (policy and access findings are left out).
     """
     return [
         p.location
         for p in config.problems
         if p.severity is Severity.WARNING
         and p.location.startswith(("namespaces", "sources"))
+        and not p.location.endswith(".access")
     ]
 
 

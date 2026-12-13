@@ -30,10 +30,16 @@ approval_policies:
       roles: [adr-reviewer]
     allow_self_approval: false
 
+access:
+  read: [admin]
+  operate: [admin]
+
 namespaces:
   - id: default
     title: Default
     approval_policy: bench
+    access:
+      read: [adr-reviewer, bench-reader]
 
 sources:
   - id: synthetic
@@ -43,8 +49,3 @@ sources:
     path: doc/decisions
     published_ref: bench
     intake: [poll]
-
-rbac:
-  roles:
-    admin: [read, operate]
-    bench-reader: [read]

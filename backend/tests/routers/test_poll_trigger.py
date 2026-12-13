@@ -36,9 +36,7 @@ sources:
     published_ref: local
     intake: [push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_PUSHONLY]
-rbac:
-  roles:
-    admin: [read, operate]
+access: {read: [admin], operate: [admin]}
 """
 
 ADR = b"""---

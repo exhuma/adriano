@@ -43,8 +43,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.auth.access import CallerAccess
-from app.auth.deps import Caller, get_access, require_permission
-from app.auth.rbac import Permission
+from app.auth.deps import Caller, get_access, require_any
 from app.catalog_config import PolicyConfig
 from app.composition import (
     CatalogRuntime,
@@ -52,6 +51,7 @@ from app.composition import (
     get_store_provider,
 )
 from app.config import Settings, get_settings
+from app.config_access import Permission
 from app.domain.approval import PolicyStatus
 from app.errors import NotFoundError
 from app.routers.decisions import reviewer_from
@@ -72,10 +72,10 @@ from app.storage.port import CatalogStoreProvider, SearchFilters
 router = APIRouter(
     prefix="/api/v1",
     tags=["records"],
-    dependencies=[Depends(require_permission(Permission.READ))],
+    dependencies=[Depends(require_any(Permission.READ))],
 )
 
-_read = require_permission(Permission.READ)
+_read = require_any(Permission.READ)
 
 
 def _policy(runtime: CatalogRuntime | None, namespace: str) -> PolicyConfig:

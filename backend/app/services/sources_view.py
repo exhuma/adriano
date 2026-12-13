@@ -5,11 +5,17 @@ Same rules as :mod:`app.services.search` (a
 :class:`~app.storage.port.CatalogStore` inside the caller's unit of
 work, plain dataclasses out, no FastAPI, no source adapter).
 
+The sources view lists the registrations of the namespaces the caller
+can read or operate. Their error details (``config_error``, its code
+and ``last_error``) are only filled in for namespaces the caller
+operates, ``None`` otherwise: they can name hosts, paths and accounts
+that only operators need.
+
 The facets list the namespaces (with the configured title) and, per
 namespace, its sources and their projects, so the search UI can offer
-a namespace filter next to the source and project filters. Both views
-read with the caller's visibility: hidden registrations, records and
-namespaces are left out.
+a namespace filter next to the source and project filters. They read
+with the caller's visibility: hidden records and namespaces are left
+out.
 
 Public API: :class:`SourceSummary`, :class:`FacetProject`,
 :class:`FacetSource`, :class:`FacetNamespace`, :class:`CatalogFacets`,
@@ -23,6 +29,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.auth.access import CallerAccess
 from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
 from app.domain.visibility import Visibility
@@ -136,17 +143,62 @@ def config_error_code(
     return config.config_error_code or ConfigErrorCode.OTHER
 
 
+def _summary(
+    registration: Registration,
+    config: SourceRegistration | None,
+    *,
+    operated: bool,
+    stale: bool,
+    not_indexed_count: int,
+) -> SourceSummary:
+    """
+    Describe one registration.
+
+    :param registration: The stored registration.
+    :param config: Its current configuration, or ``None`` if removed.
+    :param operated: Whether the caller operates its namespace, which
+        reveals the error details.
+    :param stale: Whether the indexed content may be out of date.
+    :param not_indexed_count: Its documents in the Not indexed list.
+    :returns: The summary.
+    """
+    return SourceSummary(
+        id=registration.id,
+        namespace=registration.namespace,
+        type=registration.type,
+        enabled=registration.enabled,
+        config_error=registration.config_error if operated else None,
+        config_error_code=(
+            config_error_code(registration, config) if operated else None
+        ),
+        intake=(
+            tuple(sorted(config.intake, key=lambda k: k.value))
+            if config
+            else ()
+        ),
+        published_ref=config.published_ref if config else "",
+        last_attempt_at=registration.last_attempt_at,
+        last_success_at=registration.last_success_at,
+        last_status=registration.last_status,
+        last_error=registration.last_error if operated else None,
+        stale=stale,
+        not_indexed_count=not_indexed_count,
+    )
+
+
 def list_sources(
     store: CatalogStore,
     config_sources: Sequence[SourceRegistration],
     *,
     now: datetime.datetime,
     stale_after_minutes: int,
-    visibility: Visibility,
+    access: CallerAccess,
 ) -> tuple[SourceSummary, ...]:
     """
-    List the visible registrations with configuration and freshness.
+    List the caller's registrations with configuration and freshness.
 
+    The caller sees the registrations of every namespace they can read
+    or operate, and the error details of those they operate.
     Registrations removed from ``catalog.yaml`` are still listed (they
     are disabled, never deleted, per ``sync_registrations``); their
     ``intake``/``published_ref`` are empty/blank since the current
@@ -156,38 +208,23 @@ def list_sources(
     :param config_sources: The current configuration's registrations.
     :param now: The current time (injected for testability).
     :param stale_after_minutes: Configured staleness threshold.
-    :param visibility: What the caller may see.
+    :param access: What the caller may read and operate.
     :returns: One summary per visible stored registration, ordered by
         id.
     """
+    visibility = Visibility(full=access.namespaces)
     config_by_id = {source.id: source for source in config_sources}
     not_indexed = store.count_not_indexed(visibility=visibility)
-    summaries = []
-    for registration in store.list_registrations(visibility=visibility):
-        config = config_by_id.get(registration.id)
-        summaries.append(
-            SourceSummary(
-                id=registration.id,
-                namespace=registration.namespace,
-                type=registration.type,
-                enabled=registration.enabled,
-                config_error=registration.config_error,
-                config_error_code=config_error_code(registration, config),
-                intake=(
-                    tuple(sorted(config.intake, key=lambda k: k.value))
-                    if config
-                    else ()
-                ),
-                published_ref=config.published_ref if config else "",
-                last_attempt_at=registration.last_attempt_at,
-                last_success_at=registration.last_success_at,
-                last_status=registration.last_status,
-                last_error=registration.last_error,
-                stale=is_stale(registration, now, stale_after_minutes),
-                not_indexed_count=not_indexed.get(registration.id, 0),
-            )
+    return tuple(
+        _summary(
+            registration,
+            config_by_id.get(registration.id),
+            operated=access.can_operate(registration.namespace),
+            stale=is_stale(registration, now, stale_after_minutes),
+            not_indexed_count=not_indexed.get(registration.id, 0),
         )
-    return tuple(summaries)
+        for registration in store.list_registrations(visibility=visibility)
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

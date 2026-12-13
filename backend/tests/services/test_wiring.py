@@ -18,7 +18,7 @@ POLICY_ONLY = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
 namespaces: [{id: ns, title: Namespace, approval_policy: global}]
 sources: []
-rbac: {roles: {admin: [read, operate]}}
+access: {read: [admin], operate: [admin]}
 """
 
 

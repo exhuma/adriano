@@ -21,9 +21,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.auth.access import CallerAccess
-from app.auth.deps import get_access, require_permission
-from app.auth.rbac import Permission
+from app.auth.deps import get_access, require_any
 from app.composition import get_store_provider
+from app.config_access import Permission
 from app.errors import NotFoundError
 from app.routers.request_params import (
     NotIndexedLocationParams,
@@ -37,7 +37,7 @@ from app.storage.port import CatalogStoreProvider, NotIndexedFilters
 router = APIRouter(
     prefix="/api/v1",
     tags=["not-indexed"],
-    dependencies=[Depends(require_permission(Permission.READ))],
+    dependencies=[Depends(require_any(Permission.READ))],
 )
 
 

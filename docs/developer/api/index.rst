@@ -18,6 +18,7 @@ Everything that is not part of a package below lives here.
 
    app
    app.catalog_config
+   app.config_access
    app.composition
    app.config_namespaces
    app.config_policies
@@ -51,7 +52,6 @@ role-based permission rules.
    app.auth.oidc
    app.auth.pages
    app.auth.push
-   app.auth.rbac
    app.auth.status
 
 Command line

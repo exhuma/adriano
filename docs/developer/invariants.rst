@@ -243,7 +243,7 @@ Access
 ------
 
 Every API route needs a token, except health and docs
-   ``/api/v1`` routes depend on ``require_permission`` or the push-token
+   ``/api/v1`` routes depend on ``require_any`` or the push-token
    check; ``/healthz``, ``/openapi.json`` and ``/api/docs`` are public
    and expose no record data.
 

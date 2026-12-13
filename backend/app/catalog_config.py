@@ -1,7 +1,8 @@
 """
 Load and validate ``catalog.yaml``.
 
-The sections are approval policies, namespaces, sources and RBAC.
+The sections are approval policies, access grants, namespaces and
+sources.
 
 The file (``ADRIANO_CONFIG_FILE``) is read once at startup; changes need
 a restart. Validation never aborts the whole load:
@@ -22,9 +23,12 @@ a restart. Validation never aborts the whole load:
   stored and is only reported. Type-specific settings are validated by
   the source type registry (:mod:`app.sources.registry`), i.e. at the
   adapter boundary. See :mod:`app.source_config`.
-- The former top-level ``approval_policy`` section is an error that
-  names its replacement, and it is ignored.
-- An invalid ``rbac`` section grants no permissions.
+- ``access`` grants permissions on every namespace to IdP roles,
+  ``namespaces[].access`` on one namespace (see
+  :mod:`app.config_access`). A missing block grants nothing; an
+  invalid one is an error and grants nothing.
+- The former top-level ``approval_policy`` and ``rbac`` sections are
+  errors that name their replacements, and they are ignored.
 - A missing or unparseable file yields an empty configuration with
   :attr:`ConfigFileStatus.MISSING` / :attr:`ConfigFileStatus.INVALID`.
 
@@ -37,28 +41,23 @@ injected environment mapping, held as :class:`pydantic.SecretStr`, never
 logged, never part of messages and never stored in the registration
 ``config``.
 
-Public API: :class:`ConfigFileStatus`, :class:`Permission`,
-:class:`RbacConfig`, :class:`CatalogConfig`, :func:`load_catalog_config`,
-:func:`parse_catalog_config`, re-exported from
-:mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
+Public API: :class:`ConfigFileStatus`, :class:`CatalogConfig`,
+:func:`load_catalog_config`, :func:`parse_catalog_config`, re-exported
+from :mod:`app.config_access`: :class:`Grants`, :class:`Permission`,
+from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
 :mod:`app.config_policies`: :class:`PolicyConfig`, and from
 :mod:`app.source_config`: :class:`ConfigProblem`,
 :class:`SourceRegistration`.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 import yaml
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-)
 
+from app.config_access import Grants, Permission, parse_grants
 from app.config_namespaces import NamespaceConfig, parse_namespaces
 from app.config_policies import (
     PolicyConfig,
@@ -70,33 +69,33 @@ from app.domain.issues import Severity
 from app.source_config import (
     ConfigContext,
     ConfigProblem,
-    NonEmptyStr,
     SourceRegistration,
     parse_sources,
 )
 from app.sources.registry import SourceTypeRegistry
 from app.storage.values import RegistrationConfig
-from app.validation_messages import describe_validation_error
 
 __all__ = [
     "CatalogConfig",
     "ConfigFileStatus",
     "ConfigProblem",
+    "Grants",
     "NamespaceConfig",
     "Permission",
     "PolicyConfig",
-    "RbacConfig",
     "SourceRegistration",
     "load_catalog_config",
     "parse_catalog_config",
 ]
 
-_KNOWN_SECTIONS = ("approval_policies", "namespaces", "sources", "rbac")
+_KNOWN_SECTIONS = ("approval_policies", "access", "namespaces", "sources")
 
 #: Former sections, each with the message that names its replacement.
 _REPLACED_SECTIONS = {
     "approval_policy": "`approval_policy` was replaced by "
     "`approval_policies` and `namespaces[].approval_policy`; it is ignored",
+    "rbac": "`rbac` was replaced by `access` and `namespaces[].access`; "
+    "it is ignored",
 }
 
 
@@ -108,36 +107,6 @@ class ConfigFileStatus(StrEnum):
     INVALID = "invalid"
 
 
-class Permission(StrEnum):
-    """Permissions an IdP role can grant (review comes from the policy)."""
-
-    READ = "read"
-    OPERATE = "operate"
-
-
-@dataclass(frozen=True, slots=True)
-class RbacConfig:
-    """
-    IdP role -> permissions mapping.
-
-    :param roles: Permissions granted per role name.
-    """
-
-    roles: Mapping[str, frozenset[Permission]] = field(default_factory=dict)
-
-    def permissions_for(self, roles: Iterable[str]) -> frozenset[Permission]:
-        """
-        Collect the permissions granted by a caller's roles.
-
-        :param roles: Role names from the verified token.
-        :returns: The union of granted permissions.
-        """
-        granted: set[Permission] = set()
-        for role in roles:
-            granted |= self.roles.get(role, frozenset())
-        return frozenset(granted)
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CatalogConfig:
     """
@@ -146,11 +115,12 @@ class CatalogConfig:
     :param path: Configuration file path as given.
     :param file_status: Whether the file was read and parsed.
     :param namespaces: Namespaces in configuration order, each with
-        its resolved approval policy.
+        its resolved approval policy and its grants.
     :param sources: Registrations in configuration order.
     :param approval_policies: Valid approval policies in configuration
         order.
-    :param rbac: Role mapping.
+    :param access: The top-level grants, which every namespace's
+        :attr:`~NamespaceConfig.grants` already include.
     :param problems: All findings, in the order they were found.
     """
 
@@ -159,7 +129,7 @@ class CatalogConfig:
     namespaces: tuple[NamespaceConfig, ...] = ()
     sources: tuple[SourceRegistration, ...] = ()
     approval_policies: tuple[Policy, ...] = ()
-    rbac: RbacConfig = RbacConfig()
+    access: Grants = Grants()
     problems: tuple[ConfigProblem, ...] = ()
 
     @property
@@ -245,40 +215,6 @@ class CatalogConfig:
         return next((s for s in self.sources if s.id == source_id), None)
 
 
-class _RbacEntry(BaseModel):
-    """``rbac``."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    roles: dict[NonEmptyStr, list[Permission]] = Field(default_factory=dict)
-
-
-def _rbac(data: Mapping[str, object], ctx: ConfigContext) -> RbacConfig:
-    """
-    Validate the ``rbac`` section.
-
-    :param data: Top-level mapping.
-    :param ctx: Parse context.
-    :returns: The role mapping (empty when missing or invalid).
-    """
-    raw = data.get("rbac")
-    if raw is None:
-        ctx.warning("rbac", "no rbac section; no role grants permissions")
-        return RbacConfig()
-    try:
-        entry = _RbacEntry.model_validate(raw)
-    except ValidationError as exc:
-        ctx.error(
-            "rbac",
-            "invalid, no role grants permissions: "
-            + describe_validation_error(exc, "rbac"),
-        )
-        return RbacConfig()
-    return RbacConfig(
-        {role: frozenset(perms) for role, perms in entry.roles.items()}
-    )
-
-
 def _warn_empty_namespaces(
     namespaces: Iterable[NamespaceConfig],
     sources: Iterable[SourceRegistration],
@@ -336,20 +272,20 @@ def parse_catalog_config(
     ctx = ConfigContext(env=env, registry=registry, base_dir=base_dir)
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
-    namespaces = parse_namespaces(data.get("namespaces"), ctx, policies)
+    access = parse_grants(data.get("access"), "access", ctx)
+    namespaces = parse_namespaces(data.get("namespaces"), ctx, policies, access)
     sources = parse_sources(
         data.get("sources"), ctx, [ns.id for ns in namespaces]
     )
     _warn_empty_namespaces(namespaces, sources, ctx)
     warn_unused_policies(policies, (ns.policy for ns in namespaces), ctx)
-    rbac = _rbac(data, ctx)
     return CatalogConfig(
         path=path,
         file_status=ConfigFileStatus.OK,
         namespaces=namespaces,
         sources=sources,
         approval_policies=tuple(policies.policies.values()),
-        rbac=rbac,
+        access=access,
         problems=tuple(ctx.problems),
     )
 

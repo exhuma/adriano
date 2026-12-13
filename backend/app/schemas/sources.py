@@ -8,11 +8,13 @@ convention.
 
 import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.frontmatter import JsonValue
 from app.sources.port import ConfigErrorCode
 from app.storage.port import IntakeKind, PollStatus
+
+_OPERATORS_ONLY = "Null unless the caller operates the namespace."
 
 
 class SourceOut(BaseModel):
@@ -24,14 +26,16 @@ class SourceOut(BaseModel):
     namespace: str
     type: str
     enabled: bool
-    config_error: str | None
-    config_error_code: ConfigErrorCode | None
+    config_error: str | None = Field(description=_OPERATORS_ONLY)
+    config_error_code: ConfigErrorCode | None = Field(
+        description=_OPERATORS_ONLY
+    )
     intake: list[IntakeKind]
     published_ref: str
     last_attempt_at: datetime.datetime | None
     last_success_at: datetime.datetime | None
     last_status: PollStatus
-    last_error: JsonValue
+    last_error: JsonValue = Field(description=_OPERATORS_ONLY)
     stale: bool
     not_indexed_count: int
 

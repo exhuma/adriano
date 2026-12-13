@@ -22,10 +22,18 @@ approval_policies:
       roles: [adr-reviewer]
     allow_self_approval: false
 
+# `admin` reads and operates every namespace; the demo namespace grants
+# read to the reviewer and reader roles of the dev sign-in presets.
+access:
+  read: [admin]
+  operate: [admin]
+
 namespaces:
   - id: platform
     title: Platform engineering
     approval_policy: architecture-board
+    access:
+      read: [adr-reviewer, reader]
 
 sources:
   # One filesystem registration, scoped to all three demo projects
@@ -40,9 +48,3 @@ sources:
     published_ref: local
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
-
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reviewer: [read]
-    reader: [read]
