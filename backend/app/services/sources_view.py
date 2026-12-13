@@ -69,6 +69,7 @@ class SourceSummary:
     One source registration's configuration and freshness.
 
     :param id: Registration id.
+    :param namespace: Namespace the registration is stored in.
     :param type: Source type.
     :param enabled: Whether the registration may be polled / pushed to.
     :param config_error: Why the registration is disabled, if invalid.
@@ -89,6 +90,7 @@ class SourceSummary:
     """
 
     id: str
+    namespace: str
     type: str
     enabled: bool
     config_error: str | None
@@ -154,6 +156,7 @@ def list_sources(
         summaries.append(
             SourceSummary(
                 id=registration.id,
+                namespace=registration.namespace,
                 type=registration.type,
                 enabled=registration.enabled,
                 config_error=registration.config_error,

@@ -19,6 +19,7 @@ Everything that is not part of a package below lives here.
    app
    app.catalog_config
    app.composition
+   app.config_namespaces
    app.config
    app.database
    app.errors
@@ -82,6 +83,7 @@ approval rules. It does no I/O.
    app.domain.fields
    app.domain.frontmatter
    app.domain.hashing
+   app.domain.identity
    app.domain.issues
    app.domain.records
    app.domain.relationships

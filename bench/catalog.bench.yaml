@@ -21,8 +21,13 @@
 #
 # Paths are relative to this file's directory (the repository root).
 
+namespaces:
+  - id: default
+    title: Default
+
 sources:
   - id: synthetic
+    namespace: default
     type: filesystem
     root: ./bench/synthetic-root
     path: doc/decisions

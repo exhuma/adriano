@@ -49,12 +49,15 @@ def sync_registrations(
     """
     Make stored registrations match the configuration.
 
+    The namespace of a stored registration is never updated.
+
     :param session: Unit-of-work session.
     :param registrations: All configured registrations.
     """
     for item in registrations:
         stmt = insert(REGISTRATION).values(
             id=item.id,
+            namespace=item.namespace,
             type=item.type,
             config=dict(item.config),
             enabled=item.enabled,

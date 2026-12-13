@@ -75,6 +75,7 @@ def _create_source_registration() -> None:
     op.create_table(
         "source_registration",
         sa.Column("id", sa.Text),
+        sa.Column("namespace", sa.Text, nullable=False),
         sa.Column("type", sa.Text, nullable=False),
         sa.Column("config", JSONB, nullable=False),
         sa.Column("enabled", sa.Boolean, nullable=False),
@@ -90,6 +91,9 @@ def _create_source_registration() -> None:
             name="ck_source_registration_last_status",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_source_registration"),
+        sa.UniqueConstraint(
+            "id", "namespace", name="uq_source_registration_id_namespace"
+        ),
     )
 
 
@@ -302,6 +306,10 @@ _COMMENTS: dict[str, str] = {
         "removed entries are disabled."
     ),
     "COLUMN source_registration.id": "Stable registration id from config.",
+    "COLUMN source_registration.namespace": (
+        "Namespace of the registration; fixed once stored, a move needs "
+        "a new registration id."
+    ),
     "COLUMN source_registration.type": "Source type: filesystem or gitlab.",
     "COLUMN source_registration.config": (
         "Type-specific registration settings; secrets excluded."

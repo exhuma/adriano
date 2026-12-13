@@ -96,7 +96,7 @@ async def _run_poll(
         "purged %d expired sign-in session row(s)", purged
     )
     provider = build_store_provider(settings)
-    sync_registrations(provider, config)
+    config = sync_registrations(provider, config) or config
     service = build_polling_service(provider, config)
     trigger: JsonValue = {"trigger": "cli"}
     if source_id is not None:

@@ -20,6 +20,12 @@ from tests.fakes import FakeSource, FakeSourceType
 
 SECRET = "s3cr3t-token-value"
 
+NAMESPACES = """
+namespaces:
+  - id: ns
+    title: Namespace
+"""
+
 POLICY = """
 approval_policy:
   id: global
@@ -66,8 +72,12 @@ def test_valid_configuration_loads_everything(tmp_path: Path) -> None:
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
 sources:
   - id: one
+    namespace: ns
     type: fake
     world: w
     published_ref: main
@@ -99,11 +109,16 @@ def test_invalid_entry_is_disabled_and_others_keep_working(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
 sources:
   - id: bad
+    namespace: ns
     type: fake
     world: w
   - id: good
+    namespace: ns
     type: fake
     world: w
     published_ref: main
@@ -131,11 +146,14 @@ def test_type_specific_settings_are_validated_by_the_registry(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
 sources:
-  - {id: a, type: svn, published_ref: main}
-  - {id: b, type: gitlab, published_ref: main}
-  - {id: c, type: fake, published_ref: main, world: nowhere}
-  - {id: d, type: fake, published_ref: main, world: w, extra: 1}
+  - {id: a, namespace: ns, type: svn, published_ref: main}
+  - {id: b, namespace: ns, type: gitlab, published_ref: main}
+  - {id: c, namespace: ns, type: fake, published_ref: main, world: nowhere}
+  - {id: d, namespace: ns, type: fake, published_ref: main, world: w, extra: 1}
 """
         + POLICY,
     )
@@ -161,7 +179,10 @@ def test_pending_source_type_is_reported_as_not_available(
     """Ensure a known type without an adapter disables readably."""
     path = tmp_path / "catalog.yaml"
     path.write_text(
-        "sources:\n  - {id: a, type: gitlab, published_ref: main}\n" + POLICY,
+        "sources:\n"
+        "  - {id: a, namespace: ns, type: gitlab, published_ref: main}\n"
+        + NAMESPACES
+        + POLICY,
         encoding="utf-8",
     )
 
@@ -182,10 +203,13 @@ def test_entries_without_usable_id_are_reported_not_stored(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
 sources:
-  - {type: fake, world: w, published_ref: main}
-  - {id: x, type: fake, world: w, published_ref: main}
-  - {id: x, type: fake, world: w, published_ref: dev}
+  - {namespace: ns, type: fake, world: w, published_ref: main}
+  - {id: x, namespace: ns, type: fake, world: w, published_ref: main}
+  - {id: x, namespace: ns, type: fake, world: w, published_ref: dev}
   - just-a-string
 """
         + POLICY,
@@ -198,7 +222,7 @@ sources:
 
 def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
     """Ensure an absent approval_policy yields the missing status."""
-    config = load(tmp_path, "sources: []\nrbac: {roles: {}}\n")
+    config = load(tmp_path, "sources: []\nrbac: {roles: {}}\n" + NAMESPACES)
 
     assert config.policy.status is PolicyStatus.MISSING
     assert config.policy.policy is None
@@ -209,10 +233,10 @@ def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "policy",
     [
-        "{id: global, version: one}",
-        "{id: global, version: 1, required: 'no'}",
-        "{id: global, version: 1, reviewers: {users: [nobar]}}",
-        "{id: global, version: 1, surprise: true}",
+        "{id: global, namespace: ns, version: one}",
+        "{id: global, namespace: ns, version: 1, required: 'no'}",
+        "{id: global, namespace: ns, version: 1, reviewers: {users: [nobar]}}",
+        "{id: global, namespace: ns, version: 1, surprise: true}",
         "[not, a, mapping]",
     ],
 )
@@ -264,14 +288,19 @@ def test_secrets_never_reach_storage_messages_or_logs(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
 sources:
   - id: one
+    namespace: ns
     type: fake
     world: w
     published_ref: main
     intake: [push]
     push_tokens_env: [PUSH_ONE, PUSH_UNSET]
   - id: two
+    namespace: ns
     type: fake
     world: w
     published_ref: main

@@ -40,12 +40,18 @@ from tests.storage.conftest import (  # noqa: F401
 #: Two filesystem registrations and a configured, enforced policy with
 #: no eligible reviewers (decisions are out of scope for phase 05).
 CATALOG_YAML = """
+namespaces:
+  - id: test
+    title: Test
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
   - id: other
+    namespace: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local

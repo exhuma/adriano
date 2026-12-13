@@ -1,7 +1,8 @@
 """
 The ``adriano check-config`` command.
 
-Loads ``ADRIANO_CONFIG_FILE`` and prints the registrations, the
+Loads ``ADRIANO_CONFIG_FILE`` and prints the namespaces (with their
+number of sources), the registrations (with their namespace), the
 approval policy status, the RBAC roles, the sign-in mechanisms
 (``oidc``, ``dev``, ``oidc+dev`` or ``unconfigured``) and every
 problem. Needs no database. Exit code 0 without errors (warnings
@@ -43,7 +44,25 @@ def _describe_source(source: SourceRegistration) -> str:
     else:
         intake = ", ".join(sorted(source.intake))
         state = f"enabled (intake: {intake}; ref: {source.published_ref})"
-    return f"  {source.id} [{source.type or '?'}] {state}"
+    return (
+        f"  {source.id} [{source.type or '?'}] "
+        f"(namespace: {source.namespace}) {state}"
+    )
+
+
+def _print_namespaces(config: CatalogConfig, out: TextIO) -> None:
+    """
+    Print the namespaces with the number of sources in each.
+
+    :param config: Loaded configuration.
+    :param out: Output stream.
+    """
+    print(f"Namespaces ({len(config.namespaces)}):", file=out)
+    for namespace in config.namespaces:
+        count = sum(1 for s in config.sources if s.namespace == namespace.id)
+        print(
+            f"  {namespace.id}: {namespace.title} ({count} sources)", file=out
+        )
 
 
 def _print_config(config: CatalogConfig, out: TextIO) -> None:
@@ -54,6 +73,7 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
     :param out: Output stream.
     """
     print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+    _print_namespaces(config, out)
     print(f"Registrations ({len(config.sources)}):", file=out)
     for source in config.sources:
         print(_describe_source(source), file=out)

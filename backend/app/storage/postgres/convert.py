@@ -225,6 +225,7 @@ def registration(row: RowMapping) -> Registration:
     """
     return Registration(
         id=row["id"],
+        namespace=row["namespace"],
         type=row["type"],
         config=row["config"],
         enabled=row["enabled"],

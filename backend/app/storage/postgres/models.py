@@ -56,9 +56,13 @@ class SourceRegistrationRow(Base):
             "last_status IN ('never', 'ok', 'partial', 'failed', 'disabled')",
             name="ck_source_registration_last_status",
         ),
+        UniqueConstraint(
+            "id", "namespace", name="uq_source_registration_id_namespace"
+        ),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
+    namespace: Mapped[str] = mapped_column(Text, nullable=False)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     config: Mapped[Any] = mapped_column(JSONB, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)

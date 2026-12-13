@@ -77,8 +77,10 @@ def make_config(
     """
     path = tmp_path / "catalog.yaml"
     path.write_text(
+        "namespaces:\n  - id: test\n    title: Test\n"
         "sources:\n"
         "  - id: gl\n"
+        "    namespace: test\n"
         "    type: gitlab\n"
         f"    base_url: {BASE_URL}\n"
         "    token_env: GL_TOKEN\n"

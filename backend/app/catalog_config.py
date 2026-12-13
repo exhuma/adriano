@@ -1,9 +1,16 @@
 """
-Load and validate ``catalog.yaml``: sources, approval policy and RBAC.
+Load and validate ``catalog.yaml``.
+
+The sections are namespaces, sources, approval policy and RBAC.
 
 The file (``ADRIANO_CONFIG_FILE``) is read once at startup; changes need
 a restart. Validation never aborts the whole load:
 
+- A missing or empty ``namespaces`` section is an error; invalid or
+  duplicate namespace entries are reported and skipped (see
+  :mod:`app.config_namespaces`). A source entry whose ``namespace`` is
+  missing or not configured is reported and skipped, like an entry
+  without an id.
 - An invalid ``sources`` entry becomes a *disabled* registration with a
   readable ``config_error``; the other registrations keep working. An
   entry without a usable ``id`` (or with a duplicate one) cannot be
@@ -27,8 +34,9 @@ logged, never part of messages and never stored in the registration
 ``config``.
 
 Public API: :class:`ConfigFileStatus`, :class:`Permission`,
-:class:`PolicyConfig`, :class:`RbacConfig`, :class:`CatalogConfig`,
-:func:`load_catalog_config`, :func:`parse_catalog_config`, and
+:class:`NamespaceConfig`, :class:`PolicyConfig`, :class:`RbacConfig`,
+:class:`CatalogConfig`, :func:`load_catalog_config`,
+:func:`parse_catalog_config`, and
 re-exported from :mod:`app.source_config`: :class:`ConfigProblem`,
 :class:`SourceRegistration`.
 """
@@ -48,6 +56,7 @@ from pydantic import (
     ValidationError,
 )
 
+from app.config_namespaces import NamespaceConfig, parse_namespaces
 from app.domain.approval import Policy, PolicyStatus
 from app.domain.issues import Severity
 from app.source_config import (
@@ -65,6 +74,7 @@ __all__ = [
     "CatalogConfig",
     "ConfigFileStatus",
     "ConfigProblem",
+    "NamespaceConfig",
     "Permission",
     "PolicyConfig",
     "RbacConfig",
@@ -73,7 +83,7 @@ __all__ = [
     "parse_catalog_config",
 ]
 
-_KNOWN_SECTIONS = ("sources", "approval_policy", "rbac")
+_KNOWN_SECTIONS = ("namespaces", "sources", "approval_policy", "rbac")
 
 type _Principal = Annotated[str, StringConstraints(pattern=r"^[^|]+\|[^|]+$")]
 
@@ -138,6 +148,7 @@ class CatalogConfig:
 
     :param path: Configuration file path as given.
     :param file_status: Whether the file was read and parsed.
+    :param namespaces: Namespaces in configuration order.
     :param sources: Registrations in configuration order.
     :param policy: Approval policy status.
     :param rbac: Role mapping.
@@ -146,6 +157,7 @@ class CatalogConfig:
 
     path: str
     file_status: ConfigFileStatus
+    namespaces: tuple[NamespaceConfig, ...] = ()
     sources: tuple[SourceRegistration, ...] = ()
     policy: PolicyConfig = PolicyConfig(PolicyStatus.MISSING)
     rbac: RbacConfig = RbacConfig()
@@ -167,6 +179,15 @@ class CatalogConfig:
         :returns: One value per registration.
         """
         return [source.to_storage() for source in self.sources]
+
+    def get_namespace(self, namespace_id: str) -> NamespaceConfig | None:
+        """
+        Find a namespace by id.
+
+        :param namespace_id: Namespace id.
+        :returns: The namespace, or ``None``.
+        """
+        return next((n for n in self.namespaces if n.id == namespace_id), None)
 
     def get_source(self, source_id: str) -> SourceRegistration | None:
         """
@@ -272,6 +293,27 @@ def _rbac(data: Mapping[str, object], ctx: ConfigContext) -> RbacConfig:
     )
 
 
+def _warn_empty_namespaces(
+    namespaces: Iterable[NamespaceConfig],
+    sources: Iterable[SourceRegistration],
+    ctx: ConfigContext,
+) -> None:
+    """
+    Warn about namespaces that no source registration uses.
+
+    :param namespaces: The configured namespaces.
+    :param sources: The stored registrations.
+    :param ctx: Parse context.
+    """
+    used = {source.namespace for source in sources}
+    for position, namespace in enumerate(namespaces):
+        if namespace.id not in used:
+            ctx.warning(
+                f"namespaces[{position}] ({namespace.id})",
+                "no source registration uses this namespace",
+            )
+
+
 def parse_catalog_config(
     data: Mapping[str, object],
     *,
@@ -294,12 +336,17 @@ def parse_catalog_config(
     for key in data:
         if key not in _KNOWN_SECTIONS:
             ctx.warning(str(key), "unknown section is ignored")
-    sources = parse_sources(data.get("sources"), ctx)
+    namespaces = parse_namespaces(data.get("namespaces"), ctx)
+    sources = parse_sources(
+        data.get("sources"), ctx, [ns.id for ns in namespaces]
+    )
+    _warn_empty_namespaces(namespaces, sources, ctx)
     policy = _policy(data, ctx)
     rbac = _rbac(data, ctx)
     return CatalogConfig(
         path=path,
         file_status=ConfigFileStatus.OK,
+        namespaces=namespaces,
         sources=sources,
         policy=policy,
         rbac=rbac,

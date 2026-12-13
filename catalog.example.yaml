@@ -17,6 +17,7 @@
 #
 # Common fields of every source entry:
 #   id              stable registration id (letters, digits, . _ -)
+#   namespace       id of one of the namespaces below (required)
 #   type            filesystem | gitlab
 #   path            ADR path inside each project (default doc/decisions)
 #   published_ref   explicit published ref label/branch (required)
@@ -29,11 +30,24 @@
 # new in one poll, the order of this list decides, then the project,
 # then the path.
 
+# Namespaces group source registrations. Every registration names
+# exactly one namespace. An id is lower-case letters, digits and
+# hyphens (at most 63 characters, starting with a letter or digit).
+# At least one namespace is required. A registration keeps the
+# namespace it was first stored with: if the file moves it to another
+# one, it is disabled; give it a new id to move it.
+namespaces:
+  - id: platform
+    title: Platform engineering
+  - id: payments
+    title: Payments
+
 sources:
   # A filesystem source reads ADR files from a folder mounted into
   # the container. It suits folder-only deployments as well as demos
   # and tests.
   - id: central
+    namespace: platform
     type: filesystem
     # Relative paths are resolved against this file's directory.
     root: ./samples/adr-root
@@ -54,6 +68,7 @@ sources:
   # or projects over the GitLab REST API. The registration stays
   # disabled until the token env var below is set.
   - id: gitlab-platform
+    namespace: payments
     type: gitlab
     # Instance URL; https:// only (TLS is always verified).
     base_url: https://gitlab.example.com

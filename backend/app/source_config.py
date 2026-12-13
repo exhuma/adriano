@@ -13,7 +13,7 @@ Public API: :data:`NonEmptyStr`, :class:`ConfigProblem`,
 :func:`parse_sources`.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
@@ -73,6 +73,7 @@ class SourceRegistration:
     One configured source registration.
 
     :param id: Stable registration id.
+    :param namespace: Id of the namespace the registration belongs to.
     :param type: Source type name.
     :param position: Index in the configuration (it breaks ties when
         new files claim one UUID in the same poll).
@@ -89,6 +90,7 @@ class SourceRegistration:
     """
 
     id: str
+    namespace: str
     type: str
     position: int
     config: JsonObject
@@ -123,6 +125,7 @@ class SourceRegistration:
         """
         return RegistrationConfig(
             id=self.id,
+            namespace=self.namespace,
             type=self.type,
             config=self.config,
             enabled=self.enabled,
@@ -138,6 +141,7 @@ class _SourceEntry(BaseModel):
     id: Annotated[
         str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
     ]
+    namespace: NonEmptyStr
     type: NonEmptyStr
     path: str = "doc/decisions"
     published_ref: NonEmptyStr
@@ -218,13 +222,13 @@ def _public_config(item: Mapping[str, object]) -> JsonObject:
     Build the storable, secret-free settings of a registration.
 
     :param item: Raw ``sources`` entry.
-    :returns: All keys except ``id``/``type``; secret-looking keys
+    :returns: All keys except ``id``/``namespace``/``type``; secret-looking keys
         redacted.
     """
     return {
         str(key): _REDACTED if _is_secret_key(str(key)) else json_safe(value)
         for key, value in item.items()
-        if key not in ("id", "type")
+        if key not in ("id", "namespace", "type")
     }
 
 
@@ -263,7 +267,7 @@ def _disabled(
     """
     Build a disabled registration for an invalid entry.
 
-    :param item: Raw entry (with a usable ``id``).
+    :param item: Raw entry (with a usable ``id`` and ``namespace``).
     :param position: Index in the file.
     :param error: Readable reason.
     :param code: Stable code of *error*.
@@ -272,6 +276,7 @@ def _disabled(
     raw_type = item.get("type")
     return SourceRegistration(
         id=str(item["id"]),
+        namespace=str(item["namespace"]),
         type=raw_type if isinstance(raw_type, str) else "",
         position=position,
         config=_public_config(item),
@@ -317,6 +322,7 @@ def _source(
     tokens, warnings = _push_tokens(entry, ctx.env)
     return SourceRegistration(
         id=entry.id,
+        namespace=entry.namespace,
         type=entry.type,
         position=position,
         config=_public_config(item),
@@ -343,17 +349,57 @@ def _entry_id(item: object) -> str | None:
     return raw_id if isinstance(raw_id, str) and raw_id.strip() else None
 
 
+def _entry_namespace(item: object, namespaces: Collection[str]) -> str | None:
+    """
+    Extract the configured namespace of a raw entry.
+
+    :param item: Raw entry (a mapping; see :func:`_entry_id`).
+    :param namespaces: Ids of the configured namespaces.
+    :returns: The namespace id, or ``None`` if missing or not configured.
+    """
+    raw = item.get("namespace") if isinstance(item, dict) else None
+    return raw if isinstance(raw, str) and raw in namespaces else None
+
+
+def _rejection(
+    item: object,
+    result: Sequence[SourceRegistration],
+    namespaces: Collection[str],
+) -> str | None:
+    """
+    Tell why an entry cannot be stored at all.
+
+    :param item: Raw entry.
+    :param result: Registrations accepted so far.
+    :param namespaces: Ids of the configured namespaces.
+    :returns: The error message, or ``None`` if the entry may be stored.
+    """
+    source_id = _entry_id(item)
+    if source_id is None:
+        return "entry has no `id`; it is ignored"
+    if any(source.id == source_id for source in result):
+        return f"duplicate id {source_id!r}; it is ignored"
+    if _entry_namespace(item, namespaces) is None:
+        return (
+            f"entry {source_id!r}: `namespace` is missing or not a "
+            "configured namespace; it is ignored"
+        )
+    return None
+
+
 def parse_sources(
-    raw: object, ctx: ConfigContext
+    raw: object, ctx: ConfigContext, namespaces: Collection[str]
 ) -> tuple[SourceRegistration, ...]:
     """
     Validate the ``sources`` section.
 
-    Entries without a usable or with a duplicate ``id`` are reported and
-    skipped; invalid entries become disabled registrations.
+    Entries without a usable or with a duplicate ``id``, or without a
+    configured ``namespace``, are reported and skipped; invalid entries
+    become disabled registrations.
 
     :param raw: Raw section value.
     :param ctx: Parse context.
+    :param namespaces: Ids of the configured namespaces.
     :returns: Registrations in file order.
     """
     if raw is None:
@@ -365,15 +411,12 @@ def parse_sources(
     result: list[SourceRegistration] = []
     for position, item in enumerate(raw):
         location = f"sources[{position}]"
-        source_id = _entry_id(item)
-        if source_id is None:
-            ctx.error(location, "entry has no `id`; it is ignored")
-            continue
-        if any(source.id == source_id for source in result):
-            ctx.error(location, f"duplicate id {source_id!r}; it is ignored")
+        reason = _rejection(item, result, namespaces)
+        if reason is not None:
+            ctx.error(location, reason)
             continue
         source = _source(item, position, ctx)
-        location = f"{location} ({source_id})"
+        location = f"{location} ({source.id})"
         if source.config_error is not None:
             ctx.error(location, f"disabled: {source.config_error}")
         for message in source.warnings:

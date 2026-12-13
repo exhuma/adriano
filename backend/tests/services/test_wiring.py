@@ -4,15 +4,17 @@ import io
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
 from app.cli import main
 from app.config import Settings, get_settings
 from app.main import create_app
-from app.storage.port import PollStatus
+from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
 POLICY_ONLY = """
+namespaces: [{id: ns, title: Namespace}]
 sources: []
 approval_policy: {id: global, version: 1, reviewers: {roles: [r]}}
 rbac: {roles: {admin: [read, operate]}}
@@ -31,9 +33,20 @@ def with_config(settings: Settings, path: Path) -> Settings:
 
 
 def test_startup_syncs_registrations_and_reports_health(
-    test_settings: Settings, provider: PostgresStoreProvider
+    test_settings: Settings, engine: Engine, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the lifespan syncs registrations and /healthz reports it."""
+    with engine.begin() as connection:
+        # The seeded registrations belong to another namespace.
+        connection.execute(text("DELETE FROM source_registration"))
+    with provider.unit_of_work() as store:
+        store.sync_registrations(
+            [
+                RegistrationConfig(
+                    id="other", namespace="test", type="filesystem", config={}
+                )
+            ]
+        )
     app = create_app()
     settings = with_config(test_settings, EXAMPLE)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -94,9 +107,30 @@ def test_check_config_exit_codes(
     )
 
     assert failing == 1
-    assert "gitlab-platform [gitlab] DISABLED" in out.getvalue()
+    assert (
+        "gitlab-platform [gitlab] (namespace: payments) DISABLED"
+        in out.getvalue()
+    )
     assert "Approval policy: configured" in out.getvalue()
     assert passing == 0
+
+
+def test_check_config_lists_namespaces_and_source_namespaces(
+    test_settings: Settings,
+) -> None:
+    """Ensure check-config shows each namespace with its source count."""
+    out = io.StringIO()
+
+    main(
+        ["check-config"], settings=with_config(test_settings, EXAMPLE), out=out
+    )
+
+    text = out.getvalue()
+    assert "Namespaces (2):" in text
+    assert "  platform: Platform engineering (1 sources)" in text
+    assert "  payments: Payments (1 sources)" in text
+    assert "central [filesystem] (namespace: platform)" in text
+    assert "gitlab-platform [gitlab] (namespace: payments)" in text
 
 
 def test_poll_command_handles_nothing_to_poll_and_unknown_ids(

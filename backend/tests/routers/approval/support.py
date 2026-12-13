@@ -58,8 +58,13 @@ def catalog_yaml(root: Path, policy: str | None = POLICY) -> str:
     :returns: The YAML text.
     """
     sources = f"""
+namespaces:
+  - id: test
+    title: Test
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local
@@ -67,12 +72,14 @@ sources:
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
   - id: other
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local
     intake: [push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_OTHER]
   - id: pollonly
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local

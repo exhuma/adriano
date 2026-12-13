@@ -12,12 +12,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 CATALOG = """
+namespaces:
+  - id: test
+    title: Test
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./root
     published_ref: local
   - id: pushonly
+    namespace: test
     type: filesystem
     root: ./root
     published_ref: local

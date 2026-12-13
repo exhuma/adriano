@@ -21,6 +21,7 @@ class SourceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    namespace: str
     type: str
     enabled: bool
     config_error: str | None

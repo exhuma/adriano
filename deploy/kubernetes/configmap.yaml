@@ -54,8 +54,12 @@ data:
   catalog.yaml: |
     # Minimal example: one source (a GitLab group), a review policy
     # and two roles. See docs/operator/catalog-file.rst for the reference.
+    namespaces:
+      - id: default
+        title: Default
     sources:
       - id: gitlab-platform
+        namespace: default
         type: gitlab
         base_url: https://gitlab.example.com
         token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
@@ -69,6 +73,7 @@ data:
       # needed; add a volume mount for it to the Deployment and the
       # CronJob, and the push token to the Secret):
       # - id: central
+      #   namespace: default
       #   type: filesystem
       #   root: /srv/adr-root
       #   scope:

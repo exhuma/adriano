@@ -19,10 +19,14 @@ def test_sync_inserts_updates_and_disables(
         store.sync_registrations(
             [
                 RegistrationConfig(
-                    id="central", type="filesystem", config={"root": "/x"}
+                    id="central",
+                    namespace="test",
+                    type="filesystem",
+                    config={"root": "/x"},
                 ),
                 RegistrationConfig(
                     id="broken",
+                    namespace="test",
                     type="gitlab",
                     config={},
                     enabled=False,
@@ -49,7 +53,14 @@ def test_reenabled_registration_restarts_at_never(
     with provider.unit_of_work() as store:
         store.sync_registrations([])
         store.sync_registrations(
-            [RegistrationConfig(id="other", type="filesystem", config={})]
+            [
+                RegistrationConfig(
+                    id="other",
+                    namespace="test",
+                    type="filesystem",
+                    config={},
+                )
+            ]
         )
         reg = store.get_registration("other")
     assert reg is not None

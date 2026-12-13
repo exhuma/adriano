@@ -36,7 +36,11 @@ class SourceStore(Protocol):
         Listed registrations are inserted or updated; an invalid one gets
         status ``disabled``, and a re-enabled one leaves ``disabled`` for
         ``never``. Registrations missing from the list are disabled,
-        never deleted.
+        never deleted. A stored registration keeps its namespace: the
+        namespace of a listed registration is only used when inserting.
+        Callers that must not let the configuration and the database
+        disagree pass the stored namespace for such a registration, see
+        :func:`app.services.registrations.sync_registrations`.
 
         :param registrations: All configured registrations.
         """

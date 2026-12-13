@@ -116,7 +116,12 @@ def engine(migrated_engine: Engine) -> Engine:
     with provider.unit_of_work() as store:
         store.sync_registrations(
             [
-                RegistrationConfig(id=source, type="filesystem", config={})
+                RegistrationConfig(
+                    id=source,
+                    namespace="test",
+                    type="filesystem",
+                    config={},
+                )
                 for source in SOURCES
             ]
         )

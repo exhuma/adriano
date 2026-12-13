@@ -361,8 +361,9 @@ def seed_catalog(
     :raises ValueError: If the source is not configured or disabled.
     """
     report = progress or (lambda _message: None)
+    resolve_source(config, seed_config.source_id)
+    config = sync_registrations(provider, config) or config
     source = resolve_source(config, seed_config.source_id)
-    sync_registrations(provider, config)
     policy_id, policy_version = _policy_ids(config.policy)
     published = generate_published(
         records=seed_config.records,

@@ -138,16 +138,16 @@ def start_catalog(settings: Settings) -> CatalogRuntime:
     config = load_catalog(settings)
     log_problems(config)
     try:
-        synced = sync_registrations(build_store_provider(settings), config)
+        effective = sync_registrations(build_store_provider(settings), config)
     except SQLAlchemyError as exc:
         logger.warning(
             "source registrations not synced: database error %s",
             type(exc).__name__,
         )
         return CatalogRuntime(config, SyncStatus.FAILED)
-    return CatalogRuntime(
-        config, SyncStatus.SYNCED if synced else SyncStatus.SKIPPED
-    )
+    if effective is None:
+        return CatalogRuntime(config, SyncStatus.SKIPPED)
+    return CatalogRuntime(effective, SyncStatus.SYNCED)
 
 
 def get_catalog_runtime(request: Request) -> CatalogRuntime | None:

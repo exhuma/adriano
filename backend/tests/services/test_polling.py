@@ -45,11 +45,15 @@ def make_config(
     :returns: The configuration.
     """
     entries = "".join(
-        f"  - {{id: {i}, type: fake, world: {i}, published_ref: main}}\n"
+        f"  - {{id: {i}, namespace: test, type: fake, world: {i}, "
+        f"published_ref: main}}\n"
         for i in ids
     )
     path = tmp_path / "catalog.yaml"
-    path.write_text(f"sources:\n{entries}", encoding="utf-8")
+    path.write_text(
+        f"namespaces: [{{id: test, title: Test}}]\nsources:\n{entries}",
+        encoding="utf-8",
+    )
     registry = default_registry()
     registry.register("fake", FakeSourceType(worlds))
     return load_catalog_config(path, env={}, registry=registry)

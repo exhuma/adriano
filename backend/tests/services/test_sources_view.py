@@ -10,6 +10,7 @@ def _stored(config_error: str | None) -> Registration:
     """Build a stored registration with *config_error*."""
     return Registration(
         id="central",
+        namespace="test",
         type="gitlab",
         config={},
         enabled=config_error is None,
@@ -25,6 +26,7 @@ def _configured(code: ConfigErrorCode | None) -> SourceRegistration:
     """Build a configured registration whose error has *code*."""
     return SourceRegistration(
         id="central",
+        namespace="test",
         type="gitlab",
         position=0,
         config={},

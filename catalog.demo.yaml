@@ -12,10 +12,15 @@
 # inside the container, see the `backend`/`frontend` Dockerfiles and
 # docker-compose.yml volumes).
 
+namespaces:
+  - id: platform
+    title: Platform engineering
+
 sources:
   # One filesystem registration, scoped to all three demo projects
   # (including the cross-project `central` project itself).
   - id: central
+    namespace: platform
     type: filesystem
     root: ./samples/adr-root
     scope:

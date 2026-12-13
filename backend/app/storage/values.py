@@ -95,6 +95,8 @@ class RegistrationConfig:
     One source registration as read from ``catalog.yaml``.
 
     :param id: Stable registration id.
+    :param namespace: Namespace of the registration. Fixed once stored:
+        a sync never moves a stored registration to another one.
     :param type: Source type (``filesystem`` or ``gitlab``).
     :param config: Type-specific settings, secrets excluded.
     :param enabled: ``False`` when the entry is invalid.
@@ -102,6 +104,7 @@ class RegistrationConfig:
     """
 
     id: str
+    namespace: str
     type: str
     config: JsonObject
     enabled: bool = True
@@ -114,6 +117,7 @@ class Registration:
     A stored source registration with its poll status.
 
     :param id: Stable registration id.
+    :param namespace: Namespace of the registration.
     :param type: Source type.
     :param config: Type-specific settings, secrets excluded.
     :param enabled: Whether the registration may be polled / pushed to.
@@ -125,6 +129,7 @@ class Registration:
     """
 
     id: str
+    namespace: str
     type: str
     config: JsonObject
     enabled: bool

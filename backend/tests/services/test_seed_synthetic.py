@@ -28,8 +28,13 @@ from app.storage.port import RecordState, SearchFilters
 from app.storage.postgres.store import PostgresStoreProvider
 
 _SEED_CATALOG = """
+namespaces:
+  - id: test
+    title: Test
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./does-not-exist
     published_ref: bench
@@ -48,9 +53,11 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
     :returns: The parsed configuration (``root`` never needs to exist).
     """
     data = {
+        "namespaces": [{"id": "test", "title": "Test"}],
         "sources": [
             {
                 "id": source_id,
+                "namespace": "test",
                 "type": "filesystem",
                 "root": "./does-not-exist",
                 "path": "doc/decisions",
