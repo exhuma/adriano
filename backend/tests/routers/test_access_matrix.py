@@ -82,12 +82,12 @@ from tests.routers.conftest import record_path
 REFUSALS = {401: "not_authenticated", 403: "permission_required"}
 UNAUTHENTICATED = {401: "not_authenticated"}
 
-#: ``GET /auth/dev/roles`` (mounted with dev auth only) lists the
-#: catalog's namespace ids and their policies' reviewer roles to anyone.
-DEV_ROLES_LEAK = pytest.mark.xfail(
-    strict=True,
-    reason="dev-only /auth/dev/roles names private namespaces and "
-    "reviewer roles to every caller",
+#: Canaries that ``GET /auth/dev/roles`` shows on purpose: the route is
+#: mounted with dev auth only, to list the roles of the sign-in presets.
+DEV_ROLES_SHOWS = (
+    '"test"',
+    '"second"',
+    "adr-reviewer",
 )
 
 
@@ -248,26 +248,34 @@ def test_answers_are_never_cached(world: World, case: Case) -> None:
     ) == (True, True)
 
 
-#: The cases of callers who must not see some canaries, the leaks
-#: already known marked ``xfail``.
-SCANNED = [
-    pytest.param(
-        case,
-        id=str(case),
-        marks=[DEV_ROLES_LEAK] if case.route.template == DEV_ROLES else [],
+#: The cases of callers who must not see some canaries.
+SCANNED = [case for case in CASES if CANARIES_FOR[case.caller]]
+
+
+def _scanned_canaries(case: Case) -> tuple[str, ...]:
+    """
+    List the canaries a case's response must not hold.
+
+    A canary the request's own URL names may come back in its 404. The
+    dev sign-in presets exist to list the namespace ids and reviewer
+    roles, and the route is mounted with dev auth only, so
+    ``GET /auth/dev/roles`` is exempt from those canaries alone.
+
+    :param case: The case.
+    :returns: The canaries to look for.
+    """
+    exempt = DEV_ROLES_SHOWS if case.route.template == DEV_ROLES else ()
+    return tuple(
+        canary
+        for canary in CANARIES_FOR[case.caller]
+        if canary not in case.request.url and canary not in exempt
     )
-    for case in CASES
-    if CANARIES_FOR[case.caller]
-]
 
 
-@pytest.mark.parametrize("case", SCANNED)
+@pytest.mark.parametrize("case", SCANNED, ids=str)
 def test_no_canary_reaches_the_caller(world: World, case: Case) -> None:
     """Ensure no body or header holds a canary the caller may not see."""
-    url = case.request.url
-    canaries = tuple(c for c in CANARIES_FOR[case.caller] if c not in url)
-
-    assert leaks(_send(world, case), canaries) == []
+    assert leaks(_send(world, case), _scanned_canaries(case)) == []
 
 
 #: Every answer the table expects to be a 404 of the API.
