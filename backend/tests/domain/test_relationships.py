@@ -9,9 +9,12 @@ from app.domain.issues import IssueCode, Severity
 from app.domain.records import Links, LinkType, RecordKind
 from app.domain.relationships import (
     DisplayStatus,
+    InboundLink,
     InboundType,
+    LinkScope,
     RecordSummary,
     RelationshipIndex,
+    ResolvedLink,
     resolve_relationships,
 )
 
@@ -232,3 +235,70 @@ def test_draft_obsoletes_does_not_hide_a_final_update() -> None:
     view = resolve_relationships([old, draft, final], OLD)
 
     assert view.status is DisplayStatus.UPDATED
+
+
+# -- readers ----------------------------------------------------------------
+
+#: A reader of :data:`NS` only, with ``elsewhere`` configured.
+READER_OF_NS = LinkScope(
+    readable=frozenset({NS}), configured=frozenset({NS, "elsewhere"})
+)
+
+
+def test_link_to_a_hidden_namespace_is_a_restricted_placeholder() -> None:
+    """Ensure a hidden target is neither resolved nor reported missing."""
+    new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,), obsoletes=(GONE,)))
+    index = RelationshipIndex([summary(OLD_ELSEWHERE), new])
+
+    view = index.view(NEW, READER_OF_NS)
+
+    assert view.outbound == (
+        ResolvedLink(LinkType.UPDATES, OLD_ELSEWHERE, False, restricted=True),
+        ResolvedLink(LinkType.OBSOLETES, GONE, False),
+    )
+    assert [issue.code for issue in view.issues] == [IssueCode.MISSING_TARGET]
+    assert index.view(NEW).outbound[0].resolved
+
+
+def test_link_to_an_unknown_namespace_is_flagged() -> None:
+    """Ensure an unconfigured namespace is reported instead of missing."""
+    target = AdrId("nowhere", GONE.uuid)
+    new = summary(NEW, links=Links(updates=(target,)))
+
+    view = resolve_relationships([new], NEW, READER_OF_NS)
+
+    [issue] = view.issues
+    assert issue.code is IssueCode.UNKNOWN_NAMESPACE
+    assert issue.severity is Severity.WARNING
+    assert "`nowhere`" in issue.message
+    assert view.outbound[0].restricted is False
+
+
+@pytest.mark.parametrize("marked", [True, False], ids=["redacted", "unread"])
+def test_hidden_linker_counts_and_is_restricted(marked: bool) -> None:
+    """Ensure a linker the reader cannot read still obsoletes the target."""
+    linker = RecordSummary(
+        adr_id=OLD_ELSEWHERE, links=Links(obsoletes=(OLD,)), restricted=marked
+    )
+
+    view = resolve_relationships([summary(OLD), linker], OLD, READER_OF_NS)
+
+    assert view.inbound == (
+        InboundLink(InboundType.OBSOLETED_BY, OLD_ELSEWHERE, restricted=True),
+    )
+    assert view.status is DisplayStatus.OBSOLETED
+
+
+def test_dormant_hidden_linker_is_not_listed() -> None:
+    """Ensure a draft's link from a hidden namespace leaves no trace."""
+    linker = RecordSummary(
+        adr_id=OLD_ELSEWHERE,
+        links=Links(obsoletes=(OLD,)),
+        draft=True,
+        restricted=True,
+    )
+
+    view = resolve_relationships([summary(OLD), linker], OLD, READER_OF_NS)
+
+    assert view.inbound == ()
+    assert view.status is DisplayStatus.ACTIVE

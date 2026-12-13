@@ -161,6 +161,7 @@ def _detail(
         policy=_policy(runtime, address.adr.namespace),
         now=datetime.datetime.now(datetime.UTC),
         stale_after_minutes=settings.stale_after_minutes,
+        namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
         reviewer=reviewer_from(caller.principal),
         config_sources=runtime.config.sources if runtime else (),
     )

@@ -117,7 +117,14 @@ class FreshnessOut(BaseModel):
 
 
 class OutboundLinkOut(BaseModel):
-    """One outbound link and how it resolved."""
+    """
+    One outbound link and how it resolved.
+
+    ``restricted`` is true when the caller cannot read the target's
+    namespace: the link is a placeholder with the target's namespace and
+    the authored UUID only; ``target_title`` is null and ``resolved`` is
+    false, whether or not the target exists.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -126,6 +133,7 @@ class OutboundLinkOut(BaseModel):
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
+    restricted: bool
 
 
 class InboundLinkOut(BaseModel):
@@ -133,16 +141,22 @@ class InboundLinkOut(BaseModel):
     A link from another record to the one being viewed.
 
     ``draft`` is true when the linking record is a draft: the link is
-    listed but does not change ``status`` yet.
+    listed but does not change ``status`` yet. ``restricted`` is true
+    when the caller cannot read the linking record: the link still
+    counts for ``status`` and only names its type and
+    ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+    and ``draft`` is false (a dormant link the caller cannot read is not
+    listed).
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
     source_namespace: str
-    source_uuid: uuid.UUID
-    source_title: str
+    source_uuid: uuid.UUID | None
+    source_title: str | None
     draft: bool
+    restricted: bool
 
 
 class ErratumOut(BaseModel):

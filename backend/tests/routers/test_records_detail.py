@@ -97,6 +97,7 @@ def test_links_resolve_by_uuid_across_registrations(
         "target_uuid": str(U1),
         "resolved": True,
         "target_title": "Old",
+        "restricted": False,
     }
     assert new["issues"] == []
 

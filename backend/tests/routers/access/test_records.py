@@ -5,6 +5,8 @@ Every GET route under ``/api/v1`` is scanned as the reader of A
 (:func:`test_every_get_route_is_scanned` keeps the list complete): no
 answer may contain a canary of B, and B's record, candidate, diff,
 decision target and Not indexed entry answer exactly like unknown ones.
+The links between A and B reach the reader of A only as placeholders,
+whose exact content is checked here.
 Data and roles: :mod:`tests.routers.access.support`.
 """
 
@@ -16,9 +18,12 @@ from tests.routers.access.support import (
     A_ENTRY,
     A_PUB,
     A_SOURCES,
+    B_DORMANT,
     B_DRAFT,
     B_ENTRY,
     B_PUB,
+    B_TARGET,
+    B_UPDATER,
     CANARY,
     UNKNOWN,
     A,
@@ -29,7 +34,7 @@ from tests.routers.access.support import (
     swapped,
 )
 from tests.routers.approval.support import as_user
-from tests.routers.conftest import record_path
+from tests.routers.conftest import get_detail, record_path
 
 #: GET routes answered for the reader of A, with what B must not leak.
 VISIBLE_GETS = (
@@ -97,6 +102,66 @@ def test_reader_of_a_sees_nothing_of_b(seeded: TestClient, path: str) -> None:
 
     assert response.status_code == 200, response.text
     assert leaks(response) == []
+
+
+def _hidden_linker(link_type: str) -> dict[str, object]:
+    """
+    Build the placeholder of an inbound link from B.
+
+    :param link_type: ``updated_by`` or ``obsoleted_by``.
+    :returns: The expected JSON object.
+    """
+    return {
+        "link_type": link_type,
+        "source_namespace": B,
+        "source_uuid": None,
+        "source_title": None,
+        "draft": False,
+        "restricted": True,
+    }
+
+
+def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
+    """Ensure A's page names only B for links, and B's obsoletes counts."""
+    detail = get_detail(seeded, A_PUB)
+
+    assert detail["outbound_links"] == [
+        {
+            "link_type": "updates",
+            "target_namespace": B,
+            "target_uuid": str(B_TARGET),
+            "resolved": False,
+            "target_title": None,
+            "restricted": True,
+        }
+    ]
+    assert detail["inbound_links"] == [
+        _hidden_linker("obsoleted_by"),
+        _hidden_linker("updated_by"),
+    ]
+    assert detail["status"] == "obsoleted"
+    assert detail["issues"] == []
+
+
+def test_admin_sees_the_links_with_b(seeded: TestClient) -> None:
+    """Ensure the placeholders stand for real links (control)."""
+    as_user(seeded, sub="admin", roles=("admin",))
+
+    detail = get_detail(seeded, A_PUB)
+
+    [outbound] = detail["outbound_links"]
+    assert (outbound["target_title"], outbound["restricted"]) == (
+        f"{CANARY} target",
+        False,
+    )
+    assert [
+        (link["source_uuid"], link["draft"], link["restricted"])
+        for link in detail["inbound_links"]
+    ] == [
+        (str(B_PUB), False, False),
+        (str(B_UPDATER), False, False),
+        (str(B_DORMANT), True, False),
+    ]
 
 
 @pytest.mark.parametrize(("hidden", "unknown"), HIDDEN_GETS)

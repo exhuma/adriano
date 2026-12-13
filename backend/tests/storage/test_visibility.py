@@ -12,6 +12,10 @@ reveals of ``second``:
 - visibility of ``test`` only, and an empty visibility, see nothing;
 - published-only visibility of ``second`` sees published record rows
   only.
+
+The one deliberate exception, rows of ``second`` that update or
+obsolete a visible record, comes back redacted
+(:func:`test_hidden_linkers_are_redacted`).
 """
 
 import dataclasses
@@ -43,6 +47,8 @@ SECOND = "second"
 U1 = uuid.UUID("5ec0d000-0000-4000-8000-000000000001")
 U2 = uuid.UUID("5ec0d000-0000-4000-8000-000000000002")
 U3 = uuid.UUID("5ec0d000-0000-4000-8000-000000000003")
+U4 = uuid.UUID("5ec0d000-0000-4000-8000-000000000004")
+U5 = uuid.UUID("5ec0d000-0000-4000-8000-000000000005")
 CANARY = AdrId(SECOND, U1)
 DRAFT = AdrId(SECOND, U3)
 KEY = NotIndexedKey("remote", "platform", "dup.md", "main")
@@ -288,3 +294,59 @@ def test_published_visibility_drops_candidate_rows(
     assert U3 not in {hit.adr_uuid for hit in hits}
     assert [entry.count for entry in facets] == [1]
     assert [entry.count for entry in everything] == [2]
+
+
+def _linker(
+    store: CatalogStore, adr_uuid: uuid.UUID, links: Links, draft: bool
+) -> None:
+    """
+    Publish a canary of ``second`` with the given links.
+
+    :param store: Store of the unit of work.
+    :param adr_uuid: The canary's UUID.
+    :param links: Its links.
+    :param draft: Its draft flag.
+    """
+    write = put_record(
+        store,
+        source_id="remote",
+        adr_uuid=adr_uuid,
+        path=f"doc/Canary-{adr_uuid}.md",
+        title=f"Canary {adr_uuid}",
+    )
+    store.upsert_published(dataclasses.replace(write, links=links, draft=draft))
+
+
+def test_hidden_linkers_are_redacted(provider: PostgresStoreProvider) -> None:
+    """Ensure hidden linkers keep only namespace, link and draft flag."""
+    viewed = AdrId("test", U4)
+    hidden = {U1, U2, U3, U5}
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=U4, path="v.md"))
+        _linker(store, U1, Links(obsoletes=(viewed,)), draft=False)
+        _linker(
+            store, U2, Links(updates=(viewed,), obsoletes=(CANARY,)), draft=True
+        )
+        _linker(store, U3, Links(corrects=viewed), draft=False)
+        _linker(store, U5, Links(updates=(CANARY,)), draft=False)
+        related = store.list_relationship_candidates(
+            viewed, [CANARY], visibility=Visibility.internal(["test"])
+        )
+        control = store.list_relationship_candidates(
+            viewed, [CANARY], visibility=Visibility.internal(["test", SECOND])
+        )
+
+    assert [
+        (s.adr_id.namespace, s.links, s.record_kind, s.draft, s.restricted)
+        for s in related
+    ] == [
+        (SECOND, Links(obsoletes=(viewed,)), RecordKind.DECISION, False, True),
+        (SECOND, Links(updates=(viewed,)), RecordKind.DECISION, True, True),
+    ]
+    assert hidden.isdisjoint(s.adr_id.uuid for s in related)
+    assert "Canary" not in repr(related)
+    assert [(s.adr_id.uuid, s.restricted) for s in control] == [
+        (U1, False),
+        (U2, False),
+        (U3, False),
+    ]

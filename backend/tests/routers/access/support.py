@@ -14,10 +14,19 @@ registration with errors. Their UUIDs, titles, paths and error texts
 are recognisable (:data:`CANARIES`), so a response that leaks one of
 them is found by :func:`leaks`.
 
+Links cross the two namespaces: B's published record obsoletes A's,
+another B record updates it and a B draft obsoletes it, and A's
+record updates B's :data:`B_TARGET`. The reader of A gets placeholders
+for these links (``restricted: true``), which name the namespace
+``second`` and, for A's own link, the UUID written in A's document;
+:func:`leaks` therefore scans a response without its placeholders, and
+the tests check the placeholders' exact content.
+
 The fixtures live in ``tests/routers/access/conftest.py``.
 """
 
 import datetime
+import json
 import uuid
 from typing import Any
 
@@ -28,6 +37,7 @@ from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
 from app.domain.visibility import Visibility
 from app.storage.port import (
+    CatalogStore,
     IntakeKind,
     NotIndexedKey,
     NotIndexedWrite,
@@ -43,6 +53,11 @@ A, B = "test", "second"
 A_PUB = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
 B_PUB = uuid.UUID("b0b0b0b0-0000-4000-8000-000000000001")
 B_DRAFT = uuid.UUID("b0b0b0b0-0000-4000-8000-000000000002")
+B_UPDATER = uuid.UUID("b0b0b0b0-0000-4000-8000-000000000004")
+B_DORMANT = uuid.UUID("b0b0b0b0-0000-4000-8000-000000000005")
+#: B's record that A's record updates: A's document names its UUID, so
+#: the reader of A may see that UUID (not a canary), but nothing else.
+B_TARGET = uuid.UUID("b0b0b0b0-0000-4000-8000-000000000006")
 UNKNOWN = uuid.UUID("c0c0c0c0-0000-4000-8000-000000000003")
 CANARY = "CANARY-B"
 A_ERROR = "A-ERROR central is broken"
@@ -52,6 +67,8 @@ B_ERROR = f"{CANARY} remote is broken"
 CANARIES = (
     str(B_PUB),
     str(B_DRAFT),
+    str(B_UPDATER),
+    str(B_DORMANT),
     CANARY,
     *'"second" "Second" "remote"'.split(),
 )
@@ -73,13 +90,24 @@ def seed_records(provider: PostgresStoreProvider) -> None:
     :param provider: Store provider.
     """
     with provider.lock_registration("central") as store:
-        seed(store, content=adr(A_PUB, title="Alpha"))
+        seed(
+            store,
+            content=adr(
+                A_PUB, title="Alpha", extra=f"updates: [{B}:{B_TARGET}]\n"
+            ),
+        )
     with provider.lock_registration("remote") as store:
         seed(
             store,
             source_id="remote",
-            content=adr(B_PUB, title=f"{CANARY} title", body=f"{CANARY}."),
+            content=adr(
+                B_PUB,
+                title=f"{CANARY} title",
+                body=f"{CANARY}.",
+                extra=f"obsoletes: [{A}:{A_PUB}]\n",
+            ),
         )
+        _seed_b_links(store)
         seed(
             store,
             source_id="remote",
@@ -100,6 +128,25 @@ def seed_records(provider: PostgresStoreProvider) -> None:
         )
         assert published is not None
         store.append_decision(new_decision(published.id, published.digest))
+
+
+def _seed_b_links(store: CatalogStore) -> None:
+    """
+    Publish B's target of A's link and B's other linkers of A.
+
+    :param store: Store of ``remote``'s locked unit of work.
+    """
+    for adr_uuid, name, extra in (
+        (B_TARGET, "target", ""),
+        (B_UPDATER, "updater", f"updates: [{A}:{A_PUB}]\n"),
+        (B_DORMANT, "dormant", f"draft: true\nobsoletes: [{A}:{A_PUB}]\n"),
+    ):
+        seed(
+            store,
+            source_id="remote",
+            path=f"doc/decisions/{CANARY}-{name}.md",
+            content=adr(adr_uuid, title=f"{CANARY} {name}", extra=extra),
+        )
 
 
 def not_indexed_entry(key: NotIndexedKey, namespace: str) -> NotIndexedWrite:
@@ -164,14 +211,33 @@ def entry_path(key: NotIndexedKey) -> str:
     )
 
 
+def without_placeholders(value: Any) -> Any:
+    """
+    Drop every placeholder object (``restricted: true``) from JSON.
+
+    :param value: A decoded JSON value.
+    :returns: The value without the placeholders.
+    """
+    if isinstance(value, dict):
+        if value.get("restricted") is True:
+            return None
+        return {key: without_placeholders(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [without_placeholders(item) for item in value]
+    return value
+
+
 def leaks(response: Response) -> list[str]:
     """
-    Find the canaries of B in a response.
+    Find the canaries of B in a response, outside its placeholders.
 
     :param response: The response.
     :returns: The canaries it contains.
     """
-    return [canary for canary in CANARIES if canary in response.text]
+    text = response.text
+    if response.headers.get("content-type") == "application/json":
+        text = json.dumps(without_placeholders(response.json()))
+    return [canary for canary in CANARIES if canary in text]
 
 
 def swapped(response: Response, unknown: uuid.UUID, hidden: str) -> str:

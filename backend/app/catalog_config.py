@@ -158,6 +158,14 @@ class CatalogConfig:
         """
         return next((n for n in self.namespaces if n.id == namespace_id), None)
 
+    def namespace_ids(self) -> frozenset[str]:
+        """
+        List the ids of the configured namespaces.
+
+        :returns: The ids.
+        """
+        return frozenset(namespace.id for namespace in self.namespaces)
+
     def namespace_title(self, namespace_id: str) -> str:
         """
         Find the display title of a namespace.

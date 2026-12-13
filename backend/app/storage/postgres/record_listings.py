@@ -9,14 +9,31 @@ Links are stored fully qualified (``<namespace>:<uuid>``, see
 :meth:`app.domain.values.Links.to_dict`), so an inbound link is found by
 the viewed record's qualified identity and never matches the same UUID
 in another namespace. Both queries return only rows the caller may see
-(:func:`~app.storage.postgres.visibility_sql.rows_visible`).
+(:func:`~app.storage.postgres.visibility_sql.rows_visible`), with one
+exception: the published rows of hidden namespaces that update or
+obsolete the viewed record. They change its display status (ADR 0027),
+so they are returned **redacted in SQL**: only their namespace, which
+of the two links they hold and their draft flag leave the database.
+Their UUID, links, title, path and everything else stay behind.
 
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """
 
+import uuid
 from collections.abc import Collection
 
-from sqlalchemy import RowMapping, func, or_, select, tuple_
+from sqlalchemy import (
+    ColumnElement,
+    RowMapping,
+    Select,
+    and_,
+    case,
+    func,
+    null,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.orm import Session
 
 from app.domain.identity import AdrId
@@ -27,21 +44,93 @@ from app.storage.port import FacetEntry
 from app.storage.postgres.records import PUBLISHED, RECORD, is_adr
 from app.storage.postgres.visibility_sql import rows_visible
 
-_SUMMARY_COLUMNS = ("namespace", "adr_uuid", "links", "record_kind", "draft")
+#: Columns a redacted row returns as ``NULL``.
+_SHOWN_COLUMNS = ("adr_uuid", "links", "record_kind")
 
 
-def _summary(row: RowMapping) -> RecordSummary:
+def _summary(row: RowMapping, self_id: AdrId, position: int) -> RecordSummary:
     """
-    Build the relationship summary of one published row.
+    Build the relationship summary of one returned row.
 
-    :param row: Row with the :data:`_SUMMARY_COLUMNS`.
-    :returns: The summary; bare link targets resolve to its namespace.
+    :param row: A row of :func:`list_relationship_candidates`.
+    :param self_id: The viewed record's identity.
+    :param position: Position of the row in the result, which makes the
+        stand-in key of a redacted row unique.
+    :returns: The summary of a visible row, or the redacted summary of
+        a hidden linker: its namespace, its links to *self_id*, its
+        draft flag and a stand-in UUID.
     """
+    if row["visible"]:
+        return RecordSummary(
+            adr_id=AdrId(row["namespace"], row["adr_uuid"]),
+            links=Links.from_dict(row["links"]),
+            record_kind=RecordKind(row["record_kind"]),
+            draft=row["draft"],
+        )
     return RecordSummary(
-        adr_id=AdrId(row["namespace"], row["adr_uuid"]),
-        links=Links.from_dict(row["links"]),
-        record_kind=RecordKind(row["record_kind"]),
+        adr_id=AdrId(row["namespace"], uuid.UUID(int=position + 1)),
+        links=Links(
+            updates=(self_id,) if row["updates_self"] else (),
+            obsoletes=(self_id,) if row["obsoletes_self"] else (),
+        ),
         draft=row["draft"],
+        restricted=True,
+    )
+
+
+def _shown(visible: ColumnElement[bool], column: str) -> ColumnElement[object]:
+    """
+    Select a column of visible rows only.
+
+    :param visible: The visibility condition.
+    :param column: Column name.
+    :returns: The column, or SQL ``NULL`` for a hidden row.
+    """
+    return case((visible, RECORD.c[column]), else_=null()).label(column)
+
+
+def _relationship_rows(
+    self_id: AdrId, link_targets: Collection[AdrId], visibility: Visibility
+) -> Select[tuple[object, ...]]:
+    """
+    Build the query of :func:`list_relationship_candidates`.
+
+    :param self_id: The viewed record's own identity.
+    :param link_targets: Targets of the viewed record's own links.
+    :param visibility: What the caller may see.
+    :returns: The statement: visible related rows, then hidden linkers
+        with every column but the namespace, link flags and draft
+        replaced by ``NULL``.
+    """
+    target = str(self_id)
+    targets = [(adr.namespace, adr.uuid) for adr in link_targets]
+    key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
+    visible = rows_visible(RECORD, visibility)
+    updates = RECORD.c.links["updates"].op("?")(target)
+    obsoletes = RECORD.c.links["obsoletes"].op("?")(target)
+    related = or_(
+        key.in_(targets),
+        updates,
+        obsoletes,
+        RECORD.c.links["corrects"].astext == target,
+    )
+    hidden_linker = and_(~visible, or_(updates, obsoletes))
+    shown = visible.label("visible")
+    return (
+        select(
+            RECORD.c.namespace,
+            shown,
+            *(_shown(visible, name) for name in _SHOWN_COLUMNS),
+            updates.label("updates_self"),
+            obsoletes.label("obsoletes_self"),
+            RECORD.c.draft,
+        )
+        .where(
+            PUBLISHED,
+            ~is_adr(self_id),
+            or_(and_(visible, related), hidden_linker),
+        )
+        .order_by(shown.desc(), RECORD.c.namespace, RECORD.c.adr_uuid)
     )
 
 
@@ -63,6 +152,14 @@ def list_relationship_candidates(
     - rows that link to *self_id* via ``updates``, ``obsoletes`` or
       ``corrects`` (inbound links and errata).
 
+    Both come from rows the caller may see. Rows of namespaces the
+    caller cannot see that update or obsolete *self_id* are returned
+    too, as redacted summaries
+    (:attr:`~app.domain.relationships.RecordSummary.restricted`; see
+    the module docstring): the ``CASE`` columns replace everything
+    but their namespace, link flags and draft flag with ``NULL``, and
+    their key is a stand-in UUID.
+
     The record's own published row is not returned: the caller adds the
     row being viewed (see :mod:`app.services.record_relationships`).
     The planner still scans every published row (``links`` has no
@@ -75,27 +172,12 @@ def list_relationship_candidates(
         ``updates``, ``obsoletes`` and ``corrects`` links.
     :param visibility: What the caller may see.
     :returns: One summary per matching visible published ADR, ordered
-        by namespace and UUID.
+        by namespace and UUID, then the redacted hidden linkers ordered
+        by namespace.
     """
-    target = str(self_id)
-    targets = [(adr.namespace, adr.uuid) for adr in link_targets]
-    key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
-    stmt = (
-        select(*(RECORD.c[name] for name in _SUMMARY_COLUMNS))
-        .where(
-            PUBLISHED,
-            ~is_adr(self_id),
-            rows_visible(RECORD, visibility),
-            or_(
-                key.in_(targets),
-                RECORD.c.links["updates"].op("?")(target),
-                RECORD.c.links["obsoletes"].op("?")(target),
-                RECORD.c.links["corrects"].astext == target,
-            ),
-        )
-        .order_by(RECORD.c.namespace, RECORD.c.adr_uuid)
-    )
-    return [_summary(row) for row in session.execute(stmt).mappings()]
+    stmt = _relationship_rows(self_id, link_targets, visibility)
+    rows = session.execute(stmt).mappings()
+    return [_summary(row, self_id, n) for n, row in enumerate(rows)]
 
 
 def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:

@@ -63,6 +63,9 @@ class IssueCode(StrEnum):
     #: Read-time only: an erratum's ``erratum-for`` resolved to another
     #: erratum (see :mod:`app.services.record_relationships`).
     ERRATUM_TARGET_IS_ERRATUM = "erratum_target_is_erratum"
+    #: Read-time only: a link names a namespace that is not configured
+    #: (see :mod:`app.domain.relationships`).
+    UNKNOWN_NAMESPACE = "unknown_namespace"
     LEGACY_ERRATUM_FORMAT = "legacy_erratum_format"
     OBSOLETE_KIND_FIELD = "obsolete_kind_field"
 

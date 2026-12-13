@@ -222,13 +222,20 @@ class RecordStore(Protocol):
 
         See
         :func:`app.storage.postgres.record_listings.list_relationship_candidates`
-        for exactly which rows this returns.
+        for exactly which rows this returns. Published rows of
+        namespaces hidden by *visibility* that update or obsolete
+        *self_id* change its display status, so they are returned as
+        well, but only as redacted summaries
+        (:attr:`~app.domain.relationships.RecordSummary.restricted`):
+        their namespace, those links and their draft flag, under a
+        stand-in UUID. Nothing else of a hidden row leaves the store.
 
         :param self_id: The viewed record's own identity.
         :param link_targets: Targets of the viewed record's own
             ``updates``, ``obsoletes`` and ``corrects`` links.
         :param visibility: What the caller may see.
-        :returns: One summary per matching visible published ADR.
+        :returns: One summary per matching visible published ADR, then
+            one redacted summary per hidden linker.
         """
         ...
 

@@ -62,6 +62,7 @@ from app.services.record_relationships import (
 from app.services.sources_view import is_stale
 from app.storage.port import (
     CatalogStore,
+    DecisionEvent,
     IntakeKind,
     JsonObject,
     PollStatus,
@@ -95,11 +96,14 @@ class DetailContext:
     :param config_sources: The current configuration's registrations,
         for ``freshness.intake`` (empty for a registration removed from
         ``catalog.yaml``).
+    :param namespaces: Ids of the configured namespaces; a link into
+        any other is reported as ``unknown_namespace``.
     """
 
     policy: PolicyConfig
     now: datetime.datetime
     stale_after_minutes: int
+    namespaces: frozenset[str]
     reviewer: Reviewer | None = None
     config_sources: Sequence[SourceRegistration] = ()
 
@@ -229,13 +233,15 @@ class RecordDetail:
 
     :param metadata: Identity and authored metadata.
     :param issues: Stored validation issues followed by read-time
-        relationship issues (``missing_target``,
+        relationship issues (``missing_target``, ``unknown_namespace``,
         ``erratum_target_is_erratum``).
     :param rendered_html: Sanitized HTML rendering of the body.
     :param provenance: Where the content came from.
     :param freshness: Freshness of the owning registration.
-    :param outbound_links: Resolved outbound links, authored order.
-    :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links.
+    :param outbound_links: Resolved outbound links, authored order;
+        placeholders for targets the caller cannot read.
+    :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links;
+        placeholders for linkers the caller cannot read.
     :param errata: Errata correcting this record (published first,
         then candidates), each with its own approval state.
     :param errata_summary: Counts for the top notice.
@@ -318,12 +324,24 @@ def _freshness(
 
 
 def _siblings(
-    siblings: Iterable[StoredRecord],
+    record: StoredRecord,
+    rows: Iterable[StoredRecord],
     policy: Policy | None,
-    events: Sequence[DecisionEventView],
+    events: Iterable[DecisionEvent],
 ) -> tuple[SiblingInfo, ...]:
-    """Build :class:`SiblingInfo` rows, each with its own approval state."""
-    return tuple(_sibling(sibling, policy, events) for sibling in siblings)
+    """
+    Build :class:`SiblingInfo` rows, each with its own approval state.
+
+    :param record: The viewed row, which is not its own sibling.
+    :param rows: Every row of the record's ADR.
+    :param policy: The policy of the record's namespace, or ``None``.
+    :param events: The ADR's decisions.
+    :returns: The other rows.
+    """
+    views = [event.as_view() for event in events]
+    return tuple(
+        _sibling(row, policy, views) for row in rows if not row.is_row(record)
+    )
 
 
 def _sibling(
@@ -414,8 +432,8 @@ def get_record_detail(
     :param store: Store of the caller's unit of work.
     :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
-    :param context: Policy, time, threshold, reviewer and configured
-        registrations the page is evaluated against.
+    :param context: Policy, time, threshold, reviewer, configured
+        registrations and namespaces the page is evaluated against.
     :param visibility: What the caller may see.
     :returns: The detail, or ``None`` for an unknown or hidden record
         (also for an unknown namespace).
@@ -425,7 +443,9 @@ def get_record_detail(
         return None
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
-    relationships = build_relationships(store, record, visibility=visibility)
+    relationships = build_relationships(
+        store, record, visibility=visibility, namespaces=context.namespaces
+    )
     policy = context.policy.policy
     errata = build_errata(
         store, relationships.errata, policy, visibility=visibility
@@ -443,11 +463,7 @@ def get_record_detail(
         erratum=erratum_content(record.erratum),
         erratum_for=relationships.erratum_for,
         status=relationships.status,
-        siblings=_siblings(
-            (s for s in siblings if not s.is_row(record)),
-            policy,
-            [event.as_view() for event in events],
-        ),
+        siblings=_siblings(record, siblings, policy, events),
         legacy_signoff_unverified=_legacy_signoff(record.metadata),
         approval=build_approval(
             record=record,
