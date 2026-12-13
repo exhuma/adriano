@@ -114,6 +114,9 @@ To link to a decision in another namespace, write
 
 Readers who cannot read the other namespace see a placeholder that
 names it, and nothing else, in place of the link.
+A namespace id with a typo shows the same placeholder;
+only readers of every namespace see a warning that the namespace is
+unknown, so check the id when you write the link.
 
 draft : optional
    ``true`` while you are still writing the decision.

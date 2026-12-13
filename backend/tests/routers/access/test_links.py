@@ -231,21 +231,57 @@ def _issues(detail: Any) -> list[tuple[str, str]]:
     return [(issue["code"], issue["message"]) for issue in detail["issues"]]
 
 
-def test_unknown_namespace_is_a_read_time_issue(linked: TestClient) -> None:
-    """Ensure a link into an unconfigured namespace is flagged as such."""
-    detail = _detail(linked, ONLY_A, A3, A)
+def _unknown_namespaces(detail: Any) -> list[str]:
+    """
+    List the ``unknown_namespace`` messages of a detail page.
 
-    unknown = [
+    :param detail: The JSON body.
+    :returns: The messages.
+    """
+    return [
         message
         for code, message in _issues(detail)
         if code == "unknown_namespace"
     ]
-    assert unknown == [
+
+
+def test_unknown_namespace_is_a_read_time_issue(linked: TestClient) -> None:
+    """Ensure a reader of every namespace learns that one is unknown."""
+    detail = _detail(linked, BOTH, A3, A)
+
+    assert _unknown_namespaces(detail) == [
         f"`updates` target nowhere:{GONE_A} is in the unknown namespace "
         "`nowhere`; check the namespace id"
     ]
     nowhere = detail["outbound_links"][0]
-    assert (nowhere["resolved"], nowhere["restricted"]) == (False, False)
+    assert (nowhere["resolved"], nowhere["restricted"]) == (False, True)
+
+
+def test_reader_of_a_cannot_tell_unknown_from_hidden_namespaces(
+    linked: TestClient,
+) -> None:
+    """Ensure links into ``nowhere`` and into B look alike, with no issue."""
+    detail = _detail(linked, ONLY_A, A3, A)
+
+    nowhere, hidden = (
+        {
+            key: value
+            for key, value in link.items()
+            if key not in ("target_namespace", "target_uuid")
+        }
+        for link in detail["outbound_links"][:2]
+    )
+    assert (
+        nowhere
+        == hidden
+        == {
+            "link_type": "updates",
+            "resolved": False,
+            "target_title": None,
+            "restricted": True,
+        }
+    )
+    assert _unknown_namespaces(detail) == []
 
 
 @pytest.mark.parametrize(

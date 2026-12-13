@@ -97,7 +97,8 @@ class DetailContext:
         for ``freshness.intake`` (empty for a registration removed from
         ``catalog.yaml``).
     :param namespaces: Ids of the configured namespaces; a link into
-        any other is reported as ``unknown_namespace``.
+        any other is reported as ``unknown_namespace`` to a reader of
+        all of them.
     """
 
     policy: PolicyConfig

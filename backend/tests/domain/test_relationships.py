@@ -286,17 +286,34 @@ def test_link_into_a_published_only_namespace_resolves() -> None:
 
 
 def test_link_to_an_unknown_namespace_is_flagged() -> None:
-    """Ensure an unconfigured namespace is reported instead of missing."""
+    """Ensure a reader of every namespace learns it is not configured."""
     target = AdrId("nowhere", GONE.uuid)
     new = summary(NEW, links=Links(updates=(target,)))
 
-    view = resolve_relationships([new], NEW, READER_OF_NS)
+    view = resolve_relationships([new], NEW, READS_EVERYTHING)
 
     [issue] = view.issues
     assert issue.code is IssueCode.UNKNOWN_NAMESPACE
     assert issue.severity is Severity.WARNING
     assert "`nowhere`" in issue.message
-    assert view.outbound[0].restricted is False
+    assert view.outbound == (
+        ResolvedLink(LinkType.UPDATES, target, False, restricted=True),
+    )
+
+
+def test_unknown_namespace_looks_hidden_to_a_reader_of_some() -> None:
+    """Ensure a link never tells such a reader which namespaces exist."""
+    unknown = AdrId("nowhere", GONE.uuid)
+    new = summary(NEW, links=Links(updates=(unknown, OLD_ELSEWHERE)))
+    index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
+
+    view = index.view(NEW, READER_OF_NS)
+
+    assert view.outbound == (
+        ResolvedLink(LinkType.UPDATES, unknown, False, restricted=True),
+        ResolvedLink(LinkType.UPDATES, OLD_ELSEWHERE, False, restricted=True),
+    )
+    assert view.issues == ()
 
 
 def test_hidden_link_counts_and_is_restricted() -> None:

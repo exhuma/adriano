@@ -363,6 +363,10 @@ Computed when read
 
 ``unknown_namespace`` : warning
    A link names a namespace that is not configured.
+   It is reported only to readers of every configured namespace.
+   For anyone else the link is a placeholder, like a link into a
+   namespace they cannot read, so a link never reveals which
+   namespace ids exist.
 
 ``erratum_target_is_erratum`` : warning
    An erratum's ``erratum-for`` resolves to another erratum.

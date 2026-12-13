@@ -153,6 +153,7 @@ Issue codes
    configured.
    It replaces ``missing_target`` for such a link, and applies to the
    links of decisions as well (see :doc:`records`).
+   Only a reader of every configured namespace gets it.
 
 None of these block a decision on the erratum;
 like any record, only bad encoding does.

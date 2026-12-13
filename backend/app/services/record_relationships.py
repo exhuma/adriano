@@ -45,11 +45,13 @@ Design decisions worth recording:
   namespace, which the caller can read. A link into another namespace
   is resolved per reader (:class:`~app.domain.relationships.LinkScope`,
   from the visibility and the configured namespace ids passed in):
-  into a namespace that is not configured it is unresolved with the
-  ``unknown_namespace`` issue; into one the caller cannot read it is a
+  into a namespace the caller cannot read, configured or not, it is a
   restricted placeholder with the link type and the authored target
   (namespace and UUID, which the viewed document already shows), and
-  no title, resolution or ``missing_target`` issue.
+  no title, resolution or ``missing_target`` issue. A link into a
+  namespace that is not configured gets the ``unknown_namespace``
+  issue only for a caller who can read every configured namespace;
+  anyone else could learn from it which namespace ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
   namespace the caller cannot read still changes the display status
   (ADR 0027). The store returns such links redacted and apart from the
@@ -373,7 +375,7 @@ def build_relationships(
         read with it, and links into namespaces it does not show are
         placeholders.
     :param namespaces: Ids of the configured namespaces; a link into
-        any other is ``unknown_namespace``.
+        any other is ``unknown_namespace`` for a reader of all of them.
     :returns: Links, errata, status and read-time issues.
     """
     summaries, hidden = _summaries(store, record, visibility)

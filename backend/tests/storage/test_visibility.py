@@ -374,7 +374,7 @@ def test_redacted_linker_is_never_a_link_target(
 
     assert [
         (link.resolved, link.restricted) for link in found.outbound_links
-    ] == [(False, False)]
+    ] == [(False, True)]
     assert [issue.code for issue in found.issues] == [
         IssueCode.UNKNOWN_NAMESPACE
     ]

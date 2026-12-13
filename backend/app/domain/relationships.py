@@ -27,14 +27,15 @@ leave the target's display status unchanged until the flag is removed.
 **Readers.** Every view is for one reader, described by their
 :class:`LinkScope`:
 
-- an outbound link into a namespace that is not configured stays
-  unresolved and yields ``unknown_namespace`` instead of
-  ``missing_target``;
-- an outbound link into a configured namespace the reader cannot read
+- an outbound link into a namespace the reader cannot read
   (:meth:`~app.domain.visibility.Visibility.can_read`) is *restricted*
-  (:attr:`ResolvedLink.restricted`): it is never resolved and never
-  reported missing, so the view reveals nothing about the target, not
-  even whether it exists;
+  (:attr:`ResolvedLink.restricted`), whether that namespace is
+  configured or not: it is never resolved and never reported missing,
+  so the view reveals nothing about the target, not even whether it
+  or its namespace exists;
+- an outbound link into a namespace that is not configured yields
+  ``unknown_namespace`` instead of ``missing_target``, but only for a
+  reader of every configured namespace, who knows their ids anyway;
 - an ``updates``/``obsoletes`` link from a linker the reader cannot
   read arrives already redacted by the store, which alone decides
   which linkers those are, as a :class:`HiddenLink`. It has no
@@ -89,7 +90,11 @@ _INBOUND = {
 @dataclass(frozen=True, slots=True)
 class LinkScope:
     """
-    What one reader may learn about the ADRs a record links to.
+    What one reader may learn about the ADRs linked to and from a record.
+
+    The only place that decides, per namespace, what a link shows (see
+    the module docstring): :meth:`restricts`, :meth:`reports_unknown`
+    and :meth:`admits`.
 
     :param visibility: What the reader may see.
     :param configured: Ids of the configured namespaces.
@@ -102,13 +107,25 @@ class LinkScope:
         """
         Tell whether links into a namespace are restricted placeholders.
 
+        Configured or not makes no difference, so a link never tells a
+        reader which namespace ids exist.
+
         :param namespace: Namespace of a link target.
-        :returns: ``True`` for a configured namespace the reader cannot
-            read.
+        :returns: ``True`` for a namespace the reader cannot read.
         """
-        if namespace not in self.configured:
-            return False
         return not self.visibility.can_read(namespace)
+
+    def reports_unknown(self, namespace: str) -> bool:
+        """
+        Tell whether a link into a namespace is ``unknown_namespace``.
+
+        :param namespace: Namespace of a link target.
+        :returns: ``True`` if it is not configured and the reader can
+            read every configured namespace.
+        """
+        if namespace in self.configured:
+            return False
+        return all(self.visibility.can_read(known) for known in self.configured)
 
     def admits(self, link: HiddenLink) -> bool:
         """
@@ -293,18 +310,20 @@ def _link_issue(
     :param namespace: Namespace of the linking record; a target in it
         is named by its UUID alone, as it is authored.
     :param scope: The reader's scope.
-    :returns: A warning, or ``None`` if the link resolved or is
-        restricted.
+    :returns: A warning, or ``None`` if the link resolved, or is
+        restricted and not reported as ``unknown_namespace``.
     """
-    if link.resolved or link.restricted:
+    if link.resolved:
         return None
     target = link.target
-    if target.namespace not in scope.configured:
+    if scope.reports_unknown(target.namespace):
         return warning(
             IssueCode.UNKNOWN_NAMESPACE,
             f"`{link.link_type.value}` target {target} is in the unknown "
             f"namespace `{target.namespace}`; check the namespace id",
         )
+    if link.restricted:
+        return None
     shown = target.uuid if target.namespace == namespace else target
     return warning(
         IssueCode.MISSING_TARGET,

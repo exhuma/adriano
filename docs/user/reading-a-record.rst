@@ -148,6 +148,10 @@ If you may not, the page shows a placeholder instead: a lock and
 "ADR in namespace ... (no access)".
 It names the namespace and nothing else, no title and no status, and
 it is not a link.
+The placeholder looks the same when no namespace of that name exists,
+for example after a typo in the namespace id.
+Only someone who can read every namespace sees a warning about an
+unknown namespace under **Validation issues**.
 
 This also holds in the other direction.
 A decision you cannot read may update or obsolete the one you are
