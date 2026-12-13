@@ -164,3 +164,21 @@ def test_namespace_never_reaches_the_type_options_or_the_stored_config(
     assert stored.namespace == "a"
     assert set(errors(config)) <= {"approval_policies", "namespaces[0] (a)"}
     assert warnings(config) == []
+
+
+def test_namespaces_section_must_be_a_list(tmp_path: Path) -> None:
+    """Ensure a mapping instead of a list is one error and no namespaces."""
+    config = load(tmp_path, "namespaces: {id: ns, title: Namespace}\n")
+
+    assert config.namespaces == ()
+    assert errors(config)["namespaces"] == "must be a list of namespaces"
+
+
+def test_namespace_title_falls_back_to_the_id(tmp_path: Path) -> None:
+    """Ensure facets of a namespace no longer configured show its id."""
+    config = load(
+        tmp_path, "namespaces:\n  - {id: platform, title: Platform}\n"
+    )
+
+    assert config.namespace_title("platform") == "Platform"
+    assert config.namespace_title("retired") == "retired"
