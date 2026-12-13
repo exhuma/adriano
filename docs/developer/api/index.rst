@@ -111,6 +111,7 @@ to services.
    app.routers.me
    app.routers.not_indexed
    app.routers.records
+   app.routers.request_params
    app.routers.sources
 
 Schemas

@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from app.domain.approval import DecisionAction
+from app.domain.identity import AdrId
 from app.domain.issues import IssueCode
 from app.services.polling import PollingService
 from app.storage.port import IntakeKind, NewDecision, PollStatus, StoredRecord
@@ -17,6 +18,7 @@ from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
 
 X = uuid.UUID("5e1f0000-0000-4000-8000-000000000001")
+XID = AdrId("test", X)
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/2024-01-02-b.md"
 EARLY = "doc/decisions/2023-12-31-early.md"
@@ -30,7 +32,7 @@ def published(provider: PostgresStoreProvider) -> StoredRecord:
     :returns: The row.
     """
     with provider.unit_of_work() as store:
-        row = store.get_published(X)
+        row = store.get_published(XID)
     assert row is not None
     return row
 
@@ -62,6 +64,7 @@ def accept(provider: PostgresStoreProvider, digest: str) -> None:
     with provider.unit_of_work() as store:
         store.append_decision(
             NewDecision(
+                namespace="test",
                 adr_uuid=X,
                 digest=digest,
                 action=DecisionAction.ACCEPTED,
@@ -109,7 +112,7 @@ async def test_renamed_file_keeps_its_identity(
     assert after.first_seen_at == before.first_seen_at
     assert after.digest == before.digest
     with provider.unit_of_work() as store:
-        assert [e.digest for e in store.list_decisions(X)] == [before.digest]
+        assert [e.digest for e in store.list_decisions(XID)] == [before.digest]
 
 
 async def test_move_across_projects_keeps_identity(
@@ -259,7 +262,7 @@ async def test_holder_releases_its_uuid_by_changing_it(
 
     assert published(provider).path == B
     with provider.unit_of_work() as store:
-        held = store.get_published(other)
+        held = store.get_published(AdrId("test", other))
     assert held is not None and held.path == A
     assert queued(provider) == {}
 
@@ -333,8 +336,8 @@ async def test_complete_listing_deletes_and_frees_the_uuid(
 
     assert outcome.counts.deleted == 1
     with provider.unit_of_work() as store:
-        assert store.get_published(X) is None
-        assert len(store.list_decisions(X)) == 1
+        assert store.get_published(XID) is None
+        assert len(store.list_decisions(XID)) == 1
 
 
 async def test_duplicate_reason_names_the_holder(

@@ -122,11 +122,13 @@ class RecordRef:
     """
     One row of an ADR, as other records point at it.
 
+    :param namespace: The ADR's namespace.
     :param adr_uuid: The ADR's UUID.
     :param ref: Branch/ref of the row (the published row's ref for the
         published row).
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -164,8 +166,9 @@ class CompetingCandidate:
     """
     Another candidate of the ADR with different content.
 
-    :param adr_uuid: The ADR's UUID (with :attr:`ref`, the candidate's
-        key).
+    :param namespace: The ADR's namespace.
+    :param adr_uuid: The ADR's UUID (with :attr:`namespace` and
+        :attr:`ref`, the candidate's key).
     :param ref: Branch/ref of the candidate.
     :param path: File path.
     :param digest: Its digest.
@@ -173,6 +176,7 @@ class CompetingCandidate:
     :param approvable: Whether its content can be decided at all.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
     path: str

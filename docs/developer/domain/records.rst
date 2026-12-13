@@ -69,9 +69,9 @@ case, and never invented.
 Source, project, path and ref are attributes of a row:
 they say where the content was read from, not which ADR it is.
 
-The primary key of ``record`` is ``(adr_uuid, kind, ref)``.
-URLs and the API address an ADR as ``/records/{uuid}`` and a
-candidate as ``/records/{uuid}/candidates/{ref}``.
+The primary key of ``record`` is ``(namespace, adr_uuid, kind, ref)``.
+URLs and the API address an ADR as ``/ns/{namespace}/records/{uuid}``
+and a candidate as ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
 Approval evidence is keyed by the UUID and a content digest
 (:doc:`approval`).
 

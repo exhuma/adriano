@@ -17,8 +17,8 @@ discarded requests, at every concurrency in ``--concurrency``:
 - ``free_text``: ``GET /api/v1/records?q=<random vocabulary term>``.
 - ``filtered``: ``GET /api/v1/records?source=&project=&state=``.
 - ``needs_approval``: ``GET /api/v1/records?needs_approval=true``.
-- ``detail``: ``GET /api/v1/records/{id}`` for ids collected from an
-  initial search page.
+- ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for records
+  collected from an initial search page.
 - ``sources``: ``GET /api/v1/sources``.
 
 Reports p50/p95/p99/max/mean latency (milliseconds) and error counts
@@ -236,20 +236,22 @@ def _fetch_facet(client: httpx.Client, source_id: str) -> str | None:
     return None
 
 
-def _fetch_sample_ids(
+def _fetch_sample_paths(
     client: httpx.Client, source_id: str, count: int
 ) -> list[str]:
     """
-    Collect record ids to use for the ``detail`` scenario.
+    Collect record detail paths to use for the ``detail`` scenario.
 
     :param client: Authenticated HTTP client.
     :param source_id: Registration id to search.
-    :param count: Desired number of ids.
-    :returns: Up to *count* record ids.
+    :param count: Desired number of paths.
+    :returns: Up to *count* paths
+        (``/api/v1/ns/{namespace}/records/{uuid}``); one unknown
+        record's path when the search finds nothing.
     """
-    ids: list[str] = []
+    paths: list[str] = []
     page = 1
-    while len(ids) < count:
+    while len(paths) < count:
         response = client.get(
             "/api/v1/records",
             params={
@@ -260,11 +262,15 @@ def _fetch_sample_ids(
         )
         response.raise_for_status()
         body = response.json()
-        ids.extend(item["id"] for item in body["items"])
+        paths.extend(
+            f"/api/v1/ns/{item['namespace']}/records/{item['adr_uuid']}"
+            for item in body["items"]
+        )
         if page * _DEFAULT_PAGE_SIZE >= body["total"] or not body["items"]:
             break
         page += 1
-    return ids[:count] or ["00000000-0000-0000-0000-000000000000"]
+    unknown = "/api/v1/ns/none/records/00000000-0000-0000-0000-000000000000"
+    return paths[:count] or [unknown]
 
 
 def build_scenarios(
@@ -274,7 +280,7 @@ def build_scenarios(
     Build the fixed scenario list, resolving its fixture data first.
 
     :param client: Authenticated HTTP client, used to fetch fixtures
-        (a project name and sample ids) before timing starts.
+        (a project name and sample record paths) before timing starts.
     :param source_id: Registration id used by the filtered scenarios.
     :param project: Project path for the ``filtered`` scenario
         (resolved from the facets endpoint when ``None``).
@@ -283,7 +289,7 @@ def build_scenarios(
     """
     rng = random.Random(seed)
     resolved_project = project or _fetch_facet(client, source_id)
-    sample_ids = _fetch_sample_ids(client, source_id, 50)
+    sample_paths = _fetch_sample_paths(client, source_id, 50)
 
     def free_text() -> tuple[str, dict[str, str]]:
         return "/api/v1/records", {"q": rng.choice(VOCABULARY)}
@@ -298,7 +304,7 @@ def build_scenarios(
         return "/api/v1/records", {"needs_approval": "true"}
 
     def detail() -> tuple[str, dict[str, str]]:
-        return f"/api/v1/records/{rng.choice(sample_ids)}", {}
+        return rng.choice(sample_paths), {}
 
     def sources() -> tuple[str, dict[str, str]]:
         return "/api/v1/sources", {}

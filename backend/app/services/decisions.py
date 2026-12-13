@@ -1,14 +1,16 @@
 """
-Formal accept/reject decisions (``POST /api/v1/records/{id}/decisions``).
+Formal accept/reject decisions.
 
-A decision binds to the ADR's UUID and the digest of the addressed
-row's **current** content at request time (the row is the published
+Served at ``POST /api/v1/ns/{namespace}/records/{adr_uuid}/decisions``.
+A decision binds to the ADR (namespace and UUID) and the digest of the
+addressed row's **current** content at request time (the row is the published
 one, or a candidate picked by its ref; see
 :func:`app.services.record_lookup.find_record`); the server sets the
 event id and timestamp. Checks, in this order (the same rules give the detail
 page's ``can_decide`` through :func:`decision_blocker`):
 
-1. the record exists -> else 404 ``record_not_found``;
+1. the record exists -> else 404 ``record_not_found`` (an unknown
+   namespace answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
 3. the approval policy is configured -> else 409 ``policy_missing``;
@@ -25,7 +27,7 @@ page's ``can_decide`` through :func:`decision_blocker`):
 8. ``expected_digest``, when sent, equals the current digest -> else
    409 ``digest_changed`` (the reviewer never decides content they did
    not see);
-9. no decision exists for (UUID, digest) -> else 409
+9. no decision exists for (namespace, UUID, digest) -> else 409
    ``already_decided`` (also on a concurrent race, through the unique
    constraint).
 
@@ -259,7 +261,7 @@ def decision_blocker(
     Tell why *reviewer* cannot decide *record* now, if they cannot.
 
     :param record: The record row.
-    :param events: Every decision event of the record's ADR UUID.
+    :param events: Every decision event of the record's ADR.
     :param policy_config: The approval policy status, or ``None``.
     :param reviewer: The caller.
     :param expected_digest: Digest the caller saw, if sent.
@@ -288,6 +290,39 @@ def _provenance(record: StoredRecord) -> dict[str, str | None]:
     }
 
 
+def _new_decision(
+    record: StoredRecord,
+    action: DecisionAction,
+    comment: str | None,
+    reviewer: Reviewer,
+    policy: Policy,
+) -> NewDecision:
+    """
+    Describe the decision on a record's current content.
+
+    :param record: The decided row.
+    :param action: Accepted or rejected.
+    :param comment: Optional reviewer comment (blank means none).
+    :param reviewer: The caller.
+    :param policy: The policy the decision is taken under.
+    :returns: The event to append.
+    """
+    return NewDecision(
+        namespace=record.namespace,
+        adr_uuid=record.adr_uuid,
+        digest=record.digest,
+        action=action,
+        actor_issuer=reviewer.issuer,
+        actor_subject=reviewer.subject,
+        actor_display=reviewer.display,
+        actor_email=reviewer.email,
+        comment=(comment or "").strip() or None,
+        policy_id=policy.id,
+        policy_version=policy.version,
+        provenance=_provenance(record),
+    )
+
+
 def record_decision(
     provider: CatalogStoreProvider,
     address: RecordAddress,
@@ -302,7 +337,7 @@ def record_decision(
     Append an accept/reject decision for a record's current content.
 
     :param provider: Storage provider.
-    :param address: The record row: ADR UUID and optional candidate ref.
+    :param address: The record row: ADR and optional candidate ref.
     :param action: Accepted or rejected.
     :param comment: Optional reviewer comment (blank means none).
     :param expected_digest: Digest the reviewer saw, if sent.
@@ -319,9 +354,9 @@ def record_decision(
         record = find_record(store, address)
         if record is None:
             raise NotFoundError(
-                f"record {address.adr_uuid} not found", code="record_not_found"
+                f"record {address.adr} not found", code="record_not_found"
             )
-        events = store.list_decisions(record.adr_uuid)
+        events = store.list_decisions(record.id)
         blocker = decision_blocker(
             record,
             events,
@@ -334,19 +369,7 @@ def record_decision(
         policy = policy_config.policy if policy_config else None
         if policy is None:  # pragma: no cover
             raise ConflictError("decision refused", code="policy_missing")
-        decision = NewDecision(
-            adr_uuid=record.adr_uuid,
-            digest=record.digest,
-            action=action,
-            actor_issuer=reviewer.issuer,
-            actor_subject=reviewer.subject,
-            actor_display=reviewer.display,
-            actor_email=reviewer.email,
-            comment=(comment or "").strip() or None,
-            policy_id=policy.id,
-            policy_version=policy.version,
-            provenance=_provenance(record),
-        )
+        decision = _new_decision(record, action, comment, reviewer, policy)
         try:
             return store.append_decision(decision)
         except DecisionExistsError as exc:

@@ -16,8 +16,8 @@ with every other filter including "needs approval".
 **Order.** :class:`~app.storage.port.SearchSort` picks a descending
 leading key (text rank for ``relevance`` with a query, ``updated_at``
 for ``recent``, none for ``title``) followed by the lower-cased title
-and the row key (UUID, state, ref), so equal leading keys still give
-stable pages. Both page
+and the row key (namespace, UUID, state, ref), so equal leading keys
+still give stable pages. Both page
 paths (with and without "needs approval") use the same key list.
 
 Text queries use ``websearch_to_tsquery`` with the ``simple``
@@ -25,13 +25,14 @@ configuration (exact tokens: identifiers, UUIDs, paths) OR'ed with the
 ``english`` configuration (stemmed body words), matching how the
 ``record.search`` vector is built by the migration trigger.
 
-**One hit per ADR.** :func:`_target_rows` keeps, per ADR UUID, only
-the row the catalog shows for it: the published row, else the most
-recently updated candidate (ties broken by ref, the rule of
-:func:`app.services.record_lookup.find_record`). With the ``state``
+**One hit per ADR.** :func:`_target_rows` keeps, per ADR (namespace
+and UUID), only the row the catalog shows for it: the published row,
+else the most recently updated candidate (ties broken by ref, the rule
+of :func:`app.services.record_lookup.find_record`). With the ``state``
 filter set, the filter picks the row kind instead: ``published`` is
 already one row per ADR, ``candidate`` keeps the newest candidate of
 each ADR. The text query and the other filters apply to that row.
+The ``namespaces`` filter restricts the rows to the given namespaces.
 
 Public API: :func:`search`.
 """
@@ -70,6 +71,7 @@ _SIMPLE = literal_column("'simple'::regconfig")
 _ENGLISH = literal_column("'english'::regconfig")
 
 _SEARCH_COLUMNS = (
+    "namespace",
     "kind",
     "source_id",
     "project",
@@ -93,18 +95,21 @@ _TITLE_KEY = "title_key"
 
 
 #: Row key columns closing every sort order (a row is unique by them).
-_ROW_KEY = ("adr_uuid", "kind", "ref")
+_ROW_KEY = ("namespace", "adr_uuid", "kind", "ref")
 
 
-def _same_uuid(left: FromClause, right: FromClause) -> ColumnElement[bool]:
+def _same_adr(left: FromClause, right: FromClause) -> ColumnElement[bool]:
     """
-    Match the ADR UUID of two relations.
+    Match the ADR (namespace and UUID) of two relations.
 
-    :param left: Relation with ``adr_uuid``.
-    :param right: Relation with ``adr_uuid``.
+    :param left: Relation with ``namespace`` and ``adr_uuid``.
+    :param right: Relation with ``namespace`` and ``adr_uuid``.
     :returns: The equality.
     """
-    return left.c.adr_uuid == right.c.adr_uuid
+    return and_(
+        left.c.namespace == right.c.namespace,
+        left.c.adr_uuid == right.c.adr_uuid,
+    )
 
 
 def _tsquery(query: str | None) -> ColumnElement | None:
@@ -133,7 +138,7 @@ def _target_rows(kind: RecordState | None) -> ColumnElement[bool]:
     candidate = literal(RecordState.CANDIDATE.value)
     published = literal(RecordState.PUBLISHED.value)
     newer = (
-        _same_uuid(other, RECORD),
+        _same_adr(other, RECORD),
         other.c.kind == candidate,
         or_(
             other.c.updated_at > RECORD.c.updated_at,
@@ -148,7 +153,7 @@ def _target_rows(kind: RecordState | None) -> ColumnElement[bool]:
         return RECORD.c.kind == published
     if kind is RecordState.CANDIDATE:
         return newest_candidate
-    held = exists().where(_same_uuid(other, RECORD), other.c.kind == published)
+    held = exists().where(_same_adr(other, RECORD), other.c.kind == published)
     return or_(RECORD.c.kind == published, and_(~held, newest_candidate))
 
 
@@ -164,6 +169,8 @@ def _conditions(
     :returns: Conditions to AND together.
     """
     result: list[ColumnElement[bool]] = [_target_rows(filters.kind)]
+    if filters.namespaces is not None:
+        result.append(RECORD.c.namespace.in_(sorted(filters.namespaces)))
     if filters.source_id is not None:
         result.append(RECORD.c.source_id == filters.source_id)
     if filters.project is not None:

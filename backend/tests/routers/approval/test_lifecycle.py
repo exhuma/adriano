@@ -66,7 +66,7 @@ def _detail(
 ) -> dict[str, object]:
     """Read a record detail (a candidate when *ref* is given)."""
     tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/records/{record_id}{tail}")
+    response = client.get(f"/api/v1/ns/test/records/{record_id}{tail}")
     assert response.status_code == 200
     return response.json()
 
@@ -128,7 +128,7 @@ def test_identical_content_is_accepted_when_published(
     assert approval["divergence"] is None
     candidate_state = _approval(client, accepted["adr_uuid"], REF)["state"]
     assert candidate_state == "accepted"
-    diff = client.get(f"/api/v1/records/{published_id}/diff").json()
+    diff = client.get(f"/api/v1/ns/test/records/{published_id}/diff").json()
     assert diff["base"] is None
     assert diff["reason"] == "no_prior_revision"
 
@@ -147,7 +147,7 @@ def test_edited_content_needs_new_approval_and_diffs(
 
     _poll(client, router_settings)
     approval = _approval(client, published_id)
-    diff = client.get(f"/api/v1/records/{published_id}/diff")
+    diff = client.get(f"/api/v1/ns/test/records/{published_id}/diff")
 
     assert approval["state"] == "changed_since_acceptance"
     assert approval["needs_approval"] is True
@@ -160,7 +160,7 @@ def test_edited_content_needs_new_approval_and_diffs(
     assert isinstance(divergence, dict)
     assert divergence["kind"] == "published_not_accepted"
     assert divergence["other_rows"] == [
-        {"adr_uuid": accepted["adr_uuid"], "ref": REF}
+        {"namespace": "test", "adr_uuid": accepted["adr_uuid"], "ref": REF}
     ]
     candidate_view = _approval(client, accepted["adr_uuid"], REF)
     assert candidate_view["state"] == "accepted"
@@ -185,7 +185,7 @@ def test_diff_refuses_unrelated_digests(
 ) -> None:
     """Ensure the diff endpoint is not an arbitrary snapshot reader."""
     other = push(client, candidate(uuid.uuid4(), ref="feature/b")).json()
-    url = f"/api/v1/records/{accepted['adr_uuid']}/diff"
+    url = f"/api/v1/ns/test/records/{accepted['adr_uuid']}/diff"
 
     unrelated = client.get(url, params={"from": other["digest"]})
     unknown = client.get(url, params={"to": "sha256-v1:" + "0" * 64})
@@ -202,9 +202,11 @@ def test_candidate_diff_uses_previous_revision(client: TestClient) -> None:
         client, candidate(ADR, content=adr_text(ADR, body="Second."))
     ).json()
 
-    diff = client.get(f"/api/v1/records/{first['adr_uuid']}/diff").json()
+    diff = client.get(
+        f"/api/v1/ns/test/records/{first['adr_uuid']}/diff"
+    ).json()
     same = client.get(
-        f"/api/v1/records/{first['adr_uuid']}/diff",
+        f"/api/v1/ns/test/records/{first['adr_uuid']}/diff",
         params={"from": second["digest"], "to": second["digest"]},
     ).json()
 

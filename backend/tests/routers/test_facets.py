@@ -1,4 +1,4 @@
-"""Tests for ``GET /api/v1/facets`` (source/project filter options)."""
+"""Tests for ``GET /api/v1/facets`` (namespace/source/project options)."""
 
 import uuid
 
@@ -53,11 +53,15 @@ def test_facets_count_rows_per_source_and_project(
     }
     assert central_projects == {"platform": 2, "payments": 1}
     assert sources["other"]["count"] == 1
+    assert {s["namespace"] for s in sources.values()} == {"test"}
+    assert response.json()["namespaces"] == [
+        {"id": "test", "title": "Test", "count": 4}
+    ]
 
 
 def test_facets_are_empty_for_an_empty_catalog(client: TestClient) -> None:
-    """Ensure an empty catalog reports no sources, not an error."""
+    """Ensure an empty catalog reports no namespaces or sources."""
     response = client.get("/api/v1/facets")
 
     assert response.status_code == 200
-    assert response.json() == {"sources": []}
+    assert response.json() == {"namespaces": [], "sources": []}

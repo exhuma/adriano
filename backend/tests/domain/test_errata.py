@@ -9,6 +9,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.domain.errata import ErratumContent, ErratumType, parse_erratum_body
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
 from app.domain.records import (
     LinkType,
@@ -23,6 +24,7 @@ from app.services.decisions import approval_blocker
 ERRATUM_UUID = "7c1e0000-1a2b-4c3d-8e9f-001122334455"
 TARGET_UUID = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
 NAME = "doc/decisions/errata/2025-05-01-fix-port-number.md"
+NS = "test"
 BODY = (
     "## Original text\n\nUse port 8080.\n\n"
     "## Corrected text\n\nUse port 8443.\n\n"
@@ -74,7 +76,7 @@ def parse(raw: bytes, filename: str = NAME) -> ParsedRecord:
     :param filename: File name.
     :returns: The parsed record.
     """
-    return parse_record(raw, filename=filename)
+    return parse_record(raw, filename=filename, namespace=NS)
 
 
 # -- body parser ----------------------------------------------------------
@@ -216,7 +218,7 @@ def test_valid_erratum_parses_without_issues(kind: ErratumType) -> None:
 
     assert record.issues == ()
     assert record.record_kind is RecordKind.ERRATUM
-    assert record.links.corrects == uuid.UUID(TARGET_UUID)
+    assert record.links.corrects == AdrId(NS, uuid.UUID(TARGET_UUID))
     assert record.erratum == ErratumContent(
         type=kind,
         section="Consequences",
@@ -458,7 +460,7 @@ def _summary(record: ParsedRecord) -> RecordSummary:
     """
     assert record.adr_uuid is not None
     return RecordSummary(
-        adr_uuid=record.adr_uuid,
+        adr_id=AdrId(NS, record.adr_uuid),
         links=record.links,
         record_kind=record.record_kind,
     )
@@ -471,17 +473,17 @@ def test_erratum_is_listed_on_its_target() -> None:
         "doc/decisions/2024-01-01-target.md",
     )
     summaries = [_summary(target), _summary(parse(erratum_doc()))]
-    target_uuid = uuid.UUID(TARGET_UUID)
-    erratum_uuid = uuid.UUID(ERRATUM_UUID)
+    target_id = AdrId(NS, uuid.UUID(TARGET_UUID))
+    erratum_id = AdrId(NS, uuid.UUID(ERRATUM_UUID))
 
-    view = resolve_relationships(summaries, target_uuid)
-    own = resolve_relationships(summaries, erratum_uuid)
+    view = resolve_relationships(summaries, target_id)
+    own = resolve_relationships(summaries, erratum_id)
 
-    assert view.errata == (erratum_uuid,)
+    assert view.errata == (erratum_id,)
     assert view.inbound == ()
     [link] = own.outbound
-    assert (link.link_type, link.target_uuid, link.resolved) == (
+    assert (link.link_type, link.target, link.resolved) == (
         LinkType.CORRECTS,
-        target_uuid,
+        target_id,
         True,
     )

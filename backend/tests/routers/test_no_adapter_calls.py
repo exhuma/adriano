@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.domain.approval import DecisionAction
+from app.domain.identity import AdrId
 from app.sources import filesystem, gitlab, gitlab_api
 from app.storage.port import NewDecision, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
@@ -80,10 +81,11 @@ def _seed_catalog(provider: PostgresStoreProvider) -> uuid.UUID:
             path="doc/decisions/2024-01-02-b.md",
             kind=RecordState.CANDIDATE,
         )
-        stored = store.get_published(record_id)
+        stored = store.get_published(AdrId("test", record_id))
         assert stored is not None
         store.append_decision(
             NewDecision(
+                namespace="test",
                 adr_uuid=U1,
                 digest=stored.digest,
                 action=DecisionAction.ACCEPTED,
@@ -108,6 +110,7 @@ READ_QUERIES = [
     {"needs_approval": "true"},
     {"needs_approval": "true", "state": "candidate", "q": "Candidate"},
     {"page": "2", "page_size": "1"},
+    {"namespace": ["test", "second"]},
 ]
 
 
@@ -122,9 +125,9 @@ def test_every_read_route_never_constructs_an_adapter(
     searches = [
         client.get("/api/v1/records", params=params) for params in READ_QUERIES
     ]
-    detail = client.get(f"/api/v1/records/{record_id}")
-    diff = client.get(f"/api/v1/records/{record_id}/diff")
-    missing = client.get(f"/api/v1/records/{uuid.uuid4()}")
+    detail = client.get(f"/api/v1/ns/test/records/{record_id}")
+    diff = client.get(f"/api/v1/ns/test/records/{record_id}/diff")
+    missing = client.get(f"/api/v1/ns/test/records/{uuid.uuid4()}")
     others = [
         client.get(path)
         for path in ("/api/v1/sources", "/api/v1/facets", "/api/v1/me")

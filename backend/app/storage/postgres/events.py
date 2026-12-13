@@ -1,8 +1,8 @@
 """
 Decision-event and intake-run queries of the PostgreSQL store.
 
-Decision uniqueness per (ADR UUID, digest) is enforced by
-``uq_decision_event_uuid_digest``; inserts use ``ON CONFLICT DO
+Decision uniqueness per (namespace, ADR UUID, digest) is enforced by
+``uq_decision_event_ns_uuid_digest``; inserts use ``ON CONFLICT DO
 NOTHING`` so a conflict (including a concurrent one) is reported as a
 domain error without aborting the surrounding transaction.
 
@@ -14,11 +14,12 @@ Public API: :func:`append_decision`, :func:`list_decisions`,
 import uuid
 from collections.abc import Collection
 
-from sqlalchemy import Table, func, select, text, update
+from sqlalchemy import Table, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.frontmatter import JsonValue
+from app.domain.identity import AdrId
 from app.errors import DecisionExistsError, DeliveryExistsError
 from app.storage.port import (
     DecisionEvent,
@@ -44,11 +45,13 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     :param session: Unit-of-work session.
     :param decision: The decision.
     :returns: The stored event.
-    :raises DecisionExistsError: If (UUID, digest) is decided.
+    :raises DecisionExistsError: If (namespace, UUID, digest) is
+        decided.
     """
     stmt = (
         insert(DECISION)
         .values(
+            namespace=decision.namespace,
             adr_uuid=decision.adr_uuid,
             digest=decision.digest,
             action=decision.action.value,
@@ -62,30 +65,31 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
             provenance=dict(decision.provenance),
             created_at=func.clock_timestamp(),
         )
-        .on_conflict_do_nothing(constraint="uq_decision_event_uuid_digest")
+        .on_conflict_do_nothing(constraint="uq_decision_event_ns_uuid_digest")
         .returning(*DECISION.c)
     )
     row = session.execute(stmt).mappings().first()
     if row is None:
         raise DecisionExistsError(
-            f"{decision.adr_uuid} already has a decision for {decision.digest}"
+            f"{decision.adr_id} already has a decision for {decision.digest}"
         )
     return convert.decision_event(row)
 
 
-def list_decisions(
-    session: Session, adr_uuid: uuid.UUID
-) -> list[DecisionEvent]:
+def list_decisions(session: Session, adr: AdrId) -> list[DecisionEvent]:
     """
     List all decision events of an ADR.
 
     :param session: Unit-of-work session.
-    :param adr_uuid: The ADR's UUID.
+    :param adr: The ADR's identity.
     :returns: Events, oldest first (ties by id).
     """
     stmt = (
         select(DECISION)
-        .where(DECISION.c.adr_uuid == adr_uuid)
+        .where(
+            DECISION.c.namespace == adr.namespace,
+            DECISION.c.adr_uuid == adr.uuid,
+        )
         .order_by(DECISION.c.created_at, DECISION.c.id)
     )
     rows = session.execute(stmt).mappings()
@@ -93,20 +97,21 @@ def list_decisions(
 
 
 def list_decisions_for(
-    session: Session, uuids: Collection[uuid.UUID]
+    session: Session, ids: Collection[AdrId]
 ) -> list[DecisionEvent]:
     """
     List the decision events of several ADRs in one query.
 
     :param session: Unit-of-work session.
-    :param uuids: ADR UUIDs; empty means no query.
+    :param ids: ADR identities; empty means no query.
     :returns: Events of all of them, oldest first (ties by id).
     """
-    if not uuids:
+    if not ids:
         return []
+    key = tuple_(DECISION.c.namespace, DECISION.c.adr_uuid)
     stmt = (
         select(DECISION)
-        .where(DECISION.c.adr_uuid.in_(list(uuids)))
+        .where(key.in_([(adr.namespace, adr.uuid) for adr in ids]))
         .order_by(DECISION.c.created_at, DECISION.c.id)
     )
     rows = session.execute(stmt).mappings()

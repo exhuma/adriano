@@ -2,7 +2,8 @@
 Not-indexed list queries of the PostgreSQL store.
 
 Entries are keyed by location (``pk_not_indexed``: source, project,
-path, ref). An upsert keeps ``first_seen_at`` and moves
+path, ref) and carry the namespace of their registration, which the
+list filter uses. An upsert keeps ``first_seen_at`` and moves
 ``last_seen_at``. Deciding when an entry is written or cleared is up
 to intake (:mod:`app.services.poll_apply`).
 
@@ -82,6 +83,8 @@ def _where(filters: NotIndexedFilters) -> list[ColumnElement[bool]]:
     :returns: Conditions to AND together.
     """
     result: list[ColumnElement[bool]] = []
+    if filters.namespaces is not None:
+        result.append(QUEUE.c.namespace.in_(sorted(filters.namespaces)))
     if filters.source_id is not None:
         result.append(QUEUE.c.source_id == filters.source_id)
     if filters.project is not None:

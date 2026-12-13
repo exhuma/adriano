@@ -154,7 +154,7 @@ def _divergence(
             other_digest=accepted.digest,
             other_rows=tuple(
                 sorted(
-                    RecordRef(s.adr_uuid, s.ref)
+                    RecordRef(s.namespace, s.adr_uuid, s.ref)
                     for s in siblings
                     if s.digest == accepted.digest
                 )
@@ -171,7 +171,9 @@ def _divergence(
     return DivergenceInfo(
         kind=DivergenceKind.PUBLISHED_DIFFERS,
         other_digest=published.digest,
-        other_rows=(RecordRef(published.adr_uuid, published.ref),),
+        other_rows=(
+            RecordRef(published.namespace, published.adr_uuid, published.ref),
+        ),
         other_accepted=published.digest in accepted_digests,
         message="the published revision of this ADR differs from this "
         "candidate",
@@ -202,6 +204,7 @@ def _competing_candidate(
     """Build one :class:`CompetingCandidate` with its state."""
     approvable = is_approvable(sibling)
     return CompetingCandidate(
+        namespace=sibling.namespace,
         adr_uuid=sibling.adr_uuid,
         ref=sibling.ref,
         path=sibling.path,

@@ -47,6 +47,7 @@ class SearchItemOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -77,6 +78,7 @@ class MetadataOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -120,6 +122,7 @@ class OutboundLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     link_type: LinkType
+    target_namespace: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
@@ -136,6 +139,7 @@ class InboundLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
+    source_namespace: str
     source_uuid: uuid.UUID
     source_title: str
     draft: bool
@@ -155,6 +159,7 @@ class ErratumOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
@@ -216,16 +221,18 @@ class ErratumForOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
 
 
 class SiblingOut(BaseModel):
-    """One published or candidate row of the same ADR (same UUID)."""
+    """One published or candidate row of the same ADR."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     source_id: str
@@ -285,10 +292,11 @@ class DecisionSummaryOut(BaseModel):
 
 
 class RecordRefOut(BaseModel):
-    """One row of an ADR: its UUID and the ref it was read from."""
+    """One row of an ADR: its identity and the ref it was read from."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -310,6 +318,7 @@ class CompetingCandidateOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -371,10 +380,12 @@ class DiffEndpointOut(BaseModel):
 
 
 class RecordDiffOut(BaseModel):
-    """A unified diff between two stored snapshots."""
+    """A unified diff between two stored snapshots of one ADR."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
+    adr_uuid: uuid.UUID
     base: DiffEndpointOut | None
     target: DiffEndpointOut
     reason: str | None

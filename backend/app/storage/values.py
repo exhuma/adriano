@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.frontmatter import JsonValue
+from app.domain.identity import AdrId
 from app.domain.issues import Issue
 from app.domain.values import Links, RecordKind, TitleSource
 from app.storage.errata_values import StoredErratum
@@ -73,9 +74,9 @@ class SearchSort(StrEnum):
     """
     Result order of :meth:`app.storage.port.CatalogStore.search`.
 
-    Every order ends with the lower-cased title and the row key (ADR
-    UUID, state, ref), so pages are stable even when the leading key
-    ties.
+    Every order ends with the lower-cased title and the row key
+    (namespace, ADR UUID, state, ref), so pages are stable even when
+    the leading key ties.
 
     - ``relevance``: text rank, best first; without a text query it
       is the same as ``title``.
@@ -160,7 +161,8 @@ class Location:
     """
     Where a file lives: registration, project and path.
 
-    An attribute of an ADR, never its identity (that is the UUID).
+    An attribute of an ADR, never its identity (that is the namespace
+    and the UUID, :class:`~app.domain.identity.AdrId`).
 
     :param source_id: Registration id.
     :param project: Project path.
@@ -189,10 +191,12 @@ class RecordWrite:
     (:meth:`app.storage.port.CatalogStore.put_revision`).
 
     :param source_id: Registration the content comes from.
+    :param namespace: Namespace of that registration.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param adr_uuid: Authored UUID: the identity of the ADR.
+    :param adr_uuid: Authored UUID; with :attr:`namespace` the identity
+        of the ADR (:attr:`id`).
     :param digest: Digest string of the current content.
     :param change_token: Source change token (``None`` for pushes).
     :param metadata: Parsed frontmatter.
@@ -212,6 +216,7 @@ class RecordWrite:
     """
 
     source_id: str
+    namespace: str
     project: str
     path: str
     ref: str
@@ -233,6 +238,15 @@ class RecordWrite:
     erratum: StoredErratum | None = None
 
     @property
+    def id(self) -> AdrId:
+        """
+        The identity of the row's ADR.
+
+        :returns: ``(namespace, adr_uuid)``.
+        """
+        return AdrId(self.namespace, self.adr_uuid)
+
+    @property
     def location(self) -> Location:
         """
         Where the content of this row lives.
@@ -247,8 +261,8 @@ class StoredRecord(RecordWrite):
     """
     A stored record row.
 
-    Keyed by ``adr_uuid`` (published) or ``(adr_uuid, ref)``
-    (candidate).
+    Keyed by ``(namespace, adr_uuid)`` (published) or
+    ``(namespace, adr_uuid, ref)`` (candidate).
 
     :param kind: Published or candidate.
     :param previous_digest: Digest before the latest content change.
@@ -265,13 +279,13 @@ class StoredRecord(RecordWrite):
 
     def is_row(self, other: StoredRecord) -> bool:
         """
-        Tell whether *other* is this very row (same UUID, state, ref).
+        Tell whether *other* is this very row (same ADR, state, ref).
 
         :param other: Another stored row.
         :returns: ``True`` for the same key.
         """
-        return (self.adr_uuid, self.kind, self.ref) == (
-            other.adr_uuid,
+        return (self.id, self.kind, self.ref) == (
+            other.id,
             other.kind,
             other.ref,
         )
@@ -284,6 +298,8 @@ class ErratumRow:
 
     :param kind: Published or candidate.
     :param source_id: Registration id.
+    :param namespace: Namespace of the erratum (and of the decision it
+        corrects).
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref of the content.
@@ -299,6 +315,7 @@ class ErratumRow:
 
     kind: RecordState
     source_id: str
+    namespace: str
     project: str
     path: str
     ref: str
@@ -309,6 +326,15 @@ class ErratumRow:
     updated_at: datetime.datetime
     issues: tuple[Issue, ...]
     draft: bool
+
+    @property
+    def id(self) -> AdrId:
+        """
+        The identity of the erratum.
+
+        :returns: ``(namespace, adr_uuid)``.
+        """
+        return AdrId(self.namespace, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -334,6 +360,7 @@ class ChangeTokenEntry:
     """
     Location and change state of one published ADR.
 
+    :param namespace: Namespace of the ADR (and of its registration).
     :param adr_uuid: UUID of the ADR.
     :param source_id: Registration the file comes from.
     :param project: Project path.
@@ -342,12 +369,22 @@ class ChangeTokenEntry:
     :param digest: Current digest.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     source_id: str
     project: str
     path: str
     change_token: str | None
     digest: str
+
+    @property
+    def id(self) -> AdrId:
+        """
+        The identity of the ADR.
+
+        :returns: ``(namespace, adr_uuid)``.
+        """
+        return AdrId(self.namespace, self.adr_uuid)
 
     @property
     def location(self) -> Location:

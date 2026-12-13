@@ -37,7 +37,7 @@ def _detail(
 ) -> dict[str, Any]:
     """Read one record detail (a candidate when *ref* is given)."""
     tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/records/{adr_uuid}{tail}")
+    response = client.get(f"/api/v1/ns/test/records/{adr_uuid}{tail}")
     assert response.status_code == 200, response.text
     return response.json()
 

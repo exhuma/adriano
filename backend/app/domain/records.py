@@ -8,8 +8,9 @@ storable and browseable.
 
 Field handling (see ``docs/developer/domain/schema.rst``):
 
-- ``uuid`` -- required; canonical hyphenated UUID. It is the identity
-  of the ADR, unique across all sources and projects. A document
+- ``uuid`` -- required; canonical hyphenated UUID. With the namespace
+  of the registration it is the identity of the ADR
+  (:class:`~app.domain.identity.AdrId`), unique within the namespace. A document
   without a valid UUID is not a record: intake lists it as not indexed
   with :attr:`ParsedRecord.not_indexed_reasons`.
 - ``title`` -- optional; fallback to the first Markdown H1, then to the
@@ -30,7 +31,8 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   <section>", else "Erratum: <humanised filename slug>".
 - ``kind`` / ``corrects`` -- the retired erratum shape; rejected with
   ``legacy_erratum_format`` and the file is treated as a decision.
-- ``updates`` / ``obsoletes`` -- lists of UUIDs.
+- ``updates`` / ``obsoletes`` -- lists of UUIDs. Every link target
+  (also ``erratum-for``) is a UUID of the record's own namespace.
 - ``deprecates`` -- legacy alias merged into ``obsoletes`` (warning).
 - ``signed-off-by`` -- legacy, exposed as
   :attr:`ParsedRecord.legacy_signoff` for display as "Legacy sign-off
@@ -102,7 +104,8 @@ class ParsedRecord:
     :param decision_date: Authored ``decision-date`` (``date`` for an
         erratum), if valid.
     :param inferred_date: Date taken from the filename, if any.
-    :param links: Validated outbound links (empty without a valid UUID).
+    :param links: Validated outbound links, targets qualified with the
+        record's namespace (empty without a valid UUID).
     :param adr_uuid: Authored record UUID, or ``None`` if missing/invalid.
     :param legacy_signoff: Unverified legacy ``signed-off-by`` values.
     :param issues: Validation issues in a stable order.
@@ -283,13 +286,15 @@ def _title(
     return derive_title(parsed.title, body, filename)
 
 
-def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
+def parse_record(raw: bytes, *, filename: str, namespace: str) -> ParsedRecord:
     """
     Parse and validate one ADR file. Never raises for content problems.
 
     :param raw: The exact bytes fetched or pushed.
     :param filename: File name or repository path (used for the title
         fallback and the inferred date only).
+    :param namespace: Namespace of the registration the file belongs
+        to; link targets resolve into it.
     :returns: The parsed record with all issues found.
     """
     text, encoding_issue = _decode(raw)
@@ -297,7 +302,7 @@ def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
     inferred = filename_date(filename)
     issues = [i for i in (encoding_issue, structure_issue) if i is not None]
     if structure_issue is None:
-        parsed = parse_fields(data, inferred)
+        parsed = parse_fields(data, inferred, namespace=namespace)
         issues.extend(parsed.issues)
     else:
         parsed = FieldValues.empty()

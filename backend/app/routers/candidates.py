@@ -95,7 +95,9 @@ def _out(result: IntakeResult) -> CandidateResultOut:
     :returns: The response body.
     """
     ref = quote(result.ref, safe="/")
+    record = f"/ns/{result.namespace}/records/{result.adr_uuid}"
     return CandidateResultOut(
+        namespace=result.namespace,
         adr_uuid=result.adr_uuid,
         ref=result.ref,
         digest=result.digest,
@@ -103,7 +105,7 @@ def _out(result: IntakeResult) -> CandidateResultOut:
         updated=result.updated,
         deduplicated=result.deduplicated,
         issues=[IssueOut.model_validate(issue) for issue in result.issues],
-        catalog_path=f"/records/{result.adr_uuid}/candidates/{ref}",
+        catalog_path=f"{record}/candidates/{ref}",
     )
 
 

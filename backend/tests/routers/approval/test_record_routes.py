@@ -40,7 +40,7 @@ def test_candidate_with_a_slash_ref_has_its_own_route(
     push(client, candidate(ADR, ref="feature/deep/branch"))
 
     response = client.get(
-        f"/api/v1/records/{ADR}/candidates/feature/deep/branch"
+        f"/api/v1/ns/test/records/{ADR}/candidates/feature/deep/branch"
     )
 
     assert response.status_code == 200
@@ -55,7 +55,9 @@ def test_an_unknown_ref_is_404(client: TestClient) -> None:
     """Ensure a ref without a row is a 404 naming the ref."""
     push(client, candidate(ADR, ref="feature/a"))
 
-    response = client.get(f"/api/v1/records/{ADR}/candidates/feature/zzz")
+    response = client.get(
+        f"/api/v1/ns/test/records/{ADR}/candidates/feature/zzz"
+    )
 
     assert response.status_code == 404
     assert response.json()["code"] == "record_not_found"
@@ -70,8 +72,10 @@ def test_the_plain_route_prefers_the_published_row(
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, content=adr_text(ADR, title="Proposed")))
 
-    plain = client.get(f"/api/v1/records/{ADR}").json()
-    proposed = client.get(f"/api/v1/records/{ADR}/candidates/feature/catalog")
+    plain = client.get(f"/api/v1/ns/test/records/{ADR}").json()
+    proposed = client.get(
+        f"/api/v1/ns/test/records/{ADR}/candidates/feature/catalog"
+    )
 
     assert plain["metadata"]["kind"] == "published"
     assert plain["metadata"]["title"] == "Published"
@@ -95,7 +99,7 @@ def test_the_plain_route_shows_the_newest_candidate_without_a_row(
         ),
     )
 
-    body = client.get(f"/api/v1/records/{ADR}").json()
+    body = client.get(f"/api/v1/ns/test/records/{ADR}").json()
 
     assert body["provenance"]["ref"] == "feature/new"
 
@@ -107,10 +111,10 @@ def test_diff_takes_the_ref_as_a_query_parameter(
     push(client, candidate(ADR, ref="feature/x/y"))
 
     diff = client.get(
-        f"/api/v1/records/{ADR}/diff", params={"ref": "feature/x/y"}
+        f"/api/v1/ns/test/records/{ADR}/diff", params={"ref": "feature/x/y"}
     )
     missing = client.get(
-        f"/api/v1/records/{ADR}/diff", params={"ref": "feature/none"}
+        f"/api/v1/ns/test/records/{ADR}/diff", params={"ref": "feature/none"}
     )
 
     assert diff.status_code == 200
@@ -125,7 +129,7 @@ def test_a_decision_on_a_candidate_ref_is_recorded(
     as_user(client)
 
     response = client.post(
-        f"/api/v1/records/{ADR}/decisions",
+        f"/api/v1/ns/test/records/{ADR}/decisions",
         params={"ref": "feature/x/y"},
         json={"action": "accepted"},
     )
@@ -137,7 +141,7 @@ def test_a_decision_on_a_candidate_ref_is_recorded(
 def test_cross_references_identify_rows_by_uuid_and_ref(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure siblings, competing candidates and divergence use UUID+ref."""
+    """Ensure siblings, competing rows and divergence use ns, UUID, ref."""
     with provider.lock_registration("central") as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
@@ -148,15 +152,18 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
         ),
     )
 
-    body = client.get(f"/api/v1/records/{ADR}/candidates/feature/a").json()
+    body = client.get(
+        f"/api/v1/ns/test/records/{ADR}/candidates/feature/a"
+    ).json()
 
     for sibling in body["siblings"]:
-        assert set(sibling) >= {"adr_uuid", "ref", "kind"}
+        assert set(sibling) >= {"namespace", "adr_uuid", "ref", "kind"}
         assert "id" not in sibling
     [competing] = body["approval"]["competing_candidates"]
     assert (competing["adr_uuid"], competing["ref"]) == (str(ADR), "feature/b")
+    assert competing["namespace"] == "test"
     assert body["approval"]["divergence"]["other_rows"] == [
-        {"adr_uuid": str(ADR), "ref": "local"}
+        {"namespace": "test", "adr_uuid": str(ADR), "ref": "local"}
     ]
 
 

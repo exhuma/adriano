@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, Severity
 from app.domain.records import Links, LinkType, RecordKind
 from app.domain.relationships import (
@@ -14,14 +15,18 @@ from app.domain.relationships import (
     resolve_relationships,
 )
 
-OLD = uuid.UUID("00000000-0000-4000-8000-000000000001")
-NEW = uuid.UUID("00000000-0000-4000-8000-000000000002")
-FIX = uuid.UUID("00000000-0000-4000-8000-000000000003")
-GONE = uuid.UUID("00000000-0000-4000-8000-0000000000ff")
+NS = "test"
+OLD = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-000000000001"))
+NEW = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-000000000002"))
+FIX = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-000000000003"))
+GONE = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-0000000000ff"))
+
+#: The ADR with :data:`OLD`'s UUID in another namespace.
+OLD_ELSEWHERE = AdrId("elsewhere", OLD.uuid)
 
 
 def summary(
-    adr_uuid: uuid.UUID,
+    adr_id: AdrId,
     *,
     links: Links | None = None,
     kind: RecordKind = RecordKind.DECISION,
@@ -29,13 +34,13 @@ def summary(
     """
     Build a record summary for tests.
 
-    :param adr_uuid: Record UUID.
+    :param adr_id: Record identity.
     :param links: Outbound links.
     :param kind: Record kind.
     :returns: The summary.
     """
     return RecordSummary(
-        adr_uuid=adr_uuid, links=links or Links(), record_kind=kind
+        adr_id=adr_id, links=links or Links(), record_kind=kind
     )
 
 
@@ -48,7 +53,7 @@ def test_obsoletes_resolves_and_derives_status() -> None:
     view = index.view(OLD)
 
     assert view.status is DisplayStatus.OBSOLETED
-    assert view.inbound_uuids(InboundType.OBSOLETED_BY) == (NEW,)
+    assert view.inbound_ids(InboundType.OBSOLETED_BY) == (NEW,)
     assert index.view(NEW).outbound[0].resolved
 
 
@@ -60,7 +65,7 @@ def test_updates_derives_updated_status() -> None:
     view = resolve_relationships([old, new], OLD)
 
     assert view.status is DisplayStatus.UPDATED
-    assert view.inbound_uuids(InboundType.UPDATED_BY) == (NEW,)
+    assert view.inbound_ids(InboundType.UPDATED_BY) == (NEW,)
 
 
 def test_obsoleted_wins_over_updated() -> None:
@@ -113,7 +118,8 @@ def test_missing_target_is_reported() -> None:
         IssueCode.MISSING_TARGET,
         Severity.WARNING,
     )
-    assert str(GONE) in issue.message
+    assert str(GONE.uuid) in issue.message
+    assert str(GONE) not in issue.message
 
 
 def test_self_link_is_not_resolved() -> None:
@@ -126,18 +132,50 @@ def test_self_link_is_not_resolved() -> None:
     assert view.inbound == ()
 
 
-def test_link_resolves_by_uuid_alone() -> None:
-    """Ensure a target resolves wherever it lives: UUIDs are global."""
+def test_link_resolves_by_identity() -> None:
+    """Ensure a target resolves by its namespace and UUID."""
     new = summary(NEW, links=Links(updates=(OLD,), obsoletes=(FIX,)))
     index = RelationshipIndex([summary(OLD), summary(FIX), new])
 
     view = index.view(NEW)
 
-    assert [(link.target_uuid, link.resolved) for link in view.outbound] == [
+    assert [(link.target, link.resolved) for link in view.outbound] == [
         (OLD, True),
         (FIX, True),
     ]
     assert view.issues == ()
+
+
+def test_link_never_resolves_to_the_same_uuid_elsewhere() -> None:
+    """Ensure a link stays in its namespace: same UUID is another ADR."""
+    new = summary(NEW, links=Links(obsoletes=(OLD,)))
+    index = RelationshipIndex([summary(OLD_ELSEWHERE), new])
+
+    outbound = index.view(NEW).outbound
+    elsewhere = index.view(OLD_ELSEWHERE)
+
+    assert [(link.target, link.resolved) for link in outbound] == [(OLD, False)]
+    assert elsewhere.inbound == ()
+    assert elsewhere.status is DisplayStatus.ACTIVE
+
+
+def test_same_uuid_in_two_namespaces_is_two_records() -> None:
+    """Ensure the index keeps one summary per namespace for one UUID."""
+    index = RelationshipIndex([summary(OLD), summary(OLD_ELSEWHERE)])
+
+    views = (index.view(OLD), index.view(OLD_ELSEWHERE))
+
+    assert [view.adr_id for view in views] == [OLD, OLD_ELSEWHERE]
+
+
+def test_missing_target_in_another_namespace_is_qualified() -> None:
+    """Ensure a missing target of another namespace names that namespace."""
+    new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,)))
+
+    view = resolve_relationships([new], NEW)
+
+    [issue] = view.issues
+    assert str(OLD_ELSEWHERE) in issue.message
 
 
 def test_two_summaries_for_one_uuid_are_refused() -> None:
@@ -182,7 +220,7 @@ def test_draft_link_is_listed_as_dormant() -> None:
 
     view = resolve_relationships([old, draft], OLD)
 
-    assert [(i.source_uuid, i.dormant) for i in view.inbound] == [(NEW, True)]
+    assert [(i.source, i.dormant) for i in view.inbound] == [(NEW, True)]
 
 
 def test_draft_obsoletes_does_not_hide_a_final_update() -> None:

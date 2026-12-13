@@ -19,7 +19,7 @@ MAX_COMMENT_LENGTH = 2000
 
 
 class DecisionIn(BaseModel):
-    """Body of ``POST /api/v1/records/{uuid}/decisions``."""
+    """Body of ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -36,10 +36,17 @@ class DecisionIn(BaseModel):
 
 
 class CandidateResultOut(BaseModel):
-    """Outcome of ``PUT``/``POST /api/v1/candidates``."""
+    """
+    Outcome of ``PUT``/``POST /api/v1/candidates``.
+
+    ``namespace`` is the namespace of the pushing registration (and so
+    of the ADR); ``catalog_path`` is the candidate's catalog page,
+    ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
     digest: str

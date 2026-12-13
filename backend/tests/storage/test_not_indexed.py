@@ -8,6 +8,7 @@ from sqlalchemy import Engine, text
 from app.domain.issues import IssueCode, error
 from app.storage.port import IntakeKind, NotIndexedKey, NotIndexedWrite
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import NAMESPACES
 
 KEY = NotIndexedKey("central", "platform", "doc/decisions/a.md", "main")
 HOLDER = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -20,7 +21,7 @@ def entry(
     **kwargs: object,
 ) -> NotIndexedWrite:
     """
-    Build a not-indexed entry.
+    Build a not-indexed entry in its registration's namespace.
 
     :param key: Its key.
     :param origin: Poll or push.
@@ -30,6 +31,7 @@ def entry(
     """
     return NotIndexedWrite(
         key=key,
+        namespace=NAMESPACES[key.source_id],
         origin=origin,
         reasons=(error(code, f"{code.value} here"),),
         **kwargs,  # type: ignore[arg-type]

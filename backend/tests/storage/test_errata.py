@@ -8,6 +8,7 @@ from sqlalchemy import Engine, text
 
 from app.domain.approval import DecisionAction
 from app.domain.errata import ErratumType
+from app.domain.identity import AdrId
 from app.domain.values import Links, RecordKind
 from app.storage.port import (
     CatalogStore,
@@ -24,6 +25,7 @@ OTHER = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
 E1 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
 E2 = uuid.UUID("3b0c2f4e-1234-4abc-8def-0123456789ab")
 E3 = uuid.UUID("4b0c2f4e-1234-4abc-8def-0123456789ab")
+NS = "test"
 
 CONTENT = StoredErratum(
     type=ErratumType.TECHNICAL,
@@ -67,7 +69,7 @@ def erratum_write(
     return dataclasses.replace(
         base,
         record_kind=RecordKind.ERRATUM,
-        links=Links(corrects=target),
+        links=Links(corrects=AdrId(NS, target)),
         erratum=content,
     )
 
@@ -90,8 +92,8 @@ def test_erratum_round_trips_for_published_and_candidate(
         store.upsert_candidate(
             erratum_write(store, E2, TARGET, ref="fix", content=sparse)
         )
-        published_row = store.get_published(E1)
-        candidate_row = store.get_candidate(E2, "fix")
+        published_row = store.get_published(AdrId(NS, E1))
+        candidate_row = store.get_candidate(AdrId(NS, E2), "fix")
     assert published_row is not None and candidate_row is not None
     assert published_row.erratum == CONTENT
     assert candidate_row.erratum == sparse
@@ -107,7 +109,7 @@ def test_errata_carry_the_draft_flag(
         draft = erratum_write(store, E1, TARGET)
         store.upsert_published(dataclasses.replace(draft, draft=True))
         store.upsert_published(erratum_write(store, E2, TARGET))
-        rows = store.list_errata_for(TARGET)
+        rows = store.list_errata_for(AdrId(NS, TARGET))
     assert {row.adr_uuid: row.draft for row in rows} == {E1: True, E2: False}
 
 
@@ -117,7 +119,7 @@ def test_decision_rows_store_sql_null(
     """Ensure decisions have no erratum content, as SQL NULL not JSON."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=TARGET))
-        row = store.get_published(TARGET)
+        row = store.get_published(AdrId(NS, TARGET))
     assert row is not None and row.erratum is None
     with engine.connect() as connection:
         is_null = connection.execute(
@@ -138,9 +140,9 @@ def test_list_errata_for_returns_published_and_candidates(
         )
         store.upsert_published(erratum_write(store, E1, TARGET))
         store.upsert_published(erratum_write(store, E3, OTHER))
-        rows = store.list_errata_for(TARGET)
-        other = store.list_errata_for(OTHER)
-        none = store.list_errata_for(uuid.uuid4())
+        rows = store.list_errata_for(AdrId(NS, TARGET))
+        other = store.list_errata_for(AdrId(NS, OTHER))
+        none = store.list_errata_for(AdrId(NS, uuid.uuid4()))
     assert [(r.adr_uuid, r.kind) for r in rows] == [
         (E1, RecordState.PUBLISHED),
         (E2, RecordState.CANDIDATE),
@@ -159,10 +161,11 @@ def test_list_errata_for_ignores_decisions(
     """Ensure decisions never appear, whatever their links say."""
     with provider.unit_of_work() as store:
         decision = dataclasses.replace(
-            put_record(store, adr_uuid=E1), links=Links(updates=(TARGET,))
+            put_record(store, adr_uuid=E1),
+            links=Links(updates=(AdrId(NS, TARGET),)),
         )
         store.upsert_published(decision)
-        rows = store.list_errata_for(TARGET)
+        rows = store.list_errata_for(AdrId(NS, TARGET))
     assert rows == []
 
 
@@ -174,6 +177,7 @@ def _decision(write: RecordWrite) -> NewDecision:
     :returns: The decision.
     """
     return NewDecision(
+        namespace=write.namespace,
         adr_uuid=write.adr_uuid,
         digest=write.digest,
         action=DecisionAction.ACCEPTED,
@@ -200,7 +204,7 @@ def test_list_decisions_for_reads_several_uuids_at_once(
             store.upsert_published(write)
             store.append_decision(_decision(write))
 
-        events = store.list_decisions_for([w.adr_uuid for w in writes[:2]])
+        events = store.list_decisions_for([w.id for w in writes[:2]])
         empty = store.list_decisions_for([])
 
     assert {event.adr_uuid for event in events} == {E1, E2}

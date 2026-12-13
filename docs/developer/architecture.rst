@@ -278,7 +278,7 @@ Read path
      S-->>Q: rows
      Q-->>R: page of items
      R-->>B: JSON
-     B->>R: GET /api/v1/records/{uuid}
+     B->>R: GET /api/v1/ns/{namespace}/records/{uuid}
      R->>Q: get_record_detail()
      Q->>S: record, siblings, related rows, errata, decisions
      S-->>Q: rows
@@ -305,7 +305,7 @@ Decision path
      participant D as decisions service
      participant S as CatalogStore (PostgreSQL)
 
-     B->>R: POST /api/v1/records/{uuid}/decisions
+     B->>R: POST /api/v1/ns/{namespace}/records/{uuid}/decisions
      R->>D: record_decision(action, comment, expected_digest)
      D->>S: load record and the events of its UUID
      D->>D: policy, eligibility, approvable, self-approval, digest
@@ -356,8 +356,8 @@ Per-registration advisory lock
    since a digest names the same content forever.
 
 Unique constraints as the arbiter
-   ``uq_decision_event_uuid_digest`` allows one decision per
-   UUID and digest.
+   ``uq_decision_event_ns_uuid_digest`` allows one decision per
+   namespace, UUID and digest.
    A losing concurrent decision gets HTTP 409, never a silent
    overwrite.
    ``POST /api/v1/candidates`` and ``delivery_id`` deduplication use

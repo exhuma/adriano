@@ -51,6 +51,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
     :returns: Column name -> value, JSON columns as plain structures.
     """
     return {
+        "namespace": record.namespace,
         "kind": kind.value,
         "source_id": record.source_id,
         "project": record.project,
@@ -139,6 +140,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
     :returns: The stored record.
     """
     return StoredRecord(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -155,7 +157,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
         decision_date_inferred=row["decision_date_inferred"],
         record_kind=RecordKind(row["record_kind"]),
         draft=row["draft"],
-        links=Links.from_dict(row["links"]),
+        links=Links.from_dict(row["links"], namespace=row["namespace"]),
         rendered_html=row["rendered_html"],
         issues=_issues(row["issues"]),
         source_url=row["source_url"],
@@ -175,6 +177,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
     :returns: The erratum row.
     """
     return ErratumRow(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -197,7 +200,9 @@ def search_item(row: RowMapping) -> SearchItem:
     :param row: Row with the search columns and ``approval_state``.
     :returns: The search item.
     """
+    links = Links.from_dict(row["links"], namespace=row["namespace"])
     return SearchItem(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -212,7 +217,7 @@ def search_item(row: RowMapping) -> SearchItem:
         issues=_issues(row["issues"]),
         draft=row["draft"],
         approval_state=ApprovalStateCode(row["approval_state"]),
-        corrects=Links.from_dict(row["links"]).corrects,
+        corrects=links.corrects,
     )
 
 
@@ -260,6 +265,7 @@ def decision_event(row: RowMapping) -> DecisionEvent:
     """
     return DecisionEvent(
         id=row["id"],
+        namespace=row["namespace"],
         adr_uuid=row["adr_uuid"],
         digest=row["digest"],
         action=DecisionAction(row["action"]),
@@ -305,6 +311,7 @@ def not_indexed_values(entry: NotIndexedWrite) -> dict[str, Any]:
     """
     key = entry.key
     return {
+        "namespace": entry.namespace,
         "source_id": key.source_id,
         "project": key.project,
         "path": key.path,
@@ -329,6 +336,7 @@ def not_indexed(row: RowMapping) -> NotIndexedEntry:
         key=NotIndexedKey(
             row["source_id"], row["project"], row["path"], row["ref"]
         ),
+        namespace=row["namespace"],
         origin=IntakeKind(row["origin"]),
         reasons=_issues(row["reasons"]),
         digest=row["digest"],

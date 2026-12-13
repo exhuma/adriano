@@ -8,6 +8,7 @@ from sqlalchemy import Engine, text
 
 from app.domain.errata import ErratumType
 from app.domain.hashing import content_digest
+from app.domain.identity import AdrId
 from app.domain.issues import IssueCode
 from app.errors import CandidateExistsError
 from app.services.ingest import (
@@ -22,6 +23,7 @@ from app.storage.port import IntakeKind, NotIndexedKey, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 
 ADR_UUID = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
+ADR_ID = AdrId("test", ADR_UUID)
 PATH = "doc/decisions/2024-12-24-use-postgresql.md"
 
 
@@ -35,6 +37,7 @@ def incoming(content: bytes, *, ref: str = "main") -> IncomingDocument:
     """
     return IncomingDocument(
         source_id="central",
+        namespace="test",
         project="platform",
         path=PATH,
         ref=ref,
@@ -174,7 +177,7 @@ def test_ingest_published_upserts_and_stores_the_snapshot(
         same = ingest_document(store, first, RecordState.PUBLISHED)
         changed = ingest_document(store, second, RecordState.PUBLISHED)
         revision = store.get_revision(first.digest)
-        row = store.get_published(created.adr_uuid)
+        row = store.get_published(AdrId("test", created.adr_uuid))
 
     assert created.created and not same.created and not same.digest_changed
     assert changed.digest_changed
@@ -261,7 +264,7 @@ def test_ingest_stores_erratum_content(
 
     with provider.lock_registration("central") as store:
         result = ingest_document(store, prepared, RecordState.CANDIDATE)
-        rows = store.list_errata_for(ADR_UUID)
+        rows = store.list_errata_for(ADR_ID)
 
     assert [(row.adr_uuid, row.ref) for row in rows] == [
         (result.adr_uuid, result.ref)

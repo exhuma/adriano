@@ -20,14 +20,14 @@ class SearchStore(Protocol):
 
     def list_facets(self) -> list[FacetEntry]:
         """
-        Count decision ADRs per ``(source_id, project)``, for filter UIs.
+        Count decision ADRs per namespace, source and project.
 
-        Counts distinct UUIDs (an ADR with candidates counts once), from
+        Counts distinct ADRs (an ADR with candidates counts once), from
         published and candidate rows, but not errata (matching the
         default ``record_type=decision`` search).
 
-        :returns: One entry per non-empty ``(source_id, project)``
-            pair, ordered by source id then project.
+        :returns: One entry per non-empty ``(namespace, source_id,
+            project)``, ordered by namespace, source id and project.
         """
         ...
 
@@ -50,7 +50,7 @@ class SearchStore(Protocol):
 
         :param query: Free text (titles, bodies, UUIDs, paths); blank or
             ``None`` matches everything.
-        :param filters: Filters.
+        :param filters: Filters, including the namespace filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
         :param policy: The configured policy (``None`` when missing or

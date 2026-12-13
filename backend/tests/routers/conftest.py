@@ -33,6 +33,7 @@ from app.storage.port import CatalogStore, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client, sign_in
 from tests.storage.conftest import (  # noqa: F401
+    NAMESPACES,
     migrated_engine,
     truncate_all,
 )
@@ -153,7 +154,8 @@ def seed(
     Ingest one document straight through the shared ingest path.
 
     :param store: Store in the caller's (locked) unit of work.
-    :param source_id: Owning registration id.
+    :param source_id: Owning registration id; the document gets its
+        namespace (:data:`tests.storage.conftest.NAMESPACES`).
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref.
@@ -163,6 +165,7 @@ def seed(
     """
     document = IncomingDocument(
         source_id=source_id,
+        namespace=NAMESPACES[source_id],
         project=project,
         path=path,
         ref=ref,

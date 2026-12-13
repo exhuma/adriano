@@ -7,6 +7,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
 from app.domain.approval import DecisionAction
+from app.domain.identity import AdrId
 from app.errors import DecisionExistsError, DeliveryExistsError
 from app.storage.port import (
     CatalogStore,
@@ -20,13 +21,14 @@ from tests.storage.conftest import put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
+I1, I2 = AdrId("test", U1), AdrId("test", U2)
 
 
 def decide(
     store: CatalogStore,
     digest: str,
     action: DecisionAction = DecisionAction.ACCEPTED,
-    adr_uuid: uuid.UUID = U1,
+    adr: AdrId = I1,
 ) -> DecisionEvent:
     """
     Append a decision with fixed reviewer and policy fields.
@@ -34,12 +36,13 @@ def decide(
     :param store: Store in the current unit of work.
     :param digest: Decided digest.
     :param action: Accepted or rejected.
-    :param adr_uuid: Decided ADR.
+    :param adr: Decided ADR.
     :returns: The stored event.
     """
     return store.append_decision(
         NewDecision(
-            adr_uuid=adr_uuid,
+            namespace=adr.namespace,
+            adr_uuid=adr.uuid,
             digest=digest,
             action=action,
             actor_issuer="https://idp.example.com",
@@ -61,10 +64,10 @@ def test_append_and_list_decisions(provider: PostgresStoreProvider) -> None:
         second = put_record(store, adr_uuid=U1, body="v2")
         accepted = decide(store, first.digest)
         rejected = decide(store, second.digest, DecisionAction.REJECTED)
-        other = decide(store, first.digest, adr_uuid=U2)
+        other = decide(store, first.digest, adr=I2)
     with provider.unit_of_work() as store:
-        events = store.list_decisions(U1)
-        both = store.list_decisions_for({U1, U2})
+        events = store.list_decisions(I1)
+        both = store.list_decisions_for({I1, I2})
         assert store.list_decisions_for(set()) == []
     assert [event.id for event in events] == [accepted.id, rejected.id]
     assert [event.id for event in both] == [accepted.id, rejected.id, other.id]
@@ -86,7 +89,7 @@ def test_second_decision_for_digest_is_refused(
         decide(store, write.digest)
         with pytest.raises(DecisionExistsError):
             decide(store, write.digest, DecisionAction.REJECTED)
-        assert len(store.list_decisions(U1)) == 1
+        assert len(store.list_decisions(I1)) == 1
 
 
 @pytest.mark.parametrize(
@@ -109,7 +112,7 @@ def test_decision_events_are_append_only(
         with engine.begin() as connection:
             connection.execute(text(statement))
     with provider.unit_of_work() as store:
-        events = store.list_decisions(U1)
+        events = store.list_decisions(I1)
     assert [event.comment for event in events] == ["looks good"]
 
 

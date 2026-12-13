@@ -236,6 +236,7 @@ def _ingest_published(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
+                        namespace=source.namespace,
                         project=doc.project,
                         path=doc.path,
                         ref=source.published_ref,
@@ -276,6 +277,7 @@ def _ingest_candidates(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
+                        namespace=source.namespace,
                         project=doc.project,
                         path=doc.path,
                         ref=doc.ref,
@@ -300,9 +302,9 @@ def _append_decisions(
     """
     Append decision events in batches, each its own unit of work.
 
-    Re-running with the same seed is safe: a decision that already
-    exists for its (UUID, digest) is skipped rather than failing
-    the batch.
+    Decisions are recorded in the registration's namespace. Re-running
+    with the same seed is safe: a decision that already exists for its
+    (namespace, UUID, digest) is skipped rather than failing the batch.
 
     :param provider: Storage provider.
     :param source: Target registration.
@@ -318,6 +320,7 @@ def _append_decisions(
         with provider.unit_of_work() as store:
             for item in batch:
                 decision = NewDecision(
+                    namespace=source.namespace,
                     adr_uuid=item.adr_uuid,
                     digest=item.digest,
                     action=item.action,
@@ -335,7 +338,7 @@ def _append_decisions(
                 except DecisionExistsError:
                     logger.debug(
                         "decision for %s already exists; skipping",
-                        decision.adr_uuid,
+                        decision.adr_id,
                     )
         report(f"decisions {count}/{len(decisions)}")
     return count

@@ -55,7 +55,8 @@ Scenarios
    ``free_text``: ``GET /api/v1/records?q=<random term>``.
    ``filtered``: source, project and ``state=published``.
    ``needs_approval``: ``needs_approval=true``.
-   ``detail``: ``GET /api/v1/records/{uuid}`` for a random record.
+   ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for a
+   random record.
    ``sources``: ``GET /api/v1/sources``.
 
 Method

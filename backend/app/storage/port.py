@@ -15,8 +15,11 @@ Unit-of-work rules:
   first takes an exclusive per-registration lock, held until the unit of
   work ends. All writes for one registration (poll, push) run inside it,
   which makes concurrent workers and replicas safe. Polls also take
-  :meth:`CatalogStore.lock_published`, because a UUID is unique across
-  registrations.
+  :meth:`CatalogStore.lock_published` for their namespace, because a
+  UUID is unique across the registrations of a namespace.
+- An ADR is identified by :class:`~app.domain.identity.AdrId`
+  (namespace and UUID); every method that addresses an ADR takes one.
+  The same UUID in another namespace is another ADR.
 - Conflicts are reported with domain errors from :mod:`app.errors`
   (:class:`~app.errors.DecisionExistsError`,
   :class:`~app.errors.CandidateExistsError`,

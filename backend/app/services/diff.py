@@ -1,5 +1,7 @@
 """
-Unified diff between stored snapshots (``GET /api/v1/records/{id}/diff``).
+Unified diff between stored snapshots.
+
+Served at ``GET /api/v1/ns/{namespace}/records/{adr_uuid}/diff``.
 
 The diff compares the exact canonical snapshots in the ``revision``
 store (never Git history). Defaults:
@@ -12,10 +14,10 @@ store (never Git history). Defaults:
 - ``to``: the record's current digest.
 
 Only digests related to the record may be requested: its current and
-previous digest, digests decided for its UUID, and the current
-digests of the other rows of its ADR. Any other digest is answered with
-404 ``unknown_revision``, so the endpoint cannot be used to read
-arbitrary snapshots.
+previous digest, digests decided for its ADR (namespace and UUID),
+and the current digests of the other rows of its ADR. Any other digest
+is answered with 404 ``unknown_revision``, so the endpoint cannot be
+used to read arbitrary snapshots.
 
 Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 :func:`diff_record`, :func:`short_digest`.
@@ -23,6 +25,7 @@ Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 
 import datetime
 import difflib
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -57,6 +60,8 @@ class RecordDiff:
     """
     A unified diff between two snapshots of one ADR.
 
+    :param namespace: Namespace of the ADR.
+    :param adr_uuid: UUID of the ADR.
     :param base: The ``from`` side, ``None`` without a prior revision.
     :param target: The ``to`` side.
     :param reason: ``no_prior_revision`` when there is no base.
@@ -67,6 +72,8 @@ class RecordDiff:
     :param lines_removed: Number of removed lines.
     """
 
+    namespace: str
+    adr_uuid: uuid.UUID
     base: DiffEndpoint | None
     target: DiffEndpoint
     reason: str | None
@@ -190,6 +197,66 @@ def _unified(
     return text, added, removed
 
 
+def _require_related(allowed: set[str], *digests: str | None) -> None:
+    """
+    Refuse requested digests unrelated to the record.
+
+    :param allowed: Digests the record's diff may reference.
+    :param digests: Requested digests (``None`` = default).
+    :raises NotFoundError: ``unknown_revision``.
+    """
+    for digest in digests:
+        if digest is not None and digest not in allowed:
+            raise NotFoundError(
+                "this revision is not related to the record",
+                code="unknown_revision",
+                hint="use a digest from the record's history",
+            )
+
+
+def _diff(
+    record: StoredRecord,
+    base: DiffEndpoint | None,
+    target: DiffEndpoint,
+    old: str | None,
+    new: str,
+) -> RecordDiff:
+    """
+    Build the diff of the record's two snapshots.
+
+    :param record: The viewed record.
+    :param base: The ``from`` side, ``None`` without a prior revision.
+    :param target: The ``to`` side.
+    :param old: Base snapshot text, ``None`` without a base.
+    :param new: Target snapshot text.
+    :returns: The diff.
+    """
+    if base is None or old is None:
+        return RecordDiff(
+            namespace=record.namespace,
+            adr_uuid=record.adr_uuid,
+            base=None,
+            target=target,
+            reason="no_prior_revision",
+            unified_diff="",
+            identical=False,
+            lines_added=0,
+            lines_removed=0,
+        )
+    text, added, removed = _unified(base, target, old, new)
+    return RecordDiff(
+        namespace=record.namespace,
+        adr_uuid=record.adr_uuid,
+        base=base,
+        target=target,
+        reason=None,
+        unified_diff=text,
+        identical=old == new,
+        lines_added=added,
+        lines_removed=removed,
+    )
+
+
 def diff_record(
     store: CatalogStore,
     address: RecordAddress,
@@ -201,49 +268,26 @@ def diff_record(
     Diff two snapshots of an ADR.
 
     :param store: Store of the caller's unit of work.
-    :param address: The record row: ADR UUID and optional candidate ref.
+    :param address: The record row: ADR (namespace and UUID) and
+        optional candidate ref.
     :param from_digest: Base digest; default per the module docstring.
     :param to_digest: Target digest; default the current digest.
     :returns: The diff.
-    :raises NotFoundError: ``record_not_found`` or ``unknown_revision``.
+    :raises NotFoundError: ``record_not_found`` (also for an unknown
+        namespace) or ``unknown_revision``.
     """
     record = find_record(store, address)
     if record is None:
         raise NotFoundError(
-            f"record {address.adr_uuid} not found", code="record_not_found"
+            f"record {address.adr} not found", code="record_not_found"
         )
-    events = store.list_decisions(record.adr_uuid)
-    siblings = store.list_records(record.adr_uuid)
-    allowed = _allowed(record, events, siblings)
-    for digest in (from_digest, to_digest):
-        if digest is not None and digest not in allowed:
-            raise NotFoundError(
-                "this revision is not related to the record",
-                code="unknown_revision",
-                hint="use a digest from the record's history",
-            )
+    events = store.list_decisions(record.id)
+    siblings = store.list_records(record.id)
+    _require_related(_allowed(record, events, siblings), from_digest, to_digest)
     target = _endpoint(record, events, to_digest or record.digest)
     base_digest = from_digest or _default_base(record, events)
     new = _content(store, target.digest)
     if base_digest is None:
-        return RecordDiff(
-            base=None,
-            target=target,
-            reason="no_prior_revision",
-            unified_diff="",
-            identical=False,
-            lines_added=0,
-            lines_removed=0,
-        )
+        return _diff(record, None, target, None, new)
     base = _endpoint(record, events, base_digest)
-    old = _content(store, base.digest)
-    text, added, removed = _unified(base, target, old, new)
-    return RecordDiff(
-        base=base,
-        target=target,
-        reason=None,
-        unified_diff=text,
-        identical=old == new,
-        lines_added=added,
-        lines_removed=removed,
-    )
+    return _diff(record, base, target, _content(store, base.digest), new)

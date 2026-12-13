@@ -5,15 +5,20 @@ Same rules as :mod:`app.services.search` (a
 :class:`~app.storage.port.CatalogStore` inside the caller's unit of
 work, plain dataclasses out, no FastAPI, no source adapter).
 
+The facets list the namespaces (with the configured title) and, per
+namespace, its sources and their projects, so the search UI can offer
+a namespace filter next to the source and project filters.
+
 Public API: :class:`SourceSummary`, :class:`FacetProject`,
-:class:`FacetSource`, :class:`CatalogFacets`, :func:`is_stale`,
+:class:`FacetSource`, :class:`FacetNamespace`, :class:`CatalogFacets`,
+:func:`is_stale`,
 :func:`config_error_code`,
 :func:`list_sources`, :func:`get_facets`.
 """
 
 import datetime
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from app.catalog_config import SourceRegistration
@@ -28,6 +33,7 @@ from app.storage.port import (
 
 __all__ = [
     "CatalogFacets",
+    "FacetNamespace",
     "FacetProject",
     "FacetSource",
     "SourceSummary",
@@ -197,14 +203,32 @@ class FacetSource:
     """
     One source's projects, for the filter select.
 
+    :param namespace: Namespace of the registration.
     :param source_id: Registration id.
     :param count: Total rows across the source's projects.
     :param projects: Projects of this source, with their counts.
     """
 
+    namespace: str
     source_id: str
     count: int
     projects: tuple[FacetProject, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FacetNamespace:
+    """
+    One namespace, for the namespace filter select.
+
+    :param id: Namespace id.
+    :param title: Configured title; the id for a namespace no longer
+        in the configuration.
+    :param count: Total rows across the namespace's sources.
+    """
+
+    id: str
+    title: str
+    count: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -212,32 +236,44 @@ class CatalogFacets:
     """
     Filter options for the search UI.
 
-    :param sources: Sources with their projects and counts.
+    :param namespaces: Namespaces with their counts.
+    :param sources: Sources with their namespace, projects and counts.
     """
 
+    namespaces: tuple[FacetNamespace, ...]
     sources: tuple[FacetSource, ...]
 
 
-def get_facets(store: CatalogStore) -> CatalogFacets:
+def get_facets(store: CatalogStore, titles: Mapping[str, str]) -> CatalogFacets:
     """
-    Build the source/project filter options with record counts.
+    Build the namespace/source/project filter options with counts.
 
     :param store: Store of the caller's unit of work.
-    :returns: The facets, sources ordered as
+    :param titles: Configured namespace titles by id.
+    :returns: The facets, namespaces and sources ordered as
         :meth:`~app.storage.port.CatalogStore.list_facets` returns them.
     """
-    by_source: dict[str, list[FacetProject]] = defaultdict(list)
+    by_source: dict[tuple[str, str], list[FacetProject]] = defaultdict(list)
     for entry in store.list_facets():
-        by_source[entry.source_id].append(
+        by_source[entry.namespace, entry.source_id].append(
             FacetProject(project=entry.project, count=entry.count)
         )
-    return CatalogFacets(
-        sources=tuple(
-            FacetSource(
-                source_id=source_id,
-                count=sum(project.count for project in projects),
-                projects=tuple(projects),
-            )
-            for source_id, projects in by_source.items()
+    sources = tuple(
+        FacetSource(
+            namespace=namespace,
+            source_id=source_id,
+            count=sum(project.count for project in projects),
+            projects=tuple(projects),
         )
+        for (namespace, source_id), projects in by_source.items()
+    )
+    counts: dict[str, int] = defaultdict(int)
+    for source in sources:
+        counts[source.namespace] += source.count
+    return CatalogFacets(
+        namespaces=tuple(
+            FacetNamespace(id=ns, title=titles.get(ns, ns), count=count)
+            for ns, count in counts.items()
+        ),
+        sources=sources,
     )

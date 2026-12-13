@@ -50,9 +50,20 @@ class FacetSourceOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     source_id: str
     count: int
     projects: list[FacetProjectOut]
+
+
+class FacetNamespaceOut(BaseModel):
+    """One namespace with its record count, for the filter select."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    count: int
 
 
 class FacetsOut(BaseModel):
@@ -60,4 +71,5 @@ class FacetsOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespaces: list[FacetNamespaceOut]
     sources: list[FacetSourceOut]

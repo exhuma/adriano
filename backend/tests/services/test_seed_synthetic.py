@@ -11,7 +11,7 @@ from app.cli import main
 from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import parse_record
+from app.domain.records import ParsedRecord, parse_record
 from app.services.seed_synthetic import (
     SeedConfig,
     looks_like_dev_database,
@@ -19,6 +19,7 @@ from app.services.seed_synthetic import (
     seed_catalog,
 )
 from app.services.seed_synthetic_gen import (
+    GeneratedPublished,
     generate_candidates,
     generate_decisions,
     generate_published,
@@ -43,6 +44,21 @@ rbac: {roles: {admin: [read, operate]}}
 """
 
 _TODAY = datetime.date(2026, 10, 19)
+_NAMESPACE = "test"
+
+
+def _parse(doc: GeneratedPublished) -> ParsedRecord:
+    """
+    Parse a generated document in the test namespace.
+
+    :param doc: The generated document.
+    :returns: The parsed record.
+    """
+    return parse_record(
+        doc.content,
+        filename=doc.path.rsplit("/", 1)[-1],
+        namespace=_NAMESPACE,
+    )
 
 
 def _catalog(source_id: str = "central") -> CatalogConfig:
@@ -99,10 +115,7 @@ def test_generate_published_different_seed_differs() -> None:
 def test_generated_documents_are_mostly_valid() -> None:
     """Ensure most generated documents parse without validation errors."""
     docs = generate_published(records=200, projects=10, seed=3, today=_TODAY)
-    parsed = [
-        parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1])
-        for doc in docs
-    ]
+    parsed = [_parse(doc) for doc in docs]
     error_count = sum(
         1
         for record in parsed
@@ -125,9 +138,7 @@ def test_generated_errata_parse_with_content_and_no_format_issues() -> None:
     errata = [
         record
         for doc in docs
-        for record in (
-            parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1]),
-        )
+        for record in (_parse(doc),)
         if record.erratum is not None
     ]
     assert errata, "the seed must generate at least one erratum"
@@ -147,11 +158,12 @@ def test_link_targets_exist_among_earlier_records() -> None:
     docs = generate_published(records=300, projects=15, seed=11, today=_TODAY)
     seen: set = set()
     for doc in docs:
-        record = parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1])
+        record = _parse(doc)
         for target in record.links.updates + record.links.obsoletes:
-            assert target in seen, "link target must be an earlier record"
+            assert target.uuid in seen, "link target must be an earlier record"
+            assert target.namespace == _NAMESPACE
         if record.links.corrects is not None:
-            assert record.links.corrects in seen
+            assert record.links.corrects.uuid in seen
         if doc.adr_uuid is not None:
             seen.add(doc.adr_uuid)
 

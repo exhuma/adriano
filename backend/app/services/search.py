@@ -24,22 +24,24 @@ when a non-blank query is set, otherwise ``title``; an explicit
 rank to order by). ``recent`` orders by ``record.updated_at``, which
 moves only when the content digest changes (``last_seen_at`` is the
 poll heartbeat), newest first. Every order ends with title and the
-row key (UUID, state, ref), so pages are stable.
+row key (namespace, UUID, state, ref), so pages are stable.
 
 **One hit per ADR.** A hit is the row the catalog shows for the ADR:
 its published row, else its most recently updated candidate (see
-:mod:`app.storage.postgres.search`). ``adr_uuid`` addresses the ADR
-(``/records/{uuid}``); ``kind`` and ``ref`` say which row the hit
-is. The ``state`` filter selects the row kind instead (``candidate``:
-the newest candidate of every ADR). The query and the other filters
-apply to that one row.
+:mod:`app.storage.postgres.search`). ``namespace`` and ``adr_uuid``
+address the ADR (``/ns/{namespace}/records/{uuid}``); ``kind`` and
+``ref`` say which row the hit is. The ``state`` filter selects the row
+kind instead (``candidate``: the newest candidate of every ADR). The
+query and the other filters apply to that one row; the ``namespaces``
+filter restricts the hits to the given namespaces.
 
 **Erratum target titles.** An erratum hit carries the title of the
 decision it corrects (``erratum_for_title``). The targets of all
 erratum hits of the page are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.published_titles`) and resolve
 like the detail page's ``erratum_for``: the published ADR with that
-UUID; a missing or self-targeting link simply yields no title.
+namespace and UUID; a missing or self-targeting link simply yields no
+title.
 Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
@@ -56,6 +58,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.approval import ApprovalStateCode, Policy
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, Severity
 from app.domain.values import RecordKind
 from app.services.approval_view import is_approvable
@@ -136,8 +139,9 @@ class CatalogSearchItem:
     """
     One search result row.
 
-    :param adr_uuid: The ADR's UUID (with :attr:`kind` and :attr:`ref`,
-        the row key).
+    :param namespace: The ADR's namespace.
+    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+        :attr:`kind` and :attr:`ref`, the row key).
     :param title: Display title.
     :param source_id: Registration id.
     :param project: Project path.
@@ -154,6 +158,7 @@ class CatalogSearchItem:
         decision it corrects, when that resolves.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -201,13 +206,13 @@ def _issue_counts(issues: Iterable[Issue]) -> IssueCounts:
 
 def _target_titles(
     store: CatalogStore, items: Sequence[SearchItem]
-) -> dict[uuid.UUID, str]:
+) -> dict[AdrId, str]:
     """
     Resolve the corrected decision's title of every erratum hit.
 
     :param store: Store of the caller's unit of work.
     :param items: Hits of one page.
-    :returns: Title by target UUID, for targets that resolve.
+    :returns: Title by target ADR, for targets that resolve.
     """
     targets = {
         item.corrects
@@ -217,20 +222,18 @@ def _target_titles(
     return store.published_titles(targets)
 
 
-def _erratum_title(
-    item: SearchItem, titles: dict[uuid.UUID, str]
-) -> str | None:
+def _erratum_title(item: SearchItem, titles: dict[AdrId, str]) -> str | None:
     """
     Pick the corrected record's title of an erratum hit.
 
     :param item: The hit.
-    :param titles: Titles by target UUID (:func:`_target_titles`).
+    :param titles: Titles by target ADR (:func:`_target_titles`).
     :returns: The title, or ``None`` for a decision, a missing target or
         an erratum targeting itself.
     """
     if item.record_kind is not RecordKind.ERRATUM or item.corrects is None:
         return None
-    if item.corrects == item.adr_uuid:
+    if item.corrects == item.id:
         return None
     return titles.get(item.corrects)
 
@@ -246,6 +249,7 @@ def _search_item(
     :returns: The search result row.
     """
     return CatalogSearchItem(
+        namespace=item.namespace,
         adr_uuid=item.adr_uuid,
         title=item.title,
         source_id=item.source_id,

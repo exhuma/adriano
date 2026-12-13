@@ -355,7 +355,7 @@ def first_seen(
     """
     entry = tokens(provider)[(project, path)]
     with provider.unit_of_work() as store:
-        record = store.get_published(entry.adr_uuid)
+        record = store.get_published(entry.id)
     assert record is not None
     return record.first_seen_at
 

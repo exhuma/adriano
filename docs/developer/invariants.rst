@@ -156,8 +156,8 @@ The not-indexed list is cleared only by intake
 Approval and audit
 ------------------
 
-At most one decision per UUID and digest
-   ``uq_decision_event_uuid_digest``;
+At most one decision per namespace, UUID and digest
+   ``uq_decision_event_ns_uuid_digest``;
    the insert uses ``ON CONFLICT DO NOTHING`` and a lost race becomes
    ``DecisionExistsError`` and HTTP 409 ``already_decided``.
 

@@ -155,7 +155,7 @@ Moves
 Recording a decision
 --------------------
 
-``POST /api/v1/records/{uuid}/decisions`` with
+``POST /api/v1/ns/{namespace}/records/{uuid}/decisions`` with
 ``{action, comment?, expected_digest?}``
 (``comment`` up to 2,000 characters).
 :py:obj:`app.services.decisions.decision_blocker` checks, in order,
@@ -179,7 +179,7 @@ and reason:
    else 409 ``already_decided``.
 
 The event is appended with ``ON CONFLICT DO NOTHING`` against
-``uq_decision_event_uuid_digest``, so two concurrent decisions on
+``uq_decision_event_ns_uuid_digest``, so two concurrent decisions on
 one digest produce exactly one event and one 409.
 The server sets the event id and ``created_at``;
 the event also stores the actor's ``issuer``, ``subject``,
@@ -209,7 +209,8 @@ This is a documented limit of the policy, not a security guarantee.
 Diffs
 -----
 
-``GET /api/v1/records/{uuid}/diff`` (:mod:`app.services.diff`) is a unified
+``GET /api/v1/ns/{namespace}/records/{uuid}/diff``
+(:mod:`app.services.diff`) is a unified
 diff between two stored revisions, labelled with both digests.
 The default base is the identity's last decided revision other than the
 current one (latest acceptance, else latest rejection,

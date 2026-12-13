@@ -5,36 +5,58 @@ Queries that serve views rather than single-row access: the published
 rows that can affect one record's relationships, and the facet counts
 for the filter UI.
 
+Links are stored fully qualified (``<namespace>:<uuid>``, see
+:meth:`app.domain.values.Links.to_dict`), so an inbound link is found by
+the viewed record's qualified identity and never matches the same UUID
+in another namespace.
+
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """
 
-import uuid
 from collections.abc import Collection
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import RowMapping, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
+from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
 from app.domain.values import Links, RecordKind
 from app.storage.port import FacetEntry
-from app.storage.postgres.records import PUBLISHED, RECORD
+from app.storage.postgres.records import PUBLISHED, RECORD, is_adr
+
+_SUMMARY_COLUMNS = ("namespace", "adr_uuid", "links", "record_kind", "draft")
+
+
+def _summary(row: RowMapping) -> RecordSummary:
+    """
+    Build the relationship summary of one published row.
+
+    :param row: Row with the :data:`_SUMMARY_COLUMNS`.
+    :returns: The summary; bare link targets resolve to its namespace.
+    """
+    return RecordSummary(
+        adr_id=AdrId(row["namespace"], row["adr_uuid"]),
+        links=Links.from_dict(row["links"], namespace=row["namespace"]),
+        record_kind=RecordKind(row["record_kind"]),
+        draft=row["draft"],
+    )
 
 
 def list_relationship_candidates(
     session: Session,
-    self_uuid: uuid.UUID,
-    link_targets: Collection[uuid.UUID],
+    self_id: AdrId,
+    link_targets: Collection[AdrId],
 ) -> list[RecordSummary]:
     """
     List the published rows that can affect one record's relationships.
 
     Instead of every published row, this returns only the rows that
     :class:`~app.domain.relationships.RelationshipIndex` could use for
-    *self_uuid*'s view:
+    *self_id*'s view:
 
-    - rows whose UUID is one of *link_targets* (the record's own
+    - rows whose identity is one of *link_targets* (the record's own
       outbound links);
-    - rows that link to *self_uuid* via ``updates``, ``obsoletes`` or
+    - rows that link to *self_id* via ``updates``, ``obsoletes`` or
       ``corrects`` (inbound links and errata).
 
     The record's own published row is not returned: the caller adds the
@@ -44,63 +66,57 @@ def list_relationship_candidates(
     ``docs/developer/performance.rst``).
 
     :param session: Unit-of-work session.
-    :param self_uuid: The viewed record's own UUID.
-    :param link_targets: UUIDs the viewed record's own ``updates``,
-        ``obsoletes`` and ``corrects`` links target.
-    :returns: One summary per matching published ADR, ordered by UUID.
+    :param self_id: The viewed record's own identity.
+    :param link_targets: Targets of the viewed record's own
+        ``updates``, ``obsoletes`` and ``corrects`` links.
+    :returns: One summary per matching published ADR, ordered by
+        namespace and UUID.
     """
-    target = str(self_uuid)
+    target = str(self_id)
+    targets = [(adr.namespace, adr.uuid) for adr in link_targets]
+    key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
     stmt = (
-        select(
-            RECORD.c.adr_uuid,
-            RECORD.c.links,
-            RECORD.c.record_kind,
-            RECORD.c.draft,
-        )
+        select(*(RECORD.c[name] for name in _SUMMARY_COLUMNS))
         .where(
             PUBLISHED,
-            RECORD.c.adr_uuid != self_uuid,
+            ~is_adr(self_id),
             or_(
-                RECORD.c.adr_uuid.in_(list(link_targets)),
+                key.in_(targets),
                 RECORD.c.links["updates"].op("?")(target),
                 RECORD.c.links["obsoletes"].op("?")(target),
                 RECORD.c.links["corrects"].astext == target,
             ),
         )
-        .order_by(RECORD.c.adr_uuid)
+        .order_by(RECORD.c.namespace, RECORD.c.adr_uuid)
     )
-    return [
-        RecordSummary(
-            adr_uuid=row["adr_uuid"],
-            links=Links.from_dict(row["links"]),
-            record_kind=RecordKind(row["record_kind"]),
-            draft=row["draft"],
-        )
-        for row in session.execute(stmt).mappings()
-    ]
+    return [_summary(row) for row in session.execute(stmt).mappings()]
 
 
 def list_facets(session: Session) -> list[FacetEntry]:
     """
-    Count decision UUIDs per ``(source_id, project)``, for filter UIs.
+    Count decision ADRs per namespace, source and project, for filter UIs.
 
-    Errata are not counted, matching the default search.
+    A registration belongs to one namespace, so counting distinct UUIDs
+    per group counts distinct ADRs. Errata are not counted, matching
+    the default search.
 
     :param session: Unit-of-work session.
-    :returns: One entry per pair, ordered by source id then project.
+    :returns: One entry per group, ordered by namespace, source id and
+        project.
     """
+    group = (RECORD.c.namespace, RECORD.c.source_id, RECORD.c.project)
     stmt = (
         select(
-            RECORD.c.source_id,
-            RECORD.c.project,
+            *group,
             func.count(RECORD.c.adr_uuid.distinct()).label("count"),
         )
         .where(RECORD.c.record_kind == RecordKind.DECISION.value)
-        .group_by(RECORD.c.source_id, RECORD.c.project)
-        .order_by(RECORD.c.source_id, RECORD.c.project)
+        .group_by(*group)
+        .order_by(*group)
     )
     return [
         FacetEntry(
+            namespace=row["namespace"],
             source_id=row["source_id"],
             project=row["project"],
             count=row["count"],

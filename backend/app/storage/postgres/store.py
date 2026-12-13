@@ -18,9 +18,10 @@ Registration locks use ``pg_advisory_xact_lock(namespace,
 hashtext(source_id))``: the lock lives exactly as long as the
 transaction, so it is released by commit or rollback and works across
 processes and replicas. :meth:`PostgresCatalogStore.lock_published`
-takes the same kind of lock on the fixed key :data:`PUBLISHED_LOCK`.
+takes the same kind of lock per namespace,
+``pg_advisory_xact_lock(PUBLISHED_LOCK_NAMESPACE, hashtext(namespace))``.
 
-Public API: :data:`LOCK_NAMESPACE`, :data:`PUBLISHED_LOCK`,
+Public API: :data:`LOCK_NAMESPACE`, :data:`PUBLISHED_LOCK_NAMESPACE`,
 :class:`PostgresCatalogStore`, :class:`PostgresStoreProvider`.
 """
 
@@ -34,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.approval import Policy
 from app.domain.frontmatter import JsonValue
+from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
 from app.storage.port import (
     ChangeTokenEntry,
@@ -77,10 +79,11 @@ from app.storage.postgres import registrations as registration_sql
 #: apart from any other advisory lock users of the database.
 LOCK_NAMESPACE = 0x4144_5201
 
-#: Second key of the catalog-wide published-rows lock. Registration
-#: locks use ``hashtext(source_id)``, which may collide with it; that
-#: only makes two locks wait for each other, never wrong.
-PUBLISHED_LOCK = 0
+#: First key of the per-namespace published-rows locks. A key space of
+#: its own keeps them from colliding with registration locks, which a
+#: poll holds while it takes one of these. Two namespaces whose
+#: ``hashtext`` collides only wait for each other, never wrong.
+PUBLISHED_LOCK_NAMESPACE = 0x4144_5202
 
 
 class PostgresCatalogStore:
@@ -145,10 +148,14 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.get_revision`."""
         return records.get_revision(self._session, digest)
 
-    def lock_published(self) -> None:
+    def lock_published(self, namespace: str) -> None:
         """See :meth:`app.storage.port.CatalogStore.lock_published`."""
         self._session.execute(
-            select(func.pg_advisory_xact_lock(LOCK_NAMESPACE, PUBLISHED_LOCK))
+            select(
+                func.pg_advisory_xact_lock(
+                    PUBLISHED_LOCK_NAMESPACE, func.hashtext(namespace)
+                )
+            )
         )
 
     def upsert_published(self, record: RecordWrite) -> UpsertResult:
@@ -167,23 +174,21 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.create_candidate`."""
         return records.create_candidate(self._session, record)
 
-    def get_published(self, adr_uuid: uuid.UUID) -> StoredRecord | None:
+    def get_published(self, adr: AdrId) -> StoredRecord | None:
         """See :meth:`app.storage.port.CatalogStore.get_published`."""
         return records.get_record(
-            self._session, adr_uuid, RecordState.PUBLISHED, None
+            self._session, adr, RecordState.PUBLISHED, None
         )
 
-    def get_candidate(
-        self, adr_uuid: uuid.UUID, ref: str
-    ) -> StoredRecord | None:
+    def get_candidate(self, adr: AdrId, ref: str) -> StoredRecord | None:
         """See :meth:`app.storage.port.CatalogStore.get_candidate`."""
         return records.get_record(
-            self._session, adr_uuid, RecordState.CANDIDATE, ref
+            self._session, adr, RecordState.CANDIDATE, ref
         )
 
-    def list_records(self, adr_uuid: uuid.UUID) -> list[StoredRecord]:
+    def list_records(self, adr: AdrId) -> list[StoredRecord]:
         """See :meth:`app.storage.port.CatalogStore.list_records`."""
-        return records.list_records(self._session, adr_uuid)
+        return records.list_records(self._session, adr)
 
     def list_change_tokens(
         self, source_id: str, project: str | None = None
@@ -192,10 +197,12 @@ class PostgresCatalogStore:
         return record_sync.list_change_tokens(self._session, source_id, project)
 
     def list_published_entries(
-        self, uuids: Collection[uuid.UUID]
+        self, namespace: str, uuids: Collection[uuid.UUID]
     ) -> list[ChangeTokenEntry]:
         """See :meth:`.CatalogStore.list_published_entries`."""
-        return record_sync.list_published_entries(self._session, uuids)
+        return record_sync.list_published_entries(
+            self._session, namespace, uuids
+        )
 
     def set_change_token(
         self, entry: ChangeTokenEntry, change_token: str | None
@@ -208,22 +215,20 @@ class PostgresCatalogStore:
         return record_sync.delete_published(self._session, entries)
 
     def list_relationship_candidates(
-        self, self_uuid: uuid.UUID, link_targets: Collection[uuid.UUID]
+        self, self_id: AdrId, link_targets: Collection[AdrId]
     ) -> list[RecordSummary]:
         """See :meth:`.CatalogStore.list_relationship_candidates`."""
         return record_listings.list_relationship_candidates(
-            self._session, self_uuid, link_targets
+            self._session, self_id, link_targets
         )
 
-    def list_errata_for(self, target_uuid: uuid.UUID) -> list[ErratumRow]:
+    def list_errata_for(self, target: AdrId) -> list[ErratumRow]:
         """See :meth:`app.storage.port.CatalogStore.list_errata_for`."""
-        return errata.list_errata_for(self._session, target_uuid)
+        return errata.list_errata_for(self._session, target)
 
-    def published_titles(
-        self, uuids: Collection[uuid.UUID]
-    ) -> dict[uuid.UUID, str]:
+    def published_titles(self, ids: Collection[AdrId]) -> dict[AdrId, str]:
         """See :meth:`app.storage.port.CatalogStore.published_titles`."""
-        return errata.published_titles(self._session, uuids)
+        return errata.published_titles(self._session, ids)
 
     def list_facets(self) -> list[FacetEntry]:
         """See :meth:`app.storage.port.CatalogStore.list_facets`."""
@@ -248,15 +253,13 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.append_decision`."""
         return events.append_decision(self._session, decision)
 
-    def list_decisions(self, adr_uuid: uuid.UUID) -> list[DecisionEvent]:
+    def list_decisions(self, adr: AdrId) -> list[DecisionEvent]:
         """See :meth:`app.storage.port.CatalogStore.list_decisions`."""
-        return events.list_decisions(self._session, adr_uuid)
+        return events.list_decisions(self._session, adr)
 
-    def list_decisions_for(
-        self, uuids: Collection[uuid.UUID]
-    ) -> list[DecisionEvent]:
+    def list_decisions_for(self, ids: Collection[AdrId]) -> list[DecisionEvent]:
         """See :meth:`.CatalogStore.list_decisions_for`."""
-        return events.list_decisions_for(self._session, uuids)
+        return events.list_decisions_for(self._session, ids)
 
     def put_not_indexed(self, entry: NotIndexedWrite) -> None:
         """See :meth:`app.storage.port.CatalogStore.put_not_indexed`."""

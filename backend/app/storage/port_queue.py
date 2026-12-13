@@ -53,7 +53,7 @@ class NotIndexedStore(Protocol):
         """
         List one page of not-indexed entries, newest first.
 
-        :param filters: Filters.
+        :param filters: Filters, including the namespace filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
         :returns: The page, ordered by ``last_seen_at`` descending, then

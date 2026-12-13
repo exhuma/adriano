@@ -22,6 +22,10 @@ relationships: on an erratum they are validated, then dropped with the
 names another erratum needs the target's kind and is checked at read
 time (``erratum_target_is_erratum``).
 
+``updates``, ``obsoletes`` and ``erratum-for`` name UUIDs of the
+record's own namespace: :func:`parse_fields` turns them into
+:class:`~app.domain.identity.AdrId` targets in that namespace.
+
 ``draft`` marks a decision or an erratum as a draft. Only a YAML
 boolean is accepted; any other value yields ``bad_field_type`` and the
 record is treated as a draft (fail closed), so a typo never makes a
@@ -43,6 +47,7 @@ from dataclasses import dataclass
 from app.domain import fields as fv
 from app.domain import validation_errata as ve
 from app.domain.errata import ErratumHeader
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error, warning
 from app.domain.values import Links
 
@@ -191,6 +196,17 @@ def _obsoletes(
     return obsoletes + tuple(t for t in legacy if t not in obsoletes)
 
 
+def _own(namespace: str, uuids: tuple[uuid.UUID, ...]) -> tuple[AdrId, ...]:
+    """
+    Qualify link targets authored as bare UUIDs.
+
+    :param namespace: Namespace of the linking record.
+    :param uuids: The authored target UUIDs.
+    :returns: The targets in *namespace*.
+    """
+    return tuple(AdrId(namespace, target) for target in uuids)
+
+
 def _signoff(
     data: Mapping[str, object], issues: list[Issue]
 ) -> tuple[str, ...]:
@@ -250,13 +266,18 @@ def _unknown_fields(
 
 
 def parse_fields(
-    data: Mapping[str, object], inferred: datetime.date | None
+    data: Mapping[str, object],
+    inferred: datetime.date | None,
+    *,
+    namespace: str,
 ) -> FieldValues:
     """
     Validate all known frontmatter fields.
 
     :param data: Frontmatter fields.
     :param inferred: Date from the filename.
+    :param namespace: Namespace of the record; link targets resolve
+        into it.
     :returns: The validated values and issues.
     """
     issues: list[Issue] = []
@@ -276,9 +297,11 @@ def parse_fields(
         corrects = None
     ve.legacy_erratum(data, issues)
     links = Links(
-        updates=fv.parse_uuid_list_field(data, "updates", issues),
-        obsoletes=_obsoletes(data, issues),
-        corrects=corrects,
+        updates=_own(
+            namespace, fv.parse_uuid_list_field(data, "updates", issues)
+        ),
+        obsoletes=_own(namespace, _obsoletes(data, issues)),
+        corrects=None if corrects is None else AdrId(namespace, corrects),
     )
     if is_erratum:
         links = ve.erratum_links(links, issues)

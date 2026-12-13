@@ -1,11 +1,12 @@
 """
 Relationship resolution across a set of record summaries.
 
-Outbound links are authored by UUID, and a UUID identifies exactly one
-ADR across every registration and project. A link from record *S* to
-UUID *U* therefore resolves when the set holds a summary for *U*; an
-unknown UUID yields ``missing_target``. A record never resolves a link
-to itself.
+Every summary, link target and inbound link is keyed by
+:class:`~app.domain.identity.AdrId`, the namespace and UUID of an ADR.
+A link from record *S* to target *T* resolves when the set holds a
+summary for *T*; an unknown target yields ``missing_target``. A record
+never resolves a link to itself. The same UUID in another namespace is
+another ADR, so a link never resolves across namespaces by accident.
 
 The caller passes one summary per ADR: normally its published row,
 and, for the record being viewed, the row actually shown (which may be
@@ -29,12 +30,12 @@ Public API: :class:`DisplayStatus`, :class:`InboundType`,
 :func:`resolve_relationships`.
 """
 
-import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, warning
 from app.domain.values import Links, LinkType, RecordKind
 
@@ -65,13 +66,13 @@ class RecordSummary:
     """
     The relationship-relevant facts about one ADR.
 
-    :param adr_uuid: The ADR's UUID (its identity).
+    :param adr_id: The ADR's identity.
     :param links: Validated outbound links of the shown content.
     :param record_kind: Decision or erratum.
     :param draft: Whether the shown content is a draft.
     """
 
-    adr_uuid: uuid.UUID
+    adr_id: AdrId
     links: Links = Links()
     record_kind: RecordKind = RecordKind.DECISION
     draft: bool = False
@@ -83,12 +84,12 @@ class ResolvedLink:
     One outbound link and whether it resolved.
 
     :param link_type: The authored relationship.
-    :param target_uuid: The authored target UUID.
+    :param target: The authored target.
     :param resolved: Whether the target is in the catalog.
     """
 
     link_type: LinkType
-    target_uuid: uuid.UUID
+    target: AdrId
     resolved: bool
 
 
@@ -98,13 +99,13 @@ class InboundLink:
     A link from another record to this one.
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
-    :param source_uuid: UUID of the linking record.
+    :param source: Identity of the linking record.
     :param dormant: Whether the linking record is a draft, so the link
         has no effect yet.
     """
 
     link_type: InboundType
-    source_uuid: uuid.UUID
+    source: AdrId
     dormant: bool = False
 
 
@@ -113,32 +114,30 @@ class RelationshipView:
     """
     All relationship facts for one record.
 
-    :param adr_uuid: UUID of the record.
+    :param adr_id: Identity of the record.
     :param outbound: Resolved outbound links in authored order.
     :param inbound: Inbound ``updated_by`` / ``obsoleted_by`` links.
-    :param errata: UUIDs of errata correcting this record.
+    :param errata: Identities of errata correcting this record.
     :param status: Derived display status.
     :param issues: ``missing_target`` issues for this record.
     """
 
-    adr_uuid: uuid.UUID
+    adr_id: AdrId
     outbound: tuple[ResolvedLink, ...]
     inbound: tuple[InboundLink, ...]
-    errata: tuple[uuid.UUID, ...]
+    errata: tuple[AdrId, ...]
     status: DisplayStatus
     issues: tuple[Issue, ...]
 
-    def inbound_uuids(self, link_type: InboundType) -> tuple[uuid.UUID, ...]:
+    def inbound_ids(self, link_type: InboundType) -> tuple[AdrId, ...]:
         """
-        List the UUIDs of inbound links of one type.
+        List the linking records of inbound links of one type.
 
         :param link_type: The inbound type to select.
-        :returns: Source UUIDs, e.g. the records obsoleting this one.
+        :returns: Source identities, e.g. the records obsoleting this one.
         """
         return tuple(
-            link.source_uuid
-            for link in self.inbound
-            if link.link_type is link_type
+            link.source for link in self.inbound if link.link_type is link_type
         )
 
     def first_link(self, link_type: LinkType) -> ResolvedLink | None:
@@ -154,19 +153,22 @@ class RelationshipView:
         )
 
 
-def _link_issue(link: ResolvedLink) -> Issue | None:
+def _link_issue(link: ResolvedLink, namespace: str) -> Issue | None:
     """
     Describe an unresolved outbound link.
 
     :param link: The resolved link.
+    :param namespace: Namespace of the linking record; a target in it
+        is named by its UUID alone, as it is authored.
     :returns: A warning, or ``None`` if the link resolved.
     """
     if link.resolved:
         return None
+    target = link.target
+    shown = target.uuid if target.namespace == namespace else target
     return warning(
         IssueCode.MISSING_TARGET,
-        f"`{link.link_type.value}` target {link.target_uuid} was not "
-        "found in the catalog",
+        f"`{link.link_type.value}` target {shown} was not found in the catalog",
     )
 
 
@@ -182,22 +184,22 @@ class RelationshipIndex:
         """
         Index summaries and resolve every outbound link once.
 
-        :param summaries: One summary per ADR UUID.
-        :raises ValueError: If two summaries share a UUID.
+        :param summaries: One summary per ADR.
+        :raises ValueError: If two summaries share an identity.
         """
-        self._records: dict[uuid.UUID, RecordSummary] = {}
+        self._records: dict[AdrId, RecordSummary] = {}
         for summary in summaries:
-            if summary.adr_uuid in self._records:
-                raise ValueError(f"duplicate summary for {summary.adr_uuid}")
-            self._records[summary.adr_uuid] = summary
-        self._reverse: dict[uuid.UUID, list[tuple[LinkType, uuid.UUID]]] = (
-            defaultdict(list)
+            if summary.adr_id in self._records:
+                raise ValueError(f"duplicate summary for {summary.adr_id}")
+            self._records[summary.adr_id] = summary
+        self._reverse: dict[AdrId, list[tuple[LinkType, AdrId]]] = defaultdict(
+            list
         )
         for summary in self._records.values():
             for link in self._outbound(summary):
                 if link.resolved:
-                    self._reverse[link.target_uuid].append(
-                        (link.link_type, summary.adr_uuid)
+                    self._reverse[link.target].append(
+                        (link.link_type, summary.adr_id)
                     )
 
     def _outbound(self, summary: RecordSummary) -> tuple[ResolvedLink, ...]:
@@ -211,21 +213,21 @@ class RelationshipIndex:
             ResolvedLink(
                 link_type,
                 target,
-                target != summary.adr_uuid and target in self._records,
+                target != summary.adr_id and target in self._records,
             )
             for link_type, target in summary.links.pairs()
         )
 
-    def view(self, adr_uuid: uuid.UUID) -> RelationshipView:
+    def view(self, adr_id: AdrId) -> RelationshipView:
         """
         Compute the relationship view of one record.
 
-        :param adr_uuid: UUID of the record.
+        :param adr_id: Identity of the record.
         :returns: Outbound, inbound, errata, status and issues.
-        :raises KeyError: If *adr_uuid* is not in the index.
+        :raises KeyError: If *adr_id* is not in the index.
         """
-        outbound = self._outbound(self._records[adr_uuid])
-        reverse = self._reverse.get(adr_uuid, [])
+        outbound = self._outbound(self._records[adr_id])
+        reverse = self._reverse.get(adr_id, [])
         inbound = tuple(
             InboundLink(
                 _INBOUND[link_type], source, self._records[source].draft
@@ -239,15 +241,14 @@ class RelationshipIndex:
             if link_type is LinkType.CORRECTS
             and self._records[source].record_kind is RecordKind.ERRATUM
         )
+        issues = (_link_issue(link, adr_id.namespace) for link in outbound)
         return RelationshipView(
-            adr_uuid=adr_uuid,
+            adr_id=adr_id,
             outbound=outbound,
             inbound=inbound,
             errata=errata,
             status=_status(inbound),
-            issues=tuple(
-                i for i in map(_link_issue, outbound) if i is not None
-            ),
+            issues=tuple(issue for issue in issues if issue is not None),
         )
 
 
@@ -267,7 +268,7 @@ def _status(inbound: tuple[InboundLink, ...]) -> DisplayStatus:
 
 
 def resolve_relationships(
-    summaries: Iterable[RecordSummary], adr_uuid: uuid.UUID
+    summaries: Iterable[RecordSummary], adr_id: AdrId
 ) -> RelationshipView:
     """
     Compute the relationship view of one record in a single call.
@@ -275,8 +276,8 @@ def resolve_relationships(
     Use :class:`RelationshipIndex` directly when viewing many records.
 
     :param summaries: All summaries to resolve against.
-    :param adr_uuid: UUID of the record of interest.
+    :param adr_id: Identity of the record of interest.
     :returns: The relationship view.
-    :raises KeyError: If *adr_uuid* is not among *summaries*.
+    :raises KeyError: If *adr_id* is not among *summaries*.
     """
-    return RelationshipIndex(summaries).view(adr_uuid)
+    return RelationshipIndex(summaries).view(adr_id)

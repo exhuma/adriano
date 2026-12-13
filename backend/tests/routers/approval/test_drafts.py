@@ -44,7 +44,7 @@ def _push_draft(client: TestClient) -> str:
 
 def _approval(client: TestClient, record_id: str) -> dict[str, object]:
     """Read the approval block of a record's detail."""
-    return client.get(f"/api/v1/records/{record_id}").json()["approval"]
+    return client.get(f"/api/v1/ns/test/records/{record_id}").json()["approval"]
 
 
 def test_draft_candidate_cannot_be_accepted(
@@ -173,7 +173,7 @@ def test_draft_errata_have_their_own_count(
     body = candidate(proposal, content=text, path="errata/proposal.md")
     assert push(client, body).status_code == 201
 
-    detail = client.get(f"/api/v1/records/{target}").json()
+    detail = client.get(f"/api/v1/ns/test/records/{target}").json()
 
     summary = detail["errata_summary"]
     assert (summary["total"], summary["reported"]) == (1, 1)
@@ -201,8 +201,8 @@ def test_draft_obsoletes_is_listed_without_effect(
             content=adr(replacement, extra=f"obsoletes: [{target}]\n{_DRAFT}"),
         )
 
-    detail = client.get(f"/api/v1/records/{target}").json()
-    draft = client.get(f"/api/v1/records/{replacement}").json()
+    detail = client.get(f"/api/v1/ns/test/records/{target}").json()
+    draft = client.get(f"/api/v1/ns/test/records/{replacement}").json()
 
     assert detail["status"] == "active"
     assert [
@@ -225,7 +225,7 @@ def test_removing_the_flag_gives_the_link_its_effect(
         seed(store, path=path, content=adr(replacement, extra=links + _DRAFT))
         seed(store, path=path, content=adr(replacement, extra=links))
 
-    detail = client.get(f"/api/v1/records/{target}").json()
+    detail = client.get(f"/api/v1/ns/test/records/{target}").json()
 
     assert detail["status"] == "obsoleted"
     assert detail["inbound_links"][0]["draft"] is False

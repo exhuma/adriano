@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
+from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
 from app.domain.values import Links
 from app.errors import CandidateExistsError
@@ -18,6 +19,8 @@ U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
 U3 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
 U4 = uuid.UUID("3b0c2f4e-1234-4abc-8def-0123456789ab")
+NS = "test"
+I1, I2, I3, I4 = (AdrId(NS, u) for u in (U1, U2, U3, U4))
 
 
 def test_revision_is_put_once(provider: PostgresStoreProvider) -> None:
@@ -41,7 +44,7 @@ def test_upsert_published_tracks_digest_changes(
         same = store.upsert_published(first)
         second = put_record(store, adr_uuid=U1, body="Changed body.")
         changed = store.upsert_published(second)
-        row = store.get_published(U1)
+        row = store.get_published(I1)
     assert created.created and not created.digest_changed
     assert not same.created and not same.digest_changed
     assert changed.digest_changed and not changed.moved
@@ -84,7 +87,7 @@ def test_move_keeps_first_seen_and_digest_history(
         first = put_record(store, adr_uuid=U1)
         store.upsert_published(first)
     with provider.unit_of_work() as store:
-        before = store.get_published(U1)
+        before = store.get_published(I1)
         store.upsert_published(
             put_record(
                 store,
@@ -95,7 +98,7 @@ def test_move_keeps_first_seen_and_digest_history(
                 body="Edited while moving.",
             )
         )
-        after = store.get_published(U1)
+        after = store.get_published(I1)
     assert before is not None and after is not None
     assert after.first_seen_at == before.first_seen_at
     assert after.previous_digest == first.digest
@@ -117,13 +120,13 @@ def test_record_round_trips_all_fields(
                 adr_uuid=U1,
                 issues=(error(IssueCode.BAD_DATE, "bad date"),),
             ),
-            links=Links(updates=(U2,)),
+            links=Links(updates=(I2,)),
             source_url="https://example.com/a.md",
             author="dev@example.com",
             draft=True,
         )
         store.upsert_published(write)
-        row = store.get_published(U1)
+        row = store.get_published(I1)
     assert row is not None
     for item in dataclasses.fields(write):
         assert getattr(row, item.name) == getattr(write, item.name)
@@ -144,10 +147,10 @@ def test_candidates_are_keyed_by_uuid_and_ref(
         store.upsert_candidate(
             put_record(store, adr_uuid=U1, ref="other", body="Alt.")
         )
-        rows = store.list_records(U1)
-        candidate = store.get_candidate(U1, "feature")
-        assert store.get_candidate(U1, "missing") is None
-        assert store.get_candidate(U2, "feature") is None
+        rows = store.list_records(I1)
+        candidate = store.get_candidate(I1, "feature")
+        assert store.get_candidate(I1, "missing") is None
+        assert store.get_candidate(I2, "feature") is None
     assert feature.created
     assert again.digest_changed and not again.created
     assert [(row.kind, row.ref) for row in rows] == [
@@ -166,7 +169,7 @@ def test_create_candidate_conflict(provider: PostgresStoreProvider) -> None:
         changed = put_record(store, adr_uuid=U1, ref="feature", body="New.")
         with pytest.raises(CandidateExistsError):
             store.create_candidate(changed)
-        row = store.get_candidate(U1, "feature")
+        row = store.get_candidate(I1, "feature")
     assert created.created
     assert row is not None and row.digest == write.digest
 
@@ -178,10 +181,12 @@ def test_keys_reject_duplicates(
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
     duplicate = text(
-        "INSERT INTO record (adr_uuid, kind, ref, source_id, project, path, "
+        "INSERT INTO record (namespace, adr_uuid, kind, ref, source_id, "
+        "project, path, "
         "digest, metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues) "
-        "SELECT adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', digest, "
+        "SELECT namespace, adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', "
+        "digest, "
         "metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues FROM record "
         "WHERE adr_uuid = :uuid AND kind = 'published'"
@@ -213,7 +218,7 @@ def test_change_tokens_and_reconcile_delete(
         deleted = store.delete_published([all_tokens[1]])
         assert store.delete_published([]) == 0
         remaining = store.list_change_tokens("central")
-        candidate = store.get_candidate(U1, "feature")
+        candidate = store.get_candidate(I1, "feature")
     assert [(t.project, t.path) for t in all_tokens] == [
         ("payments", "b.md"),
         ("platform", "a.md"),
@@ -237,7 +242,7 @@ def test_delete_and_token_refresh_are_guarded_by_location(
         )
         refreshed = store.set_change_token(stale, "new")
         deleted = store.delete_published([stale])
-        [moved] = store.list_published_entries([U1, U2])
+        [moved] = store.list_published_entries(NS, [U1, U2])
     assert (refreshed, deleted) == (False, 0)
     assert moved.source_id == "other"
     assert moved.change_token == "1:1"
@@ -266,18 +271,18 @@ def test_relationship_candidates_match_targets_and_inbound_links(
         store.upsert_published(
             dataclasses.replace(
                 put_record(store, adr_uuid=U3, path="3.md"),
-                links=Links(updates=(U1,)),
+                links=Links(updates=(I1,)),
             )
         )
         store.upsert_published(
             dataclasses.replace(
                 put_record(store, adr_uuid=U4, path="4.md"),
-                links=Links(corrects=U1),
+                links=Links(corrects=I1),
             )
         )
-        related = store.list_relationship_candidates(U1, [U2])
-    assert [s.adr_uuid for s in related] == sorted([U2, U3, U4])
-    assert {s.adr_uuid: s.links for s in related}[U3].updates == (U1,)
+        related = store.list_relationship_candidates(I1, [I2])
+    assert [s.adr_id for s in related] == sorted([I2, I3, I4])
+    assert {s.adr_id: s.links for s in related}[I3].updates == (I1,)
 
 
 def test_relationship_candidates_exclude_candidates_and_self(
@@ -289,10 +294,10 @@ def test_relationship_candidates_exclude_candidates_and_self(
         store.upsert_candidate(
             dataclasses.replace(
                 put_record(store, adr_uuid=U2, ref="feature", path="d.md"),
-                links=Links(updates=(U1,)),
+                links=Links(updates=(I1,)),
             )
         )
-        related = store.list_relationship_candidates(U1, [U1])
+        related = store.list_relationship_candidates(I1, [I1])
     assert related == []
 
 
@@ -303,9 +308,9 @@ def test_published_titles(provider: PostgresStoreProvider) -> None:
         store.upsert_candidate(
             put_record(store, adr_uuid=U2, ref="f", title="Draft")
         )
-        titles = store.published_titles({U1, U2, U3})
+        titles = store.published_titles({I1, I2, I3})
         assert store.published_titles(set()) == {}
-    assert titles == {U1: "One"}
+    assert titles == {I1: "One"}
 
 
 def test_rollback_on_error(provider: PostgresStoreProvider) -> None:
@@ -326,7 +331,7 @@ def test_data_survives_a_new_engine(engine: Engine) -> None:
     fresh_engine = make_engine()
     try:
         with PostgresStoreProvider(fresh_engine).unit_of_work() as store:
-            row = store.get_published(U1)
+            row = store.get_published(I1)
     finally:
         fresh_engine.dispose()
     assert row is not None and row.adr_uuid == U1
@@ -335,6 +340,7 @@ def test_data_survives_a_new_engine(engine: Engine) -> None:
 def test_entries_carry_their_location() -> None:
     """Ensure an entry's location is its source, project and path."""
     entry = ChangeTokenEntry(
+        namespace=NS,
         adr_uuid=U1,
         source_id="central",
         project="platform",

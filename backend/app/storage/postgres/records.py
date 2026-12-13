@@ -1,22 +1,23 @@
 """
 Record and revision queries of the PostgreSQL store.
 
-A record row is keyed by its ADR UUID: the published row by
-``adr_uuid`` alone (partial unique index ``uq_record_published_uuid``),
-a candidate by ``(adr_uuid, ref)`` (the primary key
-``(adr_uuid, kind, ref)``). Upserts use ``INSERT ... ON CONFLICT``
-against those. The search vector is maintained by a database trigger,
-so it is never written here.
+A record row is keyed by its ADR, namespace and UUID: the published row
+by ``(namespace, adr_uuid)`` (partial unique index
+``uq_record_published_uuid``), a candidate by ``(namespace, adr_uuid,
+ref)`` (the primary key ``(namespace, adr_uuid, kind, ref)``). Upserts
+use ``INSERT ... ON CONFLICT`` against those. The same UUID in two
+namespaces is two ADRs and never conflicts. The search vector is
+maintained by a database trigger, so it is never written here.
 
 The ingest-sync queries live in :mod:`app.storage.postgres.record_sync`,
 the listing queries in :mod:`app.storage.postgres.record_listings`.
 
 Public API: :data:`RECORD`, :data:`REVISION`, :data:`PUBLISHED`,
-:func:`put_revision`, :func:`get_revision`, :func:`upsert_record`,
-:func:`create_candidate`, :func:`get_record`, :func:`list_records`.
+:func:`is_adr`, :func:`put_revision`, :func:`get_revision`,
+:func:`upsert_record`, :func:`create_candidate`, :func:`get_record`,
+:func:`list_records`.
 """
 
-import uuid
 from typing import Any
 
 from sqlalchemy import (
@@ -33,6 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.orm import Session
 
+from app.domain.identity import AdrId
 from app.errors import CandidateExistsError
 from app.storage.port import (
     RecordState,
@@ -51,8 +53,11 @@ REVISION: Table = RevisionRow.__table__  # type: ignore[assignment]
 #: of the published key must be a SQL literal identical to the partial
 #: index definition so PostgreSQL can infer the index.
 _CONFLICT_KEYS: dict[RecordState, tuple[tuple[str, ...], TextClause | None]] = {
-    RecordState.PUBLISHED: (("adr_uuid",), text("kind = 'published'")),
-    RecordState.CANDIDATE: (("adr_uuid", "kind", "ref"), None),
+    RecordState.PUBLISHED: (
+        ("namespace", "adr_uuid"),
+        text("kind = 'published'"),
+    ),
+    RecordState.CANDIDATE: (("namespace", "adr_uuid", "kind", "ref"), None),
 }
 
 _LOCATION = ("source_id", "project", "path")
@@ -95,21 +100,30 @@ def get_revision(session: Session, digest: str) -> Revision | None:
     return None if row is None else convert.revision(row)
 
 
+def is_adr(adr: AdrId) -> ColumnElement[bool]:
+    """
+    Match the rows of one ADR.
+
+    :param adr: The ADR's identity.
+    :returns: The condition on ``record``.
+    """
+    return and_(
+        RECORD.c.namespace == adr.namespace, RECORD.c.adr_uuid == adr.uuid
+    )
+
+
 def _key_condition(
-    adr_uuid: uuid.UUID, kind: RecordState, ref: str | None
+    adr: AdrId, kind: RecordState, ref: str | None
 ) -> ColumnElement[bool]:
     """
     Build the WHERE clause that finds one row by its key.
 
-    :param adr_uuid: The ADR's UUID.
+    :param adr: The ADR's identity.
     :param kind: Published or candidate.
     :param ref: The candidate's ref (ignored for the published row).
     :returns: The condition.
     """
-    conditions = [
-        RECORD.c.adr_uuid == adr_uuid,
-        RECORD.c.kind == kind.value,
-    ]
+    conditions = [is_adr(adr), RECORD.c.kind == kind.value]
     if kind is RecordState.CANDIDATE:
         conditions.append(RECORD.c.ref == ref)
     return and_(*conditions)
@@ -153,7 +167,7 @@ def upsert_record(
     old = (
         session.execute(
             select(RECORD.c.digest, *(RECORD.c[name] for name in _LOCATION))
-            .where(_key_condition(record.adr_uuid, kind, record.ref))
+            .where(_key_condition(record.id, kind, record.ref))
             .with_for_update()
         )
         .mappings()
@@ -201,7 +215,7 @@ def create_candidate(session: Session, record: RecordWrite) -> UpsertResult:
     )
     if session.execute(stmt).scalar_one_or_none() is None:
         raise CandidateExistsError(
-            f"candidate {record.adr_uuid} on ref {record.ref!r} exists"
+            f"candidate {record.id} on ref {record.ref!r} exists"
         )
     return UpsertResult(
         created=True, digest_changed=False, previous_digest=None
@@ -209,39 +223,33 @@ def create_candidate(session: Session, record: RecordWrite) -> UpsertResult:
 
 
 def get_record(
-    session: Session, adr_uuid: uuid.UUID, kind: RecordState, ref: str | None
+    session: Session, adr: AdrId, kind: RecordState, ref: str | None
 ) -> StoredRecord | None:
     """
     Fetch one record row by its key.
 
     :param session: Unit-of-work session.
-    :param adr_uuid: The ADR's UUID.
+    :param adr: The ADR's identity.
     :param kind: Published or candidate.
     :param ref: The candidate's ref (ignored for the published row).
     :returns: The row, or ``None``.
     """
     row = (
-        session.execute(
-            select(RECORD).where(_key_condition(adr_uuid, kind, ref))
-        )
+        session.execute(select(RECORD).where(_key_condition(adr, kind, ref)))
         .mappings()
         .first()
     )
     return None if row is None else convert.stored_record(row)
 
 
-def list_records(session: Session, adr_uuid: uuid.UUID) -> list[StoredRecord]:
+def list_records(session: Session, adr: AdrId) -> list[StoredRecord]:
     """
     List every row of an ADR.
 
     :param session: Unit-of-work session.
-    :param adr_uuid: The ADR's UUID.
+    :param adr: The ADR's identity.
     :returns: The published row first, then candidates by ref.
     """
-    stmt = (
-        select(RECORD)
-        .where(RECORD.c.adr_uuid == adr_uuid)
-        .order_by(~PUBLISHED, RECORD.c.ref)
-    )
+    stmt = select(RECORD).where(is_adr(adr)).order_by(~PUBLISHED, RECORD.c.ref)
     rows = session.execute(stmt).mappings()
     return [convert.stored_record(row) for row in rows]

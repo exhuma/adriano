@@ -4,7 +4,9 @@ Read-only views of the not-indexed list.
 The list holds every document intake could not index (see
 :mod:`app.storage.queue_values`). Same rules as
 :mod:`app.services.search`: a :class:`~app.storage.port.CatalogStore`
-inside the caller's unit of work in, plain dataclasses out.
+inside the caller's unit of work in, plain dataclasses out. Every
+entry names the namespace of its registration; a duplicate's holder is
+an ADR of that namespace.
 
 Public API: :class:`NotIndexedItem`, :class:`NotIndexedDetail`,
 :class:`NotIndexedListPage`, :func:`list_not_indexed`,
@@ -38,20 +40,22 @@ class NotIndexedItem:
     """
     One document intake could not index.
 
+    :param namespace: Namespace of the location's registration.
     :param source_id: Registration id of the location.
     :param project: Project path of the location.
     :param path: File path of the location.
     :param ref: Branch/ref the document was read from or pushed to.
     :param origin: The intake that found it (poll or push).
     :param reasons: Why it is not indexed.
-    :param holder_uuid: For a duplicate UUID, the UUID (it addresses
-        the ADR that holds it).
+    :param holder_uuid: For a duplicate UUID, the UUID (with
+        :attr:`namespace`, it addresses the ADR that holds it).
     :param source_url: Link to the file at the source, if any.
     :param first_seen_at: When intake first saw the location.
     :param last_seen_at: When intake last wrote the entry.
     :param has_content: Whether the rejected content is stored.
     """
 
+    namespace: str
     source_id: str
     project: str
     path: str
@@ -97,6 +101,7 @@ class NotIndexedListPage:
 def _item(entry: NotIndexedEntry) -> NotIndexedItem:
     """Convert a stored entry to the list item."""
     return NotIndexedItem(
+        namespace=entry.namespace,
         source_id=entry.key.source_id,
         project=entry.key.project,
         path=entry.key.path,

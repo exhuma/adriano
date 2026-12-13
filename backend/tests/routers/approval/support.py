@@ -202,6 +202,6 @@ def decide(
     :returns: The response.
     """
     return client.post(
-        f"/api/v1/records/{record_id}/decisions",
+        f"/api/v1/ns/test/records/{record_id}/decisions",
         json={"action": action, **extra},
     )

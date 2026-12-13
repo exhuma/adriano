@@ -2,11 +2,13 @@
 Parity between the SQL approval state and ``domain.approval.evaluate``.
 
 Every scenario (``tests/storage/parity_scenarios.py``) gets its own ADR
-UUID. For each policy variant the state computed by the store (search
-items and the ``needs_approval`` filter) must equal the domain
-evaluation over the UUID's stored events. The browse path (state joined
-after paging) and the filtered path (state joined before paging) are
-both checked, with and without a text query and across page
+UUID; some are copied, with other decisions, into a second namespace
+under the same UUIDs and digests. For each policy variant the state
+computed by the store (search items and the ``needs_approval`` filter)
+must equal the domain evaluation over the ADR's own stored events, and
+no copy may take a decision of the other namespace. The browse path
+(state joined after paging) and the filtered path (state joined before
+paging) are both checked, with and without a text query and across page
 boundaries. Erratum rows check that the ``record_kind`` filter combines
 with both paths, and draft rows that ``draft`` comes before every other
 state.
@@ -16,7 +18,7 @@ import uuid
 
 import pytest
 
-from app.domain.approval import Policy, evaluate
+from app.domain.approval import ApprovalStateCode, Policy, evaluate
 from app.domain.values import RecordKind
 from app.storage.port import (
     MAX_PAGE_SIZE,
@@ -30,20 +32,27 @@ from tests.storage.parity_scenarios import (
     DRAFTS,
     ERRATA,
     EXPECTED_TOTAL,
+    MIRROR_NAMESPACE,
+    MIRRORED,
     MULTI_ROW,
+    NAMESPACE,
     POLICIES,
     SCENARIOS,
+    scenario_id,
     scenario_uuid,
     store_scenarios,
 )
 
 
 @pytest.fixture
-def scenarios(provider: PostgresStoreProvider) -> PostgresStoreProvider:
+def scenarios(
+    provider: PostgresStoreProvider, second_namespace: str
+) -> PostgresStoreProvider:
     """
-    Store every single-row and multi-row scenario.
+    Store every scenario and the copies in the second namespace.
 
     :param provider: Clean provider.
+    :param second_namespace: Registers the copies' registration.
     :returns: The provider.
     """
     with provider.unit_of_work() as store:
@@ -51,14 +60,14 @@ def scenarios(provider: PostgresStoreProvider) -> PostgresStoreProvider:
     return provider
 
 
-def _key(item: SearchItem) -> tuple[uuid.UUID, str, str]:
+def _key(item: SearchItem) -> tuple[str, uuid.UUID, str, str]:
     """
     Build the row key of a search hit.
 
     :param item: The hit.
-    :returns: ``(adr_uuid, kind, ref)``.
+    :returns: ``(namespace, adr_uuid, kind, ref)``.
     """
-    return (item.adr_uuid, item.kind.value, item.ref)
+    return (item.namespace, item.adr_uuid, item.kind.value, item.ref)
 
 
 def _all_pages(
@@ -113,7 +122,7 @@ def test_sql_state_matches_domain(
         )
         expected = {}
         for item in page.items:
-            events = store.list_decisions(item.adr_uuid)
+            events = store.list_decisions(item.id)
             expected[_key(item)] = evaluate(
                 policy,
                 [event.as_view() for event in events],
@@ -174,17 +183,36 @@ def test_fixture_covers_every_required_state(
     }
     for name, (_, state) in SCENARIOS.items():
         assert by_location["central", "platform", name] == state, name
-    by_ref = {(item.adr_uuid, item.ref): item.approval_state for item in items}
+    by_ref = {(item.id, item.ref): item.approval_state for item in items}
     for name, (_, _, states) in MULTI_ROW.items():
         for ref, state in states.items():
-            key = (scenario_uuid(name), ref)
+            key = (scenario_id(name), ref)
             if key in by_ref:  # a search hit is one row per ADR
                 assert by_ref[key] == state, (name, ref)
     for name, (_, _, states) in DRAFTS.items():
         for ref, state in states.items():
-            assert by_ref[scenario_uuid(name), ref] == state, (name, ref)
+            assert by_ref[scenario_id(name), ref] == state, (name, ref)
     # Of competing candidates only the newest is a hit.
-    assert (scenario_uuid("competing_candidates"), "feature-b") in by_ref
+    assert (scenario_id("competing_candidates"), "feature-b") in by_ref
+
+
+def test_decisions_stay_in_their_namespace(
+    scenarios: PostgresStoreProvider,
+) -> None:
+    """Ensure copies under the same UUIDs keep their own decisions."""
+    filters = SearchFilters(namespaces=frozenset({MIRROR_NAMESPACE}))
+    with scenarios.unit_of_work() as store:
+        copies = store.search(
+            None, filters, 1, MAX_PAGE_SIZE, policy=POLICIES["required"]
+        ).items
+        original = store.list_decisions(scenario_id("none"))
+    assert {item.adr_uuid for item in copies} == {
+        scenario_uuid(name) for name in MIRRORED
+    }
+    assert {item.approval_state for item in copies} == {
+        ApprovalStateCode.ACCEPTED
+    }
+    assert original == []
 
 
 @pytest.mark.parametrize("query", [None, "divergent"])
@@ -230,7 +258,8 @@ def test_fixture_covers_every_erratum_state(
         )
     states = {item.title: item.approval_state.value for item in page.items}
     assert states == {name: state for name, (_, state) in ERRATA.items()}
-    assert {item.corrects for item in page.items} == {scenario_uuid("none")}
+    assert {item.corrects for item in page.items} == {scenario_id("none")}
+    assert {item.namespace for item in page.items} == {NAMESPACE}
 
 
 @pytest.mark.parametrize("needs_approval", [False, True])

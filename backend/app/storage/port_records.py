@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Collection
 from typing import Protocol
 
+from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
 from app.storage.values import (
     ChangeTokenEntry,
@@ -45,15 +46,18 @@ class RecordStore(Protocol):
         """
         ...
 
-    def lock_published(self) -> None:
+    def lock_published(self, namespace: str) -> None:
         """
-        Take the catalog-wide lock for writing published rows.
+        Take the namespace-wide lock for writing published rows.
 
-        Held until the unit of work ends. A UUID is unique across all
-        registrations, so a poll that decides who holds a UUID (and
-        moves rows between registrations) must not interleave with
-        another registration's poll; candidates and pushes do not need
+        Held until the unit of work ends. A UUID is unique across the
+        registrations of a namespace, so a poll that decides who holds
+        a UUID (and moves rows between registrations) must not
+        interleave with the poll of another registration of the same
+        namespace; other namespaces, candidates and pushes do not need
         it.
+
+        :param namespace: The namespace of the polled registration.
         """
         ...
 
@@ -61,11 +65,11 @@ class RecordStore(Protocol):
         """
         Insert or replace the published row of an ADR.
 
-        Keyed by ``adr_uuid`` alone: an existing row is updated in place,
-        including its location (a move keeps ``first_seen_at``, digest
-        history and approvals). Deciding *whether* a file may hold the
-        UUID is the caller's job (the holder rule of
-        :mod:`app.services.poll_apply`).
+        Keyed by ``(namespace, adr_uuid)``: an existing row is updated
+        in place, including its location (a move keeps
+        ``first_seen_at``, digest history and approvals). Deciding
+        *whether* a file may hold the UUID is the caller's job (the
+        holder rule of :mod:`app.services.poll_apply`).
 
         :param record: Row content.
         :returns: The outcome.
@@ -76,7 +80,7 @@ class RecordStore(Protocol):
         """
         Insert or replace a candidate row.
 
-        Keyed by ``(adr_uuid, ref)``.
+        Keyed by ``(namespace, adr_uuid, ref)``.
 
         :param record: Row content.
         :returns: The outcome.
@@ -90,36 +94,34 @@ class RecordStore(Protocol):
         :param record: Row content.
         :returns: The outcome (always ``created``).
         :raises app.errors.CandidateExistsError: If the candidate
-            ``(adr_uuid, ref)`` exists.
+            ``(namespace, adr_uuid, ref)`` exists.
         """
         ...
 
-    def get_published(self, adr_uuid: uuid.UUID) -> StoredRecord | None:
+    def get_published(self, adr: AdrId) -> StoredRecord | None:
         """
         Fetch the published row of an ADR.
 
-        :param adr_uuid: The ADR's UUID.
-        :returns: The row, or ``None``.
+        :param adr: The ADR's identity.
+        :returns: The row, or ``None`` (also for an unknown namespace).
         """
         ...
 
-    def get_candidate(
-        self, adr_uuid: uuid.UUID, ref: str
-    ) -> StoredRecord | None:
+    def get_candidate(self, adr: AdrId, ref: str) -> StoredRecord | None:
         """
         Fetch one candidate row.
 
-        :param adr_uuid: The ADR's UUID.
+        :param adr: The ADR's identity.
         :param ref: The candidate's ref.
         :returns: The row, or ``None``.
         """
         ...
 
-    def list_records(self, adr_uuid: uuid.UUID) -> list[StoredRecord]:
+    def list_records(self, adr: AdrId) -> list[StoredRecord]:
         """
         List every row (published and candidates) of an ADR.
 
-        :param adr_uuid: The ADR's UUID.
+        :param adr: The ADR's identity.
         :returns: Rows, published first, then candidates by ref.
         """
         ...
@@ -132,7 +134,7 @@ class RecordStore(Protocol):
 
         Listings know paths before content is fetched, so change
         detection looks up by location; the row it maps to is keyed by
-        the UUID in :attr:`ChangeTokenEntry.adr_uuid`.
+        :attr:`ChangeTokenEntry.id`.
 
         :param source_id: Registration id.
         :param project: Restrict to one project; ``None`` means all.
@@ -141,11 +143,15 @@ class RecordStore(Protocol):
         ...
 
     def list_published_entries(
-        self, uuids: Collection[uuid.UUID]
+        self, namespace: str, uuids: Collection[uuid.UUID]
     ) -> list[ChangeTokenEntry]:
         """
-        List where the published rows of some UUIDs live (any source).
+        List where the published rows of some UUIDs of a namespace live.
 
+        Any registration of the namespace; rows of the same UUIDs in
+        other namespaces are other ADRs and are not returned.
+
+        :param namespace: The namespace.
         :param uuids: ADR UUIDs.
         :returns: One entry per UUID that has a published row.
         """
@@ -159,7 +165,7 @@ class RecordStore(Protocol):
 
         Only touches the row if it still lives at the entry's location.
 
-        :param entry: The stored entry (UUID and location).
+        :param entry: The stored entry (identity and location).
         :param change_token: The new token.
         :returns: ``True`` if a row was updated.
         """
@@ -172,13 +178,13 @@ class RecordStore(Protocol):
         A row is deleted only if it still lives at the entry's location,
         so a row another registration moved in the meantime survives.
 
-        :param entries: UUIDs with their expected locations.
+        :param entries: Identities with their expected locations.
         :returns: Number of deleted rows.
         """
         ...
 
     def list_relationship_candidates(
-        self, self_uuid: uuid.UUID, link_targets: Collection[uuid.UUID]
+        self, self_id: AdrId, link_targets: Collection[AdrId]
     ) -> list[RecordSummary]:
         """
         List published rows that can affect one record's relationships.
@@ -187,36 +193,35 @@ class RecordStore(Protocol):
         :func:`app.storage.postgres.record_listings.list_relationship_candidates`
         for exactly which rows this returns.
 
-        :param self_uuid: The viewed record's own UUID.
-        :param link_targets: UUIDs the viewed record's own ``updates``,
-            ``obsoletes`` and ``corrects`` links target.
+        :param self_id: The viewed record's own identity.
+        :param link_targets: Targets of the viewed record's own
+            ``updates``, ``obsoletes`` and ``corrects`` links.
         :returns: One summary per matching published ADR.
         """
         ...
 
-    def list_errata_for(self, target_uuid: uuid.UUID) -> list[ErratumRow]:
+    def list_errata_for(self, target: AdrId) -> list[ErratumRow]:
         """
-        List the erratum rows whose ``corrects`` link is *target_uuid*.
+        List the erratum rows whose ``corrects`` link is *target*.
 
         Includes published rows and candidates (proposed errata), from
-        every registration and project. Decisions are never returned.
+        every registration and project of the target's namespace.
+        Decisions are never returned.
 
-        :param target_uuid: UUID of the corrected decision.
+        :param target: Identity of the corrected decision.
         :returns: Published rows first, then by source, project, path,
             ref and UUID.
         """
         ...
 
-    def published_titles(
-        self, uuids: Collection[uuid.UUID]
-    ) -> dict[uuid.UUID, str]:
+    def published_titles(self, ids: Collection[AdrId]) -> dict[AdrId, str]:
         """
-        Look up the titles of the published rows of some UUIDs.
+        Look up the titles of the published rows of some ADRs.
 
         One query for a whole set (link targets of a detail page,
         erratum targets of a search page).
 
-        :param uuids: ADR UUIDs.
-        :returns: Title by UUID, for UUIDs with a published row.
+        :param ids: ADR identities.
+        :returns: Title by identity, for ADRs with a published row.
         """
         ...

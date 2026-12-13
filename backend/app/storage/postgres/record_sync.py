@@ -2,10 +2,11 @@
 Ingest-sync queries over the published rows of the PostgreSQL store.
 
 What the poller needs to decide what changed: the published files of a
-registration with their change tokens, where given UUIDs are published,
-rewriting a change token in place, and deleting published rows that
-vanished from the source. Every write is guarded by the row's expected
-location, so a row that moved meanwhile is left alone.
+registration with their change tokens, where given UUIDs of a namespace
+are published, rewriting a change token in place, and deleting
+published rows that vanished from the source. Every write is guarded
+by the row's expected location, so a row that moved meanwhile is left
+alone.
 
 Public API: :func:`list_change_tokens`, :func:`list_published_entries`,
 :func:`set_change_token`, :func:`delete_published`.
@@ -21,6 +22,7 @@ from app.storage.port import ChangeTokenEntry
 from app.storage.postgres.records import PUBLISHED, RECORD
 
 _ENTRY_COLUMNS = (
+    RECORD.c.namespace,
     RECORD.c.adr_uuid,
     RECORD.c.source_id,
     RECORD.c.project,
@@ -51,19 +53,22 @@ def list_change_tokens(
 
 
 def list_published_entries(
-    session: Session, uuids: Collection[uuid.UUID]
+    session: Session, namespace: str, uuids: Collection[uuid.UUID]
 ) -> list[ChangeTokenEntry]:
     """
-    List where the published rows of some UUIDs live.
+    List where the published rows of some UUIDs of a namespace live.
 
     :param session: Unit-of-work session.
+    :param namespace: The namespace.
     :param uuids: ADR UUIDs; empty means no query.
-    :returns: One entry per UUID with a published row.
+    :returns: One entry per UUID with a published row in *namespace*.
     """
     if not uuids:
         return []
     stmt = select(*_ENTRY_COLUMNS).where(
-        PUBLISHED, RECORD.c.adr_uuid.in_(list(uuids))
+        PUBLISHED,
+        RECORD.c.namespace == namespace,
+        RECORD.c.adr_uuid.in_(list(uuids)),
     )
     return [ChangeTokenEntry(**row) for row in session.execute(stmt).mappings()]
 
@@ -72,11 +77,12 @@ def _at_location(entry: ChangeTokenEntry) -> ColumnElement[bool]:
     """
     Match the published row of an entry at the entry's location.
 
-    :param entry: UUID and expected location.
+    :param entry: Identity and expected location.
     :returns: The condition.
     """
     return and_(
         PUBLISHED,
+        RECORD.c.namespace == entry.namespace,
         RECORD.c.adr_uuid == entry.adr_uuid,
         RECORD.c.source_id == entry.source_id,
         RECORD.c.project == entry.project,
@@ -93,7 +99,7 @@ def set_change_token(
     ``last_seen_at`` moves too, like any ingest write.
 
     :param session: Unit-of-work session.
-    :param entry: UUID and expected location.
+    :param entry: Identity and expected location.
     :param change_token: The new token.
     :returns: ``True`` if a row was updated.
     """
@@ -115,17 +121,21 @@ def delete_published(
     Candidates are never deleted here.
 
     :param session: Unit-of-work session.
-    :param entries: UUIDs with their expected locations.
+    :param entries: Identities with their expected locations.
     :returns: Number of deleted rows.
     """
     if not entries:
         return 0
-    keys = [(e.adr_uuid, e.source_id, e.project, e.path) for e in entries]
+    keys = [
+        (e.namespace, e.adr_uuid, e.source_id, e.project, e.path)
+        for e in entries
+    ]
     stmt = (
         delete(RECORD)
         .where(
             PUBLISHED,
             tuple_(
+                RECORD.c.namespace,
                 RECORD.c.adr_uuid,
                 RECORD.c.source_id,
                 RECORD.c.project,

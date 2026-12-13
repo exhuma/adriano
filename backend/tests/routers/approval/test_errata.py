@@ -3,9 +3,9 @@ Errata on the record detail page and in search, end to end.
 
 Errata are seeded through the shared ingest path (published) or pushed
 through the real intake route (candidates), and verified or rejected
-through ``POST /api/v1/records/{id}/decisions`` on the **erratum**
-record. The corrected decision's digest, approval and history never
-change.
+through ``POST /api/v1/ns/{namespace}/records/{id}/decisions`` on the
+**erratum** record. The corrected decision's digest, approval and
+history never change.
 """
 
 import uuid
@@ -87,7 +87,7 @@ def _seed_target(
 
 def _detail(client: TestClient, record_id: str) -> dict[str, Any]:
     """Read a record detail."""
-    response = client.get(f"/api/v1/records/{record_id}")
+    response = client.get(f"/api/v1/ns/test/records/{record_id}")
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -183,6 +183,7 @@ def test_erratum_page_has_content_and_resolved_target(
     assert detail["erratum"]["type"] == "technical"
     assert "New words." in detail["erratum"]["corrected_html"]
     assert detail["erratum_for"] == {
+        "namespace": "test",
         "uuid": str(TARGET),
         "title": "Use a queue",
         "resolved": True,
@@ -222,6 +223,7 @@ def test_unresolved_erratum_target(
     detail = _detail(client, str(erratum))
 
     assert detail["erratum_for"] == {
+        "namespace": "test",
         "uuid": str(missing),
         "title": None,
         "resolved": False,

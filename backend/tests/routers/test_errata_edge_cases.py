@@ -123,7 +123,7 @@ def test_search_with_a_self_targeting_erratum_with_updates(
     response = client.get(
         "/api/v1/records", params={"record_type": record_type}
     )
-    detail = client.get(f"/api/v1/records/{erratum_id}")
+    detail = client.get(f"/api/v1/ns/test/records/{erratum_id}")
 
     assert response.status_code == 200
     assert str(erratum_id) in {
@@ -159,8 +159,8 @@ def test_erratum_of_an_erratum(
             content=erratum(SECOND, FIRST, title="Erratum of an erratum"),
         )
 
-    first = client.get(f"/api/v1/records/{first_id}").json()
-    second = client.get(f"/api/v1/records/{second_id}").json()
+    first = client.get(f"/api/v1/ns/test/records/{first_id}").json()
+    second = client.get(f"/api/v1/ns/test/records/{second_id}").json()
     search = client.get("/api/v1/records", params={"record_type": "erratum"})
 
     assert first["errata"] == []

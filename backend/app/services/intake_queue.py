@@ -2,9 +2,11 @@
 The holder rule and the not-indexed list for CI push intake.
 
 An ADR's UUID is held by the file already indexed under it (its
-published row). A push may carry a UUID that nobody holds, or one whose
-published holder lives in the **same registration and project** as the
-push (the same repository, so a branch of the holder's own file). The
+published row) in the namespace of the pushing registration; the same
+UUID in another namespace is another ADR and never conflicts. A push
+may carry a UUID that nobody holds, or one whose published holder lives
+in the **same registration and project** as the push (the same
+repository, so a branch of the holder's own file). The
 candidate of the pushed ref counts as a holder as well, so a push never
 replaces another project's candidate of the same UUID and ref. Any
 other push claims a UUID held elsewhere and is refused:
@@ -36,6 +38,7 @@ Public API: :func:`ensure_not_held_elsewhere`, :func:`queue_rejection`,
 :func:`clear_push_entry`.
 """
 
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error
 from app.errors import AdrianoError, ConflictError
 from app.services.ingest import (
@@ -84,7 +87,8 @@ def ensure_not_held_elsewhere(
     Refuse a UUID held in another registration or project.
 
     The holder is the published row of the UUID or, for the pushed ref,
-    its candidate: a push never replaces another project's candidate.
+    its candidate, both in the registration's namespace: a push never
+    replaces another project's candidate.
 
     :param store: Store of the caller's (locked) unit of work.
     :param source: The authenticated registration.
@@ -92,9 +96,10 @@ def ensure_not_held_elsewhere(
     :raises app.errors.ConflictError: ``duplicate_uuid``.
     """
     here = (source.id, submission.project)
+    adr = AdrId(source.namespace, submission.adr_uuid)
     holders = (
-        store.get_published(submission.adr_uuid),
-        store.get_candidate(submission.adr_uuid, submission.ref),
+        store.get_published(adr),
+        store.get_candidate(adr, submission.ref),
     )
     if all(
         holder is None or (holder.source_id, holder.project) == here
@@ -185,6 +190,7 @@ def queue_rejection(
                 document_path(source, submission),
                 submission.ref,
             ),
+            namespace=source.namespace,
             origin=IntakeKind.PUSH,
             reasons=reasons,
             digest=None,

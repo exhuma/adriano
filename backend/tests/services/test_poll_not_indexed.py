@@ -234,6 +234,7 @@ async def test_removed_registration_clears_its_push_entries(
     ).poll_all()
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
+        namespace="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )
@@ -253,6 +254,7 @@ async def test_poll_never_clears_push_entries(
     """Ensure poll reconciliation leaves push-origin entries alone."""
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
+        namespace="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )
@@ -292,6 +294,6 @@ async def test_not_indexed_document_releases_the_uuid_it_held(
     (outcome,) = await polling.poll_all()
 
     with provider.unit_of_work() as store:
-        assert store.get_published(held.adr_uuid) is None
+        assert store.get_published(held.id) is None
     assert outcome.counts.deleted == 1
     assert set(codes(provider)) == {A, B}

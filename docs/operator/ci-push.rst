@@ -192,14 +192,17 @@ A successful answer looks like this:
 
 .. code-block:: json
 
-   {"adr_uuid": "0b6c2f4e-...", "ref": "feature/redis-cache",
+   {"namespace": "platform", "adr_uuid": "0b6c2f4e-...",
+    "ref": "feature/redis-cache",
     "digest": "sha256-v1:a0b7e2...",
     "created": true, "updated": false, "deduplicated": false,
     "issues": [],
-    "catalog_path": "/records/0b6c2f4e-.../candidates/feature/redis-cache"}
+    "catalog_path":
+      "/ns/platform/records/0b6c2f4e-.../candidates/feature/redis-cache"}
 
 ``catalog_path`` is the candidate's page in the web UI, as a path
-below the address of Adriano: ``/records/{adr_uuid}/candidates/{ref}``.
+below the address of Adriano:
+``/ns/{namespace}/records/{adr_uuid}/candidates/{ref}``.
 ``issues`` lists problems in the file that do not block the push,
 such as a broken link; reviewers see them too.
 

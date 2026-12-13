@@ -16,6 +16,7 @@ from app.domain.approval import (
     DecisionAction,
     DecisionEventView,
 )
+from app.domain.identity import AdrId
 from app.storage.values import JsonObject
 
 
@@ -24,6 +25,7 @@ class NewDecision:
     """
     A decision to append.
 
+    :param namespace: Namespace of the decided ADR.
     :param adr_uuid: UUID of the decided ADR.
     :param digest: Digest of the decided content.
     :param action: Accepted or rejected.
@@ -38,6 +40,7 @@ class NewDecision:
         source, project, ref, path and source URL at decision time.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     digest: str
     action: DecisionAction
@@ -49,6 +52,15 @@ class NewDecision:
     policy_id: str
     policy_version: int
     provenance: JsonObject = field(default_factory=dict)
+
+    @property
+    def adr_id(self) -> AdrId:
+        """
+        The identity of the decided ADR.
+
+        :returns: ``(namespace, adr_uuid)``.
+        """
+        return AdrId(self.namespace, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

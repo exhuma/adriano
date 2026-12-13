@@ -12,14 +12,13 @@ Migrations
 
 ``0001_initial``
    All tables, the partial unique index ``uq_record_published_uuid``,
-   the GIN index on the search vector, the partial expression index on
-   ``links ->> 'corrects'`` and ``COMMENT ON`` for non-obvious
-   objects.
+   the GIN index on the search vector and the partial expression index
+   on ``links ->> 'corrects'``.
 
 ``0002_triggers_and_search``
    The search-vector trigger and the append-only triggers on
    ``decision_event`` (``UPDATE``, ``DELETE`` and ``TRUNCATE``) with
-   their functions.
+   their functions, and ``COMMENT ON`` for the non-obvious objects.
 
 Every migration is hand-written and has a working ``downgrade()``.
 
@@ -110,8 +109,8 @@ Tables
 
 ``record``
    One row per published ADR or candidate (see :doc:`records`).
-   The primary key is ``(adr_uuid, kind, ref)``; source, project and
-   path are plain attributes.
+   The primary key is ``(namespace, adr_uuid, kind, ref)``; source,
+   project and path are plain attributes.
    Beyond the columns in the diagram it stores ``change_token``,
    ``metadata`` (the parsed frontmatter), ``title`` and
    ``title_source``, ``decision_date`` and ``decision_date_inferred``,
@@ -149,10 +148,10 @@ Constraints and indexes
 -----------------------
 
 ``uq_record_published_uuid``
-   Unique ``adr_uuid`` where ``kind = 'published'``:
+   Unique ``(namespace, adr_uuid)`` where ``kind = 'published'``:
    one published row per ADR.
-   Together with the primary key ``(adr_uuid, kind, ref)`` it also
-   makes candidates unique per UUID and ref.
+   Together with the primary key ``(namespace, adr_uuid, kind, ref)``
+   it also makes candidates unique per ADR and ref.
 
 ``ix_record_location``
    ``(source_id, project, path)``, not unique.
@@ -166,8 +165,8 @@ Constraints and indexes
    Partial expression index on ``links ->> 'corrects'``, only for rows
    that have the link (errata).
 
-``uq_decision_event_uuid_digest``
-   Unique ``(adr_uuid, digest)``:
+``uq_decision_event_ns_uuid_digest``
+   Unique ``(namespace, adr_uuid, digest)``:
    one formal decision per content revision.
    It also serves every approval-state lookup.
 

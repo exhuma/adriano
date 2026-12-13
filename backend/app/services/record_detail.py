@@ -80,7 +80,9 @@ class RecordMetadata:
     """
     Identity and authored metadata of one record.
 
-    :param adr_uuid: Authored UUID: the ADR's identity.
+    :param namespace: Namespace of the ADR.
+    :param adr_uuid: Authored UUID: with the namespace, the ADR's
+        identity.
     :param decision_date: Displayed decision date.
     :param decision_date_inferred: Whether the date is only inferred
         from the filename.
@@ -93,6 +95,7 @@ class RecordMetadata:
     :param previous_digest: Digest before the latest content change.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -155,10 +158,13 @@ class RecordFreshness:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SiblingInfo:
     """
-    One published or candidate row of the same ADR (same UUID).
+    One published or candidate row of the same ADR.
 
-    :param adr_uuid: The ADR's UUID (with :attr:`kind` and :attr:`ref`,
-        the row key).
+    Rows of one ADR share its namespace and UUID.
+
+    :param namespace: The ADR's namespace.
+    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+        :attr:`kind` and :attr:`ref`, the row key).
     :param kind: Published or candidate.
     :param source_id: Registration id.
     :param project: Project path.
@@ -172,6 +178,7 @@ class SiblingInfo:
     :param approvable: Whether this sibling's content can be decided.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     source_id: str
@@ -233,6 +240,7 @@ class RecordDetail:
 def _metadata(record: StoredRecord) -> RecordMetadata:
     """Build :class:`RecordMetadata` from a stored row."""
     return RecordMetadata(
+        namespace=record.namespace,
         adr_uuid=record.adr_uuid,
         decision_date=record.decision_date,
         decision_date_inferred=record.decision_date_inferred,
@@ -297,6 +305,7 @@ def _sibling(
     """Build one :class:`SiblingInfo` with its approval state."""
     approvable = is_approvable(sibling)
     return SiblingInfo(
+        namespace=sibling.namespace,
         adr_uuid=sibling.adr_uuid,
         kind=sibling.kind,
         source_id=sibling.source_id,
@@ -349,7 +358,7 @@ def get_record_detail(
     Assemble everything the record detail page shows.
 
     :param store: Store of the caller's unit of work.
-    :param address: The record row: ADR UUID and optional candidate ref
+    :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
     :param policy: The configured policy, or ``None`` if missing or
         invalid.
@@ -361,13 +370,13 @@ def get_record_detail(
     :param config_sources: The current configuration's registrations,
         for ``freshness.intake`` (empty for a registration removed
         from ``catalog.yaml``).
-    :returns: The detail, or ``None`` if the record does not exist.
+    :returns: The detail, or ``None`` for an unknown record/namespace.
     """
     record = find_record(store, address)
     if record is None:
         return None
-    siblings = store.list_records(record.adr_uuid)
-    decision_events = store.list_decisions(record.adr_uuid)
+    siblings = store.list_records(record.id)
+    decision_events = store.list_decisions(record.id)
     event_views = [event.as_view() for event in decision_events]
     relationships = build_relationships(store, record)
     errata = build_errata(store, relationships.errata, policy)

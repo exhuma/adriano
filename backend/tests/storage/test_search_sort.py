@@ -296,6 +296,7 @@ def accept(provider: PostgresStoreProvider, write: RecordWrite) -> None:
     with provider.unit_of_work() as store:
         store.append_decision(
             NewDecision(
+                namespace=write.namespace,
                 adr_uuid=write.adr_uuid,
                 digest=write.digest,
                 action=DecisionAction.ACCEPTED,
