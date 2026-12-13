@@ -33,7 +33,12 @@ from pydantic import (
 )
 
 from app.domain.approval import Policy, PolicyStatus
-from app.source_config import ConfigContext, NonEmptyStr
+from app.source_config import (
+    ConfigContext,
+    NonEmptyStr,
+    duplicate_id_message,
+    entry_id,
+)
 from app.validation_messages import describe_validation_error
 
 __all__ = [
@@ -144,17 +149,6 @@ class _PolicyEntry(BaseModel):
         )
 
 
-def _entry_id(item: object) -> str | None:
-    """
-    Extract a usable id from a raw entry, valid or not.
-
-    :param item: Raw entry.
-    :returns: The stripped id, or ``None``.
-    """
-    raw = item.get("id") if isinstance(item, dict) else None
-    return raw.strip() if isinstance(raw, str) and raw.strip() else None
-
-
 @dataclass(slots=True)
 class _Collected:
     """Entries accepted so far while parsing the section."""
@@ -184,12 +178,12 @@ def _add_entry(
     :param collected: Entries accepted so far (updated).
     :param ctx: Parse context.
     """
-    policy_id = _entry_id(item)
+    policy_id = entry_id(item)
     location = f"{_SECTION}[{position}]"
     if policy_id is not None:
         location = f"{location} ({policy_id})"
     if collected.taken(policy_id):
-        ctx.error(location, f"duplicate id {policy_id!r}; it is ignored")
+        ctx.error(location, duplicate_id_message(policy_id))
         return
     try:
         entry = _PolicyEntry.model_validate(item)

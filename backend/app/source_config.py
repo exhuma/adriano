@@ -204,6 +204,27 @@ class ConfigContext:
         self.problems.append(ConfigProblem(Severity.WARNING, location, message))
 
 
+def entry_id(item: object) -> str | None:
+    """
+    Extract a usable id from a raw entry, valid or not.
+
+    :param item: Raw entry.
+    :returns: The stripped id, or ``None`` if missing, blank or not a string.
+    """
+    raw = item.get("id") if isinstance(item, dict) else None
+    return raw.strip() if isinstance(raw, str) and raw.strip() else None
+
+
+def duplicate_id_message(value: str) -> str:
+    """
+    Describe a repeated id in a config section.
+
+    :param value: The repeated id.
+    :returns: The error message.
+    """
+    return f"duplicate id {value!r}; it is ignored"
+
+
 def _is_secret_key(key: str) -> bool:
     """
     Tell whether a setting name looks like it holds a secret value.
@@ -336,24 +357,11 @@ def _source(
     )
 
 
-def _entry_id(item: object) -> str | None:
-    """
-    Extract a usable id from a raw entry.
-
-    :param item: Raw entry.
-    :returns: The id, or ``None``.
-    """
-    if not isinstance(item, dict):
-        return None
-    raw_id = item.get("id")
-    return raw_id if isinstance(raw_id, str) and raw_id.strip() else None
-
-
 def _entry_namespace(item: object, namespaces: Collection[str]) -> str | None:
     """
     Extract the configured namespace of a raw entry.
 
-    :param item: Raw entry (a mapping; see :func:`_entry_id`).
+    :param item: Raw entry (a mapping; see :func:`entry_id`).
     :param namespaces: Ids of the configured namespaces.
     :returns: The namespace id, or ``None`` if missing or not configured.
     """
@@ -374,11 +382,11 @@ def _rejection(
     :param namespaces: Ids of the configured namespaces.
     :returns: The error message, or ``None`` if the entry may be stored.
     """
-    source_id = _entry_id(item)
+    source_id = entry_id(item)
     if source_id is None:
         return "entry has no `id`; it is ignored"
     if any(source.id == source_id for source in result):
-        return f"duplicate id {source_id!r}; it is ignored"
+        return duplicate_id_message(source_id)
     if _entry_namespace(item, namespaces) is None:
         return (
             f"entry {source_id!r}: `namespace` is missing or not a "

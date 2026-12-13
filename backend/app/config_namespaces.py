@@ -29,7 +29,7 @@ from pydantic import (
 
 from app.config_policies import PolicyCatalog, PolicyConfig
 from app.domain.identity import NAMESPACE_PATTERN
-from app.source_config import ConfigContext, NonEmptyStr
+from app.source_config import ConfigContext, NonEmptyStr, duplicate_id_message
 from app.validation_messages import describe_validation_error
 
 
@@ -114,7 +114,7 @@ def parse_namespaces(
             continue
         location = f"{location} ({entry.id})"
         if any(ns.id == entry.id for ns in result):
-            ctx.error(location, f"duplicate id {entry.id!r}; it is ignored")
+            ctx.error(location, duplicate_id_message(entry.id))
             continue
         result.append(_namespace(entry, location, policies, ctx))
     return tuple(result)
