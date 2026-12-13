@@ -68,6 +68,7 @@ function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
     status: "active",
     siblings: [],
     legacy_signoff_unverified: [],
+    diff_available: true,
     approval: {
       state: "pending",
       needs_approval: true,
@@ -88,6 +89,7 @@ function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
       decide_blocked_reason: null,
       divergence: null,
       competing_candidates: [],
+      redacted: false,
     },
     ...overrides,
   };

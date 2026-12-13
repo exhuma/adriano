@@ -236,7 +236,7 @@ async function handleSignOut(): Promise<void> {
 
           <UserMenu
             v-if="signedIn"
-            :display-name="me!.display"
+            :display-name="me!.display ?? ''"
             @sign-out="handleSignOut"
           />
         </template>
@@ -252,7 +252,7 @@ async function handleSignOut(): Promise<void> {
           :show-nav="signedIn"
           :has-config-problem="hasConfigProblem"
           :health="showHealthChip ? healthChip : null"
-          :user-display="signedIn ? me!.display : null"
+          :user-display="signedIn ? me!.display ?? '' : null"
           @sign-out="handleSignOut"
         />
       </v-container>

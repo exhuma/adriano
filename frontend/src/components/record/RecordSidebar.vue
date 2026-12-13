@@ -69,8 +69,9 @@ defineProps<{
   decisionDateInferred: boolean;
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration. */
-  freshness: FreshnessOut;
+  /** Freshness of the owning registration; `null` when the caller may
+   *  not see source state (the published level). */
+  freshness: FreshnessOut | null;
   /** Outbound `updates`/`obsoletes` links. An erratum's own
    *  `corrects` link is replaced by `erratum_for` (shown in the
    *  status banner) and never appears here. */

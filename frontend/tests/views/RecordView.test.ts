@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordView from "@/views/RecordView.vue";
-import type { RecordDetail } from "@/types/records";
+import type { FreshnessOut, RecordDetail } from "@/types/records";
 import type { DecisionOutcome } from "@/composables/useDecision";
 import type { DecisionSummaryOut, RecordDiffOut } from "@/types/approval";
 
@@ -44,7 +44,7 @@ const noPriorDiff: RecordDiffOut = {
   lines_removed: 0,
 };
 
-function baseDetail(): RecordDetail {
+function baseDetail(): RecordDetail & { freshness: FreshnessOut } {
   return {
     metadata: {
       namespace: "platform",
@@ -93,6 +93,7 @@ function baseDetail(): RecordDetail {
     status: "active",
     siblings: [],
     legacy_signoff_unverified: [],
+    diff_available: true,
     approval: {
       state: "pending",
       needs_approval: true,
@@ -113,6 +114,7 @@ function baseDetail(): RecordDetail {
       decide_blocked_reason: null,
       divergence: null,
       competing_candidates: [],
+      redacted: false,
     },
   };
 }

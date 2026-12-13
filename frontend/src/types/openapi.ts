@@ -105,7 +105,8 @@ export interface paths {
          * Landing Script
          * @description Serve the landing page's script.
          *
-         *     :returns: The script.
+         *     :returns: The script (``no-store`` like every ``/auth`` answer, see
+         *         :mod:`app.http_headers`).
          */
         get: operations["landing_script_auth_landing_js_get"];
         put?: never;
@@ -177,10 +178,10 @@ export interface paths {
          * Get Me
          * @description Describe the caller.
          *
-         *     :param caller: The authenticated caller and their access.
+         *     :param caller: The caller, signed in or anonymous, and their access.
          *     :param runtime: Startup state (namespaces, grants and policies).
-         *     :returns: Identity, and per granted namespace the permissions and
-         *         reviewer eligibility.
+         *     :returns: Identity, and per listed namespace the permissions,
+         *         whether it is public and reviewer eligibility.
          */
         get: operations["get_me_api_v1_me_get"];
         put?: never;
@@ -200,7 +201,7 @@ export interface paths {
         };
         /**
          * List Records
-         * @description Search the records the caller can read, with the Phase 1 filters.
+         * @description Search the records the caller can see, with the Phase 1 filters.
          *
          *     :param params: Free text (titles, bodies, UUIDs, paths; blank or
          *         omitted matches everything), filters (namespaces, registration,
@@ -241,7 +242,7 @@ export interface paths {
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
-         *     :param caller: The authenticated caller and their access.
+         *     :param caller: The caller, signed in or anonymous, and their access.
          *     :returns: The detail.
          *     :raises app.errors.NotFoundError: If the record does not exist or
          *         the caller may not see it.
@@ -271,7 +272,7 @@ export interface paths {
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
-         *     :param caller: The authenticated caller and their access.
+         *     :param caller: The caller, signed in or anonymous, and their access.
          *     :returns: The detail.
          *     :raises app.errors.NotFoundError: If there is no row at *ref* the
          *         caller may see.
@@ -296,7 +297,10 @@ export interface paths {
          * Get Record Diff
          * @description Diff two stored snapshots of the record's ADR.
          *
-         *     Only digests related to the record are accepted (404
+         *     Needs ``read`` on the namespace
+         *     (:func:`~app.auth.deps.require_comparable`), and reads with
+         *     :attr:`~app.auth.access.CallerAccess.compare_visibility`. Only
+         *     digests related to the record are accepted (404
          *     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
          *     record the caller may not see answers like an unknown one.
          *
@@ -305,7 +309,7 @@ export interface paths {
          *     :param from_digest: Base digest (query ``from``).
          *     :param to_digest: Target digest (query ``to``).
          *     :param provider: Storage provider (overridden by tests).
-         *     :param access: What the caller may read.
+         *     :param caller: The caller and their access.
          *     :returns: The diff, or ``base: null`` with ``reason:
          *         "no_prior_revision"``.
          */
@@ -359,7 +363,7 @@ export interface paths {
          *
          *     :param background: Background task queue.
          *     :param caller: The operator (``operate`` on some namespace).
-         *     :param runtime: Startup state.
+         *     :param catalog: Catalog state.
          *     :param provider: Storage provider (overridden by tests).
          *     :returns: The accepted ids (HTTP 202).
          *     :raises app.errors.ConflictError: If nothing the caller operates is
@@ -392,12 +396,13 @@ export interface paths {
          *
          *     :param source_id: Registration id.
          *     :param background: Background task queue.
-         *     :param caller: The authenticated caller and their access.
-         *     :param runtime: Startup state.
+         *     :param caller: The signed-in caller and their access.
+         *     :param catalog: Catalog state.
          *     :param provider: Storage provider (overridden by tests).
          *     :returns: The accepted id (HTTP 202).
-         *     :raises app.errors.NotFoundError: If the id is not configured, or
-         *         the caller can neither read nor operate its namespace.
+         *     :raises app.errors.UnknownOrHiddenError: If the id is not
+         *         configured, or the caller can neither read nor operate its
+         *         namespace.
          *     :raises app.errors.ForbiddenError: If the caller can only read its
          *         namespace.
          *     :raises app.errors.ConflictError: If it cannot be polled.
@@ -422,8 +427,8 @@ export interface paths {
          *
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state (namespace titles).
-         *     :param access: What the caller may read.
-         *     :returns: The facets of the namespaces the caller can read.
+         *     :param access: What the caller may see.
+         *     :returns: The facets of the namespaces the caller can see.
          */
         get: operations["get_facets_api_v1_facets_get"];
         put?: never;
@@ -478,9 +483,9 @@ export interface paths {
          *     :param access: What the caller may read.
          *     :returns: The entry; ``content`` is ``null`` when it could not be
          *         read.
-         *     :raises app.errors.NotFoundError: If the location has no entry the
-         *         caller may see (it may have been cleared since the list was
-         *         read).
+         *     :raises app.errors.UnknownOrHiddenError: If the location has no
+         *         entry the caller may see (it may have been cleared since the
+         *         list was read).
          */
         get: operations["get_not_indexed_entry_api_v1_not_indexed_entry_get"];
         put?: never;
@@ -507,11 +512,15 @@ export interface paths {
          *     :param body: Action, optional comment and expected digest.
          *     :param address: The ADR and the optional ``ref`` query parameter of
          *         the candidate to decide (omitted for the published row).
-         *     :param caller: The authenticated caller (``read`` required) and
-         *         their access.
+         *     :param caller: The signed-in caller (``read`` required) and their
+         *         access.
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state (approval policies).
-         *     :returns: The stored event.
+         *     :returns: The stored event. It is never redacted: the record and
+         *         its decisions are read with
+         *         :attr:`~app.auth.access.CallerAccess.decide_visibility`, which
+         *         sees only the namespaces the caller reads fully, so its
+         *         ``actor_*``, ``comment`` and ``provenance`` are always set.
          */
         post: operations["post_decision_api_v1_ns__namespace__records__adr_uuid__decisions_post"];
         delete?: never;
@@ -535,8 +544,7 @@ export interface paths {
          *     :param request: The request.
          *     :param response: The response.
          *     :param credentials: Push-token bearer credentials.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state.
+         *     :param intake: Storage and registrations (503 if not synced).
          *     :returns: ADR UUID, server digest, issues and catalog path.
          */
         put: operations["put_candidate_api_v1_candidates_put"];
@@ -547,8 +555,7 @@ export interface paths {
          *     :param request: The request.
          *     :param response: The response.
          *     :param credentials: Push-token bearer credentials.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state.
+         *     :param intake: Storage and registrations (503 if not synced).
          *     :returns: ADR UUID, server digest, issues and catalog path.
          */
         post: operations["post_candidate_api_v1_candidates_post"];
@@ -621,6 +628,10 @@ export interface components {
         /**
          * ApprovalOut
          * @description Approval state of a record's current content, for the caller.
+         *
+         *     ``redacted`` is true when the caller sees the record's namespace
+         *     only at the published level: the history names no reviewer and
+         *     holds no comment or provenance, and ``can_decide`` is false.
          */
         ApprovalOut: {
             state: components["schemas"]["ApprovalStateCode"];
@@ -646,6 +657,8 @@ export interface components {
             divergence: components["schemas"]["DivergenceOut"] | null;
             /** Competing Candidates */
             competing_candidates: components["schemas"]["CompetingCandidateOut"][];
+            /** Redacted */
+            redacted: boolean;
         };
         /**
          * ApprovalStateCode
@@ -773,6 +786,10 @@ export interface components {
         /**
          * DecisionSummaryOut
          * @description One append-only decision event of the record's ADR.
+         *
+         *     ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
+         *     caller sees the namespace only at the published level
+         *     (``ApprovalOut.redacted``).
          */
         DecisionSummaryOut: {
             /**
@@ -786,9 +803,9 @@ export interface components {
             current_digest: boolean;
             action: components["schemas"]["DecisionAction"];
             /** Actor Issuer */
-            actor_issuer: string;
+            actor_issuer: string | null;
             /** Actor Subject */
-            actor_subject: string;
+            actor_subject: string | null;
             /** Actor Display */
             actor_display: string | null;
             /** Comment */
@@ -797,7 +814,7 @@ export interface components {
             policy_id: string;
             /** Policy Version */
             policy_version: number;
-            provenance: components["schemas"]["DecisionProvenanceOut"];
+            provenance: components["schemas"]["DecisionProvenanceOut"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1174,13 +1191,18 @@ export interface components {
         };
         /**
          * MeNamespaceOut
-         * @description A namespace the caller has a grant on, and what they may do.
+         * @description A namespace the caller has a grant on or that is public.
          */
         MeNamespaceOut: {
             /** Id */
             id: string;
             /** Title */
             title: string;
+            /**
+             * Public
+             * @description Whether callers who cannot read it, signed-out visitors included, see its published records.
+             */
+            public: boolean;
             /**
              * Permissions
              * @description The caller's permissions on this namespace.
@@ -1191,22 +1213,39 @@ export interface components {
         };
         /**
          * MeOut
-         * @description The authenticated caller and what they may do.
+         * @description The caller, signed in or anonymous, and what they may do.
          */
         MeOut: {
-            /** Issuer */
-            issuer: string;
-            /** Subject */
-            subject: string;
-            /** Display */
-            display: string;
-            /** Email */
+            /**
+             * Signed In
+             * @description False for an anonymous caller (no session): no identity, no roles, and only the public namespaces.
+             */
+            signed_in: boolean;
+            /**
+             * Issuer
+             * @description Null when not signed in.
+             */
+            issuer: string | null;
+            /**
+             * Subject
+             * @description Null when not signed in.
+             */
+            subject: string | null;
+            /**
+             * Display
+             * @description Null when not signed in.
+             */
+            display: string | null;
+            /**
+             * Email
+             * @description Verified email; null when not signed in or unknown.
+             */
             email: string | null;
             /** Roles */
             roles: string[];
             /**
              * Namespaces
-             * @description Every namespace the caller has a grant on, in configuration order.
+             * @description Every namespace the caller has a grant on, and every public one, in configuration order.
              */
             namespaces: components["schemas"]["MeNamespaceOut"][];
         };
@@ -1420,6 +1459,10 @@ export interface components {
         /**
          * RecordDetailOut
          * @description Everything the record detail page shows.
+         *
+         *     At the published level (the caller sees the namespace only there)
+         *     ``freshness`` is ``null``, since source state is internal, and
+         *     ``diff_available`` is false, since the diff route refuses them.
          */
         RecordDetailOut: {
             metadata: components["schemas"]["MetadataOut"];
@@ -1428,7 +1471,7 @@ export interface components {
             /** Rendered Html */
             rendered_html: string;
             provenance: components["schemas"]["ProvenanceOut"];
-            freshness: components["schemas"]["FreshnessOut"];
+            freshness: components["schemas"]["FreshnessOut"] | null;
             /** Outbound Links */
             outbound_links: components["schemas"]["OutboundLinkOut"][];
             /** Inbound Links */
@@ -1444,6 +1487,8 @@ export interface components {
             /** Legacy Signoff Unverified */
             legacy_signoff_unverified: string[];
             approval: components["schemas"]["ApprovalOut"];
+            /** Diff Available */
+            diff_available: boolean;
         };
         /**
          * RecordDiffOut

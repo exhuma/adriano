@@ -10,6 +10,7 @@ import type { MeOut } from "@/types/auth";
  */
 export function meWith(...ids: string[]): MeOut {
   return {
+    signed_in: true,
     issuer: "adriano-dev",
     subject: "alice",
     display: "Alice",
@@ -18,6 +19,7 @@ export function meWith(...ids: string[]): MeOut {
     namespaces: ids.map((id) => ({
       id,
       title: id === "platform" ? "Platform engineering" : "Payments",
+      public: false,
       permissions: ["read" as const],
       reviewer: { eligible: false, reason: "n/a" },
     })),

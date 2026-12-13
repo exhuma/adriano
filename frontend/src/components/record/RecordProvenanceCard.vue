@@ -20,8 +20,9 @@ import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 const props = defineProps<{
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration. */
-  freshness: FreshnessOut;
+  /** Freshness of the owning registration; `null` when the caller may
+   *  not see source state (the published level). */
+  freshness: FreshnessOut | null;
 }>();
 
 const sourceUrlIsLink = computed(() => {
@@ -67,7 +68,7 @@ const sourceUrlIsLink = computed(() => {
           <span v-else>Not available</span>
         </v-list-item-subtitle>
       </v-list-item>
-      <v-list-item>
+      <v-list-item v-if="freshness">
         <v-list-item-title>Freshness</v-list-item-title>
         <v-list-item-subtitle>
           Last indexed

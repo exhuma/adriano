@@ -34,6 +34,7 @@ function baseApproval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     decide_blocked_reason: null,
     divergence: null,
     competing_candidates: [],
+    redacted: false,
     ...overrides,
   };
 }

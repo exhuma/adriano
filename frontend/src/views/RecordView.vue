@@ -318,7 +318,7 @@ async function onDigestChanged(): Promise<void> {
             :source-id="detail.provenance.source_id"
             :project="detail.provenance.project"
             :ref-name="detail.provenance.ref"
-            :last-indexed-at="detail.freshness.last_success_at"
+            :last-indexed-at="detail.freshness?.last_success_at ?? null"
             :history="detail.approval.history"
             :siblings="detail.siblings"
             :competing-candidates="detail.approval.competing_candidates"

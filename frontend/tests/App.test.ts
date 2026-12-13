@@ -148,6 +148,7 @@ describe("App", () => {
     sessionCheckedRef.value = false;
     const { wrapper } = await mountApp();
     meRef.value = {
+      signed_in: true,
       issuer: "adriano-dev",
       subject: "alice",
       display: "Alice",
@@ -157,6 +158,7 @@ describe("App", () => {
         {
           id: "platform",
           title: "Platform",
+          public: false,
           permissions: ["read", "operate"],
           reviewer: { eligible: false, reason: "n/a" },
         },
@@ -180,6 +182,7 @@ describe("App", () => {
 
   it("shows the normal shell once signed in", async () => {
     meRef.value = {
+      signed_in: true,
       issuer: "adriano-dev",
       subject: "alice",
       display: "Alice",
@@ -189,6 +192,7 @@ describe("App", () => {
         {
           id: "platform",
           title: "Platform",
+          public: false,
           permissions: ["read", "operate"],
           reviewer: { eligible: false, reason: "n/a" },
         },
@@ -213,6 +217,7 @@ describe("App", () => {
 
   describe("backend health chip", () => {
     const alice: MeOut = {
+      signed_in: true,
       issuer: "adriano-dev",
       subject: "alice",
       display: "Alice",
@@ -222,6 +227,7 @@ describe("App", () => {
         {
           id: "platform",
           title: "Platform",
+          public: false,
           permissions: ["read", "operate"],
           reviewer: { eligible: false, reason: "n/a" },
         },
@@ -257,6 +263,7 @@ describe("App", () => {
 
   it("puts the brand before the nav links, left-aligned after it", async () => {
     meRef.value = {
+      signed_in: true,
       issuer: "adriano-dev",
       subject: "alice",
       display: "Alice",
@@ -266,6 +273,7 @@ describe("App", () => {
         {
           id: "platform",
           title: "Platform",
+          public: false,
           permissions: ["read", "operate"],
           reviewer: { eligible: false, reason: "n/a" },
         },
@@ -295,6 +303,7 @@ describe("App", () => {
 
   describe("small-screen app bar (xs/sm)", () => {
     const alice: MeOut = {
+      signed_in: true,
       issuer: "adriano-dev",
       subject: "alice",
       display: "Alice",
@@ -304,6 +313,7 @@ describe("App", () => {
         {
           id: "platform",
           title: "Platform",
+          public: false,
           permissions: ["read", "operate"],
           reviewer: { eligible: false, reason: "n/a" },
         },

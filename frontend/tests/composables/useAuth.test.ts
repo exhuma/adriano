@@ -49,6 +49,7 @@ vi.mock("@/api/auth", () => ({
 }));
 
 const alice = {
+  signed_in: true,
   issuer: "adriano-dev",
   subject: "alice",
   display: "Alice",
@@ -58,6 +59,7 @@ const alice = {
     {
       id: "platform",
       title: "Platform",
+      public: false,
       permissions: ["read", "operate"],
       reviewer: { eligible: false, reason: "n/a" },
     },

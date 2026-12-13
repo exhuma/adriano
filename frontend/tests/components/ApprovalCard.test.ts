@@ -38,6 +38,7 @@ function baseApproval(): ApprovalOut {
     decide_blocked_reason: null,
     divergence: null,
     competing_candidates: [],
+    redacted: false,
   };
 }
 

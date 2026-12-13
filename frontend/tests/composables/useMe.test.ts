@@ -15,6 +15,7 @@ import { useMe } from "@/composables/useMe";
 import type { MeOut } from "@/types/auth";
 
 const ME: MeOut = {
+  signed_in: true,
   issuer: "adriano-dev",
   subject: "alice",
   display: "Alice",
@@ -24,12 +25,14 @@ const ME: MeOut = {
     {
       id: "platform",
       title: "Platform engineering",
+      public: false,
       permissions: ["read", "operate"],
       reviewer: { eligible: true, reason: "listed" },
     },
     {
       id: "payments",
       title: "Payments",
+      public: false,
       permissions: ["read"],
       reviewer: { eligible: false, reason: "not listed" },
     },

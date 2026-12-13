@@ -40,6 +40,7 @@ function approval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     decide_blocked_reason: "sign in as a reviewer to decide",
     divergence: null,
     competing_candidates: [],
+    redacted: false,
     ...overrides,
   };
 }

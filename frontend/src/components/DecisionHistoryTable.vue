@@ -25,6 +25,9 @@ const props = defineProps<{
 }>();
 
 function provenanceText(event: DecisionSummaryOut): string {
+  if (event.provenance === null) {
+    return "—";
+  }
   const kind = event.provenance.kind === "candidate" ? "Candidate" : "Published";
   const ref = event.provenance.ref;
   return ref ? `${kind} @ ${ref}` : kind;
@@ -57,7 +60,7 @@ function provenanceText(event: DecisionSummaryOut): string {
         </td>
         <td>
           <span :title="`${event.actor_issuer}|${event.actor_subject}`">
-            {{ event.actor_display ?? event.actor_subject }}
+            {{ event.actor_display ?? event.actor_subject ?? "—" }}
           </span>
         </td>
         <td>
