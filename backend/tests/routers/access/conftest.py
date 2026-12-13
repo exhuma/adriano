@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.support import ACCESS, GRANTS, seed_access
-from tests.routers.approval.support import as_user, catalog_yaml
+from tests.routers.approval.support import CatalogExtra, as_user, catalog_yaml
 
 
 @pytest.fixture
@@ -27,7 +27,10 @@ def catalog_file(tmp_path: Path) -> Path:
     root.mkdir()
     path = tmp_path / "catalog.yaml"
     text = catalog_yaml(
-        root, second="global", access=ACCESS, namespace_access=GRANTS
+        root,
+        access=ACCESS,
+        namespace_access=GRANTS,
+        extra=CatalogExtra(second="global"),
     )
     path.write_text(text, encoding="utf-8")
     return path

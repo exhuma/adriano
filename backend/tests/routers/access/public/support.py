@@ -47,7 +47,7 @@ from tests.routers.access.support import (
     leaks,
     not_indexed_entry,
 )
-from tests.routers.approval.support import catalog_yaml
+from tests.routers.approval.support import CatalogExtra, catalog_yaml
 from tests.routers.conftest import adr, record_path, seed
 from tests.storage.conftest import new_decision
 
@@ -135,11 +135,13 @@ def public_catalog(root: Path, *, public: bool = True) -> str:
     """
     return catalog_yaml(
         root,
-        second="global",
         access=ACCESS,
         namespace_access=GRANTS,
-        extra_namespaces=OPEN_NAMESPACE.format(public=str(public).lower()),
-        extra_sources=OPEN_SOURCE.format(root=root),
+        extra=CatalogExtra(
+            second="global",
+            namespaces=OPEN_NAMESPACE.format(public=str(public).lower()),
+            sources=OPEN_SOURCE.format(root=root),
+        ),
     )
 
 

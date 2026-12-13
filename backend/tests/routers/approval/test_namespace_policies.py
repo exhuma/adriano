@@ -21,6 +21,7 @@ from httpx import Response
 
 from tests.routers.approval.support import (
     POLICY,
+    CatalogExtra,
     as_user,
     candidate,
     catalog_yaml,
@@ -66,7 +67,9 @@ def catalog_file(
     """
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
     entry, reference = SECOND[getattr(request, "param", "board")]
-    text = catalog_yaml(root, POLICY + entry, second=reference or "")
+    text = catalog_yaml(
+        root, POLICY + entry, extra=CatalogExtra(second=reference or "")
+    )
     path = tmp_path / "catalog.yaml"
     path.write_text(text, encoding="utf-8")
     return path

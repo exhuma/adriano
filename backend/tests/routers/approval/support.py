@@ -12,6 +12,7 @@ The fixtures live in ``tests/routers/approval/conftest.py``.
 
 import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -98,49 +99,61 @@ sources:
 """
 
 
+@dataclass(frozen=True)
+class CatalogExtra:
+    """
+    Entries added to the test catalog beside ``test``.
+
+    :param second: Add namespace ``second`` and the registration
+        ``remote`` in it; the value is the ``approval_policy`` line
+        reference of the namespace (``""`` for none).
+    :param namespaces: Namespace entries, appended to those of the
+        ``namespaces`` section.
+    :param sources: Registration entries, appended to those of the
+        ``sources`` section.
+    """
+
+    second: str | None = None
+    namespaces: str = ""
+    sources: str = ""
+
+
 def catalog_yaml(
     root: Path,
     policy: str | None = POLICY,
     *,
-    second: str | None = None,
     access: str = ACCESS,
     namespace_access: Mapping[str, str] | None = None,
-    extra_namespaces: str = "",
-    extra_sources: str = "",
+    extra: CatalogExtra | None = None,
 ) -> str:
     """
     Render the test catalog.
 
     :param root: Filesystem root shared by the registrations.
     :param policy: ``approval_policies`` section text, or ``None``.
-    :param second: Add namespace ``second`` and the registration
-        ``remote`` in it; the value is the ``approval_policy`` line
-        reference of the namespace (``""`` for none).
     :param access: The top-level ``access`` section text.
     :param namespace_access: Flow-style ``access`` block per namespace
         id, e.g. ``{"test": "{read: [r]}"}``.
-    :param extra_namespaces: Namespace entries, appended to those of
-        the ``namespaces`` section.
-    :param extra_sources: Registration entries, appended to those of
-        the ``sources`` section.
+    :param extra: Further namespaces and registrations.
     :returns: The YAML text.
     """
     blocks = {
         namespace: f"    access: {block}\n"
         for namespace, block in (namespace_access or {}).items()
     }
+    extra = extra or CatalogExtra()
     extra_namespace = remote = ""
-    if second is not None:
+    if extra.second is not None:
         extra_namespace = SECOND_NAMESPACE + blocks.get("second", "")
-        if second:
-            extra_namespace += f"    approval_policy: {second}\n"
+        if extra.second:
+            extra_namespace += f"    approval_policy: {extra.second}\n"
         remote = REMOTE.format(root=root)
     sources = SOURCES.format(
         root=root,
         test_access=blocks.get("test", ""),
-        second=extra_namespace + extra_namespaces,
+        second=extra_namespace + extra.namespaces,
     )
-    return sources + remote + extra_sources + (policy or "") + access
+    return sources + remote + extra.sources + (policy or "") + access
 
 
 def set_push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
