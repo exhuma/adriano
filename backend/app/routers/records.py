@@ -28,8 +28,10 @@ to sign in, :class:`~app.errors.UnknownOrHiddenError`). Comparing
 revisions needs ``read``: the diff route answers 401 to an anonymous
 caller and 403 to a signed-in one who sees the namespace only at the
 published level, before looking the record up, so neither answer tells
-whether it exists; the detail says whether a diff is available
-(``diff_available``). Search (``GET /records``) spans every
+whether it exists (:func:`~app.auth.deps.require_comparable`); the
+detail says whether a diff is available (``diff_available``), by the
+same rule (:meth:`~app.auth.access.CallerAccess.can_compare`). Search
+(``GET /records``) spans every
 namespace the caller can see unless filtered with the repeatable
 ``namespace`` parameter; a hidden namespace in the filter matches
 nothing. Every read passes the caller's visibility
@@ -53,7 +55,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.auth.access import CallerAccess
-from app.auth.deps import Caller, get_access, require_visible
+from app.auth.deps import (
+    Caller,
+    get_access,
+    require_comparable,
+    require_visible,
+)
 from app.catalog_config import PolicyConfig
 from app.composition import (
     CatalogRuntime,
@@ -62,7 +69,6 @@ from app.composition import (
 )
 from app.config import Settings, get_settings
 from app.domain.approval import PolicyStatus
-from app.errors import AuthenticationError, ForbiddenError
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
     SearchParams,
@@ -159,20 +165,22 @@ def _detail(
     :param runtime: Startup configuration state.
     :param settings: Application settings.
     :param caller: The caller and their access; nobody decides
-        without a session.
+        without a session, and only a reader compares revisions.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the row does not exist or the
         caller may not see it (also for an unknown namespace, with the
         same code and message form).
     """
     principal = caller.principal
+    namespace = address.adr.namespace
     context = DetailContext(
-        policy=_policy(runtime, address.adr.namespace),
+        policy=_policy(runtime, namespace),
         now=datetime.datetime.now(datetime.UTC),
         stale_after_minutes=settings.stale_after_minutes,
         namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
         reviewer=None if principal is None else reviewer_from(principal),
         config_sources=runtime.config.sources if runtime else (),
+        diff_available=caller.access.can_compare(namespace),
     )
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(
@@ -238,36 +246,6 @@ def get_candidate(
     return _detail(address, provider, runtime, settings, caller)
 
 
-def _require_comparable(caller: Caller, namespace: str) -> None:
-    """
-    Refuse a diff to a caller who cannot read the namespace (ADR 0028).
-
-    Runs before the record is looked up, so the answer is the same for
-    every UUID of the namespace. A namespace the caller cannot see at
-    all passes, and its lookup answers 404 like an unknown one.
-
-    :param caller: The caller and their access.
-    :param namespace: The addressed namespace.
-    :raises AuthenticationError: If the caller is anonymous (HTTP 401
-        ``not_authenticated``).
-    :raises ForbiddenError: If the caller sees the namespace only at
-        the published level (HTTP 403 ``permission_required``).
-    """
-    if caller.principal is None:
-        raise AuthenticationError(
-            "sign in to compare revisions",
-            code="not_authenticated",
-            token_presented=False,
-        )
-    if namespace in caller.access.published:
-        raise ForbiddenError(
-            "the 'read' permission on this namespace is required to "
-            "compare revisions; ask an administrator for a role that "
-            "grants it",
-            code="permission_required",
-        )
-
-
 @router.get(
     "/ns/{namespace}/records/{adr_uuid}/diff", response_model=RecordDiffOut
 )
@@ -287,12 +265,14 @@ def get_record_diff(
         description="Target digest; default: the current digest.",
     ),
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    caller: Caller = Depends(require_visible),
+    caller: Caller = Depends(require_comparable),
 ) -> RecordDiffOut:
     """
     Diff two stored snapshots of the record's ADR.
 
-    Needs ``read`` on the namespace (:func:`_require_comparable`). Only
+    Needs ``read`` on the namespace
+    (:func:`~app.auth.deps.require_comparable`), and reads with
+    :attr:`~app.auth.access.CallerAccess.compare_visibility`. Only
     digests related to the record are accepted (404
     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
     record the caller may not see answers like an unknown one.
@@ -305,17 +285,13 @@ def get_record_diff(
     :param caller: The caller and their access.
     :returns: The diff, or ``base: null`` with ``reason:
         "no_prior_revision"``.
-    :raises AuthenticationError: If the caller is anonymous.
-    :raises ForbiddenError: If the caller sees the namespace only at
-        the published level.
     """
-    _require_comparable(caller, address.adr.namespace)
     with provider.unit_of_work() as store:
         diff = diff_record(
             store,
             address,
             from_digest=from_digest,
             to_digest=to_digest,
-            visibility=caller.access.visibility,
+            visibility=caller.access.compare_visibility,
         )
     return RecordDiffOut.model_validate(diff)

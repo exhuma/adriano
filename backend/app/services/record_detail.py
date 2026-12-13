@@ -98,6 +98,9 @@ class DetailContext:
     :param namespaces: Ids of the configured namespaces; a link into
         any other is reported as ``unknown_namespace`` to a reader of
         all of them.
+    :param diff_available: Whether the caller may compare revisions in
+        the addressed namespace, by the rule of the diff route
+        (:meth:`~app.auth.access.CallerAccess.can_compare`).
     """
 
     policy: PolicyConfig
@@ -106,6 +109,7 @@ class DetailContext:
     namespaces: frozenset[str]
     reviewer: Reviewer | None = None
     config_sources: Sequence[SourceRegistration] = ()
+    diff_available: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -217,7 +221,8 @@ class RecordDetail:
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
     :param diff_available: Whether the caller may compare revisions:
-        only a reader of the namespace may (ADR 0028).
+        only a reader of the namespace may (ADR 0028); taken from
+        :attr:`DetailContext.diff_available`.
     """
 
     metadata: RecordMetadata
@@ -399,5 +404,5 @@ def get_record_detail(
             policy=context.policy,
             viewer=ApprovalViewer(reviewer=context.reviewer, full=full),
         ),
-        diff_available=full,
+        diff_available=context.diff_available,
     )

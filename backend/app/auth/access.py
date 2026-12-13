@@ -14,7 +14,11 @@ the one access choke point. Each property serves named uses only:
 - :attr:`~CallerAccess.sources_visibility`: the registration listing
   and its Not indexed counts, nothing else;
 - :attr:`~CallerAccess.decide_visibility`: finding the record to decide
-  and its decisions.
+  and its decisions;
+- :attr:`~CallerAccess.compare_visibility`: reading the record to diff,
+  its rows and its decisions. :meth:`~CallerAccess.can_compare` asks
+  the same rule for one namespace, for the diff route's guard and the
+  detail's ``diff_available``.
 
 Read services take one of these, never a :class:`CallerAccess`, and
 never build a visibility themselves; only system callers use
@@ -126,6 +130,31 @@ class CallerAccess:
         :returns: Full visibility of the readable namespaces.
         """
         return Visibility(full=self.read)
+
+    @property
+    def compare_visibility(self) -> Visibility:
+        """
+        The visibility the caller compares revisions with.
+
+        Used only to read the record to diff, its rows and its
+        decisions. A diff shows candidate content and the snapshots
+        behind every decision, which the published level never reveals,
+        so comparing needs ``read`` on the namespace (ADR 0028) and this
+        stays full visibility of the readable namespaces.
+
+        :returns: Full visibility of the readable namespaces.
+        """
+        return Visibility(full=self.read)
+
+    def can_compare(self, namespace: str) -> bool:
+        """
+        Tell whether the caller may compare revisions in a namespace.
+
+        :param namespace: Namespace id.
+        :returns: ``True`` when :attr:`compare_visibility` shows it
+            fully.
+        """
+        return namespace in self.compare_visibility.full
 
     @property
     def namespaces(self) -> frozenset[str]:

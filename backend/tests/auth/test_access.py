@@ -43,6 +43,7 @@ def test_no_grant_sees_nothing() -> None:
         access.visibility,
         access.sources_visibility,
         access.decide_visibility,
+        access.compare_visibility,
     } == {Visibility()}
 
 
@@ -59,6 +60,23 @@ def test_published_namespaces_join_only_the_catalog_visibility() -> None:
     )
     assert access.sources_visibility == Visibility(full=frozenset({"a", "b"}))
     assert access.decide_visibility == Visibility(full=frozenset({"a"}))
+    assert access.compare_visibility == Visibility(full=frozenset({"a"}))
+
+
+def test_comparing_needs_read() -> None:
+    """Ensure only a read grant lets a caller compare revisions."""
+    access = CallerAccess(
+        read=frozenset({"a"}),
+        operate=frozenset({"b"}),
+        published=frozenset({"p"}),
+    )
+
+    assert [access.can_compare(ns) for ns in ("a", "b", "p", "x")] == [
+        True,
+        False,
+        False,
+        False,
+    ]
 
 
 def _namespace(namespace: str, grants: Grants) -> NamespaceConfig:

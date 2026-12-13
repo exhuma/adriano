@@ -31,22 +31,28 @@ included. Every route that reads the catalog has one guard:
   anonymous caller, before anything else;
 - :func:`require_any` on the session-only routes that need a
   permission: :func:`require_session`, then 403 for a caller who holds
-  it on no namespace.
+  it on no namespace;
+- :func:`require_comparable` on the diff route: :func:`require_visible`,
+  then 401 for an anonymous caller and 403 for one who sees the
+  addressed namespace only at the published level, before the record
+  is looked up.
 
-The checks per namespace happen where the addressed object is known.
+The other checks per namespace happen where the addressed object is
+known.
 
 Public API: :data:`ANONYMOUS_METHODS`, :class:`Caller`,
 :class:`SignedInCaller`, :func:`get_oidc_validator`,
 :func:`get_idp_client`, :func:`get_session_service`,
 :func:`get_login_service`, :func:`get_principal`, :func:`get_access`,
 :func:`get_caller`, :func:`require_visible`, :func:`require_session`,
-:func:`require_any`.
+:func:`require_any`, :func:`require_comparable`.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Path, Request
 
 from app.auth.access import CallerAccess, caller_access
 from app.auth.cipher import SessionCipher
@@ -87,6 +93,7 @@ __all__ = [
     "get_principal",
     "get_session_service",
     "require_any",
+    "require_comparable",
     "require_session",
     "require_visible",
 ]
@@ -241,30 +248,36 @@ def get_login_service(
     )
 
 
-def _not_authenticated() -> AuthenticationError:
+def _not_authenticated(
+    detail: str = "authentication required: sign in first",
+) -> AuthenticationError:
     """
     Build the 401 of a request that needs a session and has none.
 
+    :param detail: What the caller is told; by default to sign in.
     :returns: The error (code ``not_authenticated``).
     """
     return AuthenticationError(
-        "authentication required: sign in first",
-        code="not_authenticated",
-        token_presented=False,
+        detail, code="not_authenticated", token_presented=False
     )
 
 
-def _permission_required(*permissions: Permission) -> ForbiddenError:
+def _permission_required(
+    *permissions: Permission, detail: str | None = None
+) -> ForbiddenError:
     """
-    Build the 403 of a caller who holds none of *permissions* anywhere.
+    Build the 403 of a caller who lacks one of *permissions*.
 
     :param permissions: The accepted permissions.
+    :param detail: What the caller is told; by default that they hold
+        none of *permissions* anywhere.
     :returns: The error (code ``permission_required``).
     """
     wanted = " or ".join(f"'{permission}'" for permission in permissions)
     return ForbiddenError(
-        f"the {wanted} permission is required; ask an administrator for "
-        "a role that grants it",
+        detail
+        or f"the {wanted} permission is required; ask an administrator "
+        "for a role that grants it",
         code="permission_required",
     )
 
@@ -431,3 +444,40 @@ def require_any(*permissions: Permission) -> Callable[..., SignedInCaller]:
         return caller
 
     return _check
+
+
+def require_comparable(
+    namespace: Annotated[str, Path(include_in_schema=False)],
+    caller: Caller = Depends(require_visible),
+) -> Caller:
+    """
+    FastAPI dependency: refuse a diff to a caller who cannot compare.
+
+    Comparing revisions needs ``read`` on the addressed namespace
+    (:meth:`~app.auth.access.CallerAccess.can_compare`, ADR 0028). It
+    runs before the record is looked up, so the answer is the same for
+    every UUID of the namespace. A namespace the caller cannot see at
+    all passes, and its lookup answers 404 like an unknown one.
+
+    :param namespace: The ``{namespace}`` path parameter, which the
+        route's address documents.
+    :param caller: The caller and their access.
+    :returns: The caller.
+    :raises AuthenticationError: If the caller is anonymous (HTTP 401
+        ``not_authenticated``, telling them to sign in to compare).
+    :raises ForbiddenError: If the caller sees the namespace only at
+        the published level (HTTP 403 ``permission_required``).
+    """
+    access = caller.access
+    if access.can_compare(namespace):
+        return caller
+    if caller.principal is None:
+        raise _not_authenticated("sign in to compare revisions")
+    if namespace in access.visibility.namespaces:
+        raise _permission_required(
+            Permission.READ,
+            detail="the 'read' permission on this namespace is required "
+            "to compare revisions; ask an administrator for a role that "
+            "grants it",
+        )
+    return caller
