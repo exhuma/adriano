@@ -21,7 +21,9 @@ for these links (``restricted: true``), which name the namespace
 ``second`` and, for A's own link, the UUID written in A's document;
 :func:`leaks` therefore skips those keys of a placeholder
 (:data:`PLACEHOLDER_KEYS`) and scans the rest, and the tests check the
-placeholders' exact content.
+placeholders' exact content. A caller at the published level learns
+the namespace of an outbound link's target only, which the document
+names (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 
 The fixtures live in ``tests/routers/access/conftest.py``.
 """
@@ -244,35 +246,45 @@ def entry_path(key: NotIndexedKey) -> str:
     )
 
 
-#: The keys a placeholder (``restricted: true``) may carry about B.
+#: The keys a placeholder (``restricted: true``) may carry about B, for
+#: a reader of the viewed record's namespace.
 PLACEHOLDER_KEYS = frozenset({"source_namespace", "target_namespace"})
 
+#: The keys a placeholder may carry about B at the published level:
+#: only an outbound link's target namespace, which the document names.
+PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_namespace"})
 
-def without_placeholder_keys(value: Any) -> Any:
+
+def without_placeholder_keys(
+    value: Any, allowed: frozenset[str] = PLACEHOLDER_KEYS
+) -> Any:
     """
     Drop the allowed keys of every placeholder object from JSON.
 
     A placeholder (``restricted: true``) may name the hidden record's
-    namespace (:data:`PLACEHOLDER_KEYS`). Everything else in it stays in
-    the result, so a filled title or UUID is still found by the scan.
+    namespace (*allowed*). Everything else in it stays in the result,
+    so a filled title or UUID is still found by the scan.
 
     :param value: A decoded JSON value.
+    :param allowed: The keys to drop from a placeholder.
     :returns: The value without those keys.
     """
     if isinstance(value, dict):
-        hidden = PLACEHOLDER_KEYS if value.get("restricted") is True else ()
+        hidden = allowed if value.get("restricted") is True else ()
         return {
-            key: without_placeholder_keys(item)
+            key: without_placeholder_keys(item, allowed)
             for key, item in value.items()
             if key not in hidden
         }
     if isinstance(value, list):
-        return [without_placeholder_keys(item) for item in value]
+        return [without_placeholder_keys(item, allowed) for item in value]
     return value
 
 
 def leaks(
-    response: Response, canaries: tuple[str, ...] = CANARIES
+    response: Response,
+    canaries: tuple[str, ...] = CANARIES,
+    allowed: frozenset[str] = PLACEHOLDER_KEYS,
 ) -> list[str]:
     """
     Find canaries in a response, outside a placeholder's allowed keys.
@@ -281,11 +293,14 @@ def leaks(
 
     :param response: The response.
     :param canaries: The strings to look for; default: those of B.
+    :param allowed: The keys of a placeholder that may name a hidden
+        namespace; default: those a reader of the viewed record's
+        namespace gets (:data:`PLACEHOLDER_KEYS`).
     :returns: The canaries it contains.
     """
     text = response.text
     if response.headers.get("content-type") == "application/json":
-        text = json.dumps(without_placeholder_keys(response.json()))
+        text = json.dumps(without_placeholder_keys(response.json(), allowed))
     text += "".join(
         f"\n{name}: {value}" for name, value in response.headers.multi_items()
     )

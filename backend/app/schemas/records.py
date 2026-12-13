@@ -146,13 +146,15 @@ class InboundLinkOut(BaseModel):
     counts for ``status`` and only names its type and
     ``source_namespace``; ``source_uuid`` and ``source_title`` are null
     and ``draft`` is false (a dormant link the caller cannot read is not
-    listed).
+    listed). ``source_namespace`` is null too when the caller sees the
+    viewed record's namespace only at the published level: it names no
+    namespace the caller cannot read.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
-    source_namespace: str
+    source_namespace: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool

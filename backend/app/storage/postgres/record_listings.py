@@ -19,7 +19,9 @@ they come back as :class:`~app.domain.relationships.HiddenLink`, apart
 from the summaries, so nothing can mistake them for a link target. The
 store does not know the configuration, so this includes linkers of
 namespaces that are no longer configured; the relationship index drops
-those (:meth:`~app.domain.relationships.LinkScope.admits`).
+those (:meth:`~app.domain.relationships.LinkScope.admits`), which is
+why the namespace leaves the database. The service withholds it from a
+caller at the published level (:mod:`app.services.record_relationships`).
 
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """

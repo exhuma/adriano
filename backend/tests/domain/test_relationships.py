@@ -366,6 +366,15 @@ def test_hidden_link_only_affects_its_target() -> None:
     assert view.status is DisplayStatus.ACTIVE
 
 
+def test_only_a_reader_of_the_record_learns_its_linkers_namespaces() -> None:
+    """Ensure the published level of a record names no linker namespace."""
+    published = LinkScope(Visibility(published=frozenset({NS})), NAMESPACES)
+
+    named = (READER_OF_NS.names_linkers(NS), published.names_linkers(NS))
+
+    assert named == (True, False)
+
+
 @pytest.mark.parametrize(
     "scope", [READER_OF_NS, READS_EVERYTHING], ids=["reader", "everything"]
 )

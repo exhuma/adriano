@@ -7,8 +7,9 @@ carrying :data:`~tests.routers.access.public.support.P_HIDDEN`. A
 caller who sees P at the published level gets published rows only:
 siblings and errata without candidates, no competing candidate, a
 divergence that names no candidate row, inbound links from published
-rows of P like any visible link, published drafts marked as drafts,
-and no freshness. A reader of P (``admin``) is the control.
+rows of P like any visible link, placeholders for linkers in A and B
+that name neither namespace, published drafts marked as drafts, and no
+freshness. A reader of P (``admin``) is the control.
 """
 
 import uuid
@@ -27,7 +28,7 @@ from tests.routers.access.public.support import (
     P,
     private_leaks,
 )
-from tests.routers.access.support import A_PUB, A
+from tests.routers.access.support import A_PUB, B_TARGET, CANARY, A, B
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import adr, erratum, record_path, seed
 from tests.storage.conftest import new_decision
@@ -37,6 +38,9 @@ P_PROPOSED_ERRATUM = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000e2")
 P_DIVERGED = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000d1")
 P_LINKER = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000a1")
 P_PUBLISHED_DRAFT = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000f1")
+P_TO_B = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000b1")
+A_TO_P = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000d1")
+B_TO_P = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000d1")
 
 
 def _as(client: TestClient, who: str) -> TestClient:
@@ -270,6 +274,115 @@ def test_linker_of_a_public_namespace_is_visible_to_a_reader_of_a(
     assert _from_open(response.json()) == [
         ("updated_by", str(P_LINKER), "Open linker", False)
     ]
+
+
+@pytest.fixture
+def linked_privately(
+    anonymous: TestClient, provider: PostgresStoreProvider
+) -> TestClient:
+    """
+    Link P's published record from B and A, and B's from P.
+
+    A record of B updates P's record and a record of A obsoletes it; a
+    record of P updates B's :data:`B_TARGET`.
+
+    :param anonymous: The anonymous client.
+    :param provider: Store provider.
+    :returns: The client.
+    """
+    path = "doc/decisions/across.md"
+    for source_id, adr_uuid, title, extra in (
+        ("remote", B_TO_P, f"{CANARY} to open", f"updates: [{P}:{P_PUB}]"),
+        ("central", A_TO_P, "Alpha to open", f"obsoletes: [{P}:{P_PUB}]"),
+        ("opensrc", P_TO_B, "Open to B", f"updates: [{B}:{B_TARGET}]"),
+    ):
+        with provider.lock_registration(source_id) as store:
+            seed(
+                store,
+                source_id=source_id,
+                path=path,
+                content=adr(adr_uuid, title=title, extra=f"{extra}\n"),
+            )
+    return anonymous
+
+
+def _unnamed(link_type: str) -> dict[str, Any]:
+    """
+    Build an inbound placeholder that names no namespace.
+
+    :param link_type: ``updated_by`` or ``obsoleted_by``.
+    :returns: The placeholder as the API renders it.
+    """
+    return {
+        "link_type": link_type,
+        "source_namespace": None,
+        "source_uuid": None,
+        "source_title": None,
+        "draft": False,
+        "restricted": True,
+    }
+
+
+@pytest.mark.parametrize("who", ["anonymous", "nobody"])
+def test_published_level_names_no_linker_namespace(
+    linked_privately: TestClient, who: str
+) -> None:
+    """Ensure linkers in A and B count, without naming their namespace."""
+    client = _as(linked_privately, who)
+
+    response = client.get(record_path(P_PUB, namespace=P))
+
+    assert response.status_code == 200, response.text
+    detail = response.json()
+    assert (detail["status"], detail["inbound_links"]) == (
+        "obsoleted",
+        [_unnamed("obsoleted_by"), _unnamed("updated_by")],
+    )
+    assert private_leaks(response) == []
+
+
+def test_reader_of_a_gets_no_namespace_of_b_at_the_published_level(
+    linked_privately: TestClient,
+) -> None:
+    """Ensure the reader of A sees A's linker, and B's names nothing."""
+    as_user(linked_privately, sub="reader", roles=("reader-a",))
+
+    detail = _detail(linked_privately, P_PUB)
+
+    assert detail["inbound_links"] == [
+        {
+            "link_type": "obsoleted_by",
+            "source_namespace": A,
+            "source_uuid": str(A_TO_P),
+            "source_title": "Alpha to open",
+            "draft": False,
+            "restricted": False,
+        },
+        _unnamed("updated_by"),
+    ]
+
+
+@pytest.mark.parametrize("who", ["anonymous", "nobody"])
+def test_outbound_placeholder_keeps_the_target_namespace(
+    linked_privately: TestClient, who: str
+) -> None:
+    """Ensure a link into B names B, as P's document does."""
+    client = _as(linked_privately, who)
+
+    response = client.get(record_path(P_TO_B, namespace=P))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["outbound_links"] == [
+        {
+            "link_type": "updates",
+            "target_namespace": B,
+            "target_uuid": str(B_TARGET),
+            "resolved": False,
+            "target_title": None,
+            "restricted": True,
+        }
+    ]
+    assert private_leaks(response) == []
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])

@@ -70,6 +70,7 @@ from tests.routers.access_matrix.routes import (
 from tests.routers.access_matrix.world import (
     A_SECRETS,
     CANARIES_FOR,
+    PLACEHOLDER_KEYS_FOR,
     Caller,
     Catalog,
     Request,
@@ -275,7 +276,10 @@ def _scanned_canaries(case: Case) -> tuple[str, ...]:
 @pytest.mark.parametrize("case", SCANNED, ids=str)
 def test_no_canary_reaches_the_caller(world: World, case: Case) -> None:
     """Ensure no body or header holds a canary the caller may not see."""
-    assert leaks(_send(world, case), _scanned_canaries(case)) == []
+    response = _send(world, case)
+
+    allowed = PLACEHOLDER_KEYS_FOR[case.caller]
+    assert leaks(response, _scanned_canaries(case), allowed) == []
 
 
 #: Every answer the table expects to be a 404 of the API.

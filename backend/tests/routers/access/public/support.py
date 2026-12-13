@@ -42,6 +42,7 @@ from tests.routers.access.support import (
     B_PUB,
     CANARIES,
     GRANTS,
+    PUBLISHED_PLACEHOLDER_KEYS,
     UNKNOWN,
     B,
     leaks,
@@ -208,7 +209,10 @@ def private_leaks(response: Response) -> list[str]:
     """
     Find what a published-level caller must not see in a response.
 
+    A placeholder may name the namespace of an outbound link's target,
+    never that of a linker (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
+
     :param response: The response.
     :returns: The canaries it contains.
     """
-    return leaks(response, PRIVATE)
+    return leaks(response, PRIVATE, PUBLISHED_PLACEHOLDER_KEYS)
