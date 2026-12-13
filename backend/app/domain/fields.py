@@ -9,12 +9,14 @@ never raise for bad content. They are used by
 Public API: :data:`ISO_DATE_RE`, :data:`UUID_RE`, :func:`parse_uuid`,
 :func:`parse_uuid_list`, :func:`parse_iso_date`, :func:`parse_date`,
 :func:`parse_text`, :func:`parse_erratum_type`, :func:`parse_text_list`,
-:func:`parse_flag`.
+:func:`parse_flag`, :func:`parse_single`,
+:func:`parse_uuid_list_field`.
 """
 
 import datetime
 import re
 import uuid
+from collections.abc import Callable, Mapping
 
 from app.domain.errata import ErratumType
 from app.domain.issues import Issue, IssueCode, error
@@ -228,3 +230,44 @@ def parse_flag(value: object, field: str) -> tuple[bool | None, Issue | None]:
     if isinstance(value, bool):
         return value, None
     return None, _type_issue(field, "true or false", value)
+
+
+def parse_single[T](
+    data: Mapping[str, object],
+    name: str,
+    parse: Callable[[object, str], tuple[T | None, Issue | None]],
+    issues: list[Issue],
+) -> T | None:
+    """
+    Validate one optional single-valued field.
+
+    :param data: Frontmatter fields.
+    :param name: Field name.
+    :param parse: Validator from this module.
+    :param issues: Issue list to append to.
+    :returns: The validated value, or ``None`` if absent or invalid.
+    """
+    if data.get(name) is None:
+        return None
+    value, issue = parse(data[name], name)
+    if issue is not None:
+        issues.append(issue)
+    return value
+
+
+def parse_uuid_list_field(
+    data: Mapping[str, object], name: str, issues: list[Issue]
+) -> tuple[uuid.UUID, ...]:
+    """
+    Validate one optional UUID-list field.
+
+    :param data: Frontmatter fields.
+    :param name: Field name.
+    :param issues: Issue list to append to.
+    :returns: Valid UUIDs, empty if absent.
+    """
+    if data.get(name) is None:
+        return ()
+    values, found = parse_uuid_list(data[name], name)
+    issues.extend(found)
+    return values

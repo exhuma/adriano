@@ -72,6 +72,7 @@ approval rules. It does no I/O.
    app.domain.relationships
    app.domain.titles
    app.domain.validation
+   app.domain.validation_errata
    app.domain.values
 
 Routers
