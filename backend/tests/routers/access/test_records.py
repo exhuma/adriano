@@ -295,3 +295,36 @@ def test_me_lists_only_granted_namespaces(
     assert [(ns["id"], ns["permissions"]) for ns in body["namespaces"]] == (
         expected
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/records",
+        "/api/v1/facets",
+        record_path(A_PUB),
+        record_path(A_PUB, "feature"),
+        f"{record_path(A_PUB)}/diff",
+    ],
+)
+def test_anonymous_reads_need_a_public_namespace(
+    seeded: TestClient, path: str
+) -> None:
+    """Ensure anonymous reads answer 401 while no namespace is public."""
+    seeded.cookies.clear()
+
+    response = seeded.get(path)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+
+
+def test_me_answers_anonymous_without_public_namespace(
+    seeded: TestClient,
+) -> None:
+    """Ensure /me answers an anonymous caller with no namespace."""
+    seeded.cookies.clear()
+
+    body = seeded.get("/api/v1/me").json()
+
+    assert (body["signed_in"], body["namespaces"]) == (False, [])

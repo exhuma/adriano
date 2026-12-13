@@ -109,6 +109,7 @@ def test_me_describes_the_caller(client: TestClient) -> None:
     body = response.json()
     reason = body["namespaces"][0]["reviewer"]["reason"]
     assert body == {
+        "signed_in": True,
         "issuer": DEV_ISSUER,
         "subject": "tester",
         "display": "Test User",
@@ -118,6 +119,7 @@ def test_me_describes_the_caller(client: TestClient) -> None:
             {
                 "id": "test",
                 "title": "Test",
+                "public": False,
                 "permissions": ["operate", "read"],
                 "reviewer": {"eligible": False, "reason": reason},
             }

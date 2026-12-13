@@ -1,9 +1,12 @@
 """
 HTTP routes of the not-indexed list (documents intake cannot index).
 
-Both routes need ``read`` and show only entries of namespaces the
-caller can read; a hidden entry answers like a missing one. The list is
-read-only: entries are cleared only by intake, never by hand.
+Both routes are session-only (401 for an anonymous caller) and need
+``read`` (:func:`~app.auth.deps.require_any`); they show only entries
+of namespaces the caller can read, never those of a public namespace
+seen at the published level. A hidden entry answers like a missing
+one. The list is read-only: entries are cleared only by intake, never
+by hand.
 
 - ``GET /not-indexed``: a page, newest ``last_seen_at`` first,
   filterable by ``namespace`` (repeatable), ``source_id``,

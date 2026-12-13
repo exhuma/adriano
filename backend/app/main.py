@@ -13,11 +13,13 @@ the configuration or the database: problems are logged and reported by
 of failing the first sign-in or poll.
 
 Authentication: every ``/api/v1`` route requires the session cookie
-(:mod:`app.auth`, Backend-for-Frontend), except candidate intake
-(``/api/v1/candidates``), which accepts only per-registration CI push
-tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI schema/docs
-(``/openapi.json``, ``/api/docs``) are public -- they expose no record
-data or secrets. The sign-in routes (``/auth/login``,
+(:mod:`app.auth`, Backend-for-Frontend), except the read routes, which
+answer ``GET`` requests without a session at the published level of the
+public namespaces (ADR 0028, :mod:`app.auth.deps`), and candidate
+intake (``/api/v1/candidates``), which accepts only per-registration CI
+push tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI
+schema/docs (``/openapi.json``, ``/api/docs``) are public -- they
+expose no record data or secrets. The sign-in routes (``/auth/login``,
 ``/auth/callback``, ``/auth/session``, ``/auth/logout``;
 :mod:`app.routers.auth`) are always mounted. The dev-only
 ``/auth/dev`` router is imported and mounted only when

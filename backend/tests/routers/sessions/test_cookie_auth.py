@@ -116,8 +116,8 @@ def test_bearer_token_is_ignored_on_user_routes(
         "/api/v1/me", headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert response.status_code == 401
-    assert response.json()["code"] == "not_authenticated"
+    assert response.status_code == 200
+    assert response.json()["signed_in"] is False
 
 
 def test_unknown_session_is_rejected(make_client: ClientFactory) -> None:
@@ -196,9 +196,14 @@ def test_every_api_route_requires_authentication(
     assert set(api["/api/v1/candidates"]) == {"put", "post"}
     assert "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions" in api
     assert "/api/v1/ns/{namespace}/records/{adr_uuid}/diff" in api
+    # GET /api/v1/me also answers anonymous callers (ADR 0028); with no
+    # public namespace configured, every other route still needs auth.
+    assert client.get("/api/v1/me").json()["signed_in"] is False
     for template, operations in api.items():
         path = re.sub(r"\{[^}]+\}", ZERO_UUID, template)
         for method in operations:
+            if (template, method) == ("/api/v1/me", "get"):
+                continue
             response = client.request(method.upper(), path)
             assert response.status_code == 401, (method, template)
             assert response.json()["code"] == "not_authenticated"

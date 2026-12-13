@@ -1,6 +1,11 @@
 """
 HTTP routes for source registration status and operator polls.
 
+Every route here is session-only: an anonymous caller gets 401
+``not_authenticated`` before anything else
+(:func:`~app.auth.deps.require_session`), and the published level of a
+public namespace shows none of its registrations.
+
 ``GET /api/v1/sources`` (``read`` or ``operate`` on some namespace)
 reports the configuration, freshness and Not indexed count of the
 registrations of every namespace the caller can read or operate
@@ -29,7 +34,7 @@ import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
-from app.auth.deps import Caller, get_caller, require_any
+from app.auth.deps import SignedInCaller, require_any, require_session
 from app.catalog_config import CatalogConfig
 from app.composition import (
     CatalogRuntime,
@@ -61,7 +66,7 @@ def list_sources(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    caller: Caller = Depends(_read_or_operate),
+    caller: SignedInCaller = Depends(_read_or_operate),
 ) -> list[SourceOut]:
     """
     List the stored source registrations the caller may see.
@@ -107,7 +112,7 @@ def _config(
 
 def _accept(
     source_id: str | None,
-    caller: Caller,
+    caller: SignedInCaller,
     catalog: CatalogState | None,
     provider: CatalogStoreProvider,
     background: BackgroundTasks,
@@ -144,7 +149,7 @@ def _accept(
 @router.post("/sources/poll", status_code=202, response_model=PollAcceptedOut)
 def poll_all_sources(
     background: BackgroundTasks,
-    caller: Caller = Depends(_operate),
+    caller: SignedInCaller = Depends(_operate),
     catalog: CatalogState | None = Depends(get_catalog_state),
     provider: CatalogStoreProvider = Depends(get_store_provider),
 ) -> PollAcceptedOut:
@@ -170,7 +175,7 @@ def poll_all_sources(
 def poll_one_source(
     source_id: str,
     background: BackgroundTasks,
-    caller: Caller = Depends(get_caller),
+    caller: SignedInCaller = Depends(require_session),
     catalog: CatalogState | None = Depends(get_catalog_state),
     provider: CatalogStoreProvider = Depends(get_store_provider),
 ) -> PollAcceptedOut:
@@ -184,7 +189,7 @@ def poll_one_source(
 
     :param source_id: Registration id.
     :param background: Background task queue.
-    :param caller: The authenticated caller and their access.
+    :param caller: The signed-in caller and their access.
     :param catalog: Catalog state.
     :param provider: Storage provider (overridden by tests).
     :returns: The accepted id (HTTP 202).

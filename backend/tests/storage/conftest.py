@@ -46,7 +46,12 @@ SOURCES = ("central", "other")
 #: Namespace of every test registration (``remote`` exists only with
 #: the :func:`second_namespace` fixture). Records follow their
 #: registration's namespace, as in intake.
-NAMESPACES = {"central": "test", "other": "test", "remote": "second"}
+NAMESPACES = {
+    "central": "test",
+    "other": "test",
+    "remote": "second",
+    "opensrc": "open",
+}
 
 #: Sees every namespace the tests store rows in. Storage tests that are
 #: not about access read with it; the deny paths are in

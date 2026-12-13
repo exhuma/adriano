@@ -239,17 +239,20 @@ def without_placeholder_keys(value: Any) -> Any:
     return value
 
 
-def leaks(response: Response) -> list[str]:
+def leaks(
+    response: Response, canaries: tuple[str, ...] = CANARIES
+) -> list[str]:
     """
-    Find the canaries of B in a response, outside a placeholder's allowed keys.
+    Find canaries in a response, outside a placeholder's allowed keys.
 
     :param response: The response.
+    :param canaries: The strings to look for; default: those of B.
     :returns: The canaries it contains.
     """
     text = response.text
     if response.headers.get("content-type") == "application/json":
         text = json.dumps(without_placeholder_keys(response.json()))
-    return [canary for canary in CANARIES if canary in text]
+    return [canary for canary in canaries if canary in text]
 
 
 def swapped(response: Response, unknown: uuid.UUID, hidden: str) -> str:
