@@ -144,7 +144,7 @@ def test_errata_and_links_resolve_in_their_namespace(
         [AdrId("test", U2)],
         [],
     ]
-    assert related == []
+    assert related == ([], [])
     assert titles == {HERE: "Here", THERE: "There"}
 
 

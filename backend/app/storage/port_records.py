@@ -19,7 +19,7 @@ from collections.abc import Collection
 from typing import Protocol
 
 from app.domain.identity import AdrId
-from app.domain.relationships import RecordSummary
+from app.domain.relationships import HiddenLink, RecordSummary
 from app.domain.visibility import Visibility
 from app.storage.values import (
     ChangeTokenEntry,
@@ -216,7 +216,7 @@ class RecordStore(Protocol):
         link_targets: Collection[AdrId],
         *,
         visibility: Visibility,
-    ) -> list[RecordSummary]:
+    ) -> tuple[list[RecordSummary], list[HiddenLink]]:
         """
         List published rows that can affect one record's relationships.
 
@@ -225,17 +225,17 @@ class RecordStore(Protocol):
         for exactly which rows this returns. Published rows of
         namespaces hidden by *visibility* that update or obsolete
         *self_id* change its display status, so they are returned as
-        well, but only as redacted summaries
-        (:attr:`~app.domain.relationships.RecordSummary.restricted`):
-        their namespace, those links and their draft flag, under a
-        stand-in UUID. Nothing else of a hidden row leaves the store.
+        well, but apart and only as those links
+        (:class:`~app.domain.relationships.HiddenLink`): their
+        namespace, the link type and their draft flag, without any
+        identity. Nothing else of a hidden row leaves the store.
 
         :param self_id: The viewed record's own identity.
         :param link_targets: Targets of the viewed record's own
             ``updates``, ``obsoletes`` and ``corrects`` links.
         :param visibility: What the caller may see.
-        :returns: One summary per matching visible published ADR, then
-            one redacted summary per hidden linker.
+        :returns: One summary per matching visible published ADR, and
+            the links of the hidden linkers to *self_id*.
         """
         ...
 

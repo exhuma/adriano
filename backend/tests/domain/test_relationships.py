@@ -9,7 +9,7 @@ from app.domain.issues import IssueCode, Severity
 from app.domain.records import Links, LinkType, RecordKind
 from app.domain.relationships import (
     DisplayStatus,
-    InboundLink,
+    HiddenLink,
     InboundType,
     LinkScope,
     RecordSummary,
@@ -299,30 +299,34 @@ def test_link_to_an_unknown_namespace_is_flagged() -> None:
     assert view.outbound[0].restricted is False
 
 
-def test_hidden_linker_counts_and_is_restricted() -> None:
-    """Ensure a linker redacted by the store still obsoletes the target."""
-    linker = RecordSummary(
-        adr_id=OLD_ELSEWHERE, links=Links(obsoletes=(OLD,)), restricted=True
-    )
+def test_hidden_link_counts_and_is_restricted() -> None:
+    """Ensure a link redacted by the store still obsoletes the target."""
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD)
+    index = RelationshipIndex([summary(OLD)], [hidden])
 
-    view = resolve_relationships([summary(OLD), linker], OLD, READER_OF_NS)
+    view = index.view(OLD, READER_OF_NS)
 
-    assert view.inbound == (
-        InboundLink(InboundType.OBSOLETED_BY, OLD_ELSEWHERE, restricted=True),
-    )
+    assert (view.inbound, view.restricted_inbound) == ((), (hidden,))
     assert view.status is DisplayStatus.OBSOLETED
 
 
-def test_dormant_hidden_linker_is_not_listed() -> None:
+def test_dormant_hidden_link_is_not_listed() -> None:
     """Ensure a draft's link from a hidden namespace leaves no trace."""
-    linker = RecordSummary(
-        adr_id=OLD_ELSEWHERE,
-        links=Links(obsoletes=(OLD,)),
-        draft=True,
-        restricted=True,
-    )
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD, True)
+    index = RelationshipIndex([summary(OLD)], [hidden])
 
-    view = resolve_relationships([summary(OLD), linker], OLD, READER_OF_NS)
+    view = index.view(OLD, READER_OF_NS)
 
-    assert view.inbound == ()
+    assert view.restricted_inbound == ()
+    assert view.status is DisplayStatus.ACTIVE
+
+
+def test_hidden_link_only_affects_its_target() -> None:
+    """Ensure a hidden link leaves the other records of the index alone."""
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD)
+    index = RelationshipIndex([summary(OLD), summary(NEW)], [hidden])
+
+    view = index.view(NEW, READER_OF_NS)
+
+    assert view.restricted_inbound == ()
     assert view.status is DisplayStatus.ACTIVE

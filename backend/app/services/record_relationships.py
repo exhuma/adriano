@@ -52,11 +52,12 @@ Design decisions worth recording:
   no title, resolution or ``missing_target`` issue.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
   namespace the caller cannot read still changes the display status
-  (ADR 0027). The store returns such linkers redacted; they are listed
-  as restricted inbound links with only the link type and the
-  namespace (no UUID, title or draft flag), and a dormant one is not
-  listed. Their stand-in identity is an index key only and never
-  reaches a :class:`InboundLinkInfo`.
+  (ADR 0027). The store returns such links redacted and apart from the
+  summaries (:class:`~app.domain.relationships.HiddenLink`), without
+  any identity of the linker, so no outbound link can resolve to one.
+  They are listed as restricted inbound links with only the link type
+  and the namespace (no UUID, title or draft flag), and a dormant one
+  is not listed.
 
 Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 :class:`ErratumForInfo`, :class:`RecordRelationships`,
@@ -71,6 +72,7 @@ from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, warning
 from app.domain.relationships import (
     DisplayStatus,
+    HiddenLink,
     InboundLink,
     InboundType,
     LinkScope,
@@ -188,18 +190,19 @@ class RecordRelationships:
 
 def _summaries(
     store: CatalogStore, record: StoredRecord, visibility: Visibility
-) -> dict[AdrId, RecordSummary]:
+) -> tuple[dict[AdrId, RecordSummary], list[HiddenLink]]:
     """
-    Collect the summaries of the relationship index for one request.
+    Collect the input of the relationship index for one request.
 
     :param store: Store of the caller's unit of work.
     :param record: The row whose detail page is being assembled.
     :param visibility: What the caller may see.
     :returns: Summaries by ADR: the related visible published ADRs plus
-        the viewed row for its own ADR.
+        the viewed row for its own ADR; and the links to the record
+        from ADRs the caller cannot read.
     """
     targets = [target for _link_type, target in record.links.pairs()]
-    related = store.list_relationship_candidates(
+    related, hidden = store.list_relationship_candidates(
         record.id, targets, visibility=visibility
     )
     summaries = {summary.adr_id: summary for summary in related}
@@ -209,7 +212,7 @@ def _summaries(
         record_kind=record.record_kind,
         draft=record.draft,
     )
-    return summaries
+    return summaries, hidden
 
 
 def _errata(
@@ -271,7 +274,7 @@ def _related_titles(
         restricted links are not looked up.
     """
     ids = {link.target for link in view.outbound if link.resolved}
-    ids |= {link.source for link in view.inbound if not link.restricted}
+    ids |= {link.source for link in view.inbound}
     return store.published_titles(ids, visibility=visibility)
 
 
@@ -298,20 +301,10 @@ def _inbound_link(
     """
     Convert one inbound link to :class:`InboundLinkInfo`.
 
-    :param link: The inbound link.
+    :param link: The inbound link from a record the caller can read.
     :param titles: Titles of the visible linking records.
-    :returns: The link; a restricted one keeps only its type and the
-        linker's namespace.
+    :returns: The link.
     """
-    if link.restricted:
-        return InboundLinkInfo(
-            link_type=link.link_type,
-            source_namespace=link.source.namespace,
-            source_uuid=None,
-            source_title=None,
-            draft=False,
-            restricted=True,
-        )
     return InboundLinkInfo(
         link_type=link.link_type,
         source_namespace=link.source.namespace,
@@ -319,6 +312,23 @@ def _inbound_link(
         source_title=titles.get(link.source, ""),
         draft=link.dormant,
         restricted=False,
+    )
+
+
+def _restricted_inbound_link(link: HiddenLink) -> InboundLinkInfo:
+    """
+    Convert an inbound link from a hidden linker to a placeholder.
+
+    :param link: The link of a record the caller cannot read.
+    :returns: The link with only its type and the linker's namespace.
+    """
+    return InboundLinkInfo(
+        link_type=link.link_type,
+        source_namespace=link.namespace,
+        source_uuid=None,
+        source_title=None,
+        draft=False,
+        restricted=True,
     )
 
 
@@ -365,9 +375,10 @@ def build_relationships(
         any other is ``unknown_namespace``.
     :returns: Links, errata, status and read-time issues.
     """
-    summaries = _summaries(store, record, visibility)
+    summaries, hidden = _summaries(store, record, visibility)
     scope = LinkScope(visibility, configured=frozenset(namespaces))
-    view = RelationshipIndex(summaries.values()).view(record.id, scope)
+    index = RelationshipIndex(summaries.values(), hidden)
+    view = index.view(record.id, scope)
     titles = _related_titles(store, view, visibility)
     outbound = _outbound_links(view.outbound, titles)
     erratum_for = _erratum_for(record, outbound)
@@ -377,7 +388,10 @@ def build_relationships(
         )
     return RecordRelationships(
         outbound_links=outbound,
-        inbound_links=tuple(_inbound_link(i, titles) for i in view.inbound),
+        inbound_links=(
+            *(_inbound_link(link, titles) for link in view.inbound),
+            *map(_restricted_inbound_link, view.restricted_inbound),
+        ),
         errata=_errata(store, record, visibility),
         erratum_for=erratum_for,
         status=view.status,

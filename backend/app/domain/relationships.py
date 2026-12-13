@@ -35,17 +35,19 @@ leave the target's display status unchanged until the flag is removed.
   (:attr:`ResolvedLink.restricted`): it is never resolved and never
   reported missing, so the view reveals nothing about the target, not
   even whether it exists;
-- a linker the reader cannot read arrives already redacted by the
-  store (a :attr:`RecordSummary.restricted` summary); the store alone
-  decides which linkers those are. It still changes the display
-  status, and is listed as a restricted inbound link
-  (:attr:`InboundLink.restricted`); a restricted linker whose link is
-  dormant has no effect and is not listed at all, so a placeholder
-  never reveals a draft.
+- an ``updates``/``obsoletes`` link from a linker the reader cannot
+  read arrives already redacted by the store, which alone decides
+  which linkers those are, as a :class:`HiddenLink`. It has no
+  identity of the linker and the index keeps it apart from the
+  summaries, so no outbound link ever resolves to it. It still changes
+  the display status and is listed as a restricted inbound link
+  (:attr:`RelationshipView.restricted_inbound`); a dormant one has no
+  effect and is not listed at all, so a placeholder never reveals a
+  draft.
 
 Public API: :class:`DisplayStatus`, :class:`InboundType`,
-:class:`LinkScope`, :class:`RecordSummary`, :class:`ResolvedLink`,
-:class:`InboundLink`, :class:`RelationshipView`,
+:class:`LinkScope`, :class:`RecordSummary`, :class:`HiddenLink`,
+:class:`ResolvedLink`, :class:`InboundLink`, :class:`RelationshipView`,
 :class:`RelationshipIndex`, :func:`resolve_relationships`.
 """
 
@@ -111,23 +113,39 @@ class RecordSummary:
     """
     The relationship-relevant facts about one ADR.
 
-    :param adr_id: The ADR's identity. For a restricted summary only
-        its namespace is real: the UUID is a stand-in key.
-    :param links: Validated outbound links of the shown content; of a
-        restricted summary only its ``updates``/``obsoletes`` links to
-        the viewed record.
+    :param adr_id: The ADR's identity.
+    :param links: Validated outbound links of the shown content.
     :param record_kind: Decision or erratum.
     :param draft: Whether the shown content is a draft.
-    :param restricted: Whether this is a redacted linker of a namespace
-        the reader cannot read (see
-        :meth:`app.storage.port.CatalogStore.list_relationship_candidates`).
     """
 
     adr_id: AdrId
     links: Links = Links()
     record_kind: RecordKind = RecordKind.DECISION
     draft: bool = False
-    restricted: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenLink:
+    """
+    An ``updates``/``obsoletes`` link from an ADR the reader cannot read.
+
+    All the store lets out of such a linker (see
+    :meth:`app.storage.port.CatalogStore.list_relationship_candidates`).
+    It carries no identity of the linker, so it is never a link target.
+
+    :param link_type: ``updated_by`` or ``obsoleted_by``, as the target
+        lists it.
+    :param namespace: Namespace of the linking ADR.
+    :param target: The linked ADR.
+    :param dormant: Whether the linking ADR is a draft, so the link has
+        no effect and is not listed.
+    """
+
+    link_type: InboundType
+    namespace: str
+    target: AdrId
+    dormant: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,21 +170,17 @@ class ResolvedLink:
 @dataclass(frozen=True, slots=True)
 class InboundLink:
     """
-    A link from another record to this one.
+    A link from another record, which the reader can read, to this one.
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
-    :param source: Identity of the linking record; of a restricted link
-        only the namespace may be shown.
+    :param source: Identity of the linking record.
     :param dormant: Whether the linking record is a draft, so the link
-        has no effect yet (never for a restricted link).
-    :param restricted: Whether the reader cannot read the linking
-        record (a placeholder).
+        has no effect yet.
     """
 
     link_type: InboundType
     source: AdrId
     dormant: bool = False
-    restricted: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,7 +190,11 @@ class RelationshipView:
 
     :param adr_id: Identity of the record.
     :param outbound: Resolved outbound links in authored order.
-    :param inbound: Inbound ``updated_by`` / ``obsoleted_by`` links.
+    :param inbound: Inbound ``updated_by`` / ``obsoleted_by`` links
+        from records the reader can read.
+    :param restricted_inbound: Inbound links from records the reader
+        cannot read, none dormant: placeholders that may only show the
+        link type and the linker's namespace.
     :param errata: Identities of errata correcting this record.
     :param status: Derived display status.
     :param issues: ``missing_target`` and ``unknown_namespace`` issues
@@ -186,6 +204,7 @@ class RelationshipView:
     adr_id: AdrId
     outbound: tuple[ResolvedLink, ...]
     inbound: tuple[InboundLink, ...]
+    restricted_inbound: tuple[HiddenLink, ...]
     errata: tuple[AdrId, ...]
     status: DisplayStatus
     issues: tuple[Issue, ...]
@@ -264,13 +283,22 @@ class RelationshipIndex:
     record. The index is not modified after construction.
     """
 
-    def __init__(self, summaries: Iterable[RecordSummary]) -> None:
+    def __init__(
+        self,
+        summaries: Iterable[RecordSummary],
+        hidden_links: Iterable[HiddenLink] = (),
+    ) -> None:
         """
         Index summaries and resolve every outbound link once.
 
-        :param summaries: One summary per ADR.
+        :param summaries: One summary per ADR; links resolve against
+            these only.
+        :param hidden_links: Links from ADRs the reader cannot read;
+            they only add restricted inbound links and change the
+            display status.
         :raises ValueError: If two summaries share an identity.
         """
+        self._hidden = tuple(hidden_links)
         self._records: dict[AdrId, RecordSummary] = {}
         for summary in summaries:
             if summary.adr_id in self._records:
@@ -307,24 +335,15 @@ class RelationshipIndex:
         List the inbound lifecycle links of one record.
 
         :param adr_id: Identity of the record.
-        :returns: The links; a dormant link of a restricted linker is
-            left out.
+        :returns: The links from records the reader can read.
         """
-        result: list[InboundLink] = []
-        for link_type, source in self._reverse.get(adr_id, []):
-            linker = self._records[source]
-            if link_type in _INBOUND and not (
-                linker.restricted and linker.draft
-            ):
-                result.append(
-                    InboundLink(
-                        _INBOUND[link_type],
-                        source,
-                        linker.draft,
-                        linker.restricted,
-                    )
-                )
-        return tuple(result)
+        return tuple(
+            InboundLink(
+                _INBOUND[link_type], source, self._records[source].draft
+            )
+            for link_type, source in self._reverse.get(adr_id, [])
+            if link_type in _INBOUND
+        )
 
     def view(self, adr_id: AdrId, scope: LinkScope) -> RelationshipView:
         """
@@ -341,6 +360,11 @@ class RelationshipIndex:
             for link in self._outbound(self._records[adr_id])
         )
         inbound = self._inbound(adr_id)
+        restricted = tuple(
+            link
+            for link in self._hidden
+            if link.target == adr_id and not link.dormant
+        )
         errata = tuple(
             source
             for link_type, source in self._reverse.get(adr_id, [])
@@ -354,20 +378,25 @@ class RelationshipIndex:
             adr_id=adr_id,
             outbound=outbound,
             inbound=inbound,
+            restricted_inbound=restricted,
             errata=errata,
-            status=_status(inbound),
+            status=_status(inbound, restricted),
             issues=tuple(issue for issue in issues if issue is not None),
         )
 
 
-def _status(inbound: tuple[InboundLink, ...]) -> DisplayStatus:
+def _status(
+    inbound: tuple[InboundLink, ...], restricted: tuple[HiddenLink, ...]
+) -> DisplayStatus:
     """
     Derive the display status from inbound links that are not dormant.
 
-    :param inbound: Inbound links of the record.
+    :param inbound: Inbound links from records the reader can read.
+    :param restricted: Inbound links from records they cannot read.
     :returns: ``obsoleted`` before ``updated`` before ``active``.
     """
     types = {link.link_type for link in inbound if not link.dormant}
+    types |= {link.link_type for link in restricted}
     if InboundType.OBSOLETED_BY in types:
         return DisplayStatus.OBSOLETED
     if InboundType.UPDATED_BY in types:

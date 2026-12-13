@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.domain.approval import Policy
 from app.domain.frontmatter import JsonValue
 from app.domain.identity import AdrId
-from app.domain.relationships import RecordSummary
+from app.domain.relationships import HiddenLink, RecordSummary
 from app.domain.visibility import Visibility
 from app.storage.port import (
     ChangeTokenEntry,
@@ -240,7 +240,7 @@ class PostgresCatalogStore:
         link_targets: Collection[AdrId],
         *,
         visibility: Visibility,
-    ) -> list[RecordSummary]:
+    ) -> tuple[list[RecordSummary], list[HiddenLink]]:
         """See :meth:`.CatalogStore.list_relationship_candidates`."""
         return record_listings.list_relationship_candidates(
             self._session, self_id, link_targets, visibility

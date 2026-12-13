@@ -15,7 +15,8 @@ reveals of ``second``:
 
 The one deliberate exception, rows of ``second`` that update or
 obsolete a visible record, comes back redacted
-(:func:`test_hidden_linkers_are_redacted`).
+(:func:`test_hidden_linkers_are_redacted`) and never serves as a link
+target (:func:`test_redacted_linker_is_never_a_link_target`).
 """
 
 import dataclasses
@@ -27,8 +28,10 @@ import pytest
 
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
+from app.domain.relationships import HiddenLink, InboundType
 from app.domain.values import Links, RecordKind
 from app.domain.visibility import Visibility
+from app.services.record_relationships import build_relationships
 from app.storage.port import (
     MAX_PAGE_SIZE,
     CatalogStore,
@@ -116,9 +119,13 @@ READS: dict[str, Read] = {
     "list_published_entries": lambda s, v: list(
         s.list_published_entries(SECOND, [U1, U2], visibility=v)
     ),
-    "list_relationship_candidates": lambda s, v: list(
-        s.list_relationship_candidates(DRAFT, [CANARY], visibility=v)
-    ),
+    "list_relationship_candidates": lambda s, v: [
+        found
+        for part in s.list_relationship_candidates(
+            DRAFT, [CANARY], visibility=v
+        )
+        for found in part
+    ],
     "list_errata_for": lambda s, v: list(
         s.list_errata_for(CANARY, visibility=v)
     ),
@@ -320,7 +327,6 @@ def _linker(
 def test_hidden_linkers_are_redacted(provider: PostgresStoreProvider) -> None:
     """Ensure hidden linkers keep only namespace, link and draft flag."""
     viewed = AdrId("test", U4)
-    hidden = {U1, U2, U3, U5}
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U4, path="v.md"))
         _linker(store, U1, Links(obsoletes=(viewed,)), draft=False)
@@ -336,17 +342,39 @@ def test_hidden_linkers_are_redacted(provider: PostgresStoreProvider) -> None:
             viewed, [CANARY], visibility=Visibility.internal(["test", SECOND])
         )
 
+    assert related == (
+        [],
+        [
+            HiddenLink(InboundType.OBSOLETED_BY, SECOND, viewed),
+            HiddenLink(InboundType.UPDATED_BY, SECOND, viewed, dormant=True),
+        ],
+    )
+    summaries, hidden = control
+    assert ([s.adr_id.uuid for s in summaries], hidden) == ([U1, U2, U3], [])
+
+
+def test_redacted_linker_is_never_a_link_target(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure no authored link resolves to a redacted hidden linker."""
+    viewed = AdrId("test", U4)
+    reader = Visibility.internal(["test"])
+    first_stand_in = AdrId(SECOND, uuid.UUID(int=1))
+    with provider.unit_of_work() as store:
+        write = put_record(store, adr_uuid=U4, path="v.md")
+        store.upsert_published(
+            dataclasses.replace(write, links=Links(updates=(first_stand_in,)))
+        )
+        _linker(store, U1, Links(obsoletes=(viewed,)), draft=False)
+        record = store.get_published(viewed, visibility=reader)
+        assert record is not None
+        found = build_relationships(
+            store, record, visibility=reader, namespaces=["test"]
+        )
+
     assert [
-        (s.adr_id.namespace, s.links, s.record_kind, s.draft, s.restricted)
-        for s in related
-    ] == [
-        (SECOND, Links(obsoletes=(viewed,)), RecordKind.DECISION, False, True),
-        (SECOND, Links(updates=(viewed,)), RecordKind.DECISION, True, True),
-    ]
-    assert hidden.isdisjoint(s.adr_id.uuid for s in related)
-    assert "Canary" not in repr(related)
-    assert [(s.adr_id.uuid, s.restricted) for s in control] == [
-        (U1, False),
-        (U2, False),
-        (U3, False),
+        (link.resolved, link.restricted) for link in found.outbound_links
+    ] == [(False, False)]
+    assert [issue.code for issue in found.issues] == [
+        IssueCode.UNKNOWN_NAMESPACE
     ]

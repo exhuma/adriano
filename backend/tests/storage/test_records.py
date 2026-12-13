@@ -282,10 +282,10 @@ def test_relationship_candidates_match_targets_and_inbound_links(
                 links=Links(corrects=I1),
             )
         )
-        related = store.list_relationship_candidates(
+        related, hidden = store.list_relationship_candidates(
             I1, [I2], visibility=EVERYTHING
         )
-    assert [s.adr_id for s in related] == sorted([I2, I3, I4])
+    assert ([s.adr_id for s in related], hidden) == (sorted([I2, I3, I4]), [])
     assert {s.adr_id: s.links for s in related}[I3].updates == (I1,)
 
 
@@ -304,7 +304,7 @@ def test_relationship_candidates_exclude_candidates_and_self(
         related = store.list_relationship_candidates(
             I1, [I1], visibility=EVERYTHING
         )
-    assert related == []
+    assert related == ([], [])
 
 
 def test_published_titles(provider: PostgresStoreProvider) -> None:
