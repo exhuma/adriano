@@ -213,9 +213,7 @@ def entry_path(key: NotIndexedKey) -> str:
 
 
 #: The keys a placeholder (``restricted: true``) may carry about B.
-PLACEHOLDER_KEYS = frozenset(
-    {"source_namespace", "target_namespace", "target_uuid"}
-)
+PLACEHOLDER_KEYS = frozenset({"source_namespace", "target_namespace"})
 
 
 def without_placeholder_keys(value: Any) -> Any:
@@ -223,9 +221,8 @@ def without_placeholder_keys(value: Any) -> Any:
     Drop the allowed keys of every placeholder object from JSON.
 
     A placeholder (``restricted: true``) may name the hidden record's
-    namespace and the target UUID the visible document already holds
-    (:data:`PLACEHOLDER_KEYS`). Everything else in it stays in the
-    result, so a filled title or UUID is still found by the scan.
+    namespace (:data:`PLACEHOLDER_KEYS`). Everything else in it stays in
+    the result, so a filled title or UUID is still found by the scan.
 
     :param value: A decoded JSON value.
     :returns: The value without those keys.
