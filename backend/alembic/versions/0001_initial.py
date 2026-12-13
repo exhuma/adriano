@@ -171,6 +171,10 @@ def _create_record() -> None:
             name="ck_record_record_kind",
         ),
     )
+    _create_record_indexes()
+
+
+def _create_record_indexes() -> None:
     op.create_index(
         "uq_record_published_uuid",
         "record",

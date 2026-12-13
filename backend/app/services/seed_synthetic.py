@@ -103,6 +103,11 @@ _SAFE_DB_HINTS = ("dev", "test", "bench", "synthetic")
 _SAFE_DB_NAMES = frozenset({"adriano"})
 
 type _Progress = Callable[[str], None]
+type _Corpus = tuple[
+    list[GeneratedPublished],
+    list[GeneratedCandidate],
+    list[GeneratedDecision],
+]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -346,30 +351,17 @@ def _append_decisions(
     return count
 
 
-def seed_catalog(
-    provider: CatalogStoreProvider,
-    config: CatalogConfig,
-    seed_config: SeedConfig,
-    *,
-    progress: _Progress | None = None,
-) -> SeedSummary:
+def _generate(
+    source: SourceRegistration, seed_config: SeedConfig, report: _Progress
+) -> _Corpus:
     """
-    Generate and ingest a deterministic synthetic ADR corpus.
+    Generate the corpus of one seed run.
 
-    :param provider: Storage provider for the target database.
-    :param config: Loaded catalog configuration; the ``source_id`` of
-        *seed_config* must be one of its enabled registrations.
-    :param seed_config: Generation and batching parameters.
-    :param progress: Called with a short status line after each batch
-        and generation step; defaults to a no-op.
-    :returns: Counts of what was written.
-    :raises ValueError: If the source is not configured or disabled.
+    :param source: Target registration.
+    :param seed_config: Generation parameters.
+    :param report: Progress callback.
+    :returns: Published records, candidates and decisions.
     """
-    report = progress or (lambda _message: None)
-    resolve_source(config, seed_config.source_id)
-    config = sync_registrations(provider, config) or config
-    source = resolve_source(config, seed_config.source_id)
-    policy_id, policy_version = _policy_ids(config.policy_for(source.namespace))
     published = generate_published(
         records=seed_config.records,
         projects=seed_config.projects,
@@ -390,6 +382,33 @@ def seed_catalog(
         f"generated {len(published)} published, {len(candidates)} "
         f"candidates, {len(decisions)} decisions"
     )
+    return published, candidates, decisions
+
+
+def seed_catalog(
+    provider: CatalogStoreProvider,
+    config: CatalogConfig,
+    seed_config: SeedConfig,
+    *,
+    progress: _Progress | None = None,
+) -> SeedSummary:
+    """
+    Generate and ingest a deterministic synthetic ADR corpus.
+
+    :param provider: Storage provider for the target database.
+    :param config: Loaded catalog configuration; the ``source_id`` of
+        *seed_config* must be one of its enabled registrations.
+    :param seed_config: Generation and batching parameters.
+    :param progress: Called with a short status line after each batch
+        and generation step; defaults to a no-op.
+    :returns: Counts of what was written.
+    :raises ValueError: If the source is not configured or disabled.
+    """
+    report = progress or (lambda _message: None)
+    config = sync_registrations(provider, config) or config
+    source = resolve_source(config, seed_config.source_id)
+    policy_id, policy_version = _policy_ids(config.policy_for(source.namespace))
+    published, candidates, decisions = _generate(source, seed_config, report)
     published_count = _ingest_published(
         provider, source, published, seed_config.batch_size, report
     )
