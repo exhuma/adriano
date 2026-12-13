@@ -354,6 +354,25 @@ describe("RecordLinksCard", () => {
       expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
     });
 
+    it("never shows a draft chip on a restricted placeholder", () => {
+      const wrapper = mountCard(
+        [],
+        [
+          {
+            link_type: "obsoleted_by",
+            source_namespace: "payments",
+            restricted: true,
+            source_uuid: null,
+            source_title: null,
+            draft: true,
+          },
+        ],
+      );
+
+      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).not.toContain("Draft");
+    });
+
     it("keeps today's missing-target rendering for an unresolved, unrestricted link", () => {
       const wrapper = mountCard([
         {

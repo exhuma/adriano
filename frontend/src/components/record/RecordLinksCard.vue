@@ -46,6 +46,7 @@
  * the resolution and (inbound) the UUID, and the page must not hint
  * at more.
  */
+import RestrictedLinkLabel from "@/components/record/RestrictedLinkLabel.vue";
 import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import type { InboundLinkOut, OutboundLinkOut } from "@/types/records";
@@ -90,14 +91,10 @@ const { namespaceTitle } = useMe();
               : undefined
           "
         >
-          <span
+          <RestrictedLinkLabel
             v-if="link.restricted"
-            class="text-medium-emphasis d-inline-flex align-center
-              flex-wrap ga-1"
-          >
-            <v-icon icon="mdi-lock-outline" size="small" aria-hidden="true" />
-            ADR in namespace <code>{{ link.target_namespace }}</code> (no access)
-          </span>
+            :namespace="link.target_namespace"
+          />
           <template v-else-if="link.resolved">
             <span class="d-inline-flex align-center flex-wrap ga-1">
               <router-link
@@ -153,16 +150,11 @@ const { namespaceTitle } = useMe();
             link.restricted ? undefined : '--v-list-item-subtitle-opacity: 1'
           "
         >
-          <span
-            v-if="link.restricted || !link.source_uuid"
-            class="text-medium-emphasis d-inline-flex align-center
-              flex-wrap ga-1"
-          >
-            <v-icon icon="mdi-lock-outline" size="small" aria-hidden="true" />
-            ADR in namespace <code>{{ link.source_namespace }}</code> (no access)
-            <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
-          </span>
-          <span v-else class="d-inline-flex align-center flex-wrap ga-1">
+          <RestrictedLinkLabel
+            v-if="link.restricted"
+            :namespace="link.source_namespace"
+          />
+          <span v-else-if="link.source_uuid" class="d-inline-flex align-center flex-wrap ga-1">
             <router-link
               :to="recordPath(link.source_namespace, link.source_uuid)"
               class="d-inline-block py-1 text-primary"

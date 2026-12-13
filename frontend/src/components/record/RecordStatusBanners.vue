@@ -28,6 +28,7 @@
  */
 import { computed } from "vue";
 
+import RestrictedLinkLabel from "@/components/record/RestrictedLinkLabel.vue";
 import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
 import type { DisplayStatus, ErratumForOut, InboundLinkOut } from "@/types/records";
 import { recordPath } from "@/utils/recordPaths";
@@ -93,17 +94,17 @@ const lifecycleNotice = computed(() => {
   >
     This decision {{ lifecycleNotice.verb }}, see
     <template v-for="(link, index) in lifecycleNotice.links" :key="`${link.source_namespace}:${link.source_uuid ?? index}`">
+      <RestrictedLinkLabel
+        v-if="link.restricted"
+        :namespace="link.source_namespace"
+      />
       <router-link
-        v-if="link.source_uuid && !link.restricted"
+        v-else-if="link.source_uuid"
         :to="recordPath(link.source_namespace, link.source_uuid)"
         class="text-primary"
       >
         {{ link.source_title }}
-      </router-link>
-      <span v-else>
-        <v-icon icon="mdi-lock-outline" size="small" aria-hidden="true" />
-        a decision in namespace <code>{{ link.source_namespace }}</code> (no access)
-      </span><span v-if="index < lifecycleNotice.links.length - 1">, </span>
+      </router-link><span v-if="index < lifecycleNotice.links.length - 1">, </span>
     </template>.
   </v-alert>
 

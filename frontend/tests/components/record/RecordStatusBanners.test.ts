@@ -78,7 +78,7 @@ describe("RecordStatusBanners", () => {
     });
 
     expect(wrapper.text()).toContain("This decision is obsolete, see");
-    expect(wrapper.text()).toContain("a decision in namespace payments (no access)");
+    expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
     expect(wrapper.find("a").exists()).toBe(false);
   });
 
