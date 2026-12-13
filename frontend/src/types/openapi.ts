@@ -1121,12 +1121,14 @@ export interface components {
          *     counts for ``status`` and only names its type and
          *     ``source_namespace``; ``source_uuid`` and ``source_title`` are null
          *     and ``draft`` is false (a dormant link the caller cannot read is not
-         *     listed).
+         *     listed). ``source_namespace`` is null too when the caller sees the
+         *     viewed record's namespace only at the published level: it names no
+         *     namespace the caller cannot read.
          */
         InboundLinkOut: {
             link_type: components["schemas"]["InboundType"];
             /** Source Namespace */
-            source_namespace: string;
+            source_namespace: string | null;
             /** Source Uuid */
             source_uuid: string | null;
             /** Source Title */

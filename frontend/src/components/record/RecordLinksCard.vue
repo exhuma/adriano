@@ -154,7 +154,7 @@ const { namespaceTitle } = useMe();
             v-if="link.restricted"
             :namespace="link.source_namespace"
           />
-          <span v-else-if="link.source_uuid" class="d-inline-flex align-center flex-wrap ga-1">
+          <span v-else-if="link.source_namespace && link.source_uuid" class="d-inline-flex align-center flex-wrap ga-1">
             <router-link
               :to="recordPath(link.source_namespace, link.source_uuid)"
               class="d-inline-block py-1 text-primary"

@@ -99,7 +99,7 @@ const lifecycleNotice = computed(() => {
         :namespace="link.source_namespace"
       />
       <router-link
-        v-else-if="link.source_uuid"
+        v-else-if="link.source_namespace && link.source_uuid"
         :to="recordPath(link.source_namespace, link.source_uuid)"
         class="text-primary"
       >
