@@ -38,8 +38,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from app.domain.identity import AdrId
-from app.domain.relationships import HiddenLink, InboundType, RecordSummary
-from app.domain.values import Links, RecordKind
+from app.domain.relationships import HiddenLink, RecordSummary
+from app.domain.values import Links, LinkType, RecordKind
 from app.domain.visibility import Visibility
 from app.storage.port import FacetEntry
 from app.storage.postgres.records import PUBLISHED, RECORD, is_adr
@@ -74,11 +74,11 @@ def _hidden_links(row: RowMapping, self_id: AdrId) -> list[HiddenLink]:
         namespace and draft flag only.
     """
     held = (
-        (InboundType.UPDATED_BY, row["updates_self"]),
-        (InboundType.OBSOLETED_BY, row["obsoletes_self"]),
+        (LinkType.UPDATES, row["updates_self"]),
+        (LinkType.OBSOLETES, row["obsoletes_self"]),
     )
     return [
-        HiddenLink(link_type, row["namespace"], self_id, row["draft"])
+        HiddenLink.of(link_type, row["namespace"], self_id, row["draft"])
         for link_type, holds in held
         if holds
     ]

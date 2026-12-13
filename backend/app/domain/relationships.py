@@ -147,6 +147,27 @@ class HiddenLink:
     target: AdrId
     dormant: bool = False
 
+    @classmethod
+    def of(
+        cls,
+        link_type: LinkType,
+        namespace: str,
+        target: AdrId,
+        dormant: bool = False,
+    ) -> HiddenLink:
+        """
+        Build the hidden link of an authored ``updates``/``obsoletes``.
+
+        :param link_type: The relationship as the hidden ADR authored
+            it: ``updates`` or ``obsoletes``.
+        :param namespace: Namespace of the linking ADR.
+        :param target: The linked ADR.
+        :param dormant: Whether the linking ADR is a draft.
+        :returns: The link, named as the target lists it.
+        :raises KeyError: For any other link type.
+        """
+        return cls(_INBOUND[link_type], namespace, target, dormant)
+
 
 @dataclass(frozen=True, slots=True)
 class ResolvedLink:
@@ -286,7 +307,7 @@ class RelationshipIndex:
     def __init__(
         self,
         summaries: Iterable[RecordSummary],
-        hidden_links: Iterable[HiddenLink] = (),
+        hidden_links: Iterable[HiddenLink],
     ) -> None:
         """
         Index summaries and resolve every outbound link once.
@@ -419,4 +440,4 @@ def resolve_relationships(
     :returns: The relationship view.
     :raises KeyError: If *adr_id* is not among *summaries*.
     """
-    return RelationshipIndex(summaries).view(adr_id, scope)
+    return RelationshipIndex(summaries, ()).view(adr_id, scope)

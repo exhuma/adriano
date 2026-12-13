@@ -61,7 +61,7 @@ def test_obsoletes_resolves_and_derives_status() -> None:
     """Ensure an obsoleted decision shows the replacing record inbound."""
     old = summary(OLD)
     new = summary(NEW, links=Links(obsoletes=(OLD,)))
-    index = RelationshipIndex([old, new])
+    index = RelationshipIndex([old, new], ())
 
     view = index.view(OLD, READS_EVERYTHING)
 
@@ -150,7 +150,7 @@ def test_self_link_is_not_resolved() -> None:
 def test_link_resolves_by_identity() -> None:
     """Ensure a target resolves by its namespace and UUID."""
     new = summary(NEW, links=Links(updates=(OLD,), obsoletes=(FIX,)))
-    index = RelationshipIndex([summary(OLD), summary(FIX), new])
+    index = RelationshipIndex([summary(OLD), summary(FIX), new], ())
 
     view = index.view(NEW, READS_EVERYTHING)
 
@@ -164,7 +164,7 @@ def test_link_resolves_by_identity() -> None:
 def test_link_never_resolves_to_the_same_uuid_elsewhere() -> None:
     """Ensure a link stays in its namespace: same UUID is another ADR."""
     new = summary(NEW, links=Links(obsoletes=(OLD,)))
-    index = RelationshipIndex([summary(OLD_ELSEWHERE), new])
+    index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
 
     outbound = index.view(NEW, READS_EVERYTHING).outbound
     elsewhere = index.view(OLD_ELSEWHERE, READS_EVERYTHING)
@@ -176,7 +176,7 @@ def test_link_never_resolves_to_the_same_uuid_elsewhere() -> None:
 
 def test_same_uuid_in_two_namespaces_is_two_records() -> None:
     """Ensure the index keeps one summary per namespace for one UUID."""
-    index = RelationshipIndex([summary(OLD), summary(OLD_ELSEWHERE)])
+    index = RelationshipIndex([summary(OLD), summary(OLD_ELSEWHERE)], ())
 
     views = (
         index.view(OLD, READS_EVERYTHING),
@@ -199,7 +199,7 @@ def test_missing_target_in_another_namespace_is_qualified() -> None:
 def test_two_summaries_for_one_uuid_are_refused() -> None:
     """Ensure the index refuses two summaries of the same ADR."""
     with pytest.raises(ValueError):
-        RelationshipIndex([summary(OLD), summary(OLD, links=Links())])
+        RelationshipIndex([summary(OLD), summary(OLD, links=Links())], ())
 
 
 def test_outbound_preserves_link_types() -> None:
@@ -258,7 +258,7 @@ def test_draft_obsoletes_does_not_hide_a_final_update() -> None:
 def test_link_to_a_hidden_namespace_is_a_restricted_placeholder() -> None:
     """Ensure a hidden target is neither resolved nor reported missing."""
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,), obsoletes=(GONE,)))
-    index = RelationshipIndex([summary(OLD_ELSEWHERE), new])
+    index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
 
     view = index.view(NEW, READER_OF_NS)
 
@@ -330,3 +330,19 @@ def test_hidden_link_only_affects_its_target() -> None:
 
     assert view.restricted_inbound == ()
     assert view.status is DisplayStatus.ACTIVE
+
+
+@pytest.mark.parametrize(
+    ("authored", "inbound"),
+    [
+        (LinkType.UPDATES, InboundType.UPDATED_BY),
+        (LinkType.OBSOLETES, InboundType.OBSOLETED_BY),
+    ],
+)
+def test_hidden_link_of_names_the_authored_link_as_inbound(
+    authored: LinkType, inbound: InboundType
+) -> None:
+    """Ensure the authored link type maps to the target's inbound name."""
+    link = HiddenLink.of(authored, "elsewhere", OLD, True)
+
+    assert link == HiddenLink(inbound, "elsewhere", OLD, True)
