@@ -21,6 +21,7 @@ import {
   readPage,
   readString,
   readStringList,
+  sameList,
   useUrlQuerySync,
 } from "@/composables/urlQuery";
 import type {
@@ -228,7 +229,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     const nextRawSort = readExplicitSort(query.sort);
     const nextPage = readPage(query.page);
     if (q.value !== nextQ) q.value = nextQ;
-    if (namespaces.value.join("\u0000") !== nextNamespaces.join("\u0000")) {
+    if (!sameList(namespaces.value, nextNamespaces)) {
       namespaces.value = nextNamespaces;
     }
     if (source.value !== nextSource) source.value = nextSource;

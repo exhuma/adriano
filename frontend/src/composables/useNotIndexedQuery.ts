@@ -15,6 +15,7 @@ import {
   readPage,
   readString,
   readStringList,
+  sameList,
   useUrlQuerySync,
 } from "@/composables/urlQuery";
 
@@ -51,7 +52,7 @@ export function useNotIndexedQuery() {
     }),
     restore: (query) => {
       const next = readStringList(query.namespace);
-      if (next.join("\u0000") !== namespaces.value.join("\u0000")) {
+      if (!sameList(namespaces.value, next)) {
         namespaces.value = next;
       }
       source.value = readString(query.source);

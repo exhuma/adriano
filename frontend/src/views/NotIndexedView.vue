@@ -25,7 +25,7 @@ import NotIndexedFilterBar from "@/components/notIndexed/NotIndexedFilterBar.vue
 import NotIndexedRow from "@/components/notIndexed/NotIndexedRow.vue";
 import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
-import { readPage, readString, readStringList } from "@/composables/urlQuery";
+import { readOptionalList, readPage, readString } from "@/composables/urlQuery";
 import {
   readOrigin,
   useNotIndexedQuery,
@@ -70,9 +70,7 @@ const reasonOptions = notIndexedReasonOptions();
 
 /** The filters as committed to the URL (never the half-typed ones). */
 const committedParams = computed<NotIndexedParams>(() => ({
-  namespace: readStringList(route.query.namespace).length
-    ? readStringList(route.query.namespace)
-    : undefined,
+  namespace: readOptionalList(route.query.namespace),
   source_id: readString(route.query.source) || undefined,
   project: readString(route.query.project) || undefined,
   reason: readString(route.query.reason) || undefined,

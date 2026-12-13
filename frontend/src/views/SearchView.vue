@@ -31,7 +31,7 @@ import SearchResultRow from "@/components/search/SearchResultRow.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
-import { readStringList } from "@/composables/urlQuery";
+import { readOptionalList } from "@/composables/urlQuery";
 import {
   DEFAULT_DRAFT_FILTER,
   DEFAULT_RECORD_TYPE,
@@ -137,9 +137,7 @@ const committedParams = computed<SearchParams>(() => {
   const pageRaw = typeof query.page === "string" ? Number.parseInt(query.page, 10) : 1;
   return {
     q: rawQ,
-    namespace: readStringList(query.namespace).length
-      ? readStringList(query.namespace)
-      : undefined,
+    namespace: readOptionalList(query.namespace),
     source: typeof query.source === "string" ? query.source : undefined,
     project: typeof query.project === "string" ? query.project : undefined,
     state: (rawState as RecordState | undefined) ?? undefined,
