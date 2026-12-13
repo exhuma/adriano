@@ -8,18 +8,21 @@ Adriano as a **candidate**.
 Reviewers can then accept or reject it before it is published.
 When the identical file later appears on the published ref,
 the next poll recognises it and the earlier decision carries over.
-A candidate belongs to the ADR with the same ``uuid``,
-wherever the file lives.
+A candidate belongs to the ADR with the same ``uuid`` in the
+registration's namespace, wherever the file lives.
 
 Push works for every source type, folders included.
 Any job or script that can send an HTTP request can push.
 
 Pushes never change published records and never touch the approval
 history.
-A push is accepted for a UUID that no published record holds, or whose
-record is in the same registration and project as the push.
-A UUID held by another project or registration is refused, so one
-project cannot add candidates to another project's ADR.
+A push is accepted for a UUID that no published record of the
+registration's namespace holds, or whose record is in the same
+registration and project as the push.
+A UUID held by another project or registration of that namespace is
+refused, so one project cannot add candidates to another project's
+ADR.
+The same UUID in another namespace is another ADR and no conflict.
 
 Setting up a registration for pushes
 ------------------------------------
@@ -51,6 +54,10 @@ Setting up a registration for pushes
 
 A push token is valid for its own registration only and gives no
 read access to the catalog.
+Because a registration belongs to one namespace, the candidate lands
+in that registration's namespace: the push body names none.
+Push a candidate through the registration whose namespace holds the
+ADRs it links to.
 
 Rotating a token
 ~~~~~~~~~~~~~~~~
@@ -80,8 +87,8 @@ JSON body:
 ``adr_uuid`` : required
    The ``uuid`` from the record's frontmatter.
    It must match the content.
-   It is the only identity of the ADR; ``project`` and ``path`` say
-   where the file lives.
+   Together with the registration's namespace it is the identity of
+   the ADR; ``project`` and ``path`` say where the file lives.
 ``ref`` : required
    The ref the content comes from, for example a branch.
    It may not be the registration's ``published_ref``.
@@ -119,6 +126,19 @@ JSON body correctly (including escaping) and sends it:
      doc/decisions/2026-01-05-use-redis-for-caching.md \
      platform feature/redis-cache central "$CI_PIPELINE_ID" \
      doc/decisions/2026-01-05-use-redis-for-caching.md
+
+In the demo stack, ``central`` is the registration of the ``platform``
+namespace.
+An erratum for a payments ADR goes through the ``payments``
+registration, with its own token:
+
+.. code-block:: sh
+
+   export ADRIANO_PUSH_TOKEN_PAYMENTS=<push token>
+   samples/push-candidate.sh \
+     samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \
+     payments feature/erratum-ledger-snapshot-cadence payments "" \
+     doc/decisions/errata/2026-02-01-erratum-ledger-snapshot-cadence.md
 
 Its arguments are the file, project, ref, and optionally the
 registration ID, delivery ID and path.
@@ -173,6 +193,8 @@ Pushing an erratum
 
 An erratum (a correction to a published decision) is pushed the same
 way.
+An erratum corrects an ADR of its own namespace only, so push it
+through a registration of that namespace.
 Use the erratum file's own ``uuid`` as ``adr_uuid``, not the uuid of
 the decision it corrects,
 and send its real ``path`` (for example under ``errata/``),
@@ -220,7 +242,8 @@ Errors carry a ``code`` and a ``hint``:
 ``409 candidate_exists``
    ``POST`` only: the candidate already exists; use ``PUT``.
 ``409 duplicate_uuid``
-   Another project or registration already holds the ``adr_uuid``.
+   Another project or registration of the same namespace already
+   holds the ``adr_uuid``.
    Give the file its own UUID.
    The answer does not say where the UUID is held.
 ``413 payload_too_large``, ``413 content_too_large``

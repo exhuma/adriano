@@ -68,11 +68,14 @@ SSO audience (``adr_viewer``)
    identity-provider client registration keeps working unchanged.
 
 Roles file (``admin`` role grants ``read``)
-   ``rbac.roles`` in the catalog file, for example
-   ``admin: [read, operate]``.
+   The ``access`` block of the catalog file, for example
+   ``read: [admin]``, grants roles on every namespace; a namespace has
+   an ``access`` block of its own.
    Adriano adds the separate ``operate`` permission (starting polls)
-   and a reviewer grant (``approval_policy.reviewers``).
-   The old service had no approval workflow.
+   and a reviewer grant (``reviewers`` of an approval policy).
+   The old service had no approval workflow and no namespaces:
+   every source of the old setup goes into a namespace of the catalog
+   file.
 
 Development sign-in fixture
    :envvar:`ADRIANO_DEV_AUTH_ENABLED` and

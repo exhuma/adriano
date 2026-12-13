@@ -12,9 +12,8 @@ container's port 8000.
 .. code-block:: json
 
    {"status": "ok", "database": "ok", "config": "ok",
-    "policy": "configured", "registrations": "synced",
-    "rbac": "configured", "auth": "oidc",
-    "version": "2026.10.1"}
+    "namespaces": 2, "policies": "ok", "registrations": "synced",
+    "auth": "oidc", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
 **503** when it is not.
@@ -35,9 +34,15 @@ bring the database back.
    (cannot be read or parsed).
    Problems inside an otherwise readable file do not show here;
    run ``adriano check-config``.
-``policy``
-   The approval policy: ``configured``, ``missing`` or ``invalid``.
-   Anything but ``configured`` blocks every approval decision.
+``namespaces``
+   The number of configured namespaces.
+   ``0`` means no source can be registered.
+   The endpoint is public, so it never lists their ids.
+``policies``
+   ``ok``, or ``problems`` when some namespace has no valid approval
+   policy.
+   Decisions are refused in such a namespace; run
+   ``adriano check-config`` to see which.
 ``registrations``
    Whether the sources from the catalog file were stored at start-up:
    ``synced``; ``skipped`` (the catalog file could not be loaded);
@@ -45,9 +50,6 @@ bring the database back.
    The value is only updated when the container restarts;
    restart it once the database is back (each ``adriano poll``
    stores the sources anyway).
-``rbac``
-   ``configured`` when at least one role grants a permission,
-   ``empty`` when nobody can do anything.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -64,7 +66,7 @@ start-up; check its log.
 
 The web UI reads the same endpoint.
 When Adriano is degraded or unreachable, or the catalog file or
-approval policy has a problem, it shows a notice in the app bar.
+an approval policy has a problem, it shows a notice in the app bar.
 
 Container health check
 ----------------------

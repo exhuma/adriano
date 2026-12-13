@@ -42,7 +42,7 @@ How sign-in works
      API->>API: validate tokens,<br/>store encrypted session
      API-->>UI: session cookie
      UI->>API: requests with the cookie
-     API->>API: map roles to permissions<br/>(catalog file)
+     API->>API: map roles to grants per namespace<br/>(catalog file)
      API-->>UI: data, or 401 / 403
 
 The browser never sees a token.
@@ -161,21 +161,28 @@ All settings are described in :doc:`configuration`.
 Who may do what
 ---------------
 
+Roles map to grants per namespace.
+The catalog file names, for every namespace, the roles that hold each
+permission there (see :ref:`catalog-access`).
 Three separate grants control access:
 
-``read`` permission
-   Browse and search.
-   Comes from the ``rbac`` section of the catalog file.
-``operate`` permission
-   Start polls and see source problems in detail.
-   Also from ``rbac``.
+``read`` on a namespace
+   Browse and search its records, and see its sources.
+   Without ``read`` on a namespace, its records, candidates,
+   decisions and Not indexed entries do not exist for the user:
+   every address answers 404, as for something that does not exist.
+``operate`` on a namespace
+   Start polls of its registrations and see their problem details.
 Reviewer
    Approve or reject records.
-   Comes from ``approval_policy.reviewers`` in the catalog file,
-   by individual user or by role.
+   Comes from the ``reviewers`` of the approval policy of the
+   namespace, by individual user or by role.
 
 None of them implies another.
-A role that ``rbac`` does not list grants nothing.
+``operate`` does not imply ``read``.
+A reviewer needs ``read`` on the namespace to decide there;
+a reviewer role without ``read`` cannot even open the record.
+A role that the catalog file does not list grants nothing.
 See :doc:`catalog-file` for the syntax.
 
 .. tip::
@@ -190,7 +197,8 @@ Push tokens for CI
 Push tokens are shared secrets, one set per source registration.
 A push token:
 
-- lets a CI job submit candidates for that one registration only;
+- lets a CI job submit candidates for that one registration only,
+  which puts them in the registration's namespace;
 - grants no read access and works on no other request;
 - is never accepted for sign-in, and a session is never accepted
   for pushes.
@@ -214,7 +222,9 @@ What the API answers
    came from another origin (:doc:`troubleshooting`).
 ``403`` with ``permission_required``
    The user is signed in, but none of their roles grants the needed
-   permission in ``rbac``.
+   permission on any namespace.
+   A record, source or Not indexed entry in a namespace the user
+   cannot read answers ``404`` instead.
 ``503`` with ``auth_unconfigured``
    No sign-in method is configured; nobody can sign in.
 ``503`` with ``auth_unavailable``

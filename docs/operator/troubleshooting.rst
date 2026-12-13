@@ -128,14 +128,22 @@ Requests answer 503 ``auth_unavailable``
    non-production instance only, :envvar:`ADRIANO_TLS_VERIFY`).
 
 Signed in, but every page says "permission required" (403)
-   *Cause:* none of the user's roles grants ``read`` in ``rbac``,
-   or the roles are not where :envvar:`ADRIANO_OIDC_ROLES_CLAIM`
-   points.
+   *Cause:* none of the user's roles grants ``read`` on any
+   namespace, or the roles are not where
+   :envvar:`ADRIANO_OIDC_ROLES_CLAIM` points.
 
-   *Check:* ``check-config`` lists the configured roles;
+   *Check:* ``check-config`` lists the roles granted per namespace;
    decode an access token and find the role list.
-   ``/healthz`` showing ``rbac: empty`` means no role grants
-   anything.
+
+A record or page answers "not found" for a user who should see it
+   *Cause:* the user's roles do not grant ``read`` on the record's
+   namespace.
+   Adriano answers 404 for anything in a namespace the caller cannot
+   read, exactly as for something that does not exist.
+
+   *Check:* the roles under the namespace in ``check-config``, and
+   ``GET /api/v1/me``, which lists the namespaces the user has a grant
+   on.
 
 Sign-in fails with a "redirect URI mismatch" at the provider
    *Cause:* Adriano builds the redirect address from the request's
@@ -259,8 +267,10 @@ A file is missing from the catalog
    See :doc:`not-indexed`.
 
 A file appears on the Not indexed page with ``duplicate_uuid``
-   *Cause:* another file already holds the same UUID.
+   *Cause:* another file of the same namespace already holds the same
+   UUID.
    The file that was indexed first keeps it.
+   The same UUID in another namespace is no conflict.
    This usually comes from copying a file without changing its
    ``uuid``.
 
@@ -280,18 +290,41 @@ A moved file did not move its record
 Approval
 --------
 
-Every record says the approval policy is missing
-   *Cause:* ``approval_policy`` is missing or invalid in the catalog
-   file; ``/healthz`` shows ``policy: missing`` or ``invalid``.
+Every record of a namespace says the approval policy is missing
+   *Cause:* the namespace has no ``approval_policy``, or it names a
+   policy that is not in ``approval_policies`` or is invalid;
+   ``/healthz`` shows ``policies: problems``.
 
-   *Check:* ``check-config``; fix the policy and restart the container.
+   *Check:* ``check-config`` names the namespace and the reason; fix
+   the policy and restart the container.
+
+``check-config`` reports that ``approval_policy`` or ``rbac`` was replaced
+   *Cause:* the catalog file still has a top-level ``approval_policy``
+   or ``rbac`` section.
+   Adriano ignores both.
+
+   *Check:* declare the policies under ``approval_policies`` and name
+   one in each ``namespaces[].approval_policy``; move the grants to
+   ``access`` and ``namespaces[].access``
+   (:doc:`catalog-file`).
+
+A registration is disabled with "namespace changed"
+   *Cause:* the catalog file gives a stored registration another
+   namespace than the one it was stored with
+   (``namespace_changed``).
+   The registration keeps its stored namespace and its records.
+
+   *Check:* put the registration back into its namespace, or give it a
+   new ``id`` to register the project in the new namespace.
 
 A reviewer cannot decide
    *Cause:* they are neither in ``reviewers.users`` nor hold a role in
    ``reviewers.roles``; or the record's file is not valid UTF-8; or they
    are the recorded author and self-approval is off.
 
-   *Check:* their ``issuer|subject`` and roles against the policy.
+   *Check:* their ``issuer|subject`` and roles against the policy of
+   the record's namespace, and that they have ``read`` on that
+   namespace: deciding needs it.
 
 CI pushes
 ---------
