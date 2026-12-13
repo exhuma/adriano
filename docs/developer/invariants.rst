@@ -34,9 +34,10 @@ Push never writes a published row
    *Tests:* ``test_candidate_never_overwrites_published``,
    ``test_published_ref_is_refused``
    (``routers/approval/test_candidates.py``),
-   ``test_published_uuid_is_unique_across_sources_and_projects``,
-   ``test_candidates_are_keyed_by_uuid_and_ref``
-   (``storage/test_records.py``).
+   ``test_published_uuid_is_unique_across_sources_and_projects``
+   (``storage/test_records.py``),
+   ``test_same_uuid_and_ref_are_two_candidates``
+   (``storage/test_namespaces.py``).
 
 Polling writes only published rows and never deletes candidates
    Polling ingests as ``RecordState.PUBLISHED``.
@@ -112,13 +113,16 @@ One broken file affects only itself
    *Tests:* ``domain/test_records.py``
    (``test_parse_record_never_raises``, property-based).
 
-The authored UUID is the only identity
-   A published row is the one row of its UUID, whatever the source,
-   project or path.
+The namespace and the authored UUID are the only identity
+   A published row is the one row of its namespace and UUID, whatever
+   the source, project or path.
    A file that moves keeps its row and approvals.
-   The file already indexed under a UUID keeps it: a second file with
-   the same UUID is not indexed, and a push for a UUID held in another
-   registration or project is refused with 409 ``duplicate_uuid``.
+   The file already indexed under a UUID keeps it: a second file of
+   the same namespace with the same UUID is not indexed, and a push
+   for a UUID held in another registration or project of the namespace
+   is refused with 409 ``duplicate_uuid``.
+   The same UUID in another namespace is another ADR; no check,
+   message or status code compares UUIDs across namespaces.
 
    *Tests:* ``services/test_poll_identity.py``,
    ``test_renamed_project_moves_its_records``
@@ -130,7 +134,23 @@ The authored UUID is the only identity
    (``test_published_uuid_is_unique_across_sources_and_projects``,
    ``test_move_keeps_first_seen_and_digest_history``),
    ``routers/approval/test_push_queue.py``
-   (``test_a_uuid_held_in_another_project_is_refused_and_queued``).
+   (``test_a_uuid_held_in_another_project_is_refused_and_queued``),
+   ``test_same_uuid_publishes_once_per_namespace``
+   (``storage/test_namespaces.py``),
+   ``test_same_uuid_in_two_namespaces_is_held_twice``,
+   ``test_duplicate_is_queued_only_within_its_namespace``
+   (``services/test_poll_namespaces.py``),
+   ``test_same_uuid_and_ref_push_into_each_namespace``
+   (``routers/approval/test_namespaces.py``).
+
+A registration stays in its namespace
+   Storage never updates the namespace of a stored registration.
+   If ``catalog.yaml`` moves one, the sync keeps the stored namespace
+   and disables it with ``namespace_changed``.
+
+   *Tests:* ``services/test_registrations_namespace.py``
+   (``test_storage_never_updates_the_namespace_of_a_stored_registration``,
+   ``test_moved_registration_is_disabled_with_the_stored_namespace``).
 
 No UUID is ever invented
    A document without a valid authored UUID is not a record; it is
@@ -158,6 +178,7 @@ Approval and audit
 
 At most one decision per namespace, UUID and digest
    ``uq_decision_event_ns_uuid_digest``;
+   the same content decided in two namespaces is two decisions;
    the insert uses ``ON CONFLICT DO NOTHING`` and a lost race becomes
    ``DecisionExistsError`` and HTTP 409 ``already_decided``.
 
@@ -177,8 +198,20 @@ Decision history is append-only
    ``test_history_survives_a_new_app_and_is_append_only``
    (``routers/approval/test_decisions.py``).
 
+Each namespace is decided under its own policy
+   The policy of a record is the policy of its namespace.
+   Every decision records its namespace, and the policy id and version
+   it was taken under.
+
+   *Tests:* ``routers/approval/test_namespace_policies.py``
+   (``test_reviewer_of_one_namespace_cannot_decide_in_another``,
+   ``test_decision_records_the_policy_of_its_namespace``),
+   ``test_decisions_stay_in_their_namespace``
+   (``routers/approval/test_namespaces.py``).
+
 SQL and Python agree on approval state
-   ``approval_join`` mirrors :py:obj:`app.domain.approval.evaluate`.
+   ``approval_join`` mirrors :py:obj:`app.domain.approval.evaluate`,
+   with the policy of each namespace.
 
    *Tests:* ``storage/test_approval_parity.py`` (every row, every
    policy variant, paged and unpaged).
@@ -188,6 +221,8 @@ A missing policy never means "not required"
 
    *Tests:* ``test_missing_policy_refuses_decisions``
    (``routers/approval/test_decisions.py``),
+   ``test_namespace_without_a_policy_refuses_decisions``
+   (``routers/approval/test_namespace_policies.py``),
    ``test_catalog_config.py``.
 
 Unapprovable content cannot be decided
@@ -243,7 +278,8 @@ Access
 ------
 
 Every API route needs a token, except health and docs
-   ``/api/v1`` routes depend on ``require_any`` or the push-token
+   ``/api/v1`` routes depend on ``require_any``, ``get_caller`` (which
+   checks the namespace of the addressed object) or the push-token
    check; ``/healthz``, ``/openapi.json`` and ``/api/docs`` are public
    and expose no record data.
 
@@ -252,10 +288,67 @@ Every API route needs a token, except health and docs
    schema, ``test_healthz_and_docs_stay_public``).
 
 Read never implies review
-   Eligibility comes from the policy only.
+   Eligibility comes from the policy of the namespace only; deciding
+   needs ``read`` as well.
 
    *Tests:* ``test_reader_is_not_eligible``
    (``routers/approval/test_decisions.py``).
+
+Nothing is visible without a grant on its namespace
+   Every read of the storage port takes a required ``visibility``
+   and filters by it in SQL.
+   A guard test checks the signature of every port method; an
+   exempt read is listed with its reason.
+
+   *Tests:* ``storage/test_port_visibility_guard.py``
+   (``test_port_method_is_guarded``), ``storage/test_visibility.py``
+   (``test_hidden_namespace_reveals_nothing``),
+   ``auth/test_access.py``.
+
+Anything hidden answers 404, like an unknown object
+   A record, candidate, diff, decision target, registration or Not
+   indexed entry in a namespace the caller cannot read, and an unknown
+   namespace, answer with the same code and body as one that does not
+   exist.
+   A sweep requests every GET route under ``/api/v1`` as the reader of
+   one namespace and checks that no answer contains a canary of
+   another (``test_every_get_route_is_scanned`` keeps the list of
+   routes complete).
+
+   *Tests:* ``routers/access/test_records.py``
+   (``test_reader_of_a_sees_nothing_of_b``,
+   ``test_hidden_record_is_an_unknown_record``,
+   ``test_hidden_decision_target_is_an_unknown_record``,
+   ``test_hidden_not_indexed_entry_is_an_unknown_entry``),
+   ``test_unknown_namespace_answers_like_an_unknown_record``
+   (``routers/approval/test_namespaces.py``).
+
+A hidden linker reveals only its namespace
+   A hidden ADR that updates or obsoletes a visible one still changes
+   the visible one's status, but leaves the database redacted: its
+   namespace, its link type and its draft flag only.
+   Links into an unreadable namespace are placeholders, never
+   resolved and never reported missing.
+   A dormant (draft) link from a hidden namespace is not listed.
+
+   *Tests:* ``storage/test_visibility.py``
+   (``test_hidden_linkers_are_redacted``,
+   ``test_redacted_linker_is_never_a_link_target``,
+   ``test_hidden_links_do_not_reveal_uuid_order``),
+   ``routers/access/test_records.py``
+   (``test_links_with_b_are_placeholders``),
+   ``routers/access/test_links.py``
+   (``test_dormant_link_from_b``,
+   ``test_missing_target_only_in_readable_namespaces``).
+
+Operate does not imply read
+   An operator sees the sources of their namespace and its problem
+   details, but no records, and cannot decide.
+
+   *Tests:* ``routers/access/test_sources.py``
+   (``test_operator_cannot_read_records``,
+   ``test_operator_cannot_decide``,
+   ``test_reader_sees_sources_without_errors``).
 
 Push tokens only write candidates
    They are refused by read routes, and JWTs are refused by intake.

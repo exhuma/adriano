@@ -21,7 +21,9 @@ storage as a decision; ``record_kind`` is then ``erratum``.
 
 Frontmatter
    ``uuid`` (its own identity), ``erratum-for`` (UUID of the corrected
-   decision), ``type`` (``technical`` or ``editorial``), and optionally
+   decision, written like any link target: a bare UUID, or
+   ``<namespace>:<uuid>`` naming the erratum's own namespace),
+   ``type`` (``technical`` or ``editorial``), and optionally
    ``section``, ``reported-by`` (free text, never treated as an
    identity), ``date`` and ``title``.
    Without a ``title`` it is titled "Erratum: <section>",
@@ -39,7 +41,8 @@ Body
    and an unclosed code fence swallows every later heading.
 
 Storage
-   The link is stored as ``links.corrects``
+   The link is stored as ``links.corrects``, fully qualified
+   (``<namespace>:<uuid>``)
    (the internal name predates the ``erratum-for`` spelling).
    ``record.erratum`` (JSONB) holds the type,
    section, reporter, date and the sanitized HTML of the three
@@ -54,12 +57,19 @@ The corrected decision is never touched
    Filing, verifying or rejecting an erratum changes neither the
    decision's digest, nor its approval state, nor its history.
 
-Resolution is by UUID
-   ``erratum-for`` resolves like any link, by UUID alone.
+Errata stay in their namespace
+   An erratum corrects a decision of its own namespace only.
+   If ``erratum-for`` names another namespace the file gets the error
+   ``erratum_target_other_namespace`` and is treated as a decision,
+   without ``corrects`` link and erratum fields.
+
+Resolution is by namespace and UUID
+   ``erratum-for`` resolves like any link, by the erratum's namespace
+   and the UUID.
    An erratum belongs to a decision when its link names that
-   decision's UUID, so it shows on the published row and on candidate
-   revisions alike, whichever project or registration either file is
-   in.
+   decision's identity, so it shows on the published row and on
+   candidate revisions alike, whichever project or registration of the
+   namespace either file is in.
 
 Errata correct decisions only
    An erratum never lists errata of its own.
@@ -109,6 +119,11 @@ Issue codes
 ``erratum_targets_itself`` : error
    ``erratum-for`` equals the erratum's own ``uuid``.
 
+``erratum_target_other_namespace`` : error
+   ``erratum-for`` names a namespace other than the erratum's own.
+   The file is treated as a decision, so it is indexed under its own
+   ``uuid``, and its erratum fields are reported as unknown.
+
 ``bad_erratum_type`` : error
    ``type`` is missing or not ``technical`` or ``editorial``.
 
@@ -128,6 +143,16 @@ Issue codes
 
 ``erratum_target_is_erratum`` : warning
    Computed when read: ``erratum-for`` resolves to another erratum.
+
+``missing_target`` : warning
+   Computed when read: ``erratum-for`` names no decision of the
+   erratum's namespace.
+
+``unknown_namespace`` : warning
+   Computed when read: a link names a namespace that is not
+   configured.
+   It replaces ``missing_target`` for such a link, and applies to the
+   links of decisions as well (see :doc:`records`).
 
 None of these block a decision on the erratum;
 like any record, only bad encoding does.

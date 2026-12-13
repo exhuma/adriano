@@ -36,7 +36,7 @@ Authentication
 
 The Backend-for-Frontend sign-in (confidential OIDC client, session
 cookies, CSRF), token validation, the dev login, push tokens and the
-role-based permission rules.
+per-namespace access rules.
 
 .. toctree::
    :maxdepth: 1

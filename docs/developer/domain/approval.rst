@@ -12,51 +12,65 @@ The rules live in :mod:`app.domain.approval` (pure),
 The policy
 ----------
 
-There is one global policy, the ``approval_policy`` section of
-``catalog.yaml``:
+Approval policies are declared once, in the top-level
+``approval_policies`` list of ``catalog.yaml``.
+Every namespace names exactly one of them
+(``namespaces[].approval_policy``), and several namespaces may share
+one.
+There is no default policy: each record is decided under the policy of
+its own namespace.
 
 .. code-block:: yaml
 
-   approval_policy:
-     id: global
-     version: 1
-     required: true
-     reviewers:
-       users: ["https://idp.example.com|subject-123"]  # issuer|subject
-       roles: [adr-reviewer]
-     allow_self_approval: false
+   approval_policies:
+     - id: architecture-board
+       version: 1
+       required: true
+       reviewers:
+         users: ["https://idp.example.com|subject-123"]  # issuer|subject
+         roles: [adr-reviewer]
+       allow_self_approval: false
+
+   namespaces:
+     - id: platform
+       title: Platform engineering
+       approval_policy: architecture-board
 
 ``id`` and ``version``
-   Recorded with every decision, so history shows which policy applied.
+   Recorded with every decision, together with its namespace, so
+   history shows which policy applied.
 
 ``required``
-   ``false`` means approval is not needed anywhere
-   (state ``not_required``).
+   ``false`` means approval is not needed in the namespaces that use
+   the policy (state ``not_required``).
 
 ``reviewers``
    A caller is eligible when their ``issuer|subject`` is listed in
    ``users`` or one of their token roles is listed in ``roles``
    (:py:obj:`app.domain.approval.is_eligible`).
-   Eligibility is independent of RBAC:
+   Eligibility is independent of the grants:
    ``read`` never implies review,
    and being a reviewer grants no ``read`` or ``operate``.
-   (A reviewer still needs ``read`` to reach the decision endpoint.)
+   Deciding needs both: eligibility under the policy of the
+   record's namespace, and ``read`` on that namespace.
+   A caller without ``read`` sees the record as unknown (404).
 
 ``allow_self_approval``
    When ``false``, a reviewer may not decide a record they authored;
    see `Self-approval`_.
 
-A missing or invalid policy does not stop startup.
-It gives every record the state ``policy_missing``,
-is reported by ``/healthz`` and the UI,
-and every decision is refused until it is fixed.
+A namespace whose policy is missing or invalid does not stop startup.
+Every record of that namespace gets the state ``policy_missing``,
+the problem is reported by ``check-config``, ``/healthz``
+(``policies: problems``) and the UI,
+and every decision in it is refused until it is fixed.
 It is never treated as "approval not required".
 
 States
 ------
 
 The state belongs to a record's **current digest**,
-evaluated from all decision events of its ADR UUID.
+evaluated from all decision events of its ADR (namespace and UUID).
 :py:obj:`app.domain.approval.evaluate` applies these rules in order:
 
 .. md-mermaid::
@@ -64,9 +78,9 @@ evaluated from all decision events of its ADR UUID.
    flowchart TD
      start(["record with current digest"])
      d{"draft?"}
-     p{"policy configured<br/>and valid?"}
+     p{"policy of the namespace<br/>configured and valid?"}
      r{"policy required?"}
-     e{"decision for this<br/>UUID and digest?"}
+     e{"decision for this namespace,<br/>UUID and digest?"}
      a{"that decision<br/>is accepted?"}
      o{"any acceptance of<br/>another digest?"}
      pm["policy_missing<br/>needs approval"]
@@ -94,7 +108,8 @@ evaluated from all decision events of its ADR UUID.
 The "Needs approval" filter returns every state except ``draft``,
 ``accepted`` and ``not_required``.
 :py:obj:`app.storage.postgres.approval_sql.approval_join`
-mirrors the same rules in SQL so the filter paginates correctly;
+mirrors the same rules in SQL, with the policy of each namespace
+(a ``CASE`` on the row's namespace), so the filter paginates correctly;
 ``tests/storage/test_approval_parity.py`` keeps the two in step.
 
 A draft is content whose header says ``draft: true``
@@ -126,7 +141,7 @@ Acceptance before publication
    An accepted candidate is authoritative for implementation.
 
 Promotion
-   Decisions are keyed by UUID and digest, not by row.
+   Decisions are keyed by namespace, UUID and digest, not by row.
    When a poll later finds the same digest on the published ref,
    the published row is ``accepted`` ("Accepted — published") with the
    full history.
@@ -147,8 +162,9 @@ Competing candidates
    deciding one never affects another digest.
 
 Moves
-   A UUID is one ADR wherever its file lives.
-   When the file moves to another path, project or registration, the
+   A namespace and UUID are one ADR wherever its file lives.
+   When the file moves to another path, project or registration of the
+   namespace, the
    published row keeps its decisions, so the state does not change
    (:doc:`records`).
 
@@ -162,20 +178,22 @@ Recording a decision
 and the same function gives the detail page its ``can_decide`` flag
 and reason:
 
-1. the record exists, else 404 ``record_not_found``
+1. the record exists and the caller can read its namespace, else 404
+   ``record_not_found``, with the same answer for an unknown
+   namespace
    (the optional ``ref`` query parameter picks a candidate; without it
    the published row is decided, or the newest candidate when there is
    no published row);
 2. the record is not a draft, else 409 ``draft``;
-3. the policy is configured, else 409 ``policy_missing``;
-4. the policy requires approval, else 409 ``approval_not_required``;
-5. the caller is eligible, else 403 ``not_eligible``;
+3. the namespace's policy is configured, else 409 ``policy_missing``;
+4. that policy requires approval, else 409 ``approval_not_required``;
+5. the caller is eligible under it, else 403 ``not_eligible``;
 6. the record is approvable, else 409 ``not_approvable``;
 7. it is not a self-approval, else 403 ``self_approval``;
 8. ``expected_digest``, when sent, equals the current digest,
    else 409 ``digest_changed`` (a reviewer never decides content they
    did not see);
-9. no decision exists yet for this UUID and digest,
+9. no decision exists yet for this namespace, UUID and digest,
    else 409 ``already_decided``.
 
 The event is appended with ``ON CONFLICT DO NOTHING`` against
@@ -183,7 +201,7 @@ The event is appended with ``ON CONFLICT DO NOTHING`` against
 one digest produce exactly one event and one 409.
 The server sets the event id and ``created_at``;
 the event also stores the actor's ``issuer``, ``subject``,
-display name and email, the policy id and version,
+display name and email, the namespace, the policy id and version,
 and provenance (kind, source, project, ref, path and source URL at
 decision time).
 
@@ -237,8 +255,9 @@ last indexed.
 Errata
 ------
 
-An erratum is approved exactly like a decision, on its own UUID and
-digest; the corrected decision is never touched.
+An erratum is approved exactly like a decision, on its own namespace,
+UUID and digest, under its namespace's policy;
+the corrected decision is never touched.
 The UI words the states as a report:
 
 * ``pending`` and ``policy_missing``: Reported

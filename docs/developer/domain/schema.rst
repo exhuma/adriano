@@ -11,7 +11,10 @@ Migrations
 ----------
 
 ``0001_initial``
-   All tables, the partial unique index ``uq_record_published_uuid``,
+   All tables, the unique key ``(id, namespace)`` of
+   ``source_registration``, the composite foreign keys of ``record``
+   and ``not_indexed`` to it, the partial unique index
+   ``uq_record_published_uuid``,
    the GIN index on the search vector and the partial expression index
    on ``links ->> 'corrects'``.
 
@@ -28,15 +31,16 @@ Tables
 .. md-mermaid::
 
    erDiagram
-     source_registration ||--o{ record : "source_id"
-     source_registration ||--o{ not_indexed : "source_id"
+     source_registration ||--o{ record : "source_id, namespace"
+     source_registration ||--o{ not_indexed : "source_id, namespace"
      revision ||--o{ record : "digest, previous_digest"
      revision ||--o{ decision_event : "digest"
      revision ||--o{ not_indexed : "digest"
-     record }o..o{ decision_event : "adr_uuid, no FK"
+     record }o..o{ decision_event : "namespace, adr_uuid, no FK"
 
      source_registration {
        text id PK "id from catalog.yaml"
+       text namespace "fixed once stored"
        text type "filesystem or gitlab"
        jsonb config "secrets excluded"
        bool enabled
@@ -47,10 +51,11 @@ Tables
        text content "canonical text"
      }
      record {
+       text namespace PK "namespace of the registration"
        uuid adr_uuid PK "the authored UUID"
        text kind PK "published or candidate"
        text ref PK
-       text source_id FK
+       text source_id FK "with namespace"
        text project
        text path
        text digest FK
@@ -63,6 +68,7 @@ Tables
      }
      decision_event {
        uuid id PK
+       text namespace
        uuid adr_uuid
        text digest FK
        text action "accepted or rejected"
@@ -73,14 +79,15 @@ Tables
        timestamptz created_at
      }
      not_indexed {
-       text source_id PK
+       text source_id PK "with namespace as FK"
+       text namespace
        text project PK
        text path PK
        text ref PK
        text origin "poll or push"
        jsonb reasons
        text digest FK "nullable"
-       uuid holder_uuid "duplicates only"
+       uuid holder_uuid "duplicates only, same namespace"
        timestamptz first_seen_at
        timestamptz last_seen_at
      }
@@ -94,6 +101,11 @@ Tables
 
 ``source_registration``
    One row per registration in ``catalog.yaml``, synced at startup.
+   ``namespace`` is part of the unique key ``(id, namespace)``, which
+   ``record`` and ``not_indexed`` reference, so a row's namespace is
+   its registration's.
+   The sync never updates the namespace of a stored registration: it
+   disables a registration the file moves to another namespace.
    Removed registrations are disabled with a ``config_error``, never
    deleted, so their records and not-indexed entries keep their
    foreign keys.
@@ -124,17 +136,22 @@ Tables
    ``actor_email``, ``comment`` and ``provenance``
    (kind, source, project, ref, path and source URL at decision time,
    a snapshot that is never read back as a reference).
-   It refers to the ADR by ``adr_uuid``, not by foreign key,
-   because the decision outlives any one row: a published row created
-   later with the same UUID and digest inherits the decision.
+   It refers to the ADR by ``(namespace, adr_uuid)``, not by foreign
+   key, because the decision outlives any one row: a published row
+   created later in the same namespace with the same UUID and digest
+   inherits the decision.
+   The same UUID and digest in another namespace is another decision.
 
 ``not_indexed``
    One row per document intake could not index, keyed by location and
    ref (see :doc:`records`).
+   Its ``namespace`` is its registration's, enforced by the composite
+   foreign key.
    It stores the ``reasons`` (JSON issues), the digest of the rejected
-   content in ``revision`` when it could be read, ``holder_uuid`` for a
-   duplicate, ``change_token`` (so a poll can skip an unchanged file;
-   empty makes the next poll read it again) and ``source_url``.
+   content in ``revision`` when it could be read, ``holder_uuid`` (a
+   UUID of the same namespace) for a duplicate, ``change_token`` (so a
+   poll can skip an unchanged file; empty makes the next poll read it
+   again) and ``source_url``.
    Rows are removed only by intake.
 
 ``intake_run``
@@ -146,6 +163,15 @@ Tables
 
 Constraints and indexes
 -----------------------
+
+``uq_source_registration_id_namespace``
+   Unique ``(id, namespace)``, so children can reference both.
+
+``fk_record_registration``, ``fk_not_indexed_registration``
+   Foreign keys ``(source_id, namespace)`` to
+   ``source_registration (id, namespace)``.
+   A record or Not indexed entry cannot carry another namespace than
+   its registration.
 
 ``uq_record_published_uuid``
    Unique ``(namespace, adr_uuid)`` where ``kind = 'published'``:

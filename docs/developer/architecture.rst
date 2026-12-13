@@ -49,6 +49,13 @@ and runs an approval workflow on top of that copy.
      poll -- "writes published rows" --> db
      api -- "reads and writes catalog data" --> db
 
+Namespaces
+   ``catalog.yaml`` divides the catalog into namespaces
+   (:doc:`decisions/0027-namespaces`).
+   Every source registration belongs to one; an ADR is identified by
+   its namespace and UUID; grants (``read``, ``operate``) and the
+   approval policy are per namespace.
+
 Readers and reviewers
    Use the single-page app in a browser.
    They sign in at the organisation's OIDC provider through the
@@ -96,7 +103,7 @@ and calls flow only downward:
    flowchart TD
      ui["frontend/<br/>Vue 3 + Vuetify SPA"]
      routers["app.routers<br/>HTTP boundary, schemas"]
-     auth["app.auth<br/>OIDC, dev bypass, push tokens, RBAC"]
+     auth["app.auth<br/>OIDC, dev bypass, push tokens, access"]
      services["app.services<br/>ingest, polling, intake,<br/>search, decisions"]
      domain["app.domain<br/>pure parsing, hashing,<br/>links, approval"]
      sources["app.sources<br/>adapter port, filesystem, gitlab"]
@@ -113,8 +120,10 @@ and calls flow only downward:
 
 :mod:`app.domain`
    Pure logic with no I/O: frontmatter parsing and validation,
-   the canonical digest, relationship resolution,
-   approval-state evaluation, erratum body parsing.
+   the ADR identity (:mod:`app.domain.identity`) and the visibility
+   value (:mod:`app.domain.visibility`), the canonical digest,
+   relationship resolution, approval-state evaluation, erratum body
+   parsing.
    It imports neither FastAPI, SQLAlchemy nor httpx,
    so it is tested with plain unit tests.
 
@@ -129,6 +138,9 @@ and calls flow only downward:
    and ``CatalogStore`` protocols and their value types;
    :mod:`app.storage.postgres` is the only implementation.
    No ORM object crosses the port.
+   The port is also the one access choke point: every read method
+   takes the caller's ``visibility`` as a required keyword and filters
+   by it in SQL (:doc:`security`).
 
 :mod:`app.sources`
    :mod:`app.sources.port` defines the provider-neutral ``SourceAdapter``
@@ -141,6 +153,8 @@ and calls flow only downward:
 :mod:`app.routers` and :mod:`app.schemas`
    The HTTP boundary: request parsing, Pydantic response models,
    permission dependencies.
+   A route addressing an object checks the caller's access to the
+   object's namespace; what the caller cannot read answers 404.
    Domain errors from :mod:`app.errors` are mapped to HTTP statuses with a
    flat ``{detail, code}`` body.
 
@@ -149,7 +163,9 @@ and calls flow only downward:
    :mod:`app.auth.cookies`, :mod:`app.auth.csrf`), the OIDC client and
    token validation (:mod:`app.auth.idp`, :mod:`app.auth.oidc`),
    the configured-mechanism check (:mod:`app.auth.status`), claim
-   mapping, RBAC and push-token checks.
+   mapping and push-token checks, and the per-namespace access
+   (:mod:`app.auth.access`: what a caller's roles grant, and the
+   :class:`~app.domain.visibility.Visibility` derived from it).
    The session and sign-in services are in
    :mod:`app.services.auth_sessions` and :mod:`app.services.oidc_login`;
    the sessions are stored in PostgreSQL.
@@ -199,14 +215,15 @@ and keeps the published rows in step with it.
      A-->>P: exact bytes, source URL
      P->>P: prepare_document(): parse, validate, hash, render
      P->>S: lock_registration(source_id)
+     P->>S: lock_published(namespace)
      P->>S: apply the UUID holder rule: insert, update or move rows
      P->>S: write or clear not-indexed entries
      P->>S: delete rows missing from a complete listing
      P->>S: finish intake_run, set last_status (own unit of work)
 
 Registrations are polled one after another in configuration order.
-When several new files claim one UUID in a run, configuration order,
-then project, then path decide which one gets it
+When several new files of one namespace claim one UUID in a run,
+configuration order, then project, then path decide which one gets it
 (:doc:`domain/records`).
 Each registration runs in three phases:
 
@@ -215,10 +232,11 @@ Each registration runs in three phases:
 2. **Collect.** No transaction and no lock are held while the adapter
    lists and fetches, with bounded concurrency.
    Documents whose change token is unchanged are not fetched at all.
-3. **Apply.** Under the registration's advisory lock, in one
-   transaction: ingest the fetched documents under the UUID holder
-   rule, list the documents that cannot be indexed, rewrite changed
-   tokens and reconcile deletions.
+3. **Apply.** Under the registration's advisory lock and the
+   published-rows lock of its namespace, in one transaction: ingest
+   the fetched documents under the UUID holder rule, list the
+   documents that cannot be indexed, rewrite changed tokens and
+   reconcile deletions.
 
 Nothing is deleted unless the project listing was complete,
 and within a project nothing is deleted unless its document listing was
@@ -246,7 +264,7 @@ CI submits candidates from branches other than the published ref.
      I->>G: prepare_document(): parse, validate, hash, render
      I->>I: document UUID must equal adr_uuid
      I->>S: lock_registration(source_id)
-     I->>I: UUID unheld or held in the same project, else 409
+     I->>I: UUID unheld in the namespace, or held in the same project, else 409
      I->>G: ingest_document() as CANDIDATE
      G->>S: put revision, upsert candidate row
      I->>S: record intake_run
@@ -273,13 +291,13 @@ Read path
      participant S as CatalogStore (PostgreSQL)
 
      B->>R: GET /api/v1/records?q=...&filters
-     R->>Q: search_records()
-     Q->>S: count + one page query (FTS, filters, approval state)
+     R->>Q: search_records(visibility)
+     Q->>S: count + one page query (FTS, filters, approval state, visibility)
      S-->>Q: rows
      Q-->>R: page of items
      R-->>B: JSON
      B->>R: GET /api/v1/ns/{namespace}/records/{uuid}
-     R->>Q: get_record_detail()
+     R->>Q: get_record_detail(visibility)
      Q->>S: record, siblings, related rows, errata, decisions
      S-->>Q: rows
      Q-->>R: assembled detail
@@ -292,6 +310,9 @@ correct).
 A detail request runs a handful of targeted queries whose number is
 bounded by the record's own links and errata, never by catalog size.
 No read ever reaches a source.
+Every query passes the caller's visibility, so a record in a namespace
+the caller cannot read behaves as if it did not exist
+(:doc:`security`).
 See :doc:`performance` for the measured cost.
 
 Decision path
@@ -307,10 +328,10 @@ Decision path
 
      B->>R: POST /api/v1/ns/{namespace}/records/{uuid}/decisions
      R->>D: record_decision(action, comment, expected_digest)
-     D->>S: load record and the events of its UUID
-     D->>D: policy, eligibility, approvable, self-approval, digest
+     D->>S: load record and the events of its namespace and UUID
+     D->>D: namespace policy, eligibility, approvable, self-approval, digest
      D->>S: append_decision() with ON CONFLICT DO NOTHING
-     alt no earlier decision for UUID and digest
+     alt no earlier decision for namespace, UUID and digest
        S-->>D: event stored
        D-->>R: decision
        R-->>B: 201 with the event
@@ -319,8 +340,8 @@ Decision path
        R-->>B: 409 already_decided
      end
 
-The decision binds to the ADR's UUID and the digest of its current
-content.
+The decision binds to the ADR's namespace and UUID and the digest of
+its current content, and is taken under its namespace's policy.
 The server sets the event id and timestamp.
 See :doc:`domain/approval` for the rules.
 
@@ -341,17 +362,21 @@ Concurrent writers are made safe by three mechanisms:
 Per-registration advisory lock
    All writes for one registration (the apply phase of a poll, a push)
    run inside ``CatalogStoreProvider.lock_registration``, which takes
-   ``pg_advisory_xact_lock(namespace, hashtext(source_id))``.
+   ``pg_advisory_xact_lock(<lock namespace>, hashtext(source_id))``.
    The lock lives exactly as long as the transaction,
    so it is released on commit or rollback and works across processes
    and replicas.
    Two pollers, or a poll racing a push, for the same registration
    serialize instead of interleaving.
+   The apply phase of a poll also takes a second lock per namespace
+   (``CatalogStore.lock_published``), because a UUID is unique across
+   all registrations of a namespace.
 
 ``ON CONFLICT`` upserts
    Record rows are upserted against the primary key
-   ``(adr_uuid, kind, ref)`` and the partial unique index of published
-   rows (one per UUID, whichever registration or project holds it).
+   ``(namespace, adr_uuid, kind, ref)`` and the partial unique index
+   of published rows (one per namespace and UUID, whichever
+   registration or project holds it).
    Revisions are inserted with ``ON CONFLICT DO NOTHING``,
    since a digest names the same content forever.
 
@@ -411,8 +436,9 @@ using Vuetify 4 for components and theming
 (see :doc:`decisions/0017-vuetify-first`).
 
 Routes
-   ``/`` (search landing page), ``/records/:uuid`` (record or erratum
-   page), ``/records/:uuid/candidates/:ref`` (a candidate of it),
+   ``/`` (search landing page), ``/ns/:ns/records/:uuid`` (record or
+   erratum page), ``/ns/:ns/records/:uuid/candidates/:ref`` (a
+   candidate of it),
    ``/sources`` (registration status), ``/not-indexed`` and
    ``/not-indexed/entry`` (documents that cannot be indexed),
    ``/auth/callback`` (OIDC redirect target) and a not-found route.
