@@ -51,7 +51,9 @@ All filters combine: a result must match every one.
 
 Namespace
    Show only decisions of one or more namespaces.
-   The filter appears when you may read more than one namespace.
+   The filter appears when you may read more than one namespace, and
+   offers each of them; a count after a name tells how many decisions
+   it holds.
    Search spans all of them until you choose, and each result names
    its namespace.
 

@@ -40,7 +40,8 @@ const props = defineProps<{
   sort: SearchSort;
   /** Whether the "needs approval" filter is active. */
   needsApproval: boolean;
-  /** Namespace facet options (title shown, id as value); the select
+  /** The namespaces the caller can read (title shown, id as value;
+   *  the title carries the facet count where there is one). The select
    *  is hidden unless there is more than one. */
   namespaceOptions: SelectOption<string>[];
   /** Source facet options, derived from the loaded catalog facets. */
@@ -131,11 +132,7 @@ const filterBarDefaults = {
   -->
   <v-defaults-provider :defaults="filterBarDefaults">
     <div class="d-flex flex-wrap align-center ga-3 mt-2">
-      <NamespaceSelect
-        v-model="namespaces"
-        :options="namespaceOptions"
-        :disabled="facetsFailed"
-      />
+      <NamespaceSelect v-model="namespaces" :options="namespaceOptions" />
       <v-select
         v-model="source"
         :items="[{ title: 'All sources', value: '' }, ...sourceOptions]"

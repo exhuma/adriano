@@ -98,7 +98,6 @@ const sortItems = computed<{ title: string; value: SearchSort }[]>(() => {
 
 const {
   facetsFailed,
-  namespaceLabel,
   namespaceOptions,
   sourceOptions,
   projectOptions,
@@ -181,7 +180,7 @@ const hasActiveFilters = computed(
 const activeChips = computed<ActiveFilterChip[]>(() =>
   activeFilterChips({
     needsApproval: needsApproval.value,
-    namespaces: namespaces.value.map(namespaceLabel),
+    namespaces: namespaces.value.map(namespaceTitle),
     source: source.value,
     project: project.value,
     state: state.value,

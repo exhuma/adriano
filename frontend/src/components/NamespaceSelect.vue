@@ -16,8 +16,6 @@ const props = defineProps<{
   modelValue: string[];
   /** The namespaces to offer (title shown, id as the value). */
   options: SelectOption<string>[];
-  /** Whether the select is disabled (for example facets failed). */
-  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,6 +40,5 @@ const selected = computed({
     closable-chips
     min-width="180"
     max-width="360"
-    :disabled="disabled"
   />
 </template>

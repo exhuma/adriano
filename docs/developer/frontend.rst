@@ -124,8 +124,11 @@ namespace (for example the "Poll now" button of a registration) and
 ``canAnywhere(permission)`` for page-level controls (for example
 "Poll all").
 ``readableNamespaces()`` feeds the namespace filters of the search and
-Not indexed pages, and ``namespaceTitle(id)`` the title shown next to
-a record, a source or an entry.
+Not indexed pages, and ``namespaceTitle(id)`` every namespace title.
+Both pages show the filter when the caller can read more than one
+namespace.
+The search filter adds the facet count to the options the facets list;
+the facets never decide which options or titles appear.
 These checks only decide what to show; the backend enforces access
 (:doc:`security`).
 

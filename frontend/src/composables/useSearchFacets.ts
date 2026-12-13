@@ -1,6 +1,7 @@
 /**
  * Loads the catalog's search facets (sources and their projects) and
- * derives the `namespace`/`source`/`project` filter dropdown options from them,
+ * derives the `namespace`/`source`/`project` filter dropdown options,
+ * the namespace ones from `/me` with the facets' counts added,
  * narrowing the project list to the current source when one is
  * selected. Extracted from `SearchView.vue`
  * along a
@@ -11,6 +12,7 @@
 import { computed, onMounted, ref, watch, type Ref } from "vue";
 
 import { getFacets } from "@/api/records";
+import { useMe } from "@/composables/useMe";
 import type { FacetsOut } from "@/types/sources";
 
 /** One labelled option for a `v-select`. */
@@ -38,19 +40,20 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
     }
   });
 
-  // Titles are shown, ids are the values (and what the URL holds).
-  const namespaceOptions = computed<FacetOption<string>[]>(() =>
-    (facets.value?.namespaces ?? []).map((entry) => ({
-      title: `${entry.title} (${entry.count})`,
-      value: entry.id,
-    })),
-  );
-
-  /** The facet title of a namespace id (the id itself until the
-   *  facets are loaded, or for an id they do not list). */
-  function namespaceLabel(id: string): string {
-    return facets.value?.namespaces.find((entry) => entry.id === id)?.title ?? id;
-  }
+  // The options and their titles come from `/me`, so the filter is
+  // the same on every page; the facets only add a count to the options
+  // they list (they count decision rows). Titles are shown, ids are the
+  // values (and what the URL holds).
+  const { readableNamespaces } = useMe();
+  const namespaceOptions = computed<FacetOption<string>[]>(() => {
+    const counts = new Map(
+      (facets.value?.namespaces ?? []).map((entry) => [entry.id, entry.count]),
+    );
+    return readableNamespaces().map(({ id, title }) => ({
+      title: counts.has(id) ? `${title} (${counts.get(id)})` : title,
+      value: id,
+    }));
+  });
 
   const sourceOptions = computed<FacetOption<string>[]>(() => {
     if (!facets.value) {
@@ -98,7 +101,6 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
 
   return {
     facetsFailed,
-    namespaceLabel,
     namespaceOptions,
     sourceOptions,
     projectOptions,

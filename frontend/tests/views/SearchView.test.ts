@@ -82,6 +82,7 @@ async function mountSearchView(initialPath = "/") {
 
 describe("SearchView", () => {
   beforeEach(() => {
+    useMe().clear();
     getFacets.mockResolvedValue(emptyFacets);
   });
 
@@ -798,29 +799,50 @@ describe("SearchView", () => {
       return wrapper.findAll("label").some((label) => label.text() === "Namespace");
     }
 
-    it("is hidden when the facets list a single namespace", async () => {
+    it("is hidden when the caller reads a single namespace", async () => {
       searchRecords.mockResolvedValue(emptyPage);
-      getFacets.mockResolvedValue({
-        ...TWO_NAMESPACES,
-        namespaces: [TWO_NAMESPACES.namespaces[0]],
-      });
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      getFacets.mockResolvedValue(TWO_NAMESPACES);
 
       const { wrapper } = await mountSearchView("/");
 
       expect(hasNamespaceSelect(wrapper)).toBe(false);
     });
 
-    it("is shown when the facets list more than one namespace", async () => {
+    it("is shown when the caller reads several, whatever the facets list", async () => {
       searchRecords.mockResolvedValue(emptyPage);
-      getFacets.mockResolvedValue(TWO_NAMESPACES);
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      getFacets.mockResolvedValue({ namespaces: [], sources: [] });
 
       const { wrapper } = await mountSearchView("/");
 
       expect(hasNamespaceSelect(wrapper)).toBe(true);
     });
 
+    it("offers the titles of /me and adds a facet count where there is one", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      getFacets.mockResolvedValue({
+        namespaces: [{ id: "platform", title: "Other title", count: 3 }],
+        sources: [],
+      });
+
+      const { wrapper } = await mountSearchView("/");
+
+      const select = wrapper.findComponent({ name: "NamespaceSelect" });
+      expect(select.props("options")).toEqual([
+        { title: "Platform engineering (3)", value: "platform" },
+        { title: "Payments", value: "payments" },
+      ]);
+    });
+
     it("sends the namespaces of the URL as a repeated filter and names them by title", async () => {
       searchRecords.mockResolvedValue(emptyPage);
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
       getFacets.mockResolvedValue(TWO_NAMESPACES);
 
       const { wrapper } = await mountSearchView(
