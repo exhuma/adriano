@@ -292,11 +292,14 @@ def _disabled(
     :param position: Index in the file.
     :param error: Readable reason.
     :param code: Stable code of *error*.
-    :returns: The registration.
+    :returns: The registration, with the id the duplicate check
+        compared (:func:`entry_id`).
     """
+    source_id = entry_id(item)
+    assert source_id is not None  # _rejection skipped id-less entries
     raw_type = item.get("type")
     return SourceRegistration(
-        id=str(item["id"]),
+        id=source_id,
         namespace=str(item["namespace"]),
         type=raw_type if isinstance(raw_type, str) else "",
         position=position,

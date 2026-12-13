@@ -16,7 +16,7 @@ from app.domain.issues import Severity
 from app.sources.port import ConfigErrorCode
 from app.sources.registry import SourceTypeRegistry, default_registry
 from app.storage.values import IntakeKind
-from tests.config_helpers import load, registry
+from tests.config_helpers import load, problems, registry
 
 SECRET = "s3cr3t-token-value"
 
@@ -203,6 +203,18 @@ sources:
     assert [s.id for s in config.sources] == ["x"]
     locations = [p.location for p in config.problems]
     assert locations == ["sources[0]", "sources[2]", "sources[3]"]
+
+
+def test_disabled_entry_keeps_the_id_the_duplicate_check_uses(
+    tmp_path: Path,
+) -> None:
+    """Ensure an invalid padded id is stored stripped and blocks a repeat."""
+    entry = '  - {id: " s1", namespace: ns, type: filesystem}\n'
+    config = load(tmp_path, NAMESPACES + "sources:\n" + entry * 2 + POLICY)
+
+    assert [(s.id, s.enabled) for s in config.sources] == [("s1", False)]
+    errors = problems(config, Severity.ERROR)
+    assert errors["sources[1]"] == "duplicate id 's1'; it is ignored"
 
 
 def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
