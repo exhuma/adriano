@@ -12,9 +12,10 @@ eligibility, self-approval and the policy id and version recorded with
 the event all come from it. Checks, in this order (the same rules give
 the detail page's ``can_decide`` through :func:`decision_blocker`):
 
-1. the record exists and the caller can read its namespace (``full``
-   visibility; deciding needs read) -> else 404 ``record_not_found``
-   (an unknown namespace answers the same);
+1. the record exists and the caller can read its namespace
+   (:attr:`~app.auth.access.CallerAccess.decide_visibility`; deciding
+   needs read) -> else 404 ``record_not_found`` (an unknown namespace
+   answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
 3. the namespace's approval policy is configured -> else 409
@@ -368,8 +369,9 @@ def record_decision(
     :param policy_config: The approval policy of the addressed
         namespace (which is the record's), or ``None`` when no
         configuration was loaded.
-    :param visibility: What the caller may see; only its ``full``
-        namespaces can be decided in.
+    :param visibility: Where the caller may decide: a user's is
+        :attr:`~app.auth.access.CallerAccess.decide_visibility` (full
+        visibility of the namespaces they read; deciding needs read).
     :returns: The stored event.
     :raises NotFoundError: ``record_not_found``.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
@@ -377,17 +379,14 @@ def record_decision(
         ``approval_not_required``, ``not_approvable``,
         ``digest_changed``, ``already_decided``.
     """
-    # Deciding needs read: a namespace whose published rows alone are
-    # visible yields no row to decide.
-    readable = Visibility(full=visibility.full)
     with provider.unit_of_work() as store:
-        record = find_record(store, request.address, visibility=readable)
+        record = find_record(store, request.address, visibility=visibility)
         if record is None:
             raise NotFoundError(
                 f"record {request.address.adr} not found",
                 code="record_not_found",
             )
-        events = store.list_decisions(record.id, visibility=readable)
+        events = store.list_decisions(record.id, visibility=visibility)
         blocker = decision_blocker(
             record,
             events,

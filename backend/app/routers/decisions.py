@@ -98,7 +98,7 @@ def post_decision(
         policy_config=(
             runtime.config.policy_config_for(namespace) if runtime else None
         ),
-        visibility=caller.access.visibility,
+        visibility=caller.access.decide_visibility,
     )
     return DecisionSummaryOut.model_validate(
         decision_summary(event, event.digest)

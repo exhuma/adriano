@@ -2,9 +2,10 @@
 HTTP routes for source registration status and operator polls.
 
 ``GET /api/v1/sources`` (``read`` or ``operate`` on some namespace)
-reports the configuration and freshness of the registrations of every
-namespace the caller can read or operate; error details only for the
-namespaces the caller operates (see
+reports the configuration, freshness and Not indexed count of the
+registrations of every namespace the caller can read or operate
+(:attr:`app.auth.access.CallerAccess.sources_visibility`); error
+details only for the namespaces the caller operates (see
 :func:`app.services.sources_view.list_sources`). The ``stale`` flag
 uses ``ADRIANO_STALE_AFTER_MINUTES`` (see
 :func:`app.services.sources_view.is_stale`).
@@ -66,14 +67,17 @@ def list_sources(
     :param caller: The caller, with ``read`` or ``operate`` somewhere.
     :returns: One entry per visible registration, ordered by id.
     """
-    config_sources = runtime.config.sources if runtime is not None else ()
+    context = sources_view.SourcesContext(
+        config_sources=runtime.config.sources if runtime is not None else (),
+        now=datetime.datetime.now(datetime.UTC),
+        stale_after_minutes=settings.stale_after_minutes,
+    )
     with provider.unit_of_work() as store:
         summaries = sources_view.list_sources(
             store,
-            config_sources,
-            now=datetime.datetime.now(datetime.UTC),
-            stale_after_minutes=settings.stale_after_minutes,
-            access=caller.access,
+            context,
+            visibility=caller.access.sources_visibility,
+            operated=caller.access.operate,
         )
     return [SourceOut.model_validate(summary) for summary in summaries]
 

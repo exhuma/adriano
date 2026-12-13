@@ -2,9 +2,21 @@
 What a caller may read, operate and decide, per namespace.
 
 :class:`CallerAccess` holds the namespaces a caller can read and the
-ones they can operate. Its :attr:`~CallerAccess.visibility` is what the
-caller passes to every storage read (:mod:`app.storage.port`), so the
-grants are enforced at the one access choke point.
+ones they can operate, and is the only place that turns them into the
+:class:`~app.domain.visibility.Visibility` a user request passes to the
+storage reads (:mod:`app.storage.port`), so the grants are enforced at
+the one access choke point. Each property serves named uses only:
+
+- :attr:`~CallerAccess.visibility`: every read of records, candidates,
+  decisions, errata, facets and Not indexed entries;
+- :attr:`~CallerAccess.sources_visibility`: the registration listing
+  and its Not indexed counts, nothing else;
+- :attr:`~CallerAccess.decide_visibility`: finding the record to decide
+  and its decisions.
+
+Read services take one of these, never a :class:`CallerAccess`, and
+never build a visibility themselves; only system callers use
+:meth:`Visibility.internal <app.domain.visibility.Visibility.internal>`.
 
 Grants come from ``catalog.yaml`` (:mod:`app.config_access`): each
 configured namespace grants ``read`` and ``operate`` to IdP roles,
@@ -61,6 +73,39 @@ class CallerAccess:
     def visibility(self) -> Visibility:
         """
         The visibility the caller reads the catalog with.
+
+        Used for every read of records, candidates, decisions, errata,
+        facets and Not indexed entries.
+
+        :returns: Full visibility of the readable namespaces.
+        """
+        return Visibility(full=self.read)
+
+    @property
+    def sources_visibility(self) -> Visibility:
+        """
+        The visibility the caller lists source registrations with.
+
+        Used only to list registrations and count their Not indexed
+        entries (``GET /api/v1/sources``): the operator of a namespace
+        sees its operational health without reading it. Never use it
+        for records, decisions or the Not indexed entries themselves;
+        those need :attr:`visibility`.
+
+        :returns: Full visibility of the namespaces the caller reads or
+            operates.
+        """
+        return Visibility(full=self.namespaces)
+
+    @property
+    def decide_visibility(self) -> Visibility:
+        """
+        The visibility the caller decides with.
+
+        Used only to find the record to decide and its decisions.
+        Deciding always needs ``read`` on the namespace, so this stays
+        full visibility of the readable namespaces even where
+        :attr:`visibility` also shows published rows of other ones.
 
         :returns: Full visibility of the readable namespaces.
         """

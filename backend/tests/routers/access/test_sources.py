@@ -1,10 +1,11 @@
 """
 What ``read`` and ``operate`` on A reveal of the sources, and polls.
 
-An operator of A sees A's registrations with their errors but none of
-A's records; a reader of A sees A's registrations without error
-details and cannot poll. B's registration answers both like an unknown
-id. Data and roles: :mod:`tests.routers.access.support`.
+An operator of A sees A's registrations with their errors and Not
+indexed counts but none of A's records, entries or decisions; a reader
+of A sees A's registrations and counts without error details and
+cannot poll. B's registration answers both like an unknown id. Data
+and roles: :mod:`tests.routers.access.support`.
 """
 
 import pytest
@@ -16,8 +17,12 @@ from tests.routers.access.support import (
     A_ERROR,
     A_PUB,
     A_SOURCES,
+    UNKNOWN,
+    A,
     entry_path,
+    leaks,
     sources,
+    swapped,
 )
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import record_path
@@ -54,6 +59,33 @@ def test_operator_cannot_read_records(seeded: TestClient, path: str) -> None:
 
     assert response.status_code == 403
     assert str(A_PUB) not in response.text
+
+
+@pytest.mark.parametrize("role", ["operator-a", "reader-a"])
+def test_sources_count_not_indexed_entries_of_a_only(
+    seeded: TestClient, role: str
+) -> None:
+    """Ensure read or operate on A shows A's Not indexed counts, not B's."""
+    as_user(seeded, sub=role, roles=(role,))
+
+    response = seeded.get("/api/v1/sources")
+
+    assert response.status_code == 200
+    counts = {s["id"]: s["not_indexed_count"] for s in response.json()}
+    assert counts == {"central": 1, "other": 0, "pollonly": 0}
+    assert leaks(response) == []
+
+
+def test_operator_cannot_decide(seeded: TestClient) -> None:
+    """Ensure operate on A, with read on B only, decides nothing in A."""
+    as_user(seeded, sub="operator", roles=("operator-a", "reader-b"))
+    body = {"action": "accepted"}
+
+    operated = seeded.post(f"{record_path(A_PUB)}/decisions", json=body)
+    unknown = seeded.post(f"{record_path(UNKNOWN)}/decisions", json=body)
+
+    assert operated.status_code == 404
+    assert operated.text == swapped(unknown, UNKNOWN, f"{A}:{A_PUB}")
 
 
 def test_operator_polls_only_operated_sources(seeded: TestClient) -> None:
