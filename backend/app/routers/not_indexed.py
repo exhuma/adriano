@@ -27,7 +27,7 @@ from app.auth.access import CallerAccess
 from app.auth.deps import get_access, require_any
 from app.composition import get_store_provider
 from app.config_access import Permission
-from app.errors import NotFoundError
+from app.errors import UnknownOrHiddenError
 from app.routers.request_params import (
     NotIndexedLocationParams,
     NotIndexedParams,
@@ -93,16 +93,16 @@ def get_not_indexed_entry(
     :param access: What the caller may read.
     :returns: The entry; ``content`` is ``null`` when it could not be
         read.
-    :raises app.errors.NotFoundError: If the location has no entry the
-        caller may see (it may have been cleared since the list was
-        read).
+    :raises app.errors.UnknownOrHiddenError: If the location has no
+        entry the caller may see (it may have been cleared since the
+        list was read).
     """
     with provider.unit_of_work() as store:
         detail = not_indexed_view.get_not_indexed_detail(
             store, location.key(), visibility=access.visibility
         )
     if detail is None:
-        raise NotFoundError(
+        raise UnknownOrHiddenError(
             "no not-indexed entry at this location",
             code="not_indexed_not_found",
         )

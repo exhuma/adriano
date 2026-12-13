@@ -68,6 +68,7 @@ from app.errors import (
     AuthUnavailableError,
     ForbiddenError,
     NotFoundError,
+    mark_anonymous,
 )
 from app.services.auth_sessions import SessionPolicy, SessionService
 from app.services.oidc_login import LoginService
@@ -298,7 +299,9 @@ def get_principal(
     :param settings: Application settings.
     :param sessions: The session service.
     :returns: The principal; ``None`` for an anonymous request (see
-        :data:`ANONYMOUS_METHODS`).
+        :data:`ANONYMOUS_METHODS`), which is marked so that its hidden
+        objects' 404s tell the caller to sign in
+        (:func:`app.errors.mark_anonymous`).
     :raises AuthUnavailableError: If authentication is not configured
         or the IdP is unreachable (HTTP 503).
     :raises AuthenticationError: If a request that is not anonymous
@@ -310,6 +313,7 @@ def get_principal(
     cookie = read_cookie(request, SESSION_COOKIE)
     if cookie is None:
         if _is_anonymous(request):
+            mark_anonymous(request)
             return None
         raise _not_authenticated()
     if request.method in UNSAFE_METHODS:

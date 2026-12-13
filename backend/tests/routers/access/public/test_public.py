@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.routers.access.public.support import (
-    P_DRAFT,
+    HIDDEN_GETS,
     P_ENTRY,
     P_HIDDEN,
     P_PUB,
@@ -24,8 +24,6 @@ from tests.routers.access.public.support import (
     same_as_unknown,
 )
 from tests.routers.access.support import (
-    A_PUB,
-    B_DRAFT,
     B_PUB,
     CANARY,
     UNKNOWN,
@@ -48,19 +46,6 @@ PUBLISHED_GETS = (
     "/api/v1/facets",
     "/api/v1/me",
     record_path(P_PUB, namespace=P),
-)
-
-#: Rows hidden at the published level, each with its unknown
-#: counterpart in the same namespace.
-HIDDEN_GETS = (
-    (record_path(A_PUB), record_path(UNKNOWN)),
-    (record_path(B_PUB, namespace=B), record_path(UNKNOWN, namespace=B)),
-    (record_path(B_DRAFT, namespace=B), record_path(UNKNOWN, namespace=B)),
-    (
-        record_path(P_PUB, "feature", namespace=P),
-        record_path(UNKNOWN, "feature", namespace=P),
-    ),
-    (record_path(P_DRAFT, namespace=P), record_path(UNKNOWN, namespace=P)),
 )
 
 #: Routes that need a session, with their method.

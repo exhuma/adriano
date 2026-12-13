@@ -193,8 +193,9 @@ def poll_one_source(
     :param catalog: Catalog state.
     :param provider: Storage provider (overridden by tests).
     :returns: The accepted id (HTTP 202).
-    :raises app.errors.NotFoundError: If the id is not configured, or
-        the caller can neither read nor operate its namespace.
+    :raises app.errors.UnknownOrHiddenError: If the id is not
+        configured, or the caller can neither read nor operate its
+        namespace.
     :raises app.errors.ForbiddenError: If the caller can only read its
         namespace.
     :raises app.errors.ConflictError: If it cannot be polled.

@@ -25,10 +25,14 @@ from app.storage.port import NotIndexedKey
 from tests.routers.access.support import (
     A_ERROR,
     A_PUB,
+    B_DRAFT,
+    B_PUB,
     CANARIES,
     UNKNOWN,
+    B,
     leaks,
 )
+from tests.routers.conftest import record_path
 
 P = "open"
 P_PUB = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000001")
@@ -74,6 +78,19 @@ PRIVATE = (
     str(P_DRAFT),
     *DECISION_CANARIES,
     *REVIEWERS,
+)
+
+#: Rows hidden at the published level, each with its unknown
+#: counterpart in the same namespace.
+HIDDEN_GETS = (
+    (record_path(A_PUB), record_path(UNKNOWN)),
+    (record_path(B_PUB, namespace=B), record_path(UNKNOWN, namespace=B)),
+    (record_path(B_DRAFT, namespace=B), record_path(UNKNOWN, namespace=B)),
+    (
+        record_path(P_PUB, "feature", namespace=P),
+        record_path(UNKNOWN, "feature", namespace=P),
+    ),
+    (record_path(P_DRAFT, namespace=P), record_path(UNKNOWN, namespace=P)),
 )
 
 OPEN_NAMESPACE = """  - id: open

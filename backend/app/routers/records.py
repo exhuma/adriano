@@ -23,11 +23,12 @@ level of the public namespaces; a caller who sees no namespace at all
 gets 401 when anonymous and 403 when signed in
 (:func:`~app.auth.deps.require_visible`). An unknown namespace, and a
 record the caller may not see, answer like an unknown record (404
-``record_not_found``, same body). Comparing revisions needs ``read``:
-the diff route answers 401 to an anonymous caller and 403 to a
-signed-in one who sees the namespace only at the published level,
-before looking the record up, so neither answer tells whether it
-exists; the detail says whether a diff is available
+``record_not_found``, same body; an anonymous caller also gets the hint
+to sign in, :class:`~app.errors.UnknownOrHiddenError`). Comparing
+revisions needs ``read``: the diff route answers 401 to an anonymous
+caller and 403 to a signed-in one who sees the namespace only at the
+published level, before looking the record up, so neither answer tells
+whether it exists; the detail says whether a diff is available
 (``diff_available``). Search (``GET /records``) spans every
 namespace the caller can see unless filtered with the repeatable
 ``namespace`` parameter; a hidden namespace in the filter matches
