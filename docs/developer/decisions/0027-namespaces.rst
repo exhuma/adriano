@@ -5,6 +5,8 @@
    :doc:`0009-single-config-file`, :doc:`0010-oidc-resource-server`,
    :doc:`0019-approval-state-derived-on-read` and
    :doc:`0023-uuid-is-the-only-identity`.
+   Amended by :doc:`0028-public-namespaces`: a namespace can be public,
+   and ``adriano:signed-in`` grants every signed-in user.
 :Date: 2026-12-13
 
 Context
