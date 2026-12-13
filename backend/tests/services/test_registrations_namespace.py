@@ -101,6 +101,27 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
     assert stored.last_status is PollStatus.DISABLED
 
 
+def test_registration_of_a_removed_namespace_is_still_found(
+    provider: PostgresStoreProvider, tmp_path: Path
+) -> None:
+    """Ensure a move out of a namespace dropped from the config is caught."""
+    sync_registrations(provider, catalog(tmp_path, "b"))
+    only_a = "namespaces: [{id: a, title: A}]\nsources:"
+
+    effective = sync_registrations(
+        provider, load(tmp_path, only_a + SOURCE.format(namespace="a"))
+    )
+
+    assert effective is not None
+    (source,) = effective.sources
+    assert (source.namespace, source.enabled) == ("b", False)
+    assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
+    with provider.unit_of_work() as store:
+        stored = store.get_registration("s1", visibility=BOTH)
+    assert stored is not None
+    assert (stored.namespace, stored.enabled) == ("b", False)
+
+
 def test_moving_back_reenables_the_registration(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
