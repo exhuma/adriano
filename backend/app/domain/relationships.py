@@ -35,7 +35,10 @@ leave the target's display status unchanged until the flag is removed.
   or its namespace exists;
 - an outbound link into a namespace that is not configured yields
   ``unknown_namespace`` instead of ``missing_target``, but only for a
-  reader of every configured namespace, who knows their ids anyway;
+  reader of every configured namespace, who knows their ids anyway.
+  The published level does not count as reading: otherwise the issue
+  would tell an anonymous caller whether a hidden namespace exists
+  (ADR 0028);
 - an ``updates``/``obsoletes`` link from a linker the reader cannot
   read arrives already redacted by the store, which alone decides
   which linkers those are, as a :class:`HiddenLink`. It has no
@@ -122,12 +125,12 @@ class LinkScope:
         Tell whether a link into a namespace is ``unknown_namespace``.
 
         :param namespace: Namespace of a link target.
-        :returns: ``True`` if it is not configured and the reader can
-            read every configured namespace.
+        :returns: ``True`` if it is not configured and the reader sees
+            every configured namespace fully.
         """
         if namespace in self.configured:
             return False
-        return all(self.visibility.can_read(known) for known in self.configured)
+        return self.configured <= self.visibility.full
 
     def admits(self, link: HiddenLink) -> bool:
         """

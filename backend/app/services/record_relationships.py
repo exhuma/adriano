@@ -50,7 +50,7 @@ Design decisions worth recording:
   (namespace and UUID, which the viewed document already shows), and
   no title, resolution or ``missing_target`` issue. A link into a
   namespace that is not configured gets the ``unknown_namespace``
-  issue only for a caller who can read every configured namespace;
+  issue only for a caller who reads every configured namespace fully;
   anyone else could learn from it which namespace ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
   namespace the caller cannot read still changes the display status
@@ -398,7 +398,8 @@ def build_relationships(
         read with it, and links into namespaces it does not show are
         placeholders.
     :param namespaces: Ids of the configured namespaces; a link into
-        any other is ``unknown_namespace`` for a reader of all of them.
+        any other is ``unknown_namespace`` for a full reader of all of
+        them.
     :returns: Links, errata, status and read-time issues.
     """
     summaries, hidden = _summaries(store, record, visibility)
