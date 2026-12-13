@@ -15,13 +15,13 @@ and never raise.
 ``<namespace>:<uuid>``), but errata stay in their namespace:
 :func:`read_erratum_for` parses the field once into an
 :class:`ErratumFor`, which also says whether it names another
-namespace; :func:`cross_namespace_issue` reports that
+namespace; :func:`other_namespace_issue` reports that
 (``erratum_target_other_namespace``) and the caller then treats the file as a
 decision.
 
 Public API: :class:`ErratumFor`, :func:`read_erratum_for`,
 :func:`erratum_header`, :func:`erratum_target`, :func:`not_self`,
-:func:`cross_namespace_issue`, :func:`erratum_links`,
+:func:`other_namespace_issue`, :func:`erratum_links`,
 :func:`legacy_erratum`.
 """
 
@@ -172,7 +172,7 @@ def not_self(
     return None
 
 
-def cross_namespace_issue(foreign: str, namespace: str) -> Issue:
+def other_namespace_issue(foreign: str, namespace: str) -> Issue:
     """
     Report an ``erratum-for`` that names another namespace.
 

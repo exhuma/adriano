@@ -289,7 +289,7 @@ def parse_fields(
     draft = _draft(data, issues)
     link = ve.read_erratum_for(data, namespace)
     if link.foreign is not None:
-        issues.append(ve.cross_namespace_issue(link.foreign, namespace))
+        issues.append(ve.other_namespace_issue(link.foreign, namespace))
     is_erratum = link.is_erratum
     if is_erratum:
         erratum = ve.erratum_header(data, issues)
