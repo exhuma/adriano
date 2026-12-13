@@ -73,15 +73,20 @@ Polls and pushes answer 503 ``registrations_not_synced``
    *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
    was unreachable when Adriano started) or ``registrations: skipped``
    (the catalog file could not be loaded).
-   Adriano stores the sources of the catalog file only at start-up,
-   and refuses polls from the web UI and the API, and CI pushes,
-   until a start-up has stored them.
+   Adriano refuses polls from the web UI and the API, and CI pushes,
+   until it has stored the sources of the catalog file.
+   After ``failed``, the next poll or push tries again, at most every
+   30 seconds, and goes through once the database is reachable.
+   After ``skipped``, only a restart reads the file again.
    The scheduled ``adriano poll`` is not affected: it stores the
    sources itself.
 
-   *Check:* ``/healthz`` answers 200 and ``adriano check-config``
-   loads the catalog file; then restart the container and check that
-   ``/healthz`` shows ``registrations: synced``.
+   *Check:* ``/healthz`` answers 200 (the database is reachable).
+   For ``failed``, start a poll from the **Sources** page; when it is
+   accepted, ``/healthz`` shows ``registrations: synced``.
+   For ``skipped``, fix the file until ``adriano check-config`` loads
+   it, restart the container and check that ``/healthz`` shows
+   ``registrations: synced``.
 
 ``/healthz`` shows ``config: missing``
    *Cause:* the catalog file is not where Adriano expects it.

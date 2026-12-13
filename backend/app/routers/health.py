@@ -5,8 +5,9 @@ database (``status`` / ``database``; HTTP 503 when unreachable) plus the
 configuration state loaded at startup: ``config`` (file ``ok``,
 ``missing`` or ``invalid``), ``namespaces`` (the number of configured
 namespaces), ``policies`` (``problems`` when some namespace has no
-configured approval policy, else ``ok``) and ``registrations`` (startup
-sync ``synced``, ``skipped`` or ``failed``). ``auth`` reports the
+configured approval policy, else ``ok``) and ``registrations`` (sync
+``synced``, ``skipped`` or ``failed``; a failed startup sync turns
+``synced`` when a poll or push retries it). ``auth`` reports the
 configured token validators (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``; with ``unconfigured`` every protected route answers
 503).

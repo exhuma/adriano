@@ -261,7 +261,10 @@ Errors carry a ``code`` and a ``hint``:
    The content is not valid text.
 ``503 registrations_not_synced``
    Adriano could not store the sources of its catalog file when it
-   started, so it accepts no push until it is restarted
+   started, so it accepts no push yet.
+   If the database was unreachable, a later push tries again (at most
+   every 30 seconds) and goes through once the database is back;
+   if the catalog file could not be loaded, it needs a restart
    (see :doc:`troubleshooting`).
 
 Rejected pushes in the not-indexed list

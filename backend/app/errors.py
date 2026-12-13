@@ -174,9 +174,9 @@ class RegistrationsNotSyncedError(AdrianoError):
     """
     Raised when polls and pushes cannot run safely (HTTP 503).
 
-    The source registrations were not synced with the database at
-    startup, so the configuration may disagree with the stored
-    registrations until the application is restarted.
+    The source registrations are not synced with the database, so the
+    configuration may disagree with the stored registrations (see
+    :class:`app.composition.CatalogState`).
     """
 
 

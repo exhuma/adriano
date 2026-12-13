@@ -8,25 +8,31 @@ resolves secrets referenced by env var **name** in ``catalog.yaml``.
 Both the FastAPI lifespan (:mod:`app.main`) and the CLI
 (:mod:`app.cli`) build their object graph here.
 
-:class:`CatalogRuntime` is the startup state kept on ``app.state`` and
-read by routes through :func:`get_catalog_runtime`. The registration
-sync runs once, at startup: when it fails or is skipped, polls and
-pushes are refused (:meth:`CatalogRuntime.intake_config`) until a
-restart syncs again. Read routes get their storage provider through the
+:class:`CatalogState` is kept on ``app.state`` and holds the current
+:class:`CatalogRuntime`, which routes read through
+:func:`get_catalog_runtime`. The registration sync runs at startup;
+until it succeeds, polls and pushes are refused
+(:meth:`CatalogRuntime.intake_config`). A sync that failed is retried
+by the next poll or push (:meth:`CatalogState.intake_config`); one that
+was skipped because the catalog file could not be loaded waits for a
+restart. Read routes get their storage provider through the
 :func:`get_store_provider` dependency, which tests override with a
 provider bound to the test database, exactly like
 :func:`app.config.get_settings`.
 
 Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
-:func:`load_catalog`, :func:`build_store_provider`,
-:func:`build_polling_service`, :func:`start_catalog`,
-:func:`log_problems`, :func:`get_catalog_runtime`,
-:func:`get_store_provider`, :func:`build_session_store_provider`,
-:func:`get_session_store_provider`.
+:data:`SYNC_RETRY_SECONDS`, :class:`CatalogState`, :func:`load_catalog`,
+:func:`build_store_provider`, :func:`build_polling_service`,
+:func:`start_catalog`, :func:`log_problems`, :func:`get_catalog_state`,
+:func:`get_catalog_runtime`, :func:`get_store_provider`,
+:func:`build_session_store_provider`, :func:`get_session_store_provider`.
 """
 
 import logging
 import os
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -62,7 +68,8 @@ class SyncStatus(StrEnum):
 _NOT_SYNCED = {
     SyncStatus.FAILED: (
         "the database was unreachable at startup",
-        "restart Adriano once the database is reachable",
+        "Adriano retries the sync on the next poll or push once the "
+        "database is reachable (at most every 30 seconds)",
     ),
     SyncStatus.SKIPPED: (
         "the catalog file could not be loaded at startup",
@@ -74,7 +81,7 @@ _NOT_SYNCED = {
 @dataclass(frozen=True, slots=True)
 class CatalogRuntime:
     """
-    Startup state of the catalog.
+    The catalog configuration and the outcome of its registration sync.
 
     :param config: Loaded configuration; after a successful sync, the
         effective one (see
@@ -97,8 +104,7 @@ class CatalogRuntime:
 
         :returns: The effective configuration.
         :raises RegistrationsNotSyncedError: If the sync failed or was
-            skipped (code ``registrations_not_synced``); only a restart
-            syncs again.
+            skipped (code ``registrations_not_synced``).
         """
         if self.sync is SyncStatus.SYNCED:
             return self.config
@@ -109,6 +115,111 @@ class CatalogRuntime:
             code="registrations_not_synced",
             hint=remedy,
         )
+
+
+#: Shortest time, in seconds, between two attempts of the registration
+#: sync; the startup sync counts as the first one.
+SYNC_RETRY_SECONDS = 30.0
+
+#: Monotonic time in seconds (:func:`time.monotonic`).
+type Clock = Callable[[], float]
+
+
+class CatalogState:
+    """
+    The current :class:`CatalogRuntime` of the process.
+
+    The next poll or push after a failed sync retries it
+    (:meth:`intake_config`): one retry at a time, and at least
+    :data:`SYNC_RETRY_SECONDS` after the previous attempt ended. A
+    request that finds a retry running does not wait for it. A skipped
+    sync is never retried: the catalog file is read only at startup.
+
+    The runtime is immutable and replaced whole: a successful retry
+    builds the new runtime first, then rebinds ``runtime`` in one
+    assignment. Readers take the reference once and keep it
+    (:func:`get_catalog_runtime` is cached per request, and
+    :meth:`intake_config` acts on the runtime it read or the one its
+    retry built), so a request never sees a mix of the old and the new
+    state. The two differ only in their sources; namespaces and grants
+    are the same.
+
+    :param runtime: The runtime built at startup.
+    :param clock: Time source of the retry interval (tests).
+    """
+
+    __slots__ = ("_clock", "_last_attempt", "_lock", "runtime")
+
+    def __init__(
+        self, runtime: CatalogRuntime, clock: Clock = time.monotonic
+    ) -> None:
+        """
+        Hold *runtime*; the sync that built it is the latest attempt.
+
+        :param runtime: The runtime built at startup.
+        :param clock: Time source.
+        """
+        self.runtime = runtime
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._last_attempt = clock()
+
+    def intake_config(self, provider: CatalogStoreProvider) -> CatalogConfig:
+        """
+        Return the configuration polls and pushes may act on.
+
+        Retries a failed sync first when one is due.
+
+        :param provider: Storage provider of the request.
+        :returns: The effective configuration.
+        :raises RegistrationsNotSyncedError: If the registrations are
+            not synced: the sync was skipped, the retry failed, was not
+            due yet or is running for another request.
+        """
+        runtime = self.runtime
+        if runtime.sync is SyncStatus.FAILED:
+            runtime = self._retry(runtime, provider)
+        return runtime.intake_config()
+
+    def _retry(
+        self, seen: CatalogRuntime, provider: CatalogStoreProvider
+    ) -> CatalogRuntime:
+        """
+        Retry the sync unless another request is already retrying.
+
+        Never waits for the lock: a request that finds a retry running
+        keeps the runtime it read.
+
+        :param seen: The runtime the request read.
+        :param provider: Storage provider.
+        :returns: The runtime to act on.
+        """
+        if not self._lock.acquire(blocking=False):
+            return seen
+        try:
+            return self._retry_locked(provider)
+        finally:
+            self._lock.release()
+
+    def _retry_locked(self, provider: CatalogStoreProvider) -> CatalogRuntime:
+        """
+        Retry the sync if it still failed and is due; hold the lock.
+
+        :param provider: Storage provider.
+        :returns: The current runtime, new if the sync ran.
+        """
+        current = self.runtime
+        due = self._clock() - self._last_attempt >= SYNC_RETRY_SECONDS
+        if current.sync is not SyncStatus.FAILED or not due:
+            return current
+        try:
+            retried = _sync(provider, current.config)
+        finally:
+            self._last_attempt = self._clock()
+        if retried.sync is SyncStatus.SYNCED:
+            logger.info("source registrations synced on retry")
+        self.runtime = retried
+        return retried
 
 
 def load_catalog(settings: Settings) -> CatalogConfig:
@@ -172,17 +283,20 @@ def log_problems(config: CatalogConfig) -> None:
         )
 
 
-def start_catalog(settings: Settings) -> CatalogRuntime:
+def _sync(
+    provider: CatalogStoreProvider, config: CatalogConfig
+) -> CatalogRuntime:
     """
-    Load the configuration and sync registrations; never fails startup.
+    Sync the registrations of *config* and build the runtime.
 
-    :param settings: Application settings.
-    :returns: The runtime state.
+    :param provider: Storage provider.
+    :param config: Loaded configuration.
+    :returns: The runtime: the effective configuration if synced, else
+        *config* with the reason (``FAILED`` on a database error,
+        ``SKIPPED`` if the file was not loaded).
     """
-    config = load_catalog(settings)
-    log_problems(config)
     try:
-        effective = sync_registrations(build_store_provider(settings), config)
+        effective = sync_registrations(provider, config)
     except SQLAlchemyError as exc:
         logger.warning(
             "source registrations not synced: database error %s",
@@ -194,14 +308,43 @@ def start_catalog(settings: Settings) -> CatalogRuntime:
     return CatalogRuntime(effective, SyncStatus.SYNCED)
 
 
+def start_catalog(settings: Settings) -> CatalogState:
+    """
+    Load the configuration and sync registrations; never fails startup.
+
+    :param settings: Application settings.
+    :returns: The state holding the startup runtime.
+    """
+    config = load_catalog(settings)
+    log_problems(config)
+    return CatalogState(_sync(build_store_provider(settings), config))
+
+
+def get_catalog_state(request: Request) -> CatalogState | None:
+    """
+    FastAPI dependency: the catalog state, if the lifespan ran.
+
+    Only polls and pushes need it, to retry a failed sync; everything
+    else reads :func:`get_catalog_runtime`.
+
+    :param request: Current request.
+    :returns: The state, or ``None``.
+    """
+    return getattr(request.app.state, "catalog", None)
+
+
 def get_catalog_runtime(request: Request) -> CatalogRuntime | None:
     """
-    FastAPI dependency: the startup state, if the lifespan ran.
+    FastAPI dependency: the current runtime, if the lifespan ran.
+
+    FastAPI caches it per request, so every dependency of a request
+    sees the same runtime even if a retry replaces it meanwhile.
 
     :param request: Current request.
     :returns: The runtime state, or ``None``.
     """
-    return getattr(request.app.state, "catalog", None)
+    state = get_catalog_state(request)
+    return state.runtime if state is not None else None
 
 
 def get_store_provider(
