@@ -127,4 +127,38 @@ describe("SourceProblemCell", () => {
     });
     expect(wrapper.text()).toBe("—");
   });
+
+  it("says the details are withheld, not that all is well, when the status shows a problem", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: {
+        problem: { kind: "none" },
+        hint: null,
+        canOperate: false,
+        detailsWithheld: true,
+      },
+    });
+    expect(wrapper.text()).toBe(
+      "Problem details are shown to operators of this namespace.",
+    );
+  });
+
+  it("keeps the dash for a caller who cannot operate when nothing is withheld", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: { problem: { kind: "none" }, hint: null, canOperate: false },
+    });
+    expect(wrapper.text()).toBe("—");
+  });
+
+  it("never shows operator detail to a caller who cannot operate, even if given", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: {
+        problem: { kind: "text", text: "secret env var X" },
+        hint: "set X",
+        canOperate: false,
+        detailsWithheld: true,
+      },
+    });
+    expect(wrapper.text()).not.toContain("secret env var X");
+    expect(wrapper.text()).not.toContain("set X");
+  });
 });

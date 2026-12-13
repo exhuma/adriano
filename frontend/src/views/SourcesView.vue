@@ -39,7 +39,7 @@ import { describeLastError, type SourceProblemDisplay } from "@/utils/sourceErro
 
 type LoadState = "loading" | "loaded" | "error";
 
-const { can, canAnywhere } = useAuth();
+const { can, canAnywhere, namespaceTitle } = useAuth();
 const canOperateAny = computed(() => canAnywhere("operate"));
 
 // Vuetify display breakpoints (step 4 of the "Vuetify first" ladder),
@@ -79,6 +79,8 @@ function showSnackbar(text: string, color?: string): void {
 /** Pre-resolved view data for one registration row. */
 interface SourceRow {
   id: string;
+  /** Title of the registration's namespace. */
+  namespace: string;
   /** Whether the caller operates this registration's namespace. */
   canOperate: boolean;
   type: string;
@@ -96,8 +98,9 @@ interface SourceRow {
   notIndexedCount: number;
   problem: SourceProblemDisplay;
   hint: string | null;
-  /** Whether this row has operator-relevant problem/recovery detail
-   *  to show as a full-width sub-row. */
+  /** Whether this row has problem/recovery detail to show as a
+   *  full-width sub-row: the detail itself for an operator, a neutral
+   *  note that it is withheld for everyone else. */
   hasProblemDetail: boolean;
 }
 
@@ -225,11 +228,13 @@ function nextStep(
  *  so the template never re-derives them (and never has to narrow
  *  the recursive `JsonValue` type of `last_error` itself). */
 function toRow(source: SourceOut): SourceRow {
+  const canOperate = can("operate", source.namespace);
   const problem = problemDisplay(source);
   const hint = nextStep(source, problem);
   return {
     id: source.id,
-    canOperate: can("operate", source.namespace),
+    namespace: namespaceTitle(source.namespace),
+    canOperate,
     type: source.type,
     intake: source.intake.join(", "),
     publishedRef: source.published_ref,
@@ -252,7 +257,16 @@ function toRow(source: SourceOut): SourceRow {
     notIndexedCount: source.not_indexed_count,
     problem,
     hint,
-    hasProblemDetail: problem.kind !== "none" || hint !== null,
+    // The backend withholds `config_error` and `last_error` from callers
+    // who do not operate the namespace. The status it still serves
+    // (a failed or partial poll, a disabled registration) tells them
+    // there is something they cannot see, so say that instead of
+    // showing nothing, which would read as "healthy".
+    hasProblemDetail: canOperate
+      ? problem.kind !== "none" || hint !== null
+      : source.last_status === "failed" ||
+        source.last_status === "partial" ||
+        !source.enabled,
   };
 }
 
@@ -260,12 +274,12 @@ const rows = computed<SourceRow[]>(() => sources.value.map(toRow));
 
 // Registration, Status, Last attempt, Last success and Not indexed are
 // always their
-// own columns; Type/Intake/Published ref fold into Registration below
+// own columns; Namespace/Type/Intake/Published ref fold into Registration below
 // `sm` (P11-R-11); Action is an operator's own column. Used as the
 // problem sub-row's `colspan` so it always spans every visible column
 //.
 const columnCount = computed(
-  () => 5 + (smAndDown.value ? 0 : 3) + (canOperateAny.value ? 1 : 0),
+  () => 5 + (smAndDown.value ? 0 : 4) + (canOperateAny.value ? 1 : 0),
 );
 </script>
 
@@ -304,6 +318,13 @@ const columnCount = computed(
             <tr>
               <th scope="col" class="text-label-large text-medium-emphasis">
                 Registration
+              </th>
+              <th
+                v-if="!smAndDown"
+                scope="col"
+                class="text-label-large text-medium-emphasis"
+              >
+                Namespace
               </th>
               <th
                 v-if="!smAndDown"
@@ -357,12 +378,13 @@ const columnCount = computed(
                     class="text-body-small text-medium-emphasis"
                   >
                     {{
-                      [row.type, row.intake, row.publishedRef]
+                      [row.namespace, row.type, row.intake, row.publishedRef]
                         .filter((part) => part)
                         .join(" · ")
                     }}
                   </div>
                 </th>
+                <td v-if="!smAndDown">{{ row.namespace }}</td>
                 <td v-if="!smAndDown">{{ row.type }}</td>
                 <td v-if="!smAndDown">{{ row.intake }}</td>
                 <td v-if="!smAndDown">{{ row.publishedRef }}</td>
@@ -446,12 +468,13 @@ const columnCount = computed(
                    operator needs most sits directly under that row
                    instead, and healthy rows (the common case) add no
                    row at all. -->
-              <tr v-if="row.canOperate && row.hasProblemDetail">
+              <tr v-if="row.hasProblemDetail">
                 <td :colspan="columnCount" class="pt-0 pb-4">
                   <SourceProblemCell
                     :problem="row.problem"
                     :hint="row.hint"
                     :can-operate="row.canOperate"
+                    :details-withheld="row.hasProblemDetail"
                   />
                 </td>
               </tr>
