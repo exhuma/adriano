@@ -51,6 +51,8 @@ defineProps<{
   recordKind: RecordKind;
   /** Published or candidate; picks the "accepted" wording. */
   kind: RecordState;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -122,6 +124,7 @@ const infoCardDefaults = {
       :approval="approval"
       :kind="kind"
       :record-kind="recordKind"
+      :namespace="namespace"
       :adr-uuid="adrUuid"
       :candidate-ref="candidateRef"
       :record-title="recordTitle"

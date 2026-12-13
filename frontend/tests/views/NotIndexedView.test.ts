@@ -29,6 +29,7 @@ const HOLDER = "11111111-1111-1111-1111-111111111111";
 
 function item(overrides: Partial<NotIndexedItem> = {}): NotIndexedItem {
   return {
+    namespace: "platform",
     source_id: "central",
     project: "platform",
     path: "doc/decisions/0001-broken.md",
@@ -59,7 +60,7 @@ async function mountView(initialPath = "/not-indexed"): Promise<{
     routes: [
       { path: "/not-indexed", component: NotIndexedView },
       { path: "/not-indexed/entry", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
     ],
   });
   await router.push(initialPath);
@@ -134,7 +135,7 @@ describe("NotIndexedView", () => {
 
     const { wrapper } = await mountView();
 
-    const holderLinks = wrapper.findAll(`a[href='/records/${HOLDER}']`);
+    const holderLinks = wrapper.findAll(`a[href='/ns/platform/records/${HOLDER}']`);
     expect(holderLinks.length).toBe(1);
     expect(holderLinks[0].text()).toBe("View the ADR that holds this UUID");
     expect(wrapper.text()).toContain("Another file already holds this UUID");

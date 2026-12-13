@@ -3,14 +3,16 @@
  * Source registration status page: per-registration configuration,
  * freshness, and recovery hints, plus operator-triggered polling.
  *
- * "Poll all" and per-row "Poll now" are shown only to callers with
- * the `operate` permission (`useAuth().can("operate")`); everyone
- * else sees a short note, below the table, naming who can poll
- * instead of a disabled, unexplained control (module-ux-principles
- * "Write recovery messages for humans"). The same permission gates
- * the problem/recovery sub-row's content (env-var names, recovery
- * steps -- `SourceProblemCell`'s `canOperate` prop): a reader sees
- * status and dates only.
+ * "Poll all" is shown to callers with the `operate` permission on
+ * some namespace (`canAnywhere("operate")`); per-row "Poll now" only
+ * on rows of a namespace they operate (`can("operate", namespace)`).
+ * Everyone else sees a short note, below the table, naming who can
+ * poll instead of a disabled, unexplained control (module-ux-principles
+ * "Write recovery messages for humans"). The per-row permission also
+ * gates the problem/recovery sub-row's content (env-var names,
+ * recovery steps -- `SourceProblemCell`'s `canOperate` prop): the
+ * backend withholds `config_error` and `last_error` from callers who
+ * do not operate the namespace, so they see status and dates only.
  */
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
@@ -37,8 +39,8 @@ import { describeLastError, type SourceProblemDisplay } from "@/utils/sourceErro
 
 type LoadState = "loading" | "loaded" | "error";
 
-const { can } = useAuth();
-const canOperate = computed(() => can("operate"));
+const { can, canAnywhere } = useAuth();
+const canOperateAny = computed(() => canAnywhere("operate"));
 
 // Vuetify display breakpoints (step 4 of the "Vuetify first" ladder),
 // not a custom media query: at `smAndDown` (<960px -- the 200%-zoom
@@ -77,6 +79,8 @@ function showSnackbar(text: string, color?: string): void {
 /** Pre-resolved view data for one registration row. */
 interface SourceRow {
   id: string;
+  /** Whether the caller operates this registration's namespace. */
+  canOperate: boolean;
   type: string;
   intake: string;
   publishedRef: string;
@@ -225,6 +229,7 @@ function toRow(source: SourceOut): SourceRow {
   const hint = nextStep(source, problem);
   return {
     id: source.id,
+    canOperate: can("operate", source.namespace),
     type: source.type,
     intake: source.intake.join(", "),
     publishedRef: source.published_ref,
@@ -260,7 +265,7 @@ const rows = computed<SourceRow[]>(() => sources.value.map(toRow));
 // problem sub-row's `colspan` so it always spans every visible column
 //.
 const columnCount = computed(
-  () => 5 + (smAndDown.value ? 0 : 3) + (canOperate.value ? 1 : 0),
+  () => 5 + (smAndDown.value ? 0 : 3) + (canOperateAny.value ? 1 : 0),
 );
 </script>
 
@@ -271,7 +276,7 @@ const columnCount = computed(
         Sources
       </h1>
       <v-btn
-        v-if="canOperate"
+        v-if="canOperateAny"
         color="primary"
         variant="tonal"
         prepend-icon="mdi-cloud-sync-outline"
@@ -334,7 +339,7 @@ const columnCount = computed(
                 Not indexed
               </th>
               <th
-                v-if="canOperate"
+                v-if="canOperateAny"
                 scope="col"
                 class="text-label-large text-medium-emphasis"
               >
@@ -417,9 +422,9 @@ const columnCount = computed(
                     :count="row.notIndexedCount"
                   />
                 </td>
-                <td v-if="canOperate">
+                <td v-if="canOperateAny">
                   <v-btn
-                    v-if="row.pollable"
+                    v-if="row.canOperate && row.pollable"
                     color="primary"
                     variant="tonal"
                     prepend-icon="mdi-cloud-sync-outline"
@@ -430,7 +435,7 @@ const columnCount = computed(
                     Poll now
                   </v-btn>
                   <span v-else class="text-body-small text-medium-emphasis">
-                    Not pollable
+                    {{ row.canOperate ? "Not pollable" : "—" }}
                   </span>
                 </td>
               </tr>
@@ -441,12 +446,12 @@ const columnCount = computed(
                    operator needs most sits directly under that row
                    instead, and healthy rows (the common case) add no
                    row at all. -->
-              <tr v-if="canOperate && row.hasProblemDetail">
+              <tr v-if="row.canOperate && row.hasProblemDetail">
                 <td :colspan="columnCount" class="pt-0 pb-4">
                   <SourceProblemCell
                     :problem="row.problem"
                     :hint="row.hint"
-                    :can-operate="canOperate"
+                    :can-operate="row.canOperate"
                   />
                 </td>
               </tr>
@@ -461,7 +466,7 @@ const columnCount = computed(
     </template>
 
     <p
-      v-if="!canOperate"
+      v-if="!canOperateAny"
       class="text-body-small text-medium-emphasis mt-4 d-flex align-center ga-1"
     >
       <v-icon icon="mdi-information-outline" size="16" aria-hidden="true" />

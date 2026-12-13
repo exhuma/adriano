@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { postDecision } from "@/api/decisions";
 import { getRecord, getRecordDiff, searchRecords } from "@/api/records";
 
+const NS = "platform";
 const UUID = "22222222-2222-2222-2222-222222222222";
 
 describe("records api", () => {
@@ -42,31 +43,31 @@ describe("records api", () => {
     ]);
   });
 
-  it("fetches the ADR page by UUID", async () => {
+  it("fetches the ADR page by namespace and UUID", async () => {
     const fetchMock = mockFetch();
 
-    await getRecord(UUID);
+    await getRecord(NS, UUID);
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/records/${UUID}`);
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/ns/platform/records/${UUID}`);
   });
 
   it("fetches a candidate with a slashed ref as a path remainder", async () => {
     const fetchMock = mockFetch();
 
-    await getRecord(UUID, "feature/a b");
+    await getRecord(NS, UUID, "feature/a b");
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/records/${UUID}/candidates/feature/a%20b`,
+      `/api/v1/ns/platform/records/${UUID}/candidates/feature/a%20b`,
     );
   });
 
   it("sends the ref of a diff as a query parameter", async () => {
     const fetchMock = mockFetch();
 
-    await getRecordDiff(UUID, { ref: "feature/x", from: "d1" });
+    await getRecordDiff(NS, UUID, { ref: "feature/x", from: "d1" });
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/records/${UUID}/diff?ref=feature%2Fx&from=d1`,
+      `/api/v1/ns/platform/records/${UUID}/diff?ref=feature%2Fx&from=d1`,
     );
   });
 
@@ -74,14 +75,14 @@ describe("records api", () => {
     const fetchMock = mockFetch();
     const body = { action: "accepted" as const, expected_digest: "d1" };
 
-    await postDecision(UUID, body, "feature/x");
-    await postDecision(UUID, body);
+    await postDecision(NS, UUID, body, "feature/x");
+    await postDecision(NS, UUID, body);
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/records/${UUID}/decisions?ref=feature%2Fx`,
+      `/api/v1/ns/platform/records/${UUID}/decisions?ref=feature%2Fx`,
     );
     expect(fetchMock.mock.calls[1][0]).toBe(
-      `/api/v1/records/${UUID}/decisions`,
+      `/api/v1/ns/platform/records/${UUID}/decisions`,
     );
   });
 });

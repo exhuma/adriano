@@ -26,9 +26,9 @@ async function mountBanners(props: {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -58,12 +58,12 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+        { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
     });
 
     expect(wrapper.text()).toContain("This decision is obsolete, see");
-    const link = wrapper.find("a[href='/records/aaa']");
+    const link = wrapper.find("a[href='/ns/platform/records/aaa']");
     expect(link.text()).toBe("Use gRPC");
     const alert = wrapper.findComponent({ name: "VAlert" });
     expect(alert.props("type")).not.toBe("error");
@@ -73,23 +73,23 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "updated",
       updatedBy: [
-        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
+        { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
     expect(wrapper.text()).toContain("This decision was updated, see");
     expect(wrapper.text()).not.toContain("This decision is obsolete");
-    expect(wrapper.find("a[href='/records/bbb']").text()).toBe("Use PostgreSQL v2");
+    expect(wrapper.find("a[href='/ns/platform/records/bbb']").text()).toBe("Use PostgreSQL v2");
   });
 
   it("prefers the obsoleted notice over the updated one when both link lists are present", async () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+        { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
       updatedBy: [
-        { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
+        { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
@@ -100,6 +100,7 @@ describe("RecordStatusBanners", () => {
   it("shows a resolved erratum-for banner linking to the corrected decision, without repeating its own status chip", async () => {
     const wrapper = await mountBanners({
       erratumFor: {
+        namespace: "platform",
         uuid: "ccc",
         title: "Use PostgreSQL",
         resolved: true,
@@ -107,7 +108,7 @@ describe("RecordStatusBanners", () => {
     });
 
     expect(wrapper.text()).toContain("This is an erratum for");
-    expect(wrapper.find("a[href='/records/ccc']").text()).toBe("Use PostgreSQL");
+    expect(wrapper.find("a[href='/ns/platform/records/ccc']").text()).toBe("Use PostgreSQL");
     // R-11: the status already shows in the sidebar and the Approval
     // card, so this banner must not render its own chip.
     expect(wrapper.findComponent({ name: "StatusChip" }).exists()).toBe(false);
@@ -116,6 +117,7 @@ describe("RecordStatusBanners", () => {
   it("shows an unresolved erratum-for banner with the target's short UUID, full value reachable", async () => {
     const wrapper = await mountBanners({
       erratumFor: {
+        namespace: "platform",
         uuid: "33333333-3333-3333-3333-333333333333",
         title: null,
         resolved: false,

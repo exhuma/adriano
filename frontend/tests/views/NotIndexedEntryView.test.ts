@@ -26,6 +26,7 @@ const QUERY =
 
 function detail(overrides: Partial<NotIndexedDetail> = {}): NotIndexedDetail {
   return {
+    namespace: "platform",
     source_id: "central",
     project: "group/platform",
     path: "doc/adr/0001.md",
@@ -50,7 +51,7 @@ async function mountView() {
     routes: [
       { path: "/not-indexed", component: { template: "<div />" } },
       { path: "/not-indexed/entry", component: NotIndexedEntryView },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
     ],
   });
   await router.push(`/not-indexed/entry${QUERY}`);
@@ -89,7 +90,7 @@ describe("NotIndexedEntryView", () => {
     expect(pre.text()).toBe("---\nuuid: x\n---\n# Broken");
     expect(wrapper.find("textarea, input").exists()).toBe(false);
     expect(wrapper.text()).toContain("Another file already holds this UUID");
-    expect(wrapper.find(`a[href='/records/${HOLDER}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/ns/platform/records/${HOLDER}']`).exists()).toBe(true);
     expect(wrapper.find("a[href='https://git.example.com/f.md']").exists()).toBe(true);
     expect(wrapper.text()).toContain("disappears on its own");
     expect(wrapper.text()).toContain("Pushed");

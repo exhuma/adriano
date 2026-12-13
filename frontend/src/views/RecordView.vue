@@ -51,10 +51,12 @@ import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordDetail } from "@/types/records";
 
 const props = defineProps<{
-  /** The ADR's UUID from the route (`/records/:uuid`). */
+  /** The ADR's namespace id from the route (`/ns/:ns/...`). */
+  namespace: string;
+  /** The ADR's UUID from the route (`/ns/:ns/records/:uuid`). */
   uuid: string;
   /** The candidate's ref from the route
-   *  (`/records/:uuid/candidates/:ref`, slashes allowed); absent on
+   *  (`/ns/:ns/records/:uuid/candidates/:ref`, slashes allowed); absent on
    *  the ADR page, which shows the published row, else the newest
    *  candidate. */
   candidateRef?: string;
@@ -117,7 +119,7 @@ async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
       return; // Superseded by a newer request; discard (P11-R-16).
     }
@@ -151,7 +153,7 @@ async function load(): Promise<void> {
 async function refreshInPlace(): Promise<void> {
   const currentRequest = ++requestId.value;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
       return;
     }
@@ -175,7 +177,7 @@ async function focusSidebarHeading(): Promise<void> {
 }
 
 watch(
-  () => [props.uuid, props.candidateRef],
+  () => [props.namespace, props.uuid, props.candidateRef],
   () => {
     digestChangedBanner.value = false;
     snackbarText.value = null;
@@ -292,6 +294,7 @@ async function onDigestChanged(): Promise<void> {
             :approval="detail.approval"
             :kind="detail.metadata.kind"
             :record-kind="detail.metadata.record_kind"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"
@@ -303,6 +306,7 @@ async function onDigestChanged(): Promise<void> {
 
           <DiffPanel
             v-if="showDiff"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :current-digest="detail.metadata.digest"
@@ -321,6 +325,7 @@ async function onDigestChanged(): Promise<void> {
           <RecordSidebar
             :record-kind="detail.metadata.record_kind"
             :kind="detail.metadata.kind"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"

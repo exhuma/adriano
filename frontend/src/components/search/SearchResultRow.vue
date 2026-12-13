@@ -29,7 +29,7 @@ defineProps<{
 }>();
 
 function recordHref(item: SearchItem): string {
-  return recordPath(item.adr_uuid, item);
+  return recordPath(item.namespace, item.adr_uuid, item);
 }
 
 /** This row's primary title: for an erratum, "Erratum for <target>"

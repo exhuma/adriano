@@ -78,7 +78,7 @@ defineProps<{
           <template v-if="link.resolved">
             <span class="d-inline-flex align-center flex-wrap ga-1">
               <router-link
-                :to="recordPath(link.target_uuid)"
+                :to="recordPath(link.target_namespace, link.target_uuid)"
                 class="d-inline-block py-1 text-primary"
               >
                 {{ link.target_title ?? "Untitled" }}
@@ -122,7 +122,8 @@ defineProps<{
         <v-list-item-subtitle style="--v-list-item-subtitle-opacity: 1">
           <span class="d-inline-flex align-center flex-wrap ga-1">
             <router-link
-              :to="`/records/${link.source_uuid}`"
+              v-if="link.source_uuid"
+              :to="recordPath(link.source_namespace, link.source_uuid)"
               class="d-inline-block py-1 text-primary"
             >
               {{ link.source_title }}

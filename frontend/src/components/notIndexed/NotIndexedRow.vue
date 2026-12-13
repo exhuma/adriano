@@ -49,6 +49,7 @@ defineProps<{
     </v-card-text>
     <v-card-actions>
       <NotIndexedLinks
+        :namespace="item.namespace"
         :source-url="item.source_url"
         :holder-uuid="item.holder_uuid"
       />

@@ -146,6 +146,7 @@ watch(location, load, { immediate: true });
         </v-card-text>
         <v-card-actions>
           <NotIndexedLinks
+            :namespace="entry.namespace"
             :source-url="entry.source_url"
             :holder-uuid="entry.holder_uuid"
           />

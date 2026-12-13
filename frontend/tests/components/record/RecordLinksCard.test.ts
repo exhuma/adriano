@@ -21,7 +21,7 @@ const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: "/", component: { template: "<div />" } },
-    { path: "/records/:uuid", component: { template: "<div />" } },
+    { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
   ],
 });
 
@@ -52,6 +52,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
@@ -66,19 +68,23 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
       },
     ]);
 
-    expect(wrapper.find(`a[href='/records/${TARGET_UUID}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/ns/platform/records/${TARGET_UUID}']`).exists()).toBe(true);
   });
 
   it("shows no link for an unresolved target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -92,16 +98,18 @@ describe("RecordLinksCard", () => {
     const sourceId = "55555555-5555-5555-5555-555555555555";
     const wrapper = mountCard(
       [],
-      [{ link_type: "updated_by", source_uuid: sourceId, source_title: "v2", draft: false }],
+      [{ link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: sourceId, source_title: "v2", draft: false }],
     );
 
-    expect(wrapper.find(`a[href='/records/${sourceId}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/ns/platform/records/${sourceId}']`).exists()).toBe(true);
   });
 
   it("shows a short UUID with copy for a resolved-but-untitled target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: null,
@@ -120,6 +128,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -137,6 +147,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -155,6 +167,8 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
           draft: false,
@@ -175,6 +189,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
@@ -201,6 +217,8 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
           draft: false,
@@ -224,12 +242,16 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "obsoleted_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: "55555555-5555-5555-5555-555555555555",
           source_title: "Use PostgreSQL v2",
           draft: true,
         },
         {
           link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: "66666666-6666-6666-6666-666666666666",
           source_title: "Use PostgreSQL v3",
           draft: false,
@@ -245,6 +267,8 @@ describe("RecordLinksCard", () => {
   it("marks the outbound links of a draft as having no effect yet", () => {
     const link: OutboundLinkOut = {
       link_type: "obsoletes",
+      target_namespace: "platform",
+      restricted: false,
       target_uuid: TARGET_UUID,
       resolved: true,
       target_title: "Adopt gRPC for internal APIs",

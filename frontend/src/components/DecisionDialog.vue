@@ -23,6 +23,8 @@ const MAX_COMMENT_LENGTH = 2000;
 const props = defineProps<{
   /** Whether the dialog is open (`v-model`). */
   modelValue: boolean;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -118,6 +120,7 @@ async function submit(): Promise<void> {
   errorMessage.value = null;
   errorHintText.value = null;
   const outcome = await decide(
+    props.namespace,
     props.adrUuid,
     props.candidateRef,
     props.action,

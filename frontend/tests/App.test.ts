@@ -98,7 +98,7 @@ async function mountApp(
 describe("App", () => {
   beforeEach(() => {
     healthState.value = "ok";
-    healthPayload.value = { status: "ok", database: "ok", auth: "dev", rbac: "configured" };
+    healthPayload.value = { status: "ok", database: "ok", auth: "dev" };
     meRef.value = null;
     meErrorRef.value = null;
     authModeRef.value = null;
@@ -153,8 +153,14 @@ describe("App", () => {
       display: "Alice",
       email: null,
       roles: ["admin"],
-      permissions: ["read", "operate"],
-      reviewer: { eligible: false, reason: "n/a" },
+      namespaces: [
+        {
+          id: "platform",
+          title: "Platform",
+          permissions: ["read", "operate"],
+          reviewer: { eligible: false, reason: "n/a" },
+        },
+      ],
     };
     sessionCheckedRef.value = true;
     await flushPromises();
@@ -165,7 +171,7 @@ describe("App", () => {
   });
 
   it("shows a blocking screen when /healthz reports auth is unconfigured", async () => {
-    healthPayload.value = { status: "ok", database: "ok", auth: "unconfigured", rbac: "empty" };
+    healthPayload.value = { status: "ok", database: "ok", auth: "unconfigured" };
     const { wrapper } = await mountApp();
 
     expect(wrapper.text()).toContain("Authentication is not configured");
@@ -179,8 +185,14 @@ describe("App", () => {
       display: "Alice",
       email: null,
       roles: ["admin"],
-      permissions: ["read", "operate"],
-      reviewer: { eligible: false, reason: "n/a" },
+      namespaces: [
+        {
+          id: "platform",
+          title: "Platform",
+          permissions: ["read", "operate"],
+          reviewer: { eligible: false, reason: "n/a" },
+        },
+      ],
     };
     // The display name/Sign-out pair now lives behind the `UserMenu`
     // activator (Task 2); attach to the document so its teleported
@@ -206,8 +218,14 @@ describe("App", () => {
       display: "Alice",
       email: null,
       roles: ["admin"],
-      permissions: ["read", "operate"],
-      reviewer: { eligible: false, reason: "n/a" },
+      namespaces: [
+        {
+          id: "platform",
+          title: "Platform",
+          permissions: ["read", "operate"],
+          reviewer: { eligible: false, reason: "n/a" },
+        },
+      ],
     };
 
     it("hides the health chip while the backend is healthy (decision 1)", async () => {
@@ -244,8 +262,14 @@ describe("App", () => {
       display: "Alice",
       email: null,
       roles: ["admin"],
-      permissions: ["read", "operate"],
-      reviewer: { eligible: false, reason: "n/a" },
+      namespaces: [
+        {
+          id: "platform",
+          title: "Platform",
+          permissions: ["read", "operate"],
+          reviewer: { eligible: false, reason: "n/a" },
+        },
+      ],
     };
     const { wrapper } = await mountApp();
 
@@ -276,8 +300,14 @@ describe("App", () => {
       display: "Alice",
       email: null,
       roles: ["admin"],
-      permissions: ["read", "operate"],
-      reviewer: { eligible: false, reason: "n/a" },
+      namespaces: [
+        {
+          id: "platform",
+          title: "Platform",
+          permissions: ["read", "operate"],
+          reviewer: { eligible: false, reason: "n/a" },
+        },
+      ],
     };
 
     beforeEach(() => {
@@ -342,7 +372,6 @@ describe("App", () => {
         status: "degraded",
         database: "ok",
         auth: "dev",
-        rbac: "configured",
         config: "invalid",
       };
       meRef.value = alice;

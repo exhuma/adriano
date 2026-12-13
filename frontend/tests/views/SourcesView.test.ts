@@ -37,7 +37,10 @@ vi.mock("@/api/sources", () => ({
 }));
 
 vi.mock("@/composables/useAuth", () => ({
-  useAuth: () => ({ can: (permission: string) => permission === "operate" && canOperate }),
+  useAuth: () => ({
+    can: (permission: string) => permission === "operate" && canOperate,
+    canAnywhere: (permission: string) => permission === "operate" && canOperate,
+  }),
 }));
 
 // `SourcesView.vue` reads the breakpoint via Vuetify's `useDisplay()`,
@@ -55,6 +58,7 @@ vi.mock("vuetify", async (importOriginal) => {
 
 const baseSource: SourceOut = {
   id: "central",
+  namespace: "platform",
   not_indexed_count: 0,
   type: "filesystem",
   intake: ["poll"],

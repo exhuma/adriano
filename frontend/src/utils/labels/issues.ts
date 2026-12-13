@@ -91,6 +91,10 @@ export function issueCodeLabel(code: IssueCode): string {
     legacy_erratum_format:
       "This uses the old erratum format, which is no longer supported",
     obsolete_kind_field: "The kind field is no longer needed",
+    unknown_namespace:
+      "A link names a namespace that is not configured in this catalog",
+    erratum_target_other_namespace:
+      "An erratum can only correct a decision in its own namespace",
   };
   return headlines[code];
 }

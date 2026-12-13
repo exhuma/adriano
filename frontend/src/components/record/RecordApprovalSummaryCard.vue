@@ -26,6 +26,8 @@ const props = defineProps<{
   kind: RecordState;
   /** Decision or erratum; picks the heading and status vocabulary. */
   recordKind: RecordKind;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -83,6 +85,7 @@ const statusLabel = computed(() =>
       </div>
       <DecideButtons
         v-if="approval.can_decide"
+        :namespace="namespace"
         :adr-uuid="adrUuid"
         :candidate-ref="candidateRef"
         :record-kind="recordKind"

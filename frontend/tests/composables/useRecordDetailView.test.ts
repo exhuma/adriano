@@ -22,6 +22,7 @@ import type { RecordDetail } from "@/types/records";
 function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
   return {
     metadata: {
+      namespace: "platform",
       adr_uuid: "22222222-2222-2222-2222-222222222222",
       decision_date: "2024-12-24",
       decision_date_inferred: false,
@@ -163,6 +164,7 @@ describe("useRecordDetailView page title/subtitle", () => {
           notes_html: null,
         },
         erratum_for: {
+          namespace: "platform",
           uuid: "33333333-3333-3333-3333-333333333333",
           title: "Use PostgreSQL",
           resolved: true,
@@ -183,6 +185,7 @@ describe("useRecordDetailView page title/subtitle", () => {
           title: "Erratum: orphaned",
         },
         erratum_for: {
+          namespace: "platform",
           uuid: "33333333-3333-3333-3333-333333333333",
           title: null,
           resolved: false,
@@ -211,8 +214,8 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
     const { view } = mountView(
       baseDetail({
         inbound_links: [
-          { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
-          { link_type: "updated_by", source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
+          { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+          { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
         ],
       }),
     );
@@ -226,6 +229,8 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
   it("keeps a draft's link out of the lifecycle notice and in the sidebar", () => {
     const draftLink = {
       link_type: "obsoleted_by" as const,
+      source_namespace: "platform",
+      restricted: false,
       source_uuid: "ccc",
       source_title: "Use CockroachDB",
       draft: true,
@@ -234,7 +239,7 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
       baseDetail({
         status: "obsoleted",
         inbound_links: [
-          { link_type: "obsoleted_by", source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+          { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
           draftLink,
         ],
       }),
