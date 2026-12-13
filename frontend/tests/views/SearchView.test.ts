@@ -10,10 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import { useMe } from "@/composables/useMe";
-import type { MeOut } from "@/types/auth";
 import SearchView from "@/views/SearchView.vue";
 import type { FacetsOut } from "@/types/sources";
 import type { SearchPage } from "@/types/records";
+
+import { meWith } from "../support/me";
 
 const searchRecords = vi.fn();
 const getMe = vi.fn();
@@ -39,22 +40,6 @@ const TWO_NAMESPACES: FacetsOut = {
   ],
   sources: [],
 };
-
-function meWith(...ids: string[]): MeOut {
-  return {
-    issuer: "adriano-dev",
-    subject: "alice",
-    display: "Alice",
-    email: null,
-    roles: [],
-    namespaces: ids.map((id) => ({
-      id,
-      title: id === "platform" ? "Platform engineering" : "Payments",
-      permissions: ["read" as const],
-      reviewer: { eligible: false, reason: "n/a" },
-    })),
-  };
-}
 
 function makeRouter(initialPath = "/"): Promise<Router> {
   const router = createRouter({

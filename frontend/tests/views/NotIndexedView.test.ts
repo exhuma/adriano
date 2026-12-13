@@ -13,9 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api";
 import vuetify from "@/plugins/vuetify";
 import { useMe } from "@/composables/useMe";
-import type { MeOut } from "@/types/auth";
 import type { NotIndexedItem, NotIndexedPage } from "@/types/notIndexed";
 import NotIndexedView from "@/views/NotIndexedView.vue";
+
+import { meWith } from "../support/me";
 
 const listNotIndexed = vi.fn();
 const listSources = vi.fn();
@@ -30,22 +31,6 @@ vi.mock("@/api/auth", () => ({
 vi.mock("@/api/sources", () => ({
   listSources: (...args: unknown[]) => listSources(...args),
 }));
-
-function meWith(...ids: string[]): MeOut {
-  return {
-    issuer: "adriano-dev",
-    subject: "alice",
-    display: "Alice",
-    email: null,
-    roles: [],
-    namespaces: ids.map((id) => ({
-      id,
-      title: id === "platform" ? "Platform engineering" : "Payments",
-      permissions: ["read" as const],
-      reviewer: { eligible: false, reason: "n/a" },
-    })),
-  };
-}
 
 const HOLDER = "11111111-1111-1111-1111-111111111111";
 
