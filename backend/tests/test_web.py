@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
 from app.errors import ConfigurationError
+from app.http_headers import NO_STORE
 from app.main import create_app
 from app.web import IMMUTABLE, NO_CACHE, render_config_js
 from tests.auth_helpers import https_client
@@ -333,3 +334,22 @@ def test_static_dir_without_index_html_fails_startup(
 
     with pytest.raises(ConfigurationError, match="index.html"):
         create_app(settings)
+
+
+def test_only_api_and_auth_answers_are_never_stored(
+    spa_client: TestClient,
+) -> None:
+    """Ensure the SPA keeps its cache headers next to the API's no-store."""
+    page = spa_client.get("/records/deep-link")
+    asset = spa_client.get(ASSET)
+    config = spa_client.get("/config.js")
+    api = spa_client.get("/api/v1/nothing-here")
+
+    assert [r.headers["cache-control"] for r in (page, asset, config)] == [
+        NO_CACHE,
+        IMMUTABLE,
+        NO_CACHE,
+    ]
+    assert not any("vary" in r.headers for r in (page, asset, config))
+    assert (api.status_code, api.headers["cache-control"]) == (404, NO_STORE)
+    assert api.headers["vary"] == "Cookie"

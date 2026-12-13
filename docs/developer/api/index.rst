@@ -25,6 +25,7 @@ Everything that is not part of a package below lives here.
    app.config
    app.database
    app.errors
+   app.http_headers
    app.main
    app.source_config
    app.tls

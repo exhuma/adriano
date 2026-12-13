@@ -26,6 +26,11 @@ expose no record data or secrets. The sign-in routes (``/auth/login``,
 ``ADRIANO_DEV_AUTH_ENABLED`` is true and ``ADRIANO_DEV_SHARED_SECRET``
 is set (see ``module-dev-auth-bypass``).
 
+Every response under ``/api/`` and ``/auth/``, errors included, carries
+``Cache-Control: no-store`` and ``Vary: Cookie``
+(:class:`app.http_headers.CacheHeadersMiddleware`): what they answer
+depends on the session cookie.
+
 When ``ADRIANO_STATIC_DIR`` is set, the same process also serves the
 built SPA, its ``/config.js`` and the security headers
 (:func:`app.web.mount_spa`), registered after every API router so the
@@ -42,6 +47,7 @@ from app.auth.status import AuthStatus, auth_status
 from app.composition import start_catalog
 from app.config import Settings, get_settings
 from app.errors import register_handlers
+from app.http_headers import CacheHeadersMiddleware
 from app.routers import (
     auth,
     candidates,
@@ -156,6 +162,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _log_auth_status(settings)
 
     register_handlers(app)
+    # Middleware runs LIFO: the last one added is the outermost. The
+    # cache headers only rewrite the response start, so their place
+    # among the others does not matter.
+    app.add_middleware(CacheHeadersMiddleware)
     if settings.static_dir is not None:
         mount_spa(app, settings)
 

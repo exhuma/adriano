@@ -131,13 +131,10 @@ def landing_script() -> Response:
     """
     Serve the landing page's script.
 
-    :returns: The script.
+    :returns: The script (``no-store`` like every ``/auth`` answer, see
+        :mod:`app.http_headers`).
     """
-    return Response(
-        LANDING_JS,
-        media_type="text/javascript; charset=utf-8",
-        headers={"Cache-Control": "no-cache"},
-    )
+    return Response(LANDING_JS, media_type="text/javascript; charset=utf-8")
 
 
 @router.get(
