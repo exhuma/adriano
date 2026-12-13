@@ -14,8 +14,8 @@ from app.domain.relationships import (
     LinkScope,
     RecordSummary,
     RelationshipIndex,
+    RelationshipView,
     ResolvedLink,
-    resolve_relationships,
 )
 from app.domain.visibility import Visibility
 
@@ -57,6 +57,21 @@ def summary(
     )
 
 
+def resolve(
+    summaries: list[RecordSummary], adr_id: AdrId, scope: LinkScope
+) -> RelationshipView:
+    """
+    Index summaries without hidden links and view one record.
+
+    :param summaries: The records to resolve against.
+    :param adr_id: The record to view.
+    :param scope: The reader's scope.
+    :returns: Its view.
+    :raises KeyError: If *adr_id* is not among *summaries*.
+    """
+    return RelationshipIndex(summaries, ()).view(adr_id, scope)
+
+
 def test_obsoletes_resolves_and_derives_status() -> None:
     """Ensure an obsoleted decision shows the replacing record inbound."""
     old = summary(OLD)
@@ -66,7 +81,9 @@ def test_obsoletes_resolves_and_derives_status() -> None:
     view = index.view(OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.OBSOLETED
-    assert view.inbound_ids(InboundType.OBSOLETED_BY) == (NEW,)
+    assert [(i.link_type, i.source) for i in view.inbound] == [
+        (InboundType.OBSOLETED_BY, NEW)
+    ]
     assert index.view(NEW, READS_EVERYTHING).outbound[0].resolved
 
 
@@ -75,10 +92,12 @@ def test_updates_derives_updated_status() -> None:
     old = summary(OLD)
     new = summary(NEW, links=Links(updates=(OLD,)))
 
-    view = resolve_relationships([old, new], OLD, READS_EVERYTHING)
+    view = resolve([old, new], OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.UPDATED
-    assert view.inbound_ids(InboundType.UPDATED_BY) == (NEW,)
+    assert [(i.link_type, i.source) for i in view.inbound] == [
+        (InboundType.UPDATED_BY, NEW)
+    ]
 
 
 def test_obsoleted_wins_over_updated() -> None:
@@ -87,14 +106,14 @@ def test_obsoleted_wins_over_updated() -> None:
     upd = summary(NEW, links=Links(updates=(OLD,)))
     rep = summary(FIX, links=Links(obsoletes=(OLD,)))
 
-    view = resolve_relationships([old, upd, rep], OLD, READS_EVERYTHING)
+    view = resolve([old, upd, rep], OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.OBSOLETED
 
 
 def test_unlinked_record_is_active() -> None:
     """Ensure a record nobody links to is active."""
-    view = resolve_relationships([summary(OLD)], OLD, READS_EVERYTHING)
+    view = resolve([summary(OLD)], OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.ACTIVE
     assert view.issues == ()
@@ -105,7 +124,7 @@ def test_errata_found_by_reverse_corrects() -> None:
     old = summary(OLD)
     fix = summary(FIX, links=Links(corrects=OLD), kind=RecordKind.ERRATUM)
 
-    view = resolve_relationships([old, fix], OLD, READS_EVERYTHING)
+    view = resolve([old, fix], OLD, READS_EVERYTHING)
 
     assert view.errata == (FIX,)
     assert view.status is DisplayStatus.ACTIVE
@@ -116,16 +135,14 @@ def test_corrects_link_of_a_decision_is_not_an_erratum() -> None:
     old = summary(OLD)
     other = summary(NEW, links=Links(corrects=OLD))
 
-    assert (
-        resolve_relationships([old, other], OLD, READS_EVERYTHING).errata == ()
-    )
+    assert resolve([old, other], OLD, READS_EVERYTHING).errata == ()
 
 
 def test_missing_target_is_reported() -> None:
     """Ensure a link to an unknown UUID yields ``missing_target``."""
     new = summary(NEW, links=Links(obsoletes=(GONE,)))
 
-    view = resolve_relationships([new], NEW, READS_EVERYTHING)
+    view = resolve([new], NEW, READS_EVERYTHING)
 
     assert not view.outbound[0].resolved
     [issue] = view.issues
@@ -141,7 +158,7 @@ def test_self_link_is_not_resolved() -> None:
     """Ensure a record never resolves a link to itself."""
     new = summary(NEW, links=Links(updates=(NEW,)))
 
-    view = resolve_relationships([new], NEW, READS_EVERYTHING)
+    view = resolve([new], NEW, READS_EVERYTHING)
 
     assert not view.outbound[0].resolved
     assert view.inbound == ()
@@ -190,7 +207,7 @@ def test_missing_target_in_another_namespace_is_qualified() -> None:
     """Ensure a missing target of another namespace names that namespace."""
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,)))
 
-    view = resolve_relationships([new], NEW, READS_EVERYTHING)
+    view = resolve([new], NEW, READS_EVERYTHING)
 
     [issue] = view.issues
     assert str(OLD_ELSEWHERE) in issue.message
@@ -207,7 +224,7 @@ def test_outbound_preserves_link_types() -> None:
     old = summary(OLD)
     new = summary(NEW, links=Links(updates=(OLD,), obsoletes=(OLD,)))
 
-    view = resolve_relationships([old, new], NEW, READS_EVERYTHING)
+    view = resolve([old, new], NEW, READS_EVERYTHING)
 
     assert [link.link_type for link in view.outbound] == [
         LinkType.UPDATES,
@@ -218,7 +235,7 @@ def test_outbound_preserves_link_types() -> None:
 def test_unknown_uuid_raises_key_error() -> None:
     """Ensure viewing a UUID outside the index fails loudly."""
     with pytest.raises(KeyError):
-        resolve_relationships([summary(OLD)], NEW, READS_EVERYTHING)
+        resolve([summary(OLD)], NEW, READS_EVERYTHING)
 
 
 def test_draft_obsoletes_leaves_the_target_active() -> None:
@@ -226,7 +243,7 @@ def test_draft_obsoletes_leaves_the_target_active() -> None:
     old = summary(OLD)
     draft = RecordSummary(NEW, Links(obsoletes=(OLD,)), draft=True)
 
-    view = resolve_relationships([old, draft], OLD, READS_EVERYTHING)
+    view = resolve([old, draft], OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.ACTIVE
 
@@ -236,7 +253,7 @@ def test_draft_link_is_listed_as_dormant() -> None:
     old = summary(OLD)
     draft = RecordSummary(NEW, Links(updates=(OLD,)), draft=True)
 
-    view = resolve_relationships([old, draft], OLD, READS_EVERYTHING)
+    view = resolve([old, draft], OLD, READS_EVERYTHING)
 
     assert [(i.source, i.dormant) for i in view.inbound] == [(NEW, True)]
 
@@ -247,7 +264,7 @@ def test_draft_obsoletes_does_not_hide_a_final_update() -> None:
     draft = RecordSummary(NEW, Links(obsoletes=(OLD,)), draft=True)
     final = summary(FIX, links=Links(updates=(OLD,)))
 
-    view = resolve_relationships([old, draft, final], OLD, READS_EVERYTHING)
+    view = resolve([old, draft, final], OLD, READS_EVERYTHING)
 
     assert view.status is DisplayStatus.UPDATED
 
@@ -278,7 +295,7 @@ def test_link_into_a_published_only_namespace_resolves() -> None:
     )
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,)))
 
-    view = resolve_relationships([summary(OLD_ELSEWHERE), new], NEW, reader)
+    view = resolve([summary(OLD_ELSEWHERE), new], NEW, reader)
 
     assert view.outbound == (
         ResolvedLink(LinkType.UPDATES, OLD_ELSEWHERE, True),
@@ -290,7 +307,7 @@ def test_link_to_an_unknown_namespace_is_flagged() -> None:
     target = AdrId("nowhere", GONE.uuid)
     new = summary(NEW, links=Links(updates=(target,)))
 
-    view = resolve_relationships([new], NEW, READS_EVERYTHING)
+    view = resolve([new], NEW, READS_EVERYTHING)
 
     [issue] = view.issues
     assert issue.code is IssueCode.UNKNOWN_NAMESPACE
@@ -318,7 +335,7 @@ def test_unknown_namespace_looks_hidden_to_a_reader_of_some() -> None:
 
 def test_hidden_link_counts_and_is_restricted() -> None:
     """Ensure a link redacted by the store still obsoletes the target."""
-    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD)
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD, False)
     index = RelationshipIndex([summary(OLD)], [hidden])
 
     view = index.view(OLD, READER_OF_NS)
@@ -340,7 +357,7 @@ def test_dormant_hidden_link_is_not_listed() -> None:
 
 def test_hidden_link_only_affects_its_target() -> None:
     """Ensure a hidden link leaves the other records of the index alone."""
-    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD)
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD, False)
     index = RelationshipIndex([summary(OLD), summary(NEW)], [hidden])
 
     view = index.view(NEW, READER_OF_NS)
@@ -356,7 +373,7 @@ def test_hidden_link_from_an_unconfigured_namespace_is_ignored(
     scope: LinkScope,
 ) -> None:
     """Ensure a namespace no longer configured affects no reader's view."""
-    hidden = HiddenLink(InboundType.OBSOLETED_BY, "nowhere", OLD)
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "nowhere", OLD, False)
     index = RelationshipIndex([summary(OLD)], [hidden])
 
     view = index.view(OLD, scope)

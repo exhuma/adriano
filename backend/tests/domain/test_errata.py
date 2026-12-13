@@ -18,7 +18,7 @@ from app.domain.records import (
     TitleSource,
     parse_record,
 )
-from app.domain.relationships import RecordSummary, resolve_relationships
+from app.domain.relationships import RecordSummary, RelationshipIndex
 from app.services.decisions import approval_blocker
 from tests.domain.test_relationships import READS_EVERYTHING
 
@@ -476,9 +476,10 @@ def test_erratum_is_listed_on_its_target() -> None:
     summaries = [_summary(target), _summary(parse(erratum_doc()))]
     target_id = AdrId(NS, uuid.UUID(TARGET_UUID))
     erratum_id = AdrId(NS, uuid.UUID(ERRATUM_UUID))
+    index = RelationshipIndex(summaries, ())
 
-    view = resolve_relationships(summaries, target_id, READS_EVERYTHING)
-    own = resolve_relationships(summaries, erratum_id, READS_EVERYTHING)
+    view = index.view(target_id, READS_EVERYTHING)
+    own = index.view(erratum_id, READS_EVERYTHING)
 
     assert view.errata == (erratum_id,)
     assert view.inbound == ()

@@ -52,7 +52,7 @@ leave the target's display status unchanged until the flag is removed.
 Public API: :class:`DisplayStatus`, :class:`InboundType`,
 :class:`LinkScope`, :class:`RecordSummary`, :class:`HiddenLink`,
 :class:`ResolvedLink`, :class:`InboundLink`, :class:`RelationshipView`,
-:class:`RelationshipIndex`, :func:`resolve_relationships`.
+:class:`RelationshipIndex`.
 """
 
 from collections import defaultdict
@@ -178,7 +178,7 @@ class HiddenLink:
     link_type: InboundType
     namespace: str
     target: AdrId
-    dormant: bool = False
+    dormant: bool
 
     @classmethod
     def of(
@@ -186,7 +186,7 @@ class HiddenLink:
         link_type: LinkType,
         namespace: str,
         target: AdrId,
-        dormant: bool = False,
+        dormant: bool,
     ) -> HiddenLink:
         """
         Build the hidden link of an authored ``updates``/``obsoletes``.
@@ -262,29 +262,6 @@ class RelationshipView:
     errata: tuple[AdrId, ...]
     status: DisplayStatus
     issues: tuple[Issue, ...]
-
-    def inbound_ids(self, link_type: InboundType) -> tuple[AdrId, ...]:
-        """
-        List the linking records of inbound links of one type.
-
-        :param link_type: The inbound type to select.
-        :returns: Source identities, e.g. the records obsoleting this one.
-        """
-        return tuple(
-            link.source for link in self.inbound if link.link_type is link_type
-        )
-
-    def first_link(self, link_type: LinkType) -> ResolvedLink | None:
-        """
-        Find the first outbound link of one type (e.g. ``corrects``).
-
-        :param link_type: The relationship to select.
-        :returns: The link, or ``None`` if the record has none.
-        """
-        return next(
-            (link for link in self.outbound if link.link_type is link_type),
-            None,
-        )
 
 
 def _scoped(link: ResolvedLink, scope: LinkScope) -> ResolvedLink:
@@ -458,21 +435,3 @@ def _status(
     if InboundType.UPDATED_BY in types:
         return DisplayStatus.UPDATED
     return DisplayStatus.ACTIVE
-
-
-def resolve_relationships(
-    summaries: Iterable[RecordSummary], adr_id: AdrId, scope: LinkScope
-) -> RelationshipView:
-    """
-    Compute the relationship view of one record in a single call.
-
-    Use :class:`RelationshipIndex` directly when viewing many records.
-
-    :param summaries: All summaries to resolve against.
-    :param adr_id: Identity of the record of interest.
-    :param scope: What the reader may learn; see
-        :meth:`RelationshipIndex.view`.
-    :returns: The relationship view.
-    :raises KeyError: If *adr_id* is not among *summaries*.
-    """
-    return RelationshipIndex(summaries, ()).view(adr_id, scope)

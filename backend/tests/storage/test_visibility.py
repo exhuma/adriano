@@ -345,7 +345,7 @@ def test_hidden_linkers_are_redacted(provider: PostgresStoreProvider) -> None:
     assert related == (
         [],
         [
-            HiddenLink(InboundType.OBSOLETED_BY, SECOND, viewed),
+            HiddenLink(InboundType.OBSOLETED_BY, SECOND, viewed, dormant=False),
             HiddenLink(InboundType.UPDATED_BY, SECOND, viewed, dormant=True),
         ],
     )
