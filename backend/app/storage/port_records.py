@@ -184,7 +184,7 @@ class RecordStore(Protocol):
         List published rows that can affect one record's relationships.
 
         See
-        :func:`app.storage.postgres.records.list_relationship_candidates`
+        :func:`app.storage.postgres.record_listings.list_relationship_candidates`
         for exactly which rows this returns.
 
         :param self_uuid: The viewed record's own UUID.

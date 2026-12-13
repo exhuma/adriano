@@ -7,6 +7,8 @@ of work and yields a :class:`PostgresCatalogStore` bound to it. The
 store delegates each operation to a concern module
 (:mod:`~app.storage.postgres.registrations`,
 :mod:`~app.storage.postgres.records`,
+:mod:`~app.storage.postgres.record_sync`,
+:mod:`~app.storage.postgres.record_listings`,
 :mod:`~app.storage.postgres.errata`,
 :mod:`~app.storage.postgres.search`,
 :mod:`~app.storage.postgres.events`,
@@ -60,7 +62,15 @@ from app.storage.port import (
     StoredRecord,
     UpsertResult,
 )
-from app.storage.postgres import errata, events, queue, records, search
+from app.storage.postgres import (
+    errata,
+    events,
+    queue,
+    record_listings,
+    record_sync,
+    records,
+    search,
+)
 from app.storage.postgres import registrations as registration_sql
 
 #: First key of the two-key advisory lock; keeps registration locks
@@ -179,29 +189,29 @@ class PostgresCatalogStore:
         self, source_id: str, project: str | None = None
     ) -> list[ChangeTokenEntry]:
         """See :meth:`app.storage.port.CatalogStore.list_change_tokens`."""
-        return records.list_change_tokens(self._session, source_id, project)
+        return record_sync.list_change_tokens(self._session, source_id, project)
 
     def list_published_entries(
         self, uuids: Collection[uuid.UUID]
     ) -> list[ChangeTokenEntry]:
         """See :meth:`.CatalogStore.list_published_entries`."""
-        return records.list_published_entries(self._session, uuids)
+        return record_sync.list_published_entries(self._session, uuids)
 
     def set_change_token(
         self, entry: ChangeTokenEntry, change_token: str | None
     ) -> bool:
         """See :meth:`app.storage.port.CatalogStore.set_change_token`."""
-        return records.set_change_token(self._session, entry, change_token)
+        return record_sync.set_change_token(self._session, entry, change_token)
 
     def delete_published(self, entries: Collection[ChangeTokenEntry]) -> int:
         """See :meth:`app.storage.port.CatalogStore.delete_published`."""
-        return records.delete_published(self._session, entries)
+        return record_sync.delete_published(self._session, entries)
 
     def list_relationship_candidates(
         self, self_uuid: uuid.UUID, link_targets: Collection[uuid.UUID]
     ) -> list[RecordSummary]:
         """See :meth:`.CatalogStore.list_relationship_candidates`."""
-        return records.list_relationship_candidates(
+        return record_listings.list_relationship_candidates(
             self._session, self_uuid, link_targets
         )
 
@@ -217,7 +227,7 @@ class PostgresCatalogStore:
 
     def list_facets(self) -> list[FacetEntry]:
         """See :meth:`app.storage.port.CatalogStore.list_facets`."""
-        return records.list_facets(self._session)
+        return record_listings.list_facets(self._session)
 
     def search(
         self,

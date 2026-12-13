@@ -197,6 +197,8 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.events
    app.storage.postgres.migrations
    app.storage.postgres.models
+   app.storage.postgres.record_listings
+   app.storage.postgres.record_sync
    app.storage.postgres.records
    app.storage.postgres.registrations
    app.storage.postgres.search
