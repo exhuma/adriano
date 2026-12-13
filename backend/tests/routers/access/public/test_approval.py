@@ -7,7 +7,9 @@ A caller who sees P only at the published level gets the outcome, the
 same as a reader, but a redacted history and no way to decide; a reader
 of P (``admin``) sees who decided and why. ``carol`` (a reviewer user of
 the policy) and ``rita`` (holding its reviewer role) read A but have no
-grant on P.
+grant on P. A sign-off that a published ADR names in its own
+frontmatter is published content, not a recorded decision, and stays
+visible at the published level.
 """
 
 import json
@@ -183,6 +185,32 @@ def test_published_level_names_no_reviewer(
     ]
     text = json.dumps(approval)
     assert [name for name in REVIEWERS if name in text] == []
+
+
+@pytest.mark.parametrize("who", ["anonymous", "nobody"])
+def test_authored_sign_off_is_published_content(
+    anonymous: TestClient, provider: PostgresStoreProvider, who: str
+) -> None:
+    """Ensure the sign-off a published ADR names stays visible."""
+    signed = "d0d0d0d0-0000-4000-8000-0000000000ef"
+    with provider.lock_registration("opensrc") as store:
+        seed(
+            store,
+            source_id="opensrc",
+            path="doc/decisions/signed.md",
+            content=adr(
+                signed,
+                title="Signed off",
+                extra="signed-off-by: [author@example.com]\n",
+            ),
+        )
+
+    response = _as(anonymous, who).get(record_path(signed, namespace=P))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["legacy_signoff_unverified"] == [
+        "author@example.com"
+    ]
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])

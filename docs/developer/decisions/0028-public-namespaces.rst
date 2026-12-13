@@ -18,8 +18,8 @@ For them, the only option was a role that every user holds,
 and signed-out visitors still saw nothing.
 
 Showing more must not weaken what 0027 hides.
-Candidates, rejected files, source errors and the people who review
-stay internal, even in a namespace that is open to read.
+Candidates, rejected files, source errors and who decided an ADR and
+why stay internal, even in a namespace that is open to read.
 
 Decision
 --------
@@ -38,7 +38,11 @@ Everybody sees its published records; nothing else of it.
   its published ADRs and errata, their links and their approval
   outcomes.
   Candidates, the Not indexed list, source registrations, their errors,
-  and the names and comments of reviewers stay hidden.
+  and the reviewer names and comments of recorded decisions stay
+  hidden.
+  What a published ADR's own frontmatter names is published content
+  and stays visible, such as its ``signed-off-by`` list or the
+  ``reported_by`` of an erratum.
   The storage reads already filter at this level (``published`` in the
   caller's visibility, :doc:`0027-namespaces`).
   The caller's access lists the public namespaces it cannot read,
@@ -48,10 +52,12 @@ Everybody sees its published records; nothing else of it.
 * **Anonymous callers.**
   A ``GET`` or ``HEAD`` request without a session cookie is anonymous.
   It reads the public namespaces at the published level.
-  Every other request without a session,
-  and every request with an expired or invalid cookie,
-  still answers 401, so the web UI can sign in again.
-  The CSRF check is unchanged.
+  Every other request without a session cookie still answers 401.
+  A request with a cookie is checked as before:
+  an unsafe request without the CSRF header gets 403 ``csrf_failed``
+  first, even when the cookie is unknown.
+  Otherwise an expired or invalid cookie answers 401, on ``GET`` too,
+  so the web UI can sign in again.
 * **Signed in without a grant.**
   A signed-in user without a grant on a public namespace sees it at the
   published level too.
@@ -87,6 +93,22 @@ Everybody sees its published records; nothing else of it.
   A signed-in caller who sees the namespace only at the published level
   gets 403 ``permission_required``.
   The record detail says whether a diff is available to the caller.
+* **Links name no hidden namespace at the published level.**
+  An ``updates`` or ``obsoletes`` link from an ADR the caller cannot
+  read is shown on the linked record as a placeholder.
+  When the caller sees that record only at the published level,
+  the placeholder names no namespace.
+  It keeps its link type and still changes the record's status.
+  A reader of the record's namespace still sees the linker's namespace
+  (:doc:`0027-namespaces`).
+  A link from a published ADR into a namespace the caller cannot read
+  keeps the target's namespace: the document itself names it.
+* **Unknown namespaces only for full readers.**
+  The ``unknown_namespace`` issue of a link goes only to a caller who
+  reads every configured namespace, and the published level does not
+  count.
+  Otherwise its presence would tell an anonymous caller whether a
+  namespace it cannot see exists.
 * **Hidden looks like missing, for anonymous callers too.**
   Every 404 an anonymous caller can get for an unknown or hidden object
   carries the hint "sign in to see more".
@@ -102,6 +124,12 @@ Everybody sees its published records; nothing else of it.
 * **No caching.**
   Every response under ``/api/`` and ``/auth/``, errors included,
   carries ``Cache-Control: no-store`` and ``Vary: Cookie``.
+* **No NUL characters.**
+  A request with a NUL character in its path or in a query parameter
+  answers 422 ``invalid_parameter``, before any route.
+  The database cannot store a NUL,
+  and its driver's error would otherwise end in a bare 500
+  without the cache headers.
 
 Rejected alternatives:
 
@@ -133,6 +161,9 @@ Consequences
 * Anonymous callers can learn the ids and titles of the public
   namespaces through ``/me``.
   The web UI needs them to offer the namespace filter.
+* ``/healthz`` still reports how many namespaces are configured.
+  Together with ``/me``, a visitor can tell how many namespaces are
+  private, but not their ids.
 * Signed-out visitors see that an ADR was accepted or rejected,
   and when, but never by whom or why.
 * A public namespace without a ``read`` grant has no reviewer who can
