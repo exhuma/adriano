@@ -28,7 +28,12 @@ import { useAuth } from "@/composables/useAuth";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { SourceOut } from "@/types/sources";
-import { errorDetail, forbiddenText, isForbidden } from "@/utils/apiErrors";
+import {
+  errorDetail,
+  errorHint,
+  forbiddenText,
+  isForbidden,
+} from "@/utils/apiErrors";
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -58,15 +63,20 @@ const sources = shallowRef<SourceOut[]>([]);
 const pollingAll = ref(false);
 const pollingIds = ref<string[]>([]);
 
-interface SnackbarState {
+interface SnackbarMessage {
   text: string;
+  /** The server's remedy (`hint`), shown on its own line. */
+  hint?: string;
+}
+
+interface SnackbarState extends SnackbarMessage {
   color?: string;
 }
 
 const snackbar = ref<SnackbarState | null>(null);
 
-function showSnackbar(text: string, color?: string): void {
-  snackbar.value = { text, color };
+function showSnackbar(message: SnackbarMessage, color?: string): void {
+  snackbar.value = { ...message, color };
 }
 
 function describeError(error: unknown): string {
@@ -115,36 +125,52 @@ onUnmounted(() => {
   refreshTimers = [];
 });
 
-function pollErrorText(error: unknown): string {
+// A refusal the server explains: its detail says what went wrong and
+// its hint how to recover, and both are shown, as in `useDecision`.
+function serverMessage(error: ApiError, fallback: string): SnackbarMessage {
+  return { text: errorDetail(error) ?? fallback, hint: errorHint(error) };
+}
+
+function pollErrorMessage(error: unknown): SnackbarMessage {
   if (isForbidden(error)) {
-    return forbiddenText(error);
+    return { text: forbiddenText(error) };
   }
   if (error instanceof ApiError) {
     if (error.status === 404) {
-      return "That registration no longer exists in the configuration " +
-        "loaded by the backend; reload this page.";
+      return {
+        text: "That registration no longer exists in the configuration " +
+          "loaded by the backend; reload this page.",
+      };
     }
     if (error.status === 409) {
-      return errorDetail(error) ??
+      return serverMessage(
+        error,
         "This registration cannot be polled right now (disabled or " +
-          "push-only).";
+          "push-only).",
+      );
     }
     if (error.status === 503) {
-      return errorDetail(error) ??
-        "The source registrations are not synced yet; try again shortly.";
+      return serverMessage(
+        error,
+        "The source registrations are not synced yet. Adriano retries " +
+          "the sync when you poll again once its database is reachable; " +
+          "try again in 30 seconds.",
+      );
     }
   }
-  return "Could not start the poll. Check your connection and try again.";
+  return {
+    text: "Could not start the poll. Check your connection and try again.",
+  };
 }
 
 async function pollAll(): Promise<void> {
   pollingAll.value = true;
   try {
     const result = await pollAllSources();
-    showSnackbar(result.message, "success");
+    showSnackbar({ text: result.message }, "success");
     scheduleStatusRefresh();
   } catch (error) {
-    showSnackbar(pollErrorText(error), "error");
+    showSnackbar(pollErrorMessage(error), "error");
   } finally {
     pollingAll.value = false;
   }
@@ -154,10 +180,13 @@ async function pollOne(id: string): Promise<void> {
   pollingIds.value = [...pollingIds.value, id];
   try {
     const result = await pollSource(id);
-    showSnackbar(result.message || `Poll started for ${id}.`, "success");
+    showSnackbar(
+      { text: result.message || `Poll started for ${id}.` },
+      "success",
+    );
     scheduleStatusRefresh();
   } catch (error) {
-    showSnackbar(pollErrorText(error), "error");
+    showSnackbar(pollErrorMessage(error), "error");
   } finally {
     pollingIds.value = pollingIds.value.filter((pending) => pending !== id);
   }
@@ -397,6 +426,9 @@ const columnCount = computed(
       @update:model-value="(value: boolean) => { if (!value) snackbar = null; }"
     >
       {{ snackbar?.text }}
+      <div v-if="snackbar?.hint" class="text-body-medium mt-1">
+        {{ snackbar.hint }}
+      </div>
       <template #actions>
         <v-btn variant="text" @click="snackbar = null">Dismiss</v-btn>
       </template>

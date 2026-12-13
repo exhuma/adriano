@@ -172,15 +172,20 @@ describe("SourcesView", () => {
     expect(document.body.textContent).toContain("nothing is pollable");
   });
 
-  it("shows the server detail for a 503 registrations_not_synced", async () => {
+  it("shows the server detail and hint for a 503 registrations_not_synced", async () => {
     listSources.mockResolvedValue([baseSource]);
-    const detail = "registrations are not synced; fix the database and restart";
-    pollAllSources.mockRejectedValue(
-      new ApiError(503, { detail, code: "registrations_not_synced" }),
-    );
-    pollSource.mockRejectedValue(
-      new ApiError(503, { detail, code: "registrations_not_synced" }),
-    );
+    // The body the backend sends while the startup sync has failed.
+    const body = {
+      detail:
+        "source registrations are not synced because the database was " +
+        "unreachable at startup; polls and pushes are refused",
+      code: "registrations_not_synced",
+      hint:
+        "Adriano retries the sync on the next poll or push once the " +
+        "database is reachable (at most every 30 seconds)",
+    };
+    pollAllSources.mockRejectedValue(new ApiError(503, body));
+    pollSource.mockRejectedValue(new ApiError(503, body));
     const wrapper = await mountView();
 
     const pollAllButton = wrapper
@@ -188,14 +193,32 @@ describe("SourcesView", () => {
       .find((btn) => btn.text().includes("Poll all"));
     await pollAllButton!.trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain(detail);
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(body.hint);
 
     const pollNowButton = wrapper
       .findAll("button")
       .find((btn) => btn.text().includes("Poll now"));
     await pollNowButton!.trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain(detail);
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(body.hint);
+  });
+
+  it("explains the retry for a 503 without a body", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    pollAllSources.mockRejectedValue(new ApiError(503, null));
+    const wrapper = await mountView();
+
+    const pollAllButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll all"));
+    await pollAllButton!.trigger("click");
+    await flushPromises();
+
+    expect(document.body.textContent).toContain(
+      "Adriano retries the sync when you poll again",
+    );
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
