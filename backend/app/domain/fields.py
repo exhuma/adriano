@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Callable, Mapping
 
 from app.domain.errata import ErratumType
-from app.domain.identity import NAMESPACE_PATTERN, AdrId
+from app.domain.identity import AdrId, is_namespace_id
 from app.domain.issues import Issue, IssueCode, error
 
 #: Accepted spelling of dates: ``YYYY-MM-DD``.
@@ -40,8 +40,6 @@ UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
-
-_NAMESPACE_RE = re.compile(NAMESPACE_PATTERN)
 
 _MAX_SHOWN = 60
 _UUID_EXAMPLE = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
@@ -108,21 +106,21 @@ def parse_link_target(
     """
     text = value.strip() if isinstance(value, str) else ""
     prefix, qualified, rest = text.partition(":")
-    if qualified and _NAMESPACE_RE.fullmatch(prefix) is None:
+    if qualified and not is_namespace_id(prefix):
         return None, error(
             IssueCode.BAD_UUID,
             f"`{field}` names the invalid namespace {shown(prefix)}; a "
             "namespace id has lower-case letters, digits and hyphens; "
             f"got {shown(value)}",
         )
-    if UUID_RE.match(rest if qualified else text):
-        target = uuid.UUID(rest if qualified else text)
-        return AdrId(prefix if qualified else namespace, target), None
-    return None, error(
-        IssueCode.BAD_UUID,
-        f"`{field}` must be a UUID like {_UUID_EXAMPLE}, or "
-        f"`<namespace>:<uuid>` for another namespace; got {shown(value)}",
-    )
+    target, _ = parse_uuid(rest if qualified else text, field)
+    if target is None:
+        return None, error(
+            IssueCode.BAD_UUID,
+            f"`{field}` must be a UUID like {_UUID_EXAMPLE}, or "
+            f"`<namespace>:<uuid>` for another namespace; got {shown(value)}",
+        )
+    return AdrId(prefix if qualified else namespace, target), None
 
 
 def parse_link_list(

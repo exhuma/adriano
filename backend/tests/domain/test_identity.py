@@ -29,7 +29,9 @@ def test_unqualified_text_is_rejected(text: str) -> None:
         AdrId.parse(text)
 
 
-@pytest.mark.parametrize("prefix", ["Upper", "-lead", "has space", "a" * 64])
+@pytest.mark.parametrize(
+    "prefix", ["Upper", "-lead", "has space", "a" * 64, "ns\n"]
+)
 def test_invalid_namespace_prefix_is_rejected(prefix: str) -> None:
     """Ensure the namespace pattern is enforced on the prefix."""
     with pytest.raises(ValueError, match="invalid namespace"):
