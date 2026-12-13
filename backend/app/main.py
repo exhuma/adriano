@@ -29,7 +29,9 @@ is set (see ``module-dev-auth-bypass``).
 Every response under ``/api/`` and ``/auth/``, errors included, carries
 ``Cache-Control: no-store`` and ``Vary: Cookie``
 (:class:`app.http_headers.CacheHeadersMiddleware`): what they answer
-depends on the session cookie.
+depends on the session cookie. A request with a NUL character in its
+path or a query parameter is refused before any route
+(:class:`app.nul_bytes.NulBytesMiddleware`), inside the cache headers.
 
 When ``ADRIANO_STATIC_DIR`` is set, the same process also serves the
 built SPA, its ``/config.js`` and the security headers
@@ -48,6 +50,7 @@ from app.composition import start_catalog
 from app.config import Settings, get_settings
 from app.errors import register_handlers
 from app.http_headers import CacheHeadersMiddleware
+from app.nul_bytes import NulBytesMiddleware
 from app.routers import (
     auth,
     candidates,
@@ -163,8 +166,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_handlers(app)
     # Middleware runs LIFO: the last one added is the outermost. The
-    # cache headers only rewrite the response start, so their place
-    # among the others does not matter.
+    # NUL check answers itself, so it must stay inside the cache
+    # headers to get them. The cache headers only rewrite the response
+    # start, so their place among the others does not matter.
+    app.add_middleware(NulBytesMiddleware)
     app.add_middleware(CacheHeadersMiddleware)
     if settings.static_dir is not None:
         mount_spa(app, settings)

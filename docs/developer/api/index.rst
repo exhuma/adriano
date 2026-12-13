@@ -27,6 +27,7 @@ Everything that is not part of a package below lives here.
    app.errors
    app.http_headers
    app.main
+   app.nul_bytes
    app.source_config
    app.tls
    app.validation_messages
