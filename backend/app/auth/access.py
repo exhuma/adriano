@@ -33,8 +33,8 @@ included (ADR 0028).
 
 Reviewing is **not** a permission: eligibility comes from the approval
 policy of the namespace (:func:`app.domain.approval.is_eligible`), and
-deciding needs ``read`` on the namespace as well.
-:func:`reviewer_eligibility` phrases both for ``GET /api/v1/me``;
+deciding needs a session and ``read`` on the namespace as well.
+:func:`reviewer_eligibility` phrases all three for ``GET /api/v1/me``;
 :func:`policy_eligibility` phrases the policy part alone for the
 decision endpoint, whose record lookup already requires ``read``.
 
@@ -46,9 +46,15 @@ Public API: :class:`CallerAccess`, :class:`ReviewerEligibility`,
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.auth.claims import Principal
 from app.catalog_config import CatalogConfig, PolicyConfig
 from app.config_access import SIGNED_IN_ROLE, Permission
-from app.domain.approval import PolicyStatus, is_eligible
+from app.domain.approval import (
+    NO_READ_REASON,
+    NOT_SIGNED_IN_REASON,
+    PolicyStatus,
+    is_eligible,
+)
 from app.domain.visibility import Visibility
 
 __all__ = [
@@ -276,32 +282,30 @@ def policy_eligibility(
 def reviewer_eligibility(
     config: CatalogConfig | None,
     namespace: str,
-    *,
-    issuer: str,
-    subject: str,
-    roles: Iterable[str],
+    principal: Principal | None,
+    access: CallerAccess,
 ) -> ReviewerEligibility:
     """
     Evaluate whether a caller may decide in a namespace.
 
-    Needs ``read`` on the namespace and eligibility under its approval
-    policy.
+    Needs a signed-in caller, ``read`` on the namespace and eligibility
+    under its approval policy, checked in this order.
 
     :param config: The loaded configuration, or ``None`` when none was
         loaded (nobody is eligible).
     :param namespace: Namespace id.
-    :param issuer: Caller's verified token issuer.
-    :param subject: Caller's verified token subject.
-    :param roles: Caller's verified roles.
+    :param principal: The caller; ``None`` when anonymous.
+    :param access: What the caller may read.
     :returns: Eligibility with a reason.
     """
-    held = frozenset(roles)
-    if not caller_access(config, held, signed_in=True).can_read(namespace):
-        return ReviewerEligibility(
-            False,
-            "no read access to this namespace; deciding needs read",
-        )
+    if principal is None:
+        return ReviewerEligibility(False, NOT_SIGNED_IN_REASON)
+    if not access.can_read(namespace):
+        return ReviewerEligibility(False, NO_READ_REASON)
     policy = config.policy_config_for(namespace) if config else None
     return policy_eligibility(
-        policy, issuer=issuer, subject=subject, roles=held
+        policy,
+        issuer=principal.issuer,
+        subject=principal.subject,
+        roles=principal.roles,
     )

@@ -5,8 +5,11 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`ApprovalStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
-Both reads take the caller's :class:`~app.domain.visibility.Visibility`;
-decisions are visible only where it is ``full``.
+Both reads take the caller's :class:`~app.domain.visibility.Visibility`.
+Decisions are visible where it is ``full``, and for the published ADRs
+of the namespaces it shows at the ``published`` level. There the
+outcome is public but who decided and why is not: the store returns
+the reviewer, the comment and the provenance as ``None`` (ADR 0028).
 
 Public API: :class:`ApprovalStore`.
 """
@@ -40,8 +43,10 @@ class ApprovalStore(Protocol):
         List all decision events of an ADR, any digest.
 
         :param adr: The ADR's identity.
-        :param visibility: What the caller may see (``full`` only).
-        :returns: Events, oldest first; none for a hidden namespace.
+        :param visibility: What the caller may see; at the published
+            level the events come redacted (module docstring).
+        :returns: Events, oldest first; none for a hidden namespace or
+            an ADR without a published row at the published level.
         """
         ...
 
@@ -52,7 +57,8 @@ class ApprovalStore(Protocol):
         List all decision events of several ADRs in one query.
 
         :param ids: ADR identities.
-        :param visibility: What the caller may see (``full`` only).
+        :param visibility: What the caller may see; at the published
+            level the events come redacted (module docstring).
         :returns: Events of the visible ones, oldest first; group them
             by :attr:`~app.storage.port.DecisionEvent.adr_id`.
         """

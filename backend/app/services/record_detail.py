@@ -43,7 +43,11 @@ from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
 from app.domain.visibility import Visibility
 from app.services.approval_summary import ApprovalSummary
-from app.services.approval_view import build_approval, is_approvable
+from app.services.approval_view import (
+    ApprovalViewer,
+    build_approval,
+    is_approvable,
+)
 from app.services.decisions import Reviewer
 from app.services.errata_view import (
     ErrataSummary,
@@ -471,6 +475,9 @@ def get_record_detail(
             siblings=siblings,
             events=events,
             policy=context.policy,
-            reviewer=context.reviewer,
+            viewer=ApprovalViewer(
+                reviewer=context.reviewer,
+                full=record.namespace in visibility.full,
+            ),
         ),
     )

@@ -287,7 +287,13 @@ class DecisionProvenanceOut(BaseModel):
 
 
 class DecisionSummaryOut(BaseModel):
-    """One append-only decision event of the record's ADR."""
+    """
+    One append-only decision event of the record's ADR.
+
+    ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
+    caller sees the namespace only at the published level
+    (``ApprovalOut.redacted``).
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -295,13 +301,13 @@ class DecisionSummaryOut(BaseModel):
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str
-    actor_subject: str
+    actor_issuer: str | None
+    actor_subject: str | None
     actor_display: str | None
     comment: str | None
     policy_id: str
     policy_version: int
-    provenance: DecisionProvenanceOut
+    provenance: DecisionProvenanceOut | None
     created_at: datetime.datetime
 
 
@@ -342,7 +348,13 @@ class CompetingCandidateOut(BaseModel):
 
 
 class ApprovalOut(BaseModel):
-    """Approval state of a record's current content, for the caller."""
+    """
+    Approval state of a record's current content, for the caller.
+
+    ``redacted`` is true when the caller sees the record's namespace
+    only at the published level: the history names no reviewer and
+    holds no comment or provenance, and ``can_decide`` is false.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -359,6 +371,7 @@ class ApprovalOut(BaseModel):
     decide_blocked_reason: str | None
     divergence: DivergenceOut | None
     competing_candidates: list[CompetingCandidateOut]
+    redacted: bool
 
 
 class RecordDetailOut(BaseModel):

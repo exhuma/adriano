@@ -9,9 +9,11 @@ database:
 - ``full``: every row of the namespace -- published rows, candidates,
   decisions, Not indexed entries and registrations. A ``read`` grant
   gives this level.
-- ``published``: only the published record rows of the namespace;
-  decisions, candidates, Not indexed entries and registrations stay
-  hidden. Reserved for public read; nothing grants it yet.
+- ``published``: only the published record rows of the namespace,
+  and the decisions on them without who decided and why (redacted in
+  SQL); candidates, Not indexed entries and registrations stay hidden.
+  A public namespace shows this level to callers who cannot read it
+  (ADR 0028).
 
 A namespace in neither set is invisible, and an empty visibility sees
 nothing. System callers (ingest, polls, push intake, seeding, the CLI)
@@ -31,7 +33,7 @@ class Visibility:
 
     :param full: Namespaces whose rows are all visible.
     :param published: Namespaces of which only the published record
-        rows are visible.
+        rows, and the redacted decisions on them, are visible.
     """
 
     full: frozenset[str] = frozenset()

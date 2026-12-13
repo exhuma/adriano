@@ -12,6 +12,14 @@ candidates, and whether **the caller** may decide now
 (:func:`app.services.decisions.decision_blocker`, the same rules as the
 decision endpoint).
 
+At the published level of a public namespace (ADR 0028) the state is
+derived exactly as for readers, from the digests, actions and times of
+the events, but the history comes redacted from the store (no reviewer,
+comment or provenance), the summary says so (``redacted``) and nobody
+decides: an anonymous caller is told to sign in, a signed-in one that
+deciding needs read. Neither reason, nor the policy summary, names a
+reviewer user or role.
+
 Divergence (``divergence``, at most one):
 
 - ``published_not_accepted`` -- the record is published, its current
@@ -25,14 +33,17 @@ Divergence (``divergence``, at most one):
 
 The result types live in :mod:`app.services.approval_summary`.
 
-Public API: :func:`is_approvable`, :func:`decision_summary`,
-:func:`build_approval`.
+Public API: :class:`ApprovalViewer`, :func:`is_approvable`,
+:func:`decision_summary`, :func:`build_approval`.
 """
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from app.catalog_config import PolicyConfig
 from app.domain.approval import (
+    NO_READ_REASON,
+    NOT_SIGNED_IN_REASON,
     ApprovalStateCode,
     DecisionAction,
     DecisionEventView,
@@ -55,9 +66,35 @@ from app.services.decisions import (
     approval_blocker,
     decision_blocker,
 )
-from app.storage.port import DecisionEvent, RecordState, StoredRecord
+from app.storage.port import (
+    DecisionEvent,
+    JsonObject,
+    RecordState,
+    StoredRecord,
+)
 
-__all__ = ["build_approval", "decision_summary", "is_approvable"]
+__all__ = [
+    "ApprovalViewer",
+    "build_approval",
+    "decision_summary",
+    "is_approvable",
+]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ApprovalViewer:
+    """
+    Who views a record's approval block, and how much they may see.
+
+    :param reviewer: The signed-in caller; ``None`` when anonymous
+        (then nobody can decide).
+    :param full: Whether the caller sees the record's namespace fully;
+        ``False`` at the published level, where the block is redacted
+        and nobody decides.
+    """
+
+    reviewer: Reviewer | None
+    full: bool
 
 
 def is_approvable(record: Approvable) -> bool:
@@ -87,17 +124,36 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _provenance(raw: JsonObject | None) -> DecisionProvenance | None:
+    """
+    Read the snapshot of the decided row from an event's provenance.
+
+    :param raw: The stored provenance; ``None`` when redacted.
+    :returns: The snapshot, or ``None`` when redacted.
+    """
+    if raw is None:
+        return None
+    return DecisionProvenance(
+        kind=_text(raw.get("kind")),
+        source_id=_text(raw.get("source_id")),
+        project=_text(raw.get("project")),
+        ref=_text(raw.get("ref")),
+        path=_text(raw.get("path")),
+        source_url=_text(raw.get("source_url")),
+    )
+
+
 def decision_summary(
     event: DecisionEvent, current_digest: str
 ) -> DecisionSummary:
     """
     Convert a stored event for the API.
 
-    :param event: The stored event.
+    :param event: The stored event; its reviewer, comment and
+        provenance are ``None`` when it was read at the published level.
     :param current_digest: Digest of the viewed record.
-    :returns: The summary.
+    :returns: The summary, with ``None`` where the event was redacted.
     """
-    raw = event.provenance
     return DecisionSummary(
         id=event.id,
         digest=event.digest,
@@ -109,14 +165,7 @@ def decision_summary(
         comment=event.comment,
         policy_id=event.policy_id,
         policy_version=event.policy_version,
-        provenance=DecisionProvenance(
-            kind=_text(raw.get("kind")),
-            source_id=_text(raw.get("source_id")),
-            project=_text(raw.get("project")),
-            ref=_text(raw.get("ref")),
-            path=_text(raw.get("path")),
-            source_url=_text(raw.get("source_url")),
-        ),
+        provenance=_provenance(event.provenance),
         created_at=event.created_at,
     )
 
@@ -220,19 +269,27 @@ def _caller_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
     policy: PolicyConfig,
-    reviewer: Reviewer | None,
+    viewer: ApprovalViewer,
 ) -> tuple[str | None, str | None]:
     """
     Tell why the caller cannot decide now.
 
+    The first check mirrors the decision endpoint, which looks the
+    record up with read access only: at the published level the caller
+    is refused before the policy is consulted, so a reviewer the policy
+    lists still cannot decide, and the reason names no reviewer.
+
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
     :param policy: The policy of its namespace.
-    :param reviewer: The caller, or ``None``.
+    :param viewer: The caller and how much they see.
     :returns: ``(code, reason)``, both ``None`` when the caller can.
     """
+    reviewer = viewer.reviewer
     if reviewer is None:
-        return "anonymous", "sign in as a reviewer to decide"
+        return "anonymous", NOT_SIGNED_IN_REASON
+    if not viewer.full:
+        return "not_eligible", NO_READ_REASON
     blocker = decision_blocker(record, events, policy, reviewer)
     if blocker is None:
         return None, None
@@ -245,17 +302,19 @@ def build_approval(
     siblings: Sequence[StoredRecord],
     events: Sequence[DecisionEvent],
     policy: PolicyConfig,
-    reviewer: Reviewer | None,
+    viewer: ApprovalViewer,
 ) -> ApprovalSummary:
     """
     Build the approval summary of one record for one caller.
 
     :param record: The viewed record.
-    :param siblings: Every row of its ADR (including itself).
-    :param events: Every decision event of its ADR.
+    :param siblings: Every row of its ADR (including itself) the caller
+        may see.
+    :param events: Every decision event of its ADR, as the caller may
+        see them (redacted at the published level).
     :param policy: The approval policy of the record's namespace, or
         why it has none.
-    :param reviewer: The caller, or ``None`` (then nobody can decide).
+    :param viewer: The caller and how much they see.
     :returns: The summary.
     """
     views = [event.as_view() for event in events]
@@ -267,7 +326,7 @@ def build_approval(
         blocker_reason is None,
         draft=record.draft,
     )
-    code, reason = _caller_blocker(record, events, policy, reviewer)
+    code, reason = _caller_blocker(record, events, policy, viewer)
     return ApprovalSummary(
         state=state.state,
         needs_approval=state.needs_approval,
@@ -284,4 +343,5 @@ def build_approval(
         decide_blocked_reason=reason,
         divergence=_divergence(record, siblings, views, state.state),
         competing_candidates=_competing(record, siblings, policy.policy, views),
+        redacted=not viewer.full,
     )

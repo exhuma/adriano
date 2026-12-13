@@ -84,7 +84,11 @@ def post_decision(
         access.
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (approval policies).
-    :returns: The stored event.
+    :returns: The stored event. It is never redacted: the record and
+        its decisions are read with
+        :attr:`~app.auth.access.CallerAccess.decide_visibility`, which
+        sees only the namespaces the caller reads fully, so its
+        ``actor_*``, ``comment`` and ``provenance`` are always set.
     """
     namespace = address.adr.namespace
     request = DecisionRequest(
