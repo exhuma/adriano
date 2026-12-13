@@ -38,14 +38,25 @@
  * "Draft — no effect yet" chip: it changes the target's status only
  * once the draft flag is removed. That is every resolved outbound
  * link of a draft, and each inbound link whose source is a draft.
+ *
+ * A link to or from another namespace the reader can read names that
+ * namespace after the title. One into a namespace the reader cannot
+ * read (`restricted`) is a placeholder: a lock icon, the namespace id
+ * and nothing else, never a link -- the backend withholds the title,
+ * the resolution and (inbound) the UUID, and the page must not hint
+ * at more.
  */
 import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import type { InboundLinkOut, OutboundLinkOut } from "@/types/records";
+import { useMe } from "@/composables/useMe";
 import { DRAFT_LINK_LABEL, linkTypeLabel } from "@/utils/labels";
 import { recordPath } from "@/utils/recordPaths";
 
 defineProps<{
+  /** The namespace of the record being viewed; links into another
+   *  one name theirs. */
+  namespace: string;
   /** Outbound `updates`/`obsoletes` links. An erratum's own
    *  `corrects` link is replaced by `erratum_for` and never appears
    *  here. */
@@ -56,6 +67,8 @@ defineProps<{
    *  no effect yet. */
   draft: boolean;
 }>();
+
+const { namespaceTitle } = useMe();
 </script>
 
 <template>
@@ -72,10 +85,20 @@ defineProps<{
         </v-list-item-title>
         <v-list-item-subtitle
           :style="
-            link.resolved ? '--v-list-item-subtitle-opacity: 1' : undefined
+            link.resolved && !link.restricted
+              ? '--v-list-item-subtitle-opacity: 1'
+              : undefined
           "
         >
-          <template v-if="link.resolved">
+          <span
+            v-if="link.restricted"
+            class="text-medium-emphasis d-inline-flex align-center
+              flex-wrap ga-1"
+          >
+            <v-icon icon="mdi-lock-outline" size="small" aria-hidden="true" />
+            ADR in namespace <code>{{ link.target_namespace }}</code> (no access)
+          </span>
+          <template v-else-if="link.resolved">
             <span class="d-inline-flex align-center flex-wrap ga-1">
               <router-link
                 :to="recordPath(link.target_namespace, link.target_uuid)"
@@ -88,6 +111,12 @@ defineProps<{
                 :value="link.target_uuid"
                 label="target UUID"
               />
+              <span
+                v-if="link.target_namespace !== namespace"
+                class="text-medium-emphasis"
+              >
+                in {{ namespaceTitle(link.target_namespace) }}
+              </span>
               <StatusChip v-if="draft" v-bind="DRAFT_LINK_LABEL" />
             </span>
           </template>
@@ -113,21 +142,39 @@ defineProps<{
     <v-card-title>Referenced by</v-card-title>
     <v-list tabindex="-1">
       <v-list-item
-        v-for="link in inboundLinks"
-        :key="`${link.link_type}-${link.source_uuid}`"
+        v-for="(link, index) in inboundLinks"
+        :key="index"
       >
         <v-list-item-title>
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
-        <v-list-item-subtitle style="--v-list-item-subtitle-opacity: 1">
-          <span class="d-inline-flex align-center flex-wrap ga-1">
+        <v-list-item-subtitle
+          :style="
+            link.restricted ? undefined : '--v-list-item-subtitle-opacity: 1'
+          "
+        >
+          <span
+            v-if="link.restricted || !link.source_uuid"
+            class="text-medium-emphasis d-inline-flex align-center
+              flex-wrap ga-1"
+          >
+            <v-icon icon="mdi-lock-outline" size="small" aria-hidden="true" />
+            ADR in namespace <code>{{ link.source_namespace }}</code> (no access)
+            <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
+          </span>
+          <span v-else class="d-inline-flex align-center flex-wrap ga-1">
             <router-link
-              v-if="link.source_uuid"
               :to="recordPath(link.source_namespace, link.source_uuid)"
               class="d-inline-block py-1 text-primary"
             >
               {{ link.source_title }}
             </router-link>
+            <span
+              v-if="link.source_namespace !== namespace"
+              class="text-medium-emphasis"
+            >
+              in {{ namespaceTitle(link.source_namespace) }}
+            </span>
             <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
           </span>
         </v-list-item-subtitle>

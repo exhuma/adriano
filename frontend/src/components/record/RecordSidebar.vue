@@ -144,6 +144,7 @@ const infoCardDefaults = {
       <RecordProvenanceCard :provenance="provenance" :freshness="freshness" />
 
       <RecordLinksCard
+        :namespace="namespace"
         :outbound-links="outboundLinks"
         :inbound-links="inboundLinks"
         :draft="draft"
