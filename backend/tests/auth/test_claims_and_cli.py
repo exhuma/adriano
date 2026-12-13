@@ -3,7 +3,7 @@
 import pytest
 
 from app.auth.access import policy_eligibility
-from app.auth.deps import principal_from_claims
+from app.auth.claims import principal_from_claims
 from app.auth.dev import DEV_ISSUER, DevIdentity, dev_claims
 from app.catalog_config import PolicyConfig
 from app.config import Settings

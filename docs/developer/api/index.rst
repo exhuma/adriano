@@ -44,6 +44,7 @@ per-namespace access rules.
    app.auth
    app.auth.access
    app.auth.cipher
+   app.auth.claims
    app.auth.cookies
    app.auth.csrf
    app.auth.deps

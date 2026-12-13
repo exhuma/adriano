@@ -13,11 +13,12 @@ Authentication and authorization (Backend-for-Frontend, ADR 0022).
 - :mod:`app.auth.dev` -- dev-only session claims (``POST
   /auth/dev/login``).
 - :mod:`app.auth.status` -- which sign-in mechanisms are configured.
+- :mod:`app.auth.claims` -- the authenticated :class:`Principal`,
+  mapped from verified token claims.
 - :mod:`app.auth.access` -- what a caller may read, operate and decide
   per namespace, and reviewer eligibility.
-- :mod:`app.auth.deps` -- FastAPI dependencies (:class:`Principal`,
-  ``get_principal``, ``get_access``, ``require_any``, the session
-  services).
+- :mod:`app.auth.deps` -- FastAPI dependencies (``get_principal``,
+  ``get_access``, ``require_any``, the session services).
 - :mod:`app.auth.push` -- constant-time CI push-token checks for
   candidate intake (a separate scheme, never a session).
 """

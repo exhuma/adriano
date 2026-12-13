@@ -118,7 +118,7 @@ Logout
    ``id_token_hint``) for RP-initiated logout.
 
 Claims to principal
-   :py:obj:`app.auth.deps.principal_from_claims` maps ``iss`` and ``sub`` to
+   :py:obj:`app.auth.claims.principal_from_claims` maps ``iss`` and ``sub`` to
    the identity, ``name`` or ``preferred_username`` to the display name,
    ``email`` (dropped when ``email_verified`` is false) and the roles
    at ``ADRIANO_OIDC_ROLES_CLAIM``.

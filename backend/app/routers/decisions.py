@@ -16,7 +16,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import Caller, Principal, require_any
+from app.auth.claims import Principal
+from app.auth.deps import Caller, require_any
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
