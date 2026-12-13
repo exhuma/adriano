@@ -248,7 +248,7 @@ class SiblingOut(BaseModel):
 
 
 class PolicySummaryOut(BaseModel):
-    """The applicable approval policy, or why there is none."""
+    """The approval policy of the record's namespace, or why it has none."""
 
     model_config = ConfigDict(from_attributes=True)
 

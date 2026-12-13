@@ -11,7 +11,8 @@ from tests.storage.conftest import put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
-POLICY = Policy(id="global", version=1)
+#: Every scenario lives in namespace ``test``.
+POLICIES = {"test": Policy(id="global", version=1)}
 ALL = SearchFilters()
 
 
@@ -65,7 +66,7 @@ def titles(provider: PostgresStoreProvider, query: str | None) -> list[str]:
     :returns: ``"<title>/<kind>"`` per hit.
     """
     with provider.unit_of_work() as store:
-        page = store.search(query, ALL, 1, MAX_PAGE_SIZE, policy=POLICY)
+        page = store.search(query, ALL, 1, MAX_PAGE_SIZE, policies=POLICIES)
     return [f"{item.title}/{item.kind}" for item in page.items]
 
 
@@ -140,7 +141,7 @@ def test_filters(
 ) -> None:
     """Ensure source, project and kind filters combine with AND."""
     with seeded.unit_of_work() as store:
-        page = store.search(None, filters, 1, 10, policy=POLICY)
+        page = store.search(None, filters, 1, 10, policies=POLICIES)
     assert page.total == count
     assert len(page.items) == count
 
@@ -155,7 +156,7 @@ def test_pagination(provider: PostgresStoreProvider) -> None:
     seen: list[str] = []
     with provider.unit_of_work() as store:
         for number in (1, 2, 3, 4):
-            page = store.search(None, ALL, number, 3, policy=POLICY)
+            page = store.search(None, ALL, number, 3, policies=POLICIES)
             assert page.total == 7
             assert page.page == number and page.page_size == 3
             seen += [item.title for item in page.items]
@@ -171,13 +172,13 @@ def test_pagination_bounds(
 ) -> None:
     """Ensure out-of-range page arguments are refused."""
     with provider.unit_of_work() as store, pytest.raises(ValueError):
-        store.search(None, ALL, page, page_size, policy=POLICY)
+        store.search(None, ALL, page, page_size, policies=POLICIES)
 
 
 def test_search_item_fields(seeded: PostgresStoreProvider) -> None:
     """Ensure items carry the UUID, digest and the approval state."""
     with seeded.unit_of_work() as store:
-        page = store.search("queue", ALL, 1, MAX_PAGE_SIZE, policy=POLICY)
+        page = store.search("queue", ALL, 1, MAX_PAGE_SIZE, policies=POLICIES)
     (item,) = page.items
     assert item.adr_uuid == U2
     assert item.digest.startswith("sha256-v1:")

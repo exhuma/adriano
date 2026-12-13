@@ -7,8 +7,9 @@ mounts this router only when ``ADRIANO_DEV_AUTH_ENABLED`` is true *and*
 otherwise. ``POST /auth/dev/login`` creates a dev session for any
 requested identity -- that is the point of a dev login -- and sets the
 same session cookie as a real sign-in (CSRF header required).
-``GET /auth/dev/roles`` lists the loaded catalog's role names so the
-dev sign-in dialog can offer presets that match this catalog.
+``GET /auth/dev/roles`` lists the loaded catalog's role names (and the
+reviewer roles of each namespace's approval policy) so the dev sign-in
+dialog can offer presets that match this catalog.
 """
 
 from fastapi import APIRouter, Depends, Response
@@ -74,8 +75,8 @@ def list_dev_roles(
     only, never reviewer users.
 
     :param runtime: Startup state (loaded configuration).
-    :returns: The ``rbac`` roles with their permissions and the
-        approval-policy reviewer roles.
+    :returns: The ``rbac`` roles with their permissions and, per
+        namespace, the reviewer roles of its approval policy.
     """
     config = runtime.config if runtime is not None else None
     return DevRolesOut.model_validate(dev_role_catalog(config))

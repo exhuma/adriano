@@ -27,7 +27,7 @@ Public API: :data:`LOCK_NAMESPACE`, :data:`PUBLISHED_LOCK_NAMESPACE`,
 
 import datetime
 import uuid
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
 from sqlalchemy import Engine, func, select
@@ -241,12 +241,12 @@ class PostgresCatalogStore:
         page: int,
         page_size: int,
         *,
-        policy: Policy | None,
+        policies: Mapping[str, Policy | None],
         sort: SearchSort = SearchSort.RELEVANCE,
     ) -> SearchPage:
         """See :meth:`app.storage.port.CatalogStore.search`."""
         return search.search(
-            self._session, query, filters, page, page_size, policy, sort
+            self._session, query, filters, page, page_size, policies, sort
         )
 
     def append_decision(self, decision: NewDecision) -> DecisionEvent:

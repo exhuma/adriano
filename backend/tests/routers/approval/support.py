@@ -28,16 +28,18 @@ CENTRAL_TOKEN = "push-central-" + "a1" * 16
 OTHER_TOKEN = "push-other-" + "b2" * 16
 POLLONLY_TOKEN = "push-pollonly-" + "c3" * 16
 
-#: The approval policy used by default (``None`` omits the section).
+#: The ``approval_policies`` section used by default. Namespace
+#: ``test`` names the policy ``global``; ``None`` omits the section, so
+#: the reference is unknown and the policy missing.
 POLICY = f"""
-approval_policy:
-  id: global
-  version: 3
-  required: true
-  reviewers:
-    users: ["{DEV_ISSUER}|carol"]
-    roles: [adr-reviewer]
-  allow_self_approval: false
+approval_policies:
+  - id: global
+    version: 3
+    required: true
+    reviewers:
+      users: ["{DEV_ISSUER}|carol"]
+      roles: [adr-reviewer]
+    allow_self_approval: false
 """
 
 RBAC = """
@@ -54,13 +56,14 @@ def catalog_yaml(root: Path, policy: str | None = POLICY) -> str:
     Render the test catalog.
 
     :param root: Filesystem root shared by the registrations.
-    :param policy: ``approval_policy`` section text, or ``None``.
+    :param policy: ``approval_policies`` section text, or ``None``.
     :returns: The YAML text.
     """
     sources = f"""
 namespaces:
   - id: test
     title: Test
+    approval_policy: global
 
 sources:
   - id: central

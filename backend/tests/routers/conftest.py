@@ -3,10 +3,11 @@ Fixtures for the read-API router tests (real HTTP against real Postgres).
 
 Each test gets a truncated, re-migrated database and a ``client`` whose
 app lifespan has synced two ``filesystem`` registrations
-(``central``, ``other``) plus a configured approval policy from a
-generated ``catalog.yaml``. Tests seed records directly through the
-storage port (:func:`app.services.ingest.ingest_document`), exactly
-like the phase 04 ingest/polling tests, then exercise the HTTP routes.
+(``central``, ``other``) in namespace ``test`` plus its configured
+approval policy from a generated ``catalog.yaml``. Tests seed records
+directly through the storage port
+(:func:`app.services.ingest.ingest_document`), exactly like the phase
+04 ingest/polling tests, then exercise the HTTP routes.
 
 The ``client`` holds a dev session for an ``admin`` (read + operate) by
 default; tests sign in again (:func:`tests.auth_helpers.sign_in`) or
@@ -38,12 +39,20 @@ from tests.storage.conftest import (  # noqa: F401
     truncate_all,
 )
 
-#: Two filesystem registrations and a configured, enforced policy with
-#: no eligible reviewers (decisions are out of scope for phase 05).
+#: Two filesystem registrations in namespace ``test``, whose approval
+#: policy is enforced and lists the reviewer role ``adr-reviewer``.
 CATALOG_YAML = """
+approval_policies:
+  - id: global
+    version: 1
+    required: true
+    reviewers:
+      roles: [adr-reviewer]
+
 namespaces:
   - id: test
     title: Test
+    approval_policy: global
 
 sources:
   - id: central
@@ -56,12 +65,6 @@ sources:
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    roles: [adr-reviewer]
 rbac:
   roles:
     admin: [read, operate]

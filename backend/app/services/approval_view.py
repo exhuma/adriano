@@ -2,9 +2,11 @@
 Approval part of the record detail page (read-only).
 
 Builds :class:`ApprovalSummary` for one record from the other rows of
-its ADR (same UUID) and its decision events: the state of the current
-digest (:func:`app.domain.approval.evaluate`), the full decision
-history of the UUID (each event marked ``current_digest``), divergence
+its ADR (same namespace and UUID), its decision events and the
+approval policy of its namespace: the state of the current digest
+(:func:`app.domain.approval.evaluate`), the policy summary, the full
+decision history of the ADR (each event marked ``current_digest``),
+divergence
 between published and accepted/candidate content, competing
 candidates, and whether **the caller** may decide now
 (:func:`app.services.decisions.decision_blocker`, the same rules as the
@@ -35,7 +37,6 @@ from app.domain.approval import (
     DecisionAction,
     DecisionEventView,
     Policy,
-    PolicyStatus,
     evaluate,
 )
 from app.services.approval_summary import (
@@ -69,12 +70,11 @@ def is_approvable(record: Approvable) -> bool:
     return approval_blocker(record) is None
 
 
-def _policy_summary(
-    policy: Policy | None, status: PolicyStatus
-) -> PolicySummary:
-    """Build :class:`PolicySummary` from the configured policy."""
+def _policy_summary(config: PolicyConfig) -> PolicySummary:
+    """Build :class:`PolicySummary` from the namespace's policy."""
+    policy = config.policy
     return PolicySummary(
-        status=status,
+        status=config.status,
         id=policy.id if policy else None,
         version=policy.version if policy else None,
         required=policy.required if policy else None,
@@ -219,8 +219,7 @@ def _competing_candidate(
 def _caller_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
-    policy: Policy | None,
-    policy_status: PolicyStatus,
+    policy: PolicyConfig,
     reviewer: Reviewer | None,
 ) -> tuple[str | None, str | None]:
     """
@@ -228,16 +227,13 @@ def _caller_blocker(
 
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
-    :param policy: The configured policy, or ``None``.
-    :param policy_status: Configuration status of the policy.
+    :param policy: The policy of its namespace.
     :param reviewer: The caller, or ``None``.
     :returns: ``(code, reason)``, both ``None`` when the caller can.
     """
     if reviewer is None:
         return "anonymous", "sign in as a reviewer to decide"
-    blocker = decision_blocker(
-        record, events, PolicyConfig(policy_status, policy), reviewer
-    )
+    blocker = decision_blocker(record, events, policy, reviewer)
     if blocker is None:
         return None, None
     return blocker.code, blocker.message
@@ -248,8 +244,7 @@ def build_approval(
     record: StoredRecord,
     siblings: Sequence[StoredRecord],
     events: Sequence[DecisionEvent],
-    policy: Policy | None,
-    policy_status: PolicyStatus,
+    policy: PolicyConfig,
     reviewer: Reviewer | None,
 ) -> ApprovalSummary:
     """
@@ -258,28 +253,26 @@ def build_approval(
     :param record: The viewed record.
     :param siblings: Every row of its ADR (including itself).
     :param events: Every decision event of its ADR.
-    :param policy: The configured policy, or ``None``.
-    :param policy_status: Configuration status of the policy.
+    :param policy: The approval policy of the record's namespace, or
+        why it has none.
     :param reviewer: The caller, or ``None`` (then nobody can decide).
     :returns: The summary.
     """
     views = [event.as_view() for event in events]
     blocker_reason = approval_blocker(record)
     state = evaluate(
-        policy,
+        policy.policy,
         views,
         record.digest,
         blocker_reason is None,
         draft=record.draft,
     )
-    code, reason = _caller_blocker(
-        record, events, policy, policy_status, reviewer
-    )
+    code, reason = _caller_blocker(record, events, policy, reviewer)
     return ApprovalSummary(
         state=state.state,
         needs_approval=state.needs_approval,
         digest=record.digest,
-        policy=_policy_summary(policy, policy_status),
+        policy=_policy_summary(policy),
         history=tuple(decision_summary(e, record.digest) for e in events),
         approvable=blocker_reason is None,
         approval_blocker=blocker_reason,
@@ -290,5 +283,5 @@ def build_approval(
         decide_blocked_code=code,
         decide_blocked_reason=reason,
         divergence=_divergence(record, siblings, views, state.state),
-        competing_candidates=_competing(record, siblings, policy, views),
+        competing_candidates=_competing(record, siblings, policy.policy, views),
     )

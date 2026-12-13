@@ -60,12 +60,14 @@ def catalog_file(
     """
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
     text = catalog_yaml(root).replace(
-        "    title: Test\n",
-        "    title: Test\n  - id: second\n    title: Second\n",
+        "    approval_policy: global\n",
+        "    approval_policy: global\n"
+        "  - id: second\n    title: Second\n    approval_policy: global\n",
         1,
     )
     text = text.replace(
-        "\napproval_policy:", REMOTE.format(root=root) + "\napproval_policy:"
+        "\napproval_policies:",
+        REMOTE.format(root=root) + "\napproval_policies:",
     )
     path = tmp_path / "catalog.yaml"
     path.write_text(text, encoding="utf-8")

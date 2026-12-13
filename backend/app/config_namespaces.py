@@ -7,6 +7,13 @@ section is an error: without a namespace no source can be registered.
 Invalid entries are reported and skipped; a duplicate id is an error
 and the later entry is ignored.
 
+Every namespace names the approval policy its ADRs are decided under
+(``approval_policy``, an id from ``approval_policies``; see
+:mod:`app.config_policies`). A missing reference, or one to an unknown
+or invalid policy, is an error, but the namespace still exists: its
+policy status is missing or invalid, so its records show
+``policy_missing`` and decisions in it are refused.
+
 Public API: :class:`NamespaceConfig`, :func:`parse_namespaces`.
 """
 
@@ -20,6 +27,7 @@ from pydantic import (
     ValidationError,
 )
 
+from app.config_policies import PolicyCatalog, PolicyConfig
 from app.domain.identity import NAMESPACE_PATTERN
 from app.source_config import ConfigContext, NonEmptyStr
 from app.validation_messages import describe_validation_error
@@ -32,10 +40,13 @@ class NamespaceConfig:
 
     :param id: Stable namespace id (see :data:`NAMESPACE_PATTERN`).
     :param title: Human-readable name.
+    :param policy: The approval policy it references, or why it has
+        none.
     """
 
     id: str
     title: str
+    policy: PolicyConfig
 
 
 class _NamespaceEntry(BaseModel):
@@ -45,16 +56,40 @@ class _NamespaceEntry(BaseModel):
 
     id: Annotated[str, StringConstraints(pattern=NAMESPACE_PATTERN)]
     title: NonEmptyStr
+    approval_policy: NonEmptyStr | None = None
+
+
+def _namespace(
+    entry: _NamespaceEntry,
+    location: str,
+    policies: PolicyCatalog,
+    ctx: ConfigContext,
+) -> NamespaceConfig:
+    """
+    Build a namespace and report a policy it cannot use.
+
+    :param entry: Validated entry.
+    :param location: Where in the file.
+    :param policies: The parsed approval policies.
+    :param ctx: Parse context.
+    :returns: The namespace.
+    """
+    policy = policies.resolve(entry.approval_policy)
+    if policy.policy is None:
+        ctx.error(location, policy.message or "no approval policy")
+    return NamespaceConfig(id=entry.id, title=entry.title, policy=policy)
 
 
 def parse_namespaces(
-    raw: object, ctx: ConfigContext
+    raw: object, ctx: ConfigContext, policies: PolicyCatalog
 ) -> tuple[NamespaceConfig, ...]:
     """
     Validate the ``namespaces`` section.
 
     :param raw: Raw section value.
     :param ctx: Parse context.
+    :param policies: The parsed approval policies, to resolve each
+        namespace's ``approval_policy``.
     :returns: The valid namespaces in file order.
     """
     if not raw:
@@ -77,11 +112,9 @@ def parse_namespaces(
                 f"invalid, it is ignored: {describe_validation_error(exc)}",
             )
             continue
+        location = f"{location} ({entry.id})"
         if any(ns.id == entry.id for ns in result):
-            ctx.error(
-                f"{location} ({entry.id})",
-                f"duplicate id {entry.id!r}; it is ignored",
-            )
+            ctx.error(location, f"duplicate id {entry.id!r}; it is ignored")
             continue
-        result.append(NamespaceConfig(id=entry.id, title=entry.title))
+        result.append(_namespace(entry, location, policies, ctx))
     return tuple(result)

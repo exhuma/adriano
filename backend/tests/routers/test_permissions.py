@@ -3,7 +3,8 @@ Tests for authorization (``read`` / ``operate``) and ``GET /api/v1/me``.
 
 Roles from the router tests' ``catalog.yaml``: ``admin`` (read,
 operate), ``adr-reader`` (read), ``poller`` (operate only); the policy
-lists the ``adr-reviewer`` role as reviewer.
+of the only namespace, ``test``, lists the ``adr-reviewer`` role as
+reviewer.
 """
 
 from collections.abc import Callable
@@ -90,6 +91,7 @@ def test_me_describes_the_caller(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
+    reason = body["namespaces"][0]["reviewer"]["reason"]
     assert body == {
         "issuer": DEV_ISSUER,
         "subject": "tester",
@@ -97,12 +99,15 @@ def test_me_describes_the_caller(client: TestClient) -> None:
         "email": "tester@example.com",
         "roles": ["admin"],
         "permissions": ["operate", "read"],
-        "reviewer": {
-            "eligible": False,
-            "reason": body["reviewer"]["reason"],
-        },
+        "namespaces": [
+            {
+                "id": "test",
+                "title": "Test",
+                "reviewer": {"eligible": False, "reason": reason},
+            }
+        ],
     }
-    assert "not a reviewer" in body["reviewer"]["reason"]
+    assert "not a reviewer" in reason
 
 
 def test_me_reports_reviewer_eligibility(
@@ -113,7 +118,7 @@ def test_me_reports_reviewer_eligibility(
 
     body = client.get("/api/v1/me").json()
 
-    assert body["reviewer"]["eligible"] is True
+    assert body["namespaces"][0]["reviewer"]["eligible"] is True
     assert body["permissions"] == []
 
 

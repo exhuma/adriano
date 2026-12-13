@@ -52,11 +52,21 @@ metadata:
     app.kubernetes.io/part-of: adriano
 data:
   catalog.yaml: |
-    # Minimal example: one source (a GitLab group), a review policy
-    # and two roles. See docs/operator/catalog-file.rst for the reference.
+    # Minimal example: one namespace with its review policy, one
+    # source (a GitLab group) and two roles. See
+    # docs/operator/catalog-file.rst for the reference.
+    approval_policies:
+      - id: architecture-board
+        version: 1
+        required: true
+        reviewers:
+          users: []
+          roles: [adr-reviewer]
+        allow_self_approval: false
     namespaces:
       - id: default
         title: Default
+        approval_policy: architecture-board
     sources:
       - id: gitlab-platform
         namespace: default
@@ -82,14 +92,6 @@ data:
       #   published_ref: local
       #   intake: [poll, push]
       #   push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
-    approval_policy:
-      id: global
-      version: 1
-      required: true
-      reviewers:
-        users: []
-        roles: [adr-reviewer]
-      allow_self_approval: false
     rbac:
       roles:
         admin: [read, operate]

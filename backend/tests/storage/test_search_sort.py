@@ -19,7 +19,8 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import put_record
 
-POLICY = Policy(id="global", version=1)
+#: Every scenario lives in namespace ``test``.
+POLICIES = {"test": Policy(id="global", version=1)}
 ALL = SearchFilters()
 NEEDS_APPROVAL = SearchFilters(needs_approval=True)
 #: A fixed past instant; pinned ``updated_at`` values count up from it,
@@ -44,7 +45,7 @@ def titles(
     """
     with provider.unit_of_work() as store:
         page = store.search(
-            query, filters, 1, MAX_PAGE_SIZE, policy=POLICY, sort=sort
+            query, filters, 1, MAX_PAGE_SIZE, policies=POLICIES, sort=sort
         )
     return [item.title for item in page.items]
 
@@ -191,8 +192,8 @@ def test_each_sort_with_a_query(
 def test_default_sort_is_relevance(ranked: PostgresStoreProvider) -> None:
     """Ensure the store defaults to relevance (title without a query)."""
     with ranked.unit_of_work() as store:
-        hit = store.search("caching", ALL, 1, 10, policy=POLICY)
-        browse = store.search(None, ALL, 1, 10, policy=POLICY)
+        hit = store.search("caching", ALL, 1, 10, policies=POLICIES)
+        browse = store.search(None, ALL, 1, 10, policies=POLICIES)
     assert [item.title for item in hit.items] == [
         "Zulu Caching",
         "Alpha",
@@ -246,7 +247,7 @@ def page_ids(
         number = 1
         while True:
             page = store.search(
-                None, filters, number, page_size, policy=POLICY, sort=sort
+                None, filters, number, page_size, policies=POLICIES, sort=sort
             )
             result += [
                 (item.adr_uuid, item.kind.value, item.ref)

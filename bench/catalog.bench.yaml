@@ -13,17 +13,27 @@
 #   - declare a registration with the `--source-id` seed-synthetic
 #     targets, so the API serves it (GET /api/v1/sources, record
 #     provenance, freshness);
-#   - configure an approval policy, so seeded decision events have a
-#     real policy id/version and the "needs approval" filter has
-#     meaningful states to benchmark;
+#   - give the registration's namespace an approval policy, so seeded
+#     decision events have a real policy id/version and the "needs
+#     approval" filter has meaningful states to benchmark;
 #   - grant `read` to an RBAC role, so a minted dev token can call the
 #     search/detail endpoints the benchmark exercises.
 #
 # Paths are relative to this file's directory (the repository root).
 
+approval_policies:
+  - id: bench
+    version: 1
+    required: true
+    reviewers:
+      users: ["adriano-synthetic|synthetic-reviewer"]
+      roles: [adr-reviewer]
+    allow_self_approval: false
+
 namespaces:
   - id: default
     title: Default
+    approval_policy: bench
 
 sources:
   - id: synthetic
@@ -33,15 +43,6 @@ sources:
     path: doc/decisions
     published_ref: bench
     intake: [poll]
-
-approval_policy:
-  id: bench
-  version: 1
-  required: true
-  reviewers:
-    users: ["adriano-synthetic|synthetic-reviewer"]
-    roles: [adr-reviewer]
-  allow_self_approval: false
 
 rbac:
   roles:

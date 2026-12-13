@@ -53,7 +53,7 @@ Public API: :class:`RecordTypeFilter`, :class:`SearchRequest`,
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -284,14 +284,22 @@ def resolve_sort(sort: SearchSort | None, query: str | None) -> SearchSort:
 
 
 def search_records(
-    store: CatalogStore, request: SearchRequest, *, policy: Policy | None
+    store: CatalogStore,
+    request: SearchRequest,
+    *,
+    policies: Mapping[str, Policy | None],
 ) -> CatalogSearchPage:
     """
     Search the catalog.
 
+    Each hit's approval state is evaluated under the policy of its
+    namespace.
+
     :param store: Store of the caller's unit of work.
     :param request: Query, filters, page and order.
-    :param policy: The configured policy, or ``None``.
+    :param policies: The approval policy of each namespace (``None``
+        when missing or invalid; see
+        :meth:`app.catalog_config.CatalogConfig.policies`).
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.
     """
@@ -300,7 +308,7 @@ def search_records(
         request.filters,
         request.page,
         request.page_size,
-        policy=policy,
+        policies=policies,
         sort=resolve_sort(request.sort, request.query),
     )
     titles = _target_titles(store, page_result.items)

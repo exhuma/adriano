@@ -14,9 +14,9 @@ from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
 POLICY_ONLY = """
-namespaces: [{id: ns, title: Namespace}]
+approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
+namespaces: [{id: ns, title: Namespace, approval_policy: global}]
 sources: []
-approval_policy: {id: global, version: 1, reviewers: {roles: [r]}}
 rbac: {roles: {admin: [read, operate]}}
 """
 
@@ -56,7 +56,7 @@ def test_startup_syncs_registrations_and_reports_health(
 
     assert body["status"] == "ok"
     assert body["config"] == "ok"
-    assert body["policy"] == "configured"
+    assert (body["namespaces"], body["policies"]) == (2, "ok")
     assert body["registrations"] == "synced"
     with provider.unit_of_work() as store:
         rows = {r.id: r for r in store.list_registrations()}
@@ -85,7 +85,7 @@ def test_startup_survives_a_broken_configuration(
 
     assert response.status_code == 200
     assert response.json()["config"] == "invalid"
-    assert response.json()["policy"] == "invalid"
+    assert response.json()["namespaces"] == 0
     assert response.json()["registrations"] == "skipped"
 
 
@@ -111,14 +111,15 @@ def test_check_config_exit_codes(
         "gitlab-platform [gitlab] (namespace: payments) DISABLED"
         in out.getvalue()
     )
-    assert "Approval policy: configured" in out.getvalue()
+    assert "Approval policies (1):" in out.getvalue()
+    assert "  architecture-board v1, required=true" in out.getvalue()
     assert passing == 0
 
 
 def test_check_config_lists_namespaces_and_source_namespaces(
     test_settings: Settings,
 ) -> None:
-    """Ensure check-config shows each namespace with its source count."""
+    """Ensure check-config shows each namespace's sources and policy."""
     out = io.StringIO()
 
     main(
@@ -127,8 +128,13 @@ def test_check_config_lists_namespaces_and_source_namespaces(
 
     text = out.getvalue()
     assert "Namespaces (2):" in text
-    assert "  platform: Platform engineering (1 sources)" in text
-    assert "  payments: Payments (1 sources)" in text
+    assert (
+        "  platform: Platform engineering "
+        "(1 sources; policy: architecture-board v1)"
+    ) in text
+    assert (
+        "  payments: Payments (1 sources; policy: architecture-board v1)"
+    ) in text
     assert "central [filesystem] (namespace: platform)" in text
     assert "gitlab-platform [gitlab] (namespace: payments)" in text
 

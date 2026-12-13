@@ -13,7 +13,10 @@ The relationship part comes from
 :mod:`app.services.approval_view`; this module adds metadata,
 provenance, freshness, the other rows of the ADR (siblings) and
 legacy sign-offs. The row is found with
-:func:`app.services.record_lookup.find_record`.
+:func:`app.services.record_lookup.find_record`. Every approval state on
+the page (the record, its siblings, its errata) is evaluated under the
+policy of the record's namespace: the other rows of an ADR and its
+errata share its namespace.
 
 Public API: :class:`RecordMetadata`, :class:`RecordProvenance`,
 :class:`RecordFreshness`, :class:`SiblingInfo`, :class:`RecordDetail`,
@@ -25,13 +28,12 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import SourceRegistration
+from app.catalog_config import PolicyConfig, SourceRegistration
 from app.domain import fields as domain_fields
 from app.domain.approval import (
     ApprovalStateCode,
     DecisionEventView,
     Policy,
-    PolicyStatus,
     evaluate,
 )
 from app.domain.issues import Issue
@@ -347,8 +349,7 @@ def get_record_detail(
     store: CatalogStore,
     address: RecordAddress,
     *,
-    policy: Policy | None,
-    policy_status: PolicyStatus,
+    policy: PolicyConfig,
     now: datetime.datetime,
     stale_after_minutes: int,
     reviewer: Reviewer | None = None,
@@ -360,9 +361,8 @@ def get_record_detail(
     :param store: Store of the caller's unit of work.
     :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
-    :param policy: The configured policy, or ``None`` if missing or
-        invalid.
-    :param policy_status: Configuration status of the policy.
+    :param policy: The approval policy of the addressed namespace (the
+        record's), or why it has none.
     :param now: The current time (injected for testability).
     :param stale_after_minutes: Configured staleness threshold.
     :param reviewer: The caller, for ``approval.can_decide``; ``None``
@@ -379,7 +379,7 @@ def get_record_detail(
     decision_events = store.list_decisions(record.id)
     event_views = [event.as_view() for event in decision_events]
     relationships = build_relationships(store, record)
-    errata = build_errata(store, relationships.errata, policy)
+    errata = build_errata(store, relationships.errata, policy.policy)
     registration = store.get_registration(record.source_id)
     config_source = next(
         (s for s in config_sources if s.id == record.source_id), None
@@ -400,7 +400,9 @@ def get_record_detail(
         erratum_for=relationships.erratum_for,
         status=relationships.status,
         siblings=_siblings(
-            (s for s in siblings if not s.is_row(record)), policy, event_views
+            (s for s in siblings if not s.is_row(record)),
+            policy.policy,
+            event_views,
         ),
         legacy_signoff_unverified=_legacy_signoff(record.metadata),
         approval=build_approval(
@@ -408,7 +410,6 @@ def get_record_detail(
             siblings=siblings,
             events=decision_events,
             policy=policy,
-            policy_status=policy_status,
             reviewer=reviewer,
         ),
     )

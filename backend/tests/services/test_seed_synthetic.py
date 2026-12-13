@@ -29,9 +29,11 @@ from app.storage.port import RecordState, SearchFilters
 from app.storage.postgres.store import PostgresStoreProvider
 
 _SEED_CATALOG = """
+approval_policies: [{id: bench, version: 1, reviewers: {roles: [r]}}]
 namespaces:
   - id: test
     title: Test
+    approval_policy: bench
 
 sources:
   - id: central
@@ -39,7 +41,6 @@ sources:
     type: filesystem
     root: ./does-not-exist
     published_ref: bench
-approval_policy: {id: bench, version: 1, reviewers: {roles: [r]}}
 rbac: {roles: {admin: [read, operate]}}
 """
 
@@ -65,11 +66,34 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
     """
     Build a small, valid catalog configuration for the tests.
 
+    Namespace ``test`` (the source's) is decided under policy ``bench``
+    v2, namespace ``elsewhere`` under policy ``other`` v7.
+
     :param source_id: Registration id of the single filesystem source.
     :returns: The parsed configuration (``root`` never needs to exist).
     """
     data = {
-        "namespaces": [{"id": "test", "title": "Test"}],
+        "approval_policies": [
+            {
+                "id": "other",
+                "version": 7,
+                "reviewers": {"roles": ["other-reviewer"]},
+            },
+            {
+                "id": "bench",
+                "version": 2,
+                "required": True,
+                "reviewers": {"roles": ["adr-reviewer"]},
+            },
+        ],
+        "namespaces": [
+            {
+                "id": "elsewhere",
+                "title": "Elsewhere",
+                "approval_policy": "other",
+            },
+            {"id": "test", "title": "Test", "approval_policy": "bench"},
+        ],
         "sources": [
             {
                 "id": source_id,
@@ -80,12 +104,6 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
                 "published_ref": "bench",
             }
         ],
-        "approval_policy": {
-            "id": "bench",
-            "version": 1,
-            "required": True,
-            "reviewers": {"roles": ["adr-reviewer"]},
-        },
     }
     return parse_catalog_config(
         data,
@@ -231,14 +249,14 @@ def test_seed_catalog_ingests_through_the_shared_path(
             SearchFilters(source_id="central", kind=RecordState.PUBLISHED),
             1,
             50,
-            policy=config.policy.policy,
+            policies=config.policies(),
         ).items
         candidate_rows = store.search(
             None,
             SearchFilters(source_id="central", kind=RecordState.CANDIDATE),
             1,
             50,
-            policy=config.policy.policy,
+            policies=config.policies(),
         ).items
     assert len(published_rows) == 12
     assert len(candidate_rows) == summary.candidates
@@ -248,6 +266,33 @@ def test_seed_catalog_ingests_through_the_shared_path(
     summary_again = seed_catalog(provider, config, seed_config)
     assert summary_again.published == 12
     assert summary_again.decisions == 0  # already recorded
+
+
+def test_seeded_decisions_record_the_policy_of_the_namespace(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure decisions carry the source namespace's policy id/version."""
+    config = _catalog("central")
+    seed_config = SeedConfig(
+        records=6,
+        projects=2,
+        source_id="central",
+        seed=3,
+        candidates_ratio=0.0,
+        decisions_ratio=1.0,
+    )
+
+    seed_catalog(provider, config, seed_config)
+
+    with provider.unit_of_work() as store:
+        rows = store.search(
+            None, SearchFilters(source_id="central"), 1, 50, policies={}
+        ).items
+        events = store.list_decisions_for({row.id for row in rows})
+    assert events
+    assert {(e.namespace, e.policy_id, e.policy_version) for e in events} == {
+        ("test", "bench", 2)
+    }
 
 
 def test_cli_seeds_through_the_test_database(
@@ -277,7 +322,7 @@ def test_cli_seeds_through_the_test_database(
     assert "seeded 5 published" in out.getvalue()
     with provider.unit_of_work() as store:
         page = store.search(
-            None, SearchFilters(source_id="central"), 1, 50, policy=None
+            None, SearchFilters(source_id="central"), 1, 50, policies={}
         )
     assert page.total >= 5
 

@@ -2,9 +2,9 @@
 Tests for the dev-only ``GET /auth/dev/roles`` (dev sign-in presets).
 
 Real HTTP through the app (its lifespan syncs registrations into the
-test database). Each test writes its own ``catalog.yaml`` so both the
-local example shape (``admin``/``adr-reader``) and the demo shape
-(``reader``/``admin``/``adr-reviewer``) are covered.
+test database). Each test writes its own ``catalog.yaml`` so both a
+two-namespace shape (``admin``/``adr-reader``, a policy per namespace)
+and the demo shape (``reader``/``admin``/``adr-reviewer``) are covered.
 """
 
 from collections.abc import Callable, Iterator
@@ -20,15 +20,22 @@ from app.main import create_app
 
 type ClientFactory = Callable[..., TestClient]
 
-#: Shape of the repository's local ``catalog.yaml``.
+#: Two namespaces, each under its own policy.
 LOCAL_CATALOG = """
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    users: ["https://idp.example.com|subject-123"]
-    roles: [adr-reviewer]
+approval_policies:
+  - id: board
+    version: 1
+    required: true
+    reviewers:
+      users: ["https://idp.example.com|subject-123"]
+      roles: [adr-reviewer]
+  - id: payments-board
+    version: 1
+    reviewers:
+      roles: [payments-reviewer, adr-reviewer]
+namespaces:
+  - {id: platform, title: Platform, approval_policy: board}
+  - {id: payments, title: Payments, approval_policy: payments-board}
 rbac:
   roles:
     admin: [read, operate]
@@ -37,13 +44,15 @@ rbac:
 
 #: Shape of ``catalog.demo.yaml``.
 DEMO_CATALOG = """
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    users: []
-    roles: [adr-reviewer]
+approval_policies:
+  - id: architecture-board
+    version: 1
+    required: true
+    reviewers:
+      users: []
+      roles: [adr-reviewer]
+namespaces:
+  - {id: platform, title: Platform, approval_policy: architecture-board}
 rbac:
   roles:
     admin: [read, operate]
@@ -51,8 +60,10 @@ rbac:
     reader: [read]
 """
 
-#: No approval policy at all.
+#: A namespace without an approval policy.
 NO_POLICY_CATALOG = """
+namespaces:
+  - {id: platform, title: Platform}
 rbac:
   roles:
     adr-reader: [read]
@@ -121,7 +132,7 @@ def test_roles_route_is_absent_without_the_secret(
 def test_roles_of_the_local_catalog_shape(
     make_client: ClientFactory,
 ) -> None:
-    """Ensure rbac roles and reviewer roles (not users) are listed."""
+    """Ensure rbac roles and each namespace's reviewer roles are listed."""
     client = make_client(LOCAL_CATALOG)
 
     response = client.get("/auth/dev/roles")
@@ -132,7 +143,13 @@ def test_roles_of_the_local_catalog_shape(
             {"name": "admin", "permissions": ["operate", "read"]},
             {"name": "adr-reader", "permissions": ["read"]},
         ],
-        "reviewer_roles": ["adr-reviewer"],
+        "namespaces": [
+            {"id": "platform", "reviewer_roles": ["adr-reviewer"]},
+            {
+                "id": "payments",
+                "reviewer_roles": ["adr-reviewer", "payments-reviewer"],
+            },
+        ],
     }
 
 
@@ -150,21 +167,21 @@ def test_roles_of_the_demo_catalog_shape(
             {"name": "adr-reviewer", "permissions": ["read"]},
             {"name": "reader", "permissions": ["read"]},
         ],
-        "reviewer_roles": ["adr-reviewer"],
+        "namespaces": [{"id": "platform", "reviewer_roles": ["adr-reviewer"]}],
     }
 
 
 def test_roles_without_a_policy_have_no_reviewer_roles(
     make_client: ClientFactory,
 ) -> None:
-    """Ensure a missing approval policy yields no reviewer roles."""
+    """Ensure a namespace without a policy has no reviewer roles."""
     client = make_client(NO_POLICY_CATALOG)
 
     body = client.get("/auth/dev/roles").json()
 
     assert body == {
         "roles": [{"name": "adr-reader", "permissions": ["read"]}],
-        "reviewer_roles": [],
+        "namespaces": [{"id": "platform", "reviewer_roles": []}],
     }
 
 

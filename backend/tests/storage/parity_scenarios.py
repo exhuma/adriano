@@ -6,8 +6,9 @@ Every scenario gets its own ADR UUID (:func:`scenario_uuid`).
 :data:`SCENARIOS` (single published rows), :data:`MULTI_ROW` (ADRs with
 candidates), :data:`ERRATA` (published errata) and :data:`DRAFTS`
 (draft rows); each table names the approval state the domain expects
-under a required policy. The tests are in
-``tests/storage/test_approval_parity.py``.
+under a required policy. :data:`POLICIES` names the policy mappings
+the tests run under: each namespace has its own policy. The tests are
+in ``tests/storage/test_approval_parity.py``.
 
 Everything is stored in namespace ``test`` (registration ``central``).
 The ADRs of :data:`MIRRORED` are also copied into a second namespace
@@ -181,11 +182,26 @@ EXPECTED_TOTAL = {
     RecordState.CANDIDATE: CANDIDATE_COUNT,
 }
 
-POLICIES = {
-    "missing": None,
-    "not_required": Policy(id="global", version=1, required=False),
-    "required": Policy(id="global", version=1),
+_BOARD = Policy(id="board", version=1)
+_SECOND_BOARD = Policy(id="second-board", version=2)
+_OPEN = Policy(id="open", version=1, required=False)
+
+#: Policy mappings by ``<policy of NAMESPACE>/<policy of the mirror>``:
+#: ``missing`` maps the namespace to ``None``, ``absent`` leaves it out
+#: (both mean no valid policy). The uniform mappings keep one rule for
+#: every row; the mixed ones put each namespace under another rule,
+#: with and without the decision join.
+POLICIES: dict[str, dict[str, Policy | None]] = {
+    "absent/absent": {},
+    "not_required/not_required": {NAMESPACE: _OPEN, MIRROR_NAMESPACE: _OPEN},
+    "required/required": {NAMESPACE: _BOARD, MIRROR_NAMESPACE: _SECOND_BOARD},
+    "required/absent": {NAMESPACE: _BOARD},
+    "not_required/required": {NAMESPACE: _OPEN, MIRROR_NAMESPACE: _BOARD},
+    "missing/not_required": {NAMESPACE: None, MIRROR_NAMESPACE: _OPEN},
 }
+
+#: The mapping that puts every scenario under a required policy.
+REQUIRED = POLICIES["required/required"]
 
 
 def scenario_uuid(name: str) -> uuid.UUID:

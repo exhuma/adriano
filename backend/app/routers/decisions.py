@@ -2,7 +2,8 @@
 ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``: decide content.
 
 Needs a signed-in caller with ``read``; reviewing itself is decided by
-the approval policy, not by a permission. All checks and error codes
+the approval policy of the ADR's namespace, not by a permission. All
+checks and error codes
 live in :mod:`app.services.decisions`. A candidate is decided by
 its ``ref`` query parameter (a ref may contain slashes and cannot end
 a path that continues with ``/decisions``); the response is the stored,
@@ -78,9 +79,10 @@ def post_decision(
         the candidate to decide (omitted for the published row).
     :param principal: The authenticated caller (``read`` required).
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state (approval policy).
+    :param runtime: Startup configuration state (approval policies).
     :returns: The stored event.
     """
+    namespace = address.adr.namespace
     event = record_decision(
         provider,
         address,
@@ -88,7 +90,9 @@ def post_decision(
         comment=body.comment,
         expected_digest=body.expected_digest,
         reviewer=reviewer_from(principal),
-        policy_config=runtime.config.policy if runtime is not None else None,
+        policy_config=(
+            runtime.config.policy_config_for(namespace) if runtime else None
+        ),
     )
     return DecisionSummaryOut.model_validate(
         decision_summary(event, event.digest)

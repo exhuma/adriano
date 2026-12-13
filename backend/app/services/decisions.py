@@ -6,17 +6,21 @@ A decision binds to the ADR (namespace and UUID) and the digest of the
 addressed row's **current** content at request time (the row is the published
 one, or a candidate picked by its ref; see
 :func:`app.services.record_lookup.find_record`); the server sets the
-event id and timestamp. Checks, in this order (the same rules give the detail
-page's ``can_decide`` through :func:`decision_blocker`):
+event id and timestamp. The ADR is decided under the approval policy
+of its namespace (``namespaces[].approval_policy`` in ``catalog.yaml``):
+eligibility, self-approval and the policy id and version recorded with
+the event all come from it. Checks, in this order (the same rules give
+the detail page's ``can_decide`` through :func:`decision_blocker`):
 
 1. the record exists -> else 404 ``record_not_found`` (an unknown
    namespace answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
-3. the approval policy is configured -> else 409 ``policy_missing``;
-4. the policy requires approval -> else 409 ``approval_not_required``;
-5. the caller is a policy reviewer (``issuer|subject`` or a role) ->
-   else 403 ``not_eligible``;
+3. the namespace's approval policy is configured -> else 409
+   ``policy_missing``;
+4. that policy requires approval -> else 409 ``approval_not_required``;
+5. the caller is a reviewer of that policy (``issuer|subject`` or a
+   role) -> else 403 ``not_eligible``;
 6. the content is approvable (valid UTF-8) -> else 409
    ``not_approvable``;
 7. not a self-approval (when the policy disallows it) -> else 403
@@ -152,7 +156,7 @@ def _is_self(policy: Policy, reviewer: Reviewer, author: str | None) -> bool:
     """
     Tell whether the reviewer is the record author (when disallowed).
 
-    :param policy: The configured policy.
+    :param policy: The policy of the record's namespace.
     :param reviewer: The caller.
     :param author: The record author, if known.
     :returns: ``True`` for a forbidden self-approval.
@@ -181,15 +185,17 @@ def _policy_blocker(
     if policy_config is None or policy is None:
         return DecisionBlocker(
             code="policy_missing",
-            message="the approval policy is not configured or invalid; "
-            "decisions are refused",
-            hint="an operator must fix `approval_policy` in catalog.yaml "
-            "(see `adriano check-config`) and restart",
+            message="the approval policy of this namespace is not "
+            "configured or invalid; decisions are refused",
+            hint="an operator must fix `approval_policies` or the "
+            "namespace's `approval_policy` in catalog.yaml (see "
+            "`adriano check-config`) and restart",
         )
     if not policy.required:
         return DecisionBlocker(
             code="approval_not_required",
-            message="the approval policy does not require approval",
+            message="the approval policy of this namespace does not "
+            "require approval",
             hint="no decision is needed",
         )
     eligibility = reviewer_eligibility(
@@ -203,7 +209,7 @@ def _policy_blocker(
             code="not_eligible",
             message=eligibility.reason,
             hint="ask an operator to list you or one of your roles under "
-            "`approval_policy.reviewers`",
+            "the `reviewers` of this namespace's approval policy",
             forbidden=True,
         )
     return None
@@ -262,7 +268,8 @@ def decision_blocker(
 
     :param record: The record row.
     :param events: Every decision event of the record's ADR.
-    :param policy_config: The approval policy status, or ``None``.
+    :param policy_config: The approval policy of the record's
+        namespace, or ``None`` when no configuration was loaded.
     :param reviewer: The caller.
     :param expected_digest: Digest the caller saw, if sent.
     :returns: The first failing check (module docstring), or ``None``.
@@ -304,7 +311,8 @@ def _new_decision(
     :param action: Accepted or rejected.
     :param comment: Optional reviewer comment (blank means none).
     :param reviewer: The caller.
-    :param policy: The policy the decision is taken under.
+    :param policy: The policy the decision is taken under (the one of
+        the record's namespace).
     :returns: The event to append.
     """
     return NewDecision(
@@ -342,7 +350,9 @@ def record_decision(
     :param comment: Optional reviewer comment (blank means none).
     :param expected_digest: Digest the reviewer saw, if sent.
     :param reviewer: The caller.
-    :param policy_config: The approval policy status.
+    :param policy_config: The approval policy of the addressed
+        namespace (which is the record's), or ``None`` when no
+        configuration was loaded.
     :returns: The stored event.
     :raises NotFoundError: ``record_not_found``.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.

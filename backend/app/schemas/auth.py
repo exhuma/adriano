@@ -1,13 +1,14 @@
 """
 Request and response models for identity, sessions and poll triggers.
 
-- :class:`MeOut` -- ``GET /api/v1/me``.
+- :class:`MeOut` / :class:`MeNamespaceOut` -- ``GET /api/v1/me``.
 - :class:`SessionOut` -- ``GET /auth/session``.
 - :class:`LogoutOut` -- ``POST /auth/logout``.
 - :class:`DevLoginIn` -- ``POST /auth/dev/login`` (mounted only when
   dev auth is enabled).
-- :class:`DevRoleOut` / :class:`DevRolesOut` -- ``GET /auth/dev/roles``
-  (mounted only when dev auth is enabled).
+- :class:`DevRoleOut` / :class:`DevNamespaceReviewersOut` /
+  :class:`DevRolesOut` -- ``GET /auth/dev/roles`` (mounted only when
+  dev auth is enabled).
 - :class:`PollAcceptedOut` -- ``POST /api/v1/sources/poll`` and
   ``POST /api/v1/sources/{id}/poll``.
 """
@@ -28,6 +29,16 @@ class ReviewerOut(BaseModel):
     reason: str
 
 
+class MeNamespaceOut(BaseModel):
+    """A configured namespace and whether the caller may decide in it."""
+
+    id: str
+    title: str
+    reviewer: ReviewerOut = Field(
+        description="Eligibility under the namespace's approval policy."
+    )
+
+
 class MeOut(BaseModel):
     """The authenticated caller and what they may do."""
 
@@ -37,7 +48,9 @@ class MeOut(BaseModel):
     email: str | None
     roles: list[str]
     permissions: list[Permission]
-    reviewer: ReviewerOut
+    namespaces: list[MeNamespaceOut] = Field(
+        description="Every configured namespace, in configuration order."
+    )
 
 
 class SessionOut(BaseModel):
@@ -78,13 +91,22 @@ class DevRoleOut(BaseModel):
     permissions: list[Permission]
 
 
+class DevNamespaceReviewersOut(BaseModel):
+    """The reviewer roles of one namespace's approval policy."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    reviewer_roles: list[str]
+
+
 class DevRolesOut(BaseModel):
     """Role names of the loaded catalog, for dev sign-in presets."""
 
     model_config = ConfigDict(from_attributes=True)
 
     roles: list[DevRoleOut]
-    reviewer_roles: list[str]
+    namespaces: list[DevNamespaceReviewersOut]
 
 
 class PollAcceptedOut(BaseModel):

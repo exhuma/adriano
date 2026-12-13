@@ -24,17 +24,18 @@ NAMESPACES = """
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 """
 
 POLICY = """
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    users: ["https://idp.example.com|subject-123"]
-    roles: [adr-reviewer]
-  allow_self_approval: false
+approval_policies:
+  - id: global
+    version: 1
+    required: true
+    reviewers:
+      users: ["https://idp.example.com|subject-123"]
+      roles: [adr-reviewer]
+    allow_self_approval: false
 rbac:
   roles:
     admin: [read, operate]
@@ -75,6 +76,7 @@ def test_valid_configuration_loads_everything(tmp_path: Path) -> None:
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 sources:
   - id: one
     namespace: ns
@@ -96,9 +98,10 @@ sources:
     assert source.path == "doc/decisions"
     assert source.intake == {IntakeKind.POLL, IntakeKind.PUSH}
     assert [t.get_secret_value() for t in source.push_tokens] == [SECRET]
-    assert config.policy.status is PolicyStatus.CONFIGURED
-    assert config.policy.policy is not None
-    assert config.policy.policy.reviewer_roles == {"adr-reviewer"}
+    assert config.policy_config_for("ns").status is PolicyStatus.CONFIGURED
+    policy = config.policy_for("ns")
+    assert policy is not None
+    assert policy.reviewer_roles == {"adr-reviewer"}
     assert config.rbac.permissions_for(["adr-reader", "x"]) == {Permission.READ}
 
 
@@ -112,6 +115,7 @@ def test_invalid_entry_is_disabled_and_others_keep_working(
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 sources:
   - id: bad
     namespace: ns
@@ -149,6 +153,7 @@ def test_type_specific_settings_are_validated_by_the_registry(
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 sources:
   - {id: a, namespace: ns, type: svn, published_ref: main}
   - {id: b, namespace: ns, type: gitlab, published_ref: main}
@@ -206,6 +211,7 @@ def test_entries_without_usable_id_are_reported_not_stored(
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 sources:
   - {namespace: ns, type: fake, world: w, published_ref: main}
   - {id: x, namespace: ns, type: fake, world: w, published_ref: main}
@@ -221,32 +227,34 @@ sources:
 
 
 def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
-    """Ensure an absent approval_policy yields the missing status."""
+    """Ensure no approval_policies yields the missing status."""
     config = load(tmp_path, "sources: []\nrbac: {roles: {}}\n" + NAMESPACES)
 
-    assert config.policy.status is PolicyStatus.MISSING
-    assert config.policy.policy is None
-    assert config.policy.message
+    policy = config.policy_config_for("ns")
+    assert policy.status is PolicyStatus.MISSING
+    assert policy.policy is None
+    assert policy.message
     assert config.has_errors
 
 
 @pytest.mark.parametrize(
     "policy",
     [
-        "{id: global, namespace: ns, version: one}",
-        "{id: global, namespace: ns, version: 1, required: 'no'}",
-        "{id: global, namespace: ns, version: 1, reviewers: {users: [nobar]}}",
-        "{id: global, namespace: ns, version: 1, surprise: true}",
-        "[not, a, mapping]",
+        "{id: global, version: one}",
+        "{id: global, version: 1, required: 'no'}",
+        "{id: global, version: 1, reviewers: {users: [nobar]}}",
+        "{id: global, version: 1, surprise: true}",
     ],
 )
 def test_invalid_policy_is_invalid(tmp_path: Path, policy: str) -> None:
     """Ensure malformed policies are invalid with a message."""
-    config = load(tmp_path, f"approval_policy: {policy}\n")
+    config = load(tmp_path, f"approval_policies: [{policy}]\n" + NAMESPACES)
 
-    assert config.policy.status is PolicyStatus.INVALID
-    assert config.policy.policy is None
-    assert config.policy.message
+    status = config.policy_config_for("ns")
+    assert status.status is PolicyStatus.INVALID
+    assert status.policy is None
+    assert status.message
+    assert config.approval_policies == ()
 
 
 def test_invalid_rbac_grants_nothing(tmp_path: Path) -> None:
@@ -277,7 +285,8 @@ def test_unloadable_files_yield_an_empty_configuration(
 
     assert config.file_status is status
     assert config.sources == ()
-    assert config.policy.status is not PolicyStatus.CONFIGURED
+    assert config.policies() == {}
+    assert config.policy_for("ns") is None
     assert config.has_errors
 
 
@@ -291,6 +300,7 @@ def test_secrets_never_reach_storage_messages_or_logs(
 namespaces:
   - id: ns
     title: Namespace
+    approval_policy: global
 sources:
   - id: one
     namespace: ns
@@ -334,7 +344,8 @@ def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
     config = load_catalog_config(example, env={}, registry=default_registry())
 
     assert config.file_status is ConfigFileStatus.OK
-    assert config.policy.status is PolicyStatus.CONFIGURED
+    (policy,) = config.approval_policies
+    assert config.policies() == {"platform": policy, "payments": policy}
     assert [s.id for s in config.sources] == ["central", "gitlab-platform"]
     central, gitlab = config.sources
     assert central.enabled and central.config_error is None

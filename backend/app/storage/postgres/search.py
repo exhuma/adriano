@@ -3,7 +3,8 @@ Full-text search over the record rows.
 
 Each hit carries its approval state from
 :func:`app.storage.postgres.approval_sql.approval_join`, the SQL mirror
-of :func:`app.domain.approval.evaluate`.
+of :func:`app.domain.approval.evaluate`, under the policy of the hit's
+namespace.
 
 Without the "needs approval" filter the state does not restrict the
 rows, so the page is selected first and only its rows are joined to
@@ -36,6 +37,8 @@ The ``namespaces`` filter restricts the rows to the given namespaces.
 
 Public API: :func:`search`.
 """
+
+from collections.abc import Mapping
 
 from sqlalchemy import (
     ColumnElement,
@@ -263,7 +266,7 @@ def _order(
 def _needs_approval_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
-    policy: Policy | None,
+    policies: Mapping[str, Policy | None],
 ) -> tuple[Select, Select]:
     """
     Build count and page queries filtered to records needing approval.
@@ -272,10 +275,11 @@ def _needs_approval_page(
 
     :param conditions: State-independent WHERE conditions.
     :param lead: Leading sort key from :func:`_lead_key`, if any.
-    :param policy: Configured policy, or ``None``.
+    :param policies: Policy per namespace (see
+        :func:`~app.storage.postgres.approval_sql.approval_join`).
     :returns: ``(count query, unpaginated ordered page query)``.
     """
-    source, state = approval_join(RECORD, policy)
+    source, state = approval_join(RECORD, policies)
     needed = state.in_([code.value for code in NEEDS_APPROVAL_STATES])
     where = [*conditions, needed]
     count = select(func.count()).select_from(source).where(*where)
@@ -297,7 +301,7 @@ def _needs_approval_page(
 def _browse_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
-    policy: Policy | None,
+    policies: Mapping[str, Policy | None],
     limit: int,
     offset: int,
 ) -> tuple[Select, Select]:
@@ -309,7 +313,8 @@ def _browse_page(
 
     :param conditions: State-independent WHERE conditions.
     :param lead: Leading sort key from :func:`_lead_key`, if any.
-    :param policy: Configured policy, or ``None``.
+    :param policies: Policy per namespace (see
+        :func:`~app.storage.postgres.approval_sql.approval_join`).
     :param limit: Page size.
     :param offset: Rows to skip.
     :returns: ``(count query, paginated ordered page query)``.
@@ -327,7 +332,7 @@ def _browse_page(
         .offset(offset)
         .subquery("paged")
     )
-    source, state = approval_join(paged, policy)
+    source, state = approval_join(paged, policies)
     page = (
         select(
             *(paged.c[name] for name in _SEARCH_COLUMNS),
@@ -345,7 +350,7 @@ def search(
     filters: SearchFilters,
     page: int,
     page_size: int,
-    policy: Policy | None,
+    policies: Mapping[str, Policy | None],
     sort: SearchSort = SearchSort.RELEVANCE,
 ) -> SearchPage:
     """
@@ -356,7 +361,8 @@ def search(
     :param filters: Filters.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
-    :param policy: Configured policy, or ``None``.
+    :param policies: Policy per namespace (``None`` when missing or
+        invalid; an absent namespace counts as missing).
     :param sort: Result order (see :class:`~app.storage.port.SearchSort`).
     :returns: The page.
     :raises ValueError: If *page* or *page_size* is out of bounds.
@@ -367,10 +373,12 @@ def search(
     lead = _lead_key(tsquery, sort)
     offset = (page - 1) * page_size
     if filters.needs_approval:
-        count, stmt = _needs_approval_page(conditions, lead, policy)
+        count, stmt = _needs_approval_page(conditions, lead, policies)
         stmt = stmt.limit(page_size).offset(offset)
     else:
-        count, stmt = _browse_page(conditions, lead, policy, page_size, offset)
+        count, stmt = _browse_page(
+            conditions, lead, policies, page_size, offset
+        )
     total = session.execute(count).scalar_one()
     rows = session.execute(stmt).mappings()
     return SearchPage(

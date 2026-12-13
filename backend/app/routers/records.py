@@ -41,13 +41,14 @@ from fastapi import APIRouter, Depends, Query
 
 from app.auth.deps import Principal, require_permission
 from app.auth.rbac import Permission
+from app.catalog_config import PolicyConfig
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
 from app.config import Settings, get_settings
-from app.domain.approval import Policy, PolicyStatus
+from app.domain.approval import PolicyStatus
 from app.errors import NotFoundError
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
@@ -72,20 +73,18 @@ router = APIRouter(
 _read = require_permission(Permission.READ)
 
 
-def _policy(
-    runtime: CatalogRuntime | None,
-) -> tuple[Policy | None, PolicyStatus]:
+def _policy(runtime: CatalogRuntime | None, namespace: str) -> PolicyConfig:
     """
-    Read the configured approval policy and its status from the runtime.
+    Read the approval policy of a namespace from the runtime.
 
     :param runtime: Startup state; ``None`` only when the application
         lifespan did not run (not possible for a real request).
-    :returns: The policy (``None`` if missing or invalid) and its
-        configuration status.
+    :param namespace: Namespace id.
+    :returns: The namespace's policy, or why it has none.
     """
     if runtime is None:
-        return None, PolicyStatus.MISSING
-    return runtime.config.policy.policy, runtime.config.policy.status
+        return PolicyConfig(PolicyStatus.MISSING)
+    return runtime.config.policy_config_for(namespace)
 
 
 @router.get("/records", response_model=SearchPageOut)
@@ -102,10 +101,10 @@ def list_records(
         project, state, needs approval, record type, draft), order and
         page (see :class:`~app.routers.request_params.SearchParams`).
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state.
+    :param runtime: Startup configuration state (each hit's approval
+        state follows the policy of its namespace).
     :returns: The page.
     """
-    policy, _status = _policy(runtime)
     request = search.SearchRequest(
         query=params.q,
         filters=SearchFilters(
@@ -122,7 +121,11 @@ def list_records(
         sort=params.sort,
     )
     with provider.unit_of_work() as store:
-        page_result = search.search_records(store, request, policy=policy)
+        page_result = search.search_records(
+            store,
+            request,
+            policies=runtime.config.policies() if runtime else {},
+        )
     return SearchPageOut.model_validate(page_result)
 
 
@@ -145,13 +148,12 @@ def _detail(
     :raises app.errors.NotFoundError: If the row does not exist (also
         for an unknown namespace, with the same code and message form).
     """
-    policy, policy_status = _policy(runtime)
+    policy = _policy(runtime, address.adr.namespace)
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(
             store,
             address,
             policy=policy,
-            policy_status=policy_status,
             now=datetime.datetime.now(datetime.UTC),
             stale_after_minutes=settings.stale_after_minutes,
             reviewer=reviewer_from(principal),

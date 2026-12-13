@@ -8,9 +8,10 @@ reports it as a configuration problem (``check-config``) and
 ``/healthz`` reports ``rbac: empty``.
 
 Reviewing is **not** a permission: eligibility comes from the approval
-policy (:func:`app.domain.approval.is_eligible`). Read permission never
-implies review. :func:`reviewer_eligibility` phrases the result for
-``GET /api/v1/me`` and for the decision endpoint (phase 07).
+policy of the namespace to decide in
+(:func:`app.domain.approval.is_eligible`). Read permission never
+implies review. :func:`reviewer_eligibility` phrases the result for one
+namespace, for ``GET /api/v1/me`` and for the decision endpoint.
 
 Public API: :class:`Permission` and :class:`RbacConfig` (re-exported
 from :mod:`app.catalog_config`), :class:`ReviewerEligibility`,
@@ -51,9 +52,9 @@ def permissions_for(
 @dataclass(frozen=True, slots=True)
 class ReviewerEligibility:
     """
-    Whether a caller may record approval decisions, and why.
+    Whether a caller may record approval decisions in a namespace, and why.
 
-    :param eligible: ``True`` if the policy lists the caller.
+    :param eligible: ``True`` if the namespace's policy lists the caller.
     :param reason: Readable explanation (no secrets).
     """
 
@@ -69,10 +70,10 @@ def reviewer_eligibility(
     roles: Iterable[str],
 ) -> ReviewerEligibility:
     """
-    Evaluate reviewer eligibility under the configured approval policy.
+    Evaluate reviewer eligibility under a namespace's approval policy.
 
-    :param policy: The policy status, or ``None`` when no configuration
-        was loaded.
+    :param policy: The namespace's policy status, or ``None`` when no
+        configuration was loaded.
     :param issuer: Caller's verified token issuer.
     :param subject: Caller's verified token subject.
     :param roles: Caller's verified roles.
@@ -82,14 +83,15 @@ def reviewer_eligibility(
         status = PolicyStatus.MISSING if policy is None else policy.status
         return ReviewerEligibility(
             False,
-            f"the approval policy is {status}; nobody can record decisions",
+            f"the approval policy of this namespace is {status}; nobody "
+            "can record decisions",
         )
     if is_eligible(policy.policy, issuer, subject, roles):
         return ReviewerEligibility(
-            True, "listed as a reviewer by the approval policy"
+            True, "listed as a reviewer by this namespace's approval policy"
         )
     return ReviewerEligibility(
         False,
-        "not a reviewer: the approval policy lists neither this user "
-        "nor any of their roles",
+        "not a reviewer: this namespace's approval policy lists neither "
+        "this user nor any of their roles",
     )

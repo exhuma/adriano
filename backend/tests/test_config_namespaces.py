@@ -175,5 +175,5 @@ def test_namespace_never_reaches_the_type_options_or_the_stored_config(
     assert "namespace" not in source.config
     (stored,) = config.registration_configs()
     assert stored.namespace == "a"
-    assert set(errors(config)) <= {"approval_policy"}
+    assert set(errors(config)) <= {"approval_policies", "namespaces[0] (a)"}
     assert warnings(config) == []

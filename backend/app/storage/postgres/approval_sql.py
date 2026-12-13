@@ -7,8 +7,8 @@ over ``decision_event``, so a filter on the state (such as "needs
 approval") is applied before pagination:
 
 0. ``record.draft`` is true -> ``draft``;
-1. no valid policy -> ``policy_missing``;
-2. policy not required -> ``not_required``;
+1. the row's namespace has no valid policy -> ``policy_missing``;
+2. its policy is not required -> ``not_required``;
 3. the event for (ADR, current digest) is accepted -> ``accepted``;
 4. that event is rejected -> ``rejected``;
 5. an accepted event for the ADR exists (necessarily for another
@@ -16,10 +16,16 @@ approval") is applied before pagination:
    ``changed_since_acceptance``;
 6. otherwise ``pending``.
 
-Rule 0 reads the row alone and wraps every other rule. Rules 1 and 2
-depend only on the policy and are resolved in Python to a constant. A
-parity test compares this expression with the domain function on a
-fixture set.
+Rule 0 reads the row alone and wraps every other rule. Each namespace
+is decided under its own policy, passed as a mapping from namespace to
+policy. Rules 1 and 2 depend only on that policy, so they are resolved
+in Python and become a ``CASE`` on the row's namespace: namespaces
+whose policy requires approval get rules 3 to 6, those whose policy
+does not get ``not_required``, and every other namespace (no valid
+policy, or absent from the mapping) gets ``policy_missing``. When no
+namespace requires approval, ``decision_event`` is not joined at all.
+A parity test compares this expression with the domain function on a
+fixture set, with two namespaces under different policies.
 
 An ADR is its namespace and UUID: every join and probe below matches
 both, so a decision in one namespace never counts for the same UUID in
@@ -44,6 +50,8 @@ any setting.
 
 Public API: :data:`NEEDS_APPROVAL_STATES`, :func:`approval_join`.
 """
+
+from collections.abc import Mapping
 
 from sqlalchemy import (
     ColumnElement,
@@ -73,39 +81,70 @@ NEEDS_APPROVAL_STATES: frozenset[ApprovalStateCode] = frozenset(
 
 
 def approval_join(
-    base: FromClause, policy: Policy | None
+    base: FromClause, policies: Mapping[str, Policy | None]
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
     Join record rows to the evidence their approval state depends on.
 
     :param base: ``record`` or a subquery of it exposing ``namespace``,
         ``adr_uuid``, ``digest`` and ``draft``.
-    :param policy: The configured policy, or ``None`` if missing or
-        invalid.
-    :returns: The relation to select from (*base* itself when the
-        policy alone decides the state) and the state expression
-        yielding an :class:`~app.domain.approval.ApprovalStateCode`
-        value per row.
+    :param policies: The policy of each namespace (``None`` when
+        missing or invalid); rows of a namespace not in the mapping are
+        ``policy_missing``.
+    :returns: The relation to select from (*base* itself when no
+        namespace requires approval) and the state expression yielding
+        an :class:`~app.domain.approval.ApprovalStateCode` value per
+        row.
     """
-    source, state = _decided_state(base, policy)
+    source, state = _policy_state(base, policies)
     draft = ApprovalStateCode.DRAFT.value
     return source, case((base.c.draft, draft), else_=state)
 
 
-def _decided_state(
-    base: FromClause, policy: Policy | None
+def _policy_state(
+    base: FromClause, policies: Mapping[str, Policy | None]
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
-    Apply rules 1 to 6 of the module docstring (everything but drafts).
+    Apply rules 1 and 2 per namespace, and rules 3 to 6 where required.
 
     :param base: See :func:`approval_join`.
-    :param policy: See :func:`approval_join`.
-    :returns: See :func:`approval_join`.
+    :param policies: See :func:`approval_join`.
+    :returns: See :func:`approval_join` (without the draft rule).
     """
-    if policy is None:
-        return base, literal(ApprovalStateCode.POLICY_MISSING.value)
-    if not policy.required:
-        return base, literal(ApprovalStateCode.NOT_REQUIRED.value)
+    required = sorted(
+        ns for ns, policy in policies.items() if policy and policy.required
+    )
+    not_required = sorted(
+        ns for ns, policy in policies.items() if policy and not policy.required
+    )
+    missing = ApprovalStateCode.POLICY_MISSING.value
+    whens: list[tuple[ColumnElement[bool], ColumnElement[str] | str]] = []
+    source = base
+    if required:
+        source, decided = _decided_state(base)
+        whens.append((base.c.namespace.in_(required), decided))
+    if not_required:
+        whens.append(
+            (
+                base.c.namespace.in_(not_required),
+                ApprovalStateCode.NOT_REQUIRED.value,
+            )
+        )
+    if not whens:
+        return base, literal(missing)
+    return source, case(*whens, else_=missing)
+
+
+def _decided_state(
+    base: FromClause,
+) -> tuple[FromClause, ColumnElement[str]]:
+    """
+    Apply rules 3 to 6 of the module docstring (approval required).
+
+    :param base: See :func:`approval_join`.
+    :returns: *base* joined to the decision for its current digest, and
+        the state expression.
+    """
     current = DECISION.alias("current_decision")
     accepted = DECISION.alias("accepted_decision")
     accepted_any = exists().where(

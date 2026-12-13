@@ -29,10 +29,10 @@ ADR = uuid.UUID("5d2a7c61-0c4e-4f43-9a61-3c1d1f1e0a01")
 REF = "feature/catalog"
 FILE = "doc/decisions/2024-03-01-use-a-catalog.md"
 REQUIRED_FALSE = """
-approval_policy:
-  id: global
-  version: 4
-  required: false
+approval_policies:
+  - id: global
+    version: 4
+    required: false
 """
 
 

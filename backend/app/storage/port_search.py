@@ -8,6 +8,7 @@ the store; services depend on :mod:`app.storage.port`.
 Public API: :class:`SearchStore`.
 """
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from app.domain.approval import Policy
@@ -38,7 +39,7 @@ class SearchStore(Protocol):
         page: int,
         page_size: int,
         *,
-        policy: Policy | None,
+        policies: Mapping[str, Policy | None],
         sort: SearchSort = SearchSort.RELEVANCE,
     ) -> SearchPage:
         """
@@ -53,8 +54,10 @@ class SearchStore(Protocol):
         :param filters: Filters, including the namespace filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
-        :param policy: The configured policy (``None`` when missing or
-            invalid), used for approval states.
+        :param policies: The approval policy of each namespace
+            (``None`` when missing or invalid), used for approval
+            states; hits of a namespace not in the mapping are
+            ``policy_missing``.
         :param sort: Result order; ``relevance`` without a query
             falls back to ``title``.
         :returns: The page.

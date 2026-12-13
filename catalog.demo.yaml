@@ -12,9 +12,20 @@
 # inside the container, see the `backend`/`frontend` Dockerfiles and
 # docker-compose.yml volumes).
 
+# One approval policy, named by the demo's only namespace.
+approval_policies:
+  - id: architecture-board
+    version: 1
+    required: true
+    reviewers:
+      users: []
+      roles: [adr-reviewer]
+    allow_self_approval: false
+
 namespaces:
   - id: platform
     title: Platform engineering
+    approval_policy: architecture-board
 
 sources:
   # One filesystem registration, scoped to all three demo projects
@@ -29,15 +40,6 @@ sources:
     published_ref: local
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
-
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    users: []
-    roles: [adr-reviewer]
-  allow_self_approval: false
 
 rbac:
   roles:

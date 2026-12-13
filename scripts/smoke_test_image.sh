@@ -61,18 +61,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# A minimal valid catalog: no sources, a policy, two roles.
+# A minimal catalog: a policy, one namespace using it, no sources,
+# two roles.
 write_catalog() {
   cat >"$workdir/catalog.yaml" <<'YAML'
+approval_policies:
+  - id: smoke
+    version: 1
+    required: true
+    reviewers:
+      users: []
+      roles: [reviewer]
+    allow_self_approval: false
+namespaces:
+  - id: smoke
+    title: Smoke test
+    approval_policy: smoke
 sources: []
-approval_policy:
-  id: smoke
-  version: 1
-  required: true
-  reviewers:
-    users: []
-    roles: [reviewer]
-  allow_self_approval: false
 rbac:
   roles:
     reader: [read]

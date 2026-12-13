@@ -230,7 +230,7 @@ def _info(
     Build one :class:`ErratumInfo` with its own approval state.
 
     :param row: The erratum row.
-    :param policy: The configured policy, or ``None``.
+    :param policy: The policy of the erratum's namespace, or ``None``.
     :param events: Decision events of the erratum's ADR.
     :returns: The value.
     """
@@ -304,7 +304,8 @@ def build_errata(
 
     :param store: Store of the caller's unit of work.
     :param rows: Erratum rows that belong to the viewed record.
-    :param policy: The configured policy, or ``None``.
+    :param policy: The policy of the viewed record's namespace (errata
+        never leave it), or ``None``.
     :returns: The errata and their summary.
     """
     ids = {row.id for row in rows}

@@ -43,7 +43,7 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PolicySummary:
     """
-    The applicable approval policy, or why there is none.
+    The approval policy of the record's namespace, or why it has none.
 
     :param status: Configured, missing or invalid.
     :param id: Policy id, when configured.

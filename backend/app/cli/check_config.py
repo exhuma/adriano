@@ -2,10 +2,10 @@
 The ``adriano check-config`` command.
 
 Loads ``ADRIANO_CONFIG_FILE`` and prints the namespaces (with their
-number of sources), the registrations (with their namespace), the
-approval policy status, the RBAC roles, the sign-in mechanisms
-(``oidc``, ``dev``, ``oidc+dev`` or ``unconfigured``) and every
-problem. Needs no database. Exit code 0 without errors (warnings
+number of sources and their approval policy), the approval policies,
+the registrations (with their namespace), the RBAC roles, the sign-in
+mechanisms (``oidc``, ``dev``, ``oidc+dev`` or ``unconfigured``) and
+every problem. Needs no database. Exit code 0 without errors (warnings
 allowed), 1 otherwise.
 
 Public API: :func:`add_parser`, :func:`check_config`.
@@ -15,10 +15,16 @@ import argparse
 from typing import TextIO
 
 from app.auth.status import auth_status
-from app.catalog_config import CatalogConfig, SourceRegistration
+from app.catalog_config import (
+    CatalogConfig,
+    NamespaceConfig,
+    PolicyConfig,
+    SourceRegistration,
+)
 from app.cli.common import EXIT_OK, EXIT_PROBLEMS
 from app.composition import load_catalog
 from app.config import Settings
+from app.domain.approval import Policy
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -50,19 +56,65 @@ def _describe_source(source: SourceRegistration) -> str:
     )
 
 
+def _describe_policy(policy: Policy) -> str:
+    """
+    Phrase one approval policy for the console.
+
+    :param policy: The policy.
+    :returns: Its id, version and whether approval is required.
+    """
+    required = str(policy.required).lower()
+    return f"{policy.id} v{policy.version}, required={required}"
+
+
+def _describe_namespace_policy(policy: PolicyConfig) -> str:
+    """
+    Phrase a namespace's approval policy, or why it has none.
+
+    :param policy: The namespace's policy status.
+    :returns: The policy id and version, or the status (the reason is
+        listed with the problems).
+    """
+    if policy.policy is not None:
+        return f"{policy.policy.id} v{policy.policy.version}"
+    return f"{policy.status.upper()}, see the problems"
+
+
+def _describe_namespace(config: CatalogConfig, ns: NamespaceConfig) -> str:
+    """
+    Phrase one namespace for the console.
+
+    :param config: Loaded configuration.
+    :param ns: The namespace.
+    :returns: One line with its sources count and approval policy.
+    """
+    count = sum(1 for s in config.sources if s.namespace == ns.id)
+    policy = _describe_namespace_policy(ns.policy)
+    return f"  {ns.id}: {ns.title} ({count} sources; policy: {policy})"
+
+
 def _print_namespaces(config: CatalogConfig, out: TextIO) -> None:
     """
-    Print the namespaces with the number of sources in each.
+    Print the namespaces with their sources count and policy.
 
     :param config: Loaded configuration.
     :param out: Output stream.
     """
     print(f"Namespaces ({len(config.namespaces)}):", file=out)
     for namespace in config.namespaces:
-        count = sum(1 for s in config.sources if s.namespace == namespace.id)
-        print(
-            f"  {namespace.id}: {namespace.title} ({count} sources)", file=out
-        )
+        print(_describe_namespace(config, namespace), file=out)
+
+
+def _print_policies(config: CatalogConfig, out: TextIO) -> None:
+    """
+    Print the valid approval policies.
+
+    :param config: Loaded configuration.
+    :param out: Output stream.
+    """
+    print(f"Approval policies ({len(config.approval_policies)}):", file=out)
+    for policy in config.approval_policies:
+        print(f"  {_describe_policy(policy)}", file=out)
 
 
 def _print_config(config: CatalogConfig, out: TextIO) -> None:
@@ -74,17 +126,10 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
     """
     print(f"Configuration file: {config.path} ({config.file_status})", file=out)
     _print_namespaces(config, out)
+    _print_policies(config, out)
     print(f"Registrations ({len(config.sources)}):", file=out)
     for source in config.sources:
         print(_describe_source(source), file=out)
-    policy = config.policy
-    detail = (
-        f"{policy.policy.id} v{policy.policy.version}, "
-        f"required={str(policy.policy.required).lower()}"
-        if policy.policy is not None
-        else policy.message
-    )
-    print(f"Approval policy: {policy.status} ({detail})", file=out)
     print(
         f"RBAC roles: {', '.join(sorted(config.rbac.roles)) or '-'}", file=out
     )

@@ -12,8 +12,9 @@ same shared path poll and push use
 batches -- never raw SQL. Decision events are appended directly
 through the store port
 (:meth:`~app.storage.port.CatalogStore.append_decision`) for a share
-of identities, using a synthetic reviewer identity and the configured
-(or a documented fallback) policy id/version.
+of identities, using a synthetic reviewer identity and the id/version
+of the policy of the target registration's namespace (or a documented
+fallback).
 
 The target registration must already be configured in ``catalog.yaml``
 (see ``bench/catalog.bench.yaml``: a ``filesystem`` registration whose
@@ -39,7 +40,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from app.catalog_config import CatalogConfig, PolicyConfig, SourceRegistration
+from app.catalog_config import CatalogConfig, SourceRegistration
+from app.domain.approval import Policy
 from app.errors import DecisionExistsError
 from app.services.ingest import (
     IncomingDocument,
@@ -85,10 +87,10 @@ DEFAULT_BATCH_SIZE = 500
 SYNTHETIC_REVIEWER_ISSUER = "adriano-synthetic"
 SYNTHETIC_REVIEWER_SUBJECT = "synthetic-reviewer"
 
-#: Fallback policy used only when ``catalog.yaml`` has no valid policy.
-#: A deviation of convenience -- prefer configuring one, as
-#: ``bench/catalog.bench.yaml`` does, so decisions reflect a real
-#: policy id/version.
+#: Fallback policy used only when the target registration's namespace
+#: has no valid policy in ``catalog.yaml``. A deviation of convenience
+#: -- prefer configuring one, as ``bench/catalog.bench.yaml`` does, so
+#: decisions reflect a real policy id/version.
 FALLBACK_POLICY_ID = "bench"
 FALLBACK_POLICY_VERSION = 1
 
@@ -185,16 +187,16 @@ def resolve_source(config: CatalogConfig, source_id: str) -> SourceRegistration:
     return source
 
 
-def _policy_ids(policy_config: PolicyConfig) -> tuple[str, int]:
+def _policy_ids(policy: Policy | None) -> tuple[str, int]:
     """
     Resolve the policy id/version decisions are recorded against.
 
-    :param policy_config: The loaded policy status.
-    :returns: The configured policy's id/version, or the documented
-        fallback when none is configured.
+    :param policy: The policy of the target registration's namespace,
+        or ``None`` when it is missing or invalid.
+    :returns: The policy's id/version, or the documented fallback.
     """
-    if policy_config.policy is not None:
-        return policy_config.policy.id, policy_config.policy.version
+    if policy is not None:
+        return policy.id, policy.version
     return FALLBACK_POLICY_ID, FALLBACK_POLICY_VERSION
 
 
@@ -367,7 +369,7 @@ def seed_catalog(
     resolve_source(config, seed_config.source_id)
     config = sync_registrations(provider, config) or config
     source = resolve_source(config, seed_config.source_id)
-    policy_id, policy_version = _policy_ids(config.policy)
+    policy_id, policy_version = _policy_ids(config.policy_for(source.namespace))
     published = generate_published(
         records=seed_config.records,
         projects=seed_config.projects,

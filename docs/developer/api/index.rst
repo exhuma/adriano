@@ -20,6 +20,7 @@ Everything that is not part of a package below lives here.
    app.catalog_config
    app.composition
    app.config_namespaces
+   app.config_policies
    app.config
    app.database
    app.errors

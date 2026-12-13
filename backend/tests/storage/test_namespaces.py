@@ -175,21 +175,21 @@ def test_search_lists_each_namespace_and_filters(
             put_record(store, adr_uuid=U1, source_id="remote")
         )
         both = store.search(
-            None, SearchFilters(), 1, MAX_PAGE_SIZE, policy=None
+            None, SearchFilters(), 1, MAX_PAGE_SIZE, policies={}
         )
         second = store.search(
             None,
             SearchFilters(namespaces=frozenset({"second"})),
             1,
             MAX_PAGE_SIZE,
-            policy=None,
+            policies={},
         )
         none = store.search(
             None,
             SearchFilters(namespaces=frozenset()),
             1,
             MAX_PAGE_SIZE,
-            policy=None,
+            policies={},
         )
     assert sorted(item.id for item in both.items) == [THERE, HERE]
     assert [item.id for item in second.items] == [THERE]
