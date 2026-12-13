@@ -18,7 +18,6 @@ Everything that is not part of a package below lives here.
 
    app
    app.catalog_config
-   app.cli
    app.composition
    app.config
    app.database
@@ -51,6 +50,22 @@ role-based permission rules.
    app.auth.push
    app.auth.rbac
    app.auth.status
+
+Command line
+------------
+
+The ``adriano`` console script, one module per command.
+
+.. toctree::
+   :maxdepth: 1
+
+   app.cli
+   app.cli.check_config
+   app.cli.common
+   app.cli.migrate
+   app.cli.poll
+   app.cli.seed_synthetic
+   app.cli.serve
 
 Domain
 ------

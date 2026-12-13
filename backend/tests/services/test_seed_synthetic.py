@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from app.catalog_config import CatalogConfig, parse_catalog_config
-from app.cli import EXIT_OK, EXIT_USAGE, main
+from app.cli import main
+from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings
 from app.domain.issues import IssueCode, Severity
 from app.domain.records import parse_record

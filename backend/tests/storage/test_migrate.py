@@ -20,6 +20,7 @@ from sqlalchemy import Engine, func, select, text
 
 from alembic import command
 from app import cli
+from app.cli import common, serve
 from app.config import Settings
 from app.storage.postgres.migrations import (
     MIGRATION_LOCK_KEY,
@@ -172,7 +173,7 @@ def test_migrate_command_reports_an_unreachable_database(
 
     code = cli.main(["migrate"], settings=settings, out=io.StringIO())
 
-    assert code == cli.EXIT_USAGE
+    assert code == common.EXIT_USAGE
     assert "ADRIANO_DATABASE_URL" in capsys.readouterr().err
 
 
@@ -185,7 +186,7 @@ def exec_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     :returns: The recorded argument vectors.
     """
     calls: list[list[str]] = []
-    monkeypatch.setattr(cli, "_exec", calls.append)
+    monkeypatch.setattr(serve, "_exec", calls.append)
     return calls
 
 
@@ -199,7 +200,7 @@ def test_serve_migrates_then_execs_uvicorn(
 
     code = cli.main(["serve"], settings=settings, out=io.StringIO())
 
-    assert code == cli.EXIT_OK
+    assert code == common.EXIT_OK
     assert _current(base_engine) == _head()
     assert exec_calls == [
         [
@@ -254,5 +255,5 @@ def test_serve_does_not_start_when_migration_fails(
 
     code = cli.main(["serve"], settings=settings, out=io.StringIO())
 
-    assert code == cli.EXIT_USAGE
+    assert code == common.EXIT_USAGE
     assert exec_calls == []
