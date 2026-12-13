@@ -165,6 +165,7 @@ storage port.
    app.services.record_detail
    app.services.record_lookup
    app.services.record_relationships
+   app.services.record_siblings
    app.services.registrations
    app.services.search
    app.services.session_values

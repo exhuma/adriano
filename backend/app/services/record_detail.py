@@ -10,9 +10,9 @@ imports FastAPI or a source adapter. Routers convert it with
 The relationship part comes from
 :mod:`app.services.record_relationships`, the errata part from
 :mod:`app.services.errata_view`, the approval part from
-:mod:`app.services.approval_view`; this module adds metadata,
-provenance, freshness, the other rows of the ADR (siblings) and
-legacy sign-offs. The row is found with
+:mod:`app.services.approval_view`, the other rows of the ADR
+(siblings) from :mod:`app.services.record_siblings`; this module adds
+metadata, provenance, freshness and legacy sign-offs. The row is found with
 :func:`app.services.record_lookup.require_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
 policy of the record's namespace: the other rows of an ADR and its
@@ -22,32 +22,22 @@ not see.
 
 Public API: :class:`DetailContext`, :class:`RecordMetadata`,
 :class:`RecordProvenance`, :class:`RecordFreshness`,
-:class:`SiblingInfo`, :class:`RecordDetail`, :func:`get_record_detail`.
+:class:`RecordDetail`, :func:`get_record_detail`.
 """
 
 import datetime
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.catalog_config import PolicyConfig, SourceRegistration
 from app.domain import fields as domain_fields
-from app.domain.approval import (
-    ApprovalStateCode,
-    DecisionEventView,
-    Policy,
-    evaluate,
-)
 from app.domain.issues import Issue
 from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
 from app.domain.visibility import Visibility
 from app.services.approval_summary import ApprovalSummary
-from app.services.approval_view import (
-    ApprovalViewer,
-    build_approval,
-    is_approvable,
-)
+from app.services.approval_view import ApprovalViewer, build_approval
 from app.services.decisions import Reviewer
 from app.services.errata_view import (
     ErrataSummary,
@@ -63,10 +53,10 @@ from app.services.record_relationships import (
     OutboundLinkInfo,
     build_relationships,
 )
+from app.services.record_siblings import SiblingInfo, build_siblings
 from app.services.sources_view import is_stale
 from app.storage.port import (
     CatalogStore,
-    DecisionEvent,
     IntakeKind,
     JsonObject,
     PollStatus,
@@ -81,7 +71,6 @@ __all__ = [
     "RecordFreshness",
     "RecordMetadata",
     "RecordProvenance",
-    "SiblingInfo",
     "get_record_detail",
 ]
 
@@ -194,44 +183,6 @@ class RecordFreshness:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SiblingInfo:
-    """
-    One published or candidate row of the same ADR.
-
-    Rows of one ADR share its namespace and UUID.
-
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
-        :attr:`kind` and :attr:`ref`, the row key).
-    :param kind: Published or candidate.
-    :param source_id: Registration id.
-    :param project: Project path.
-    :param path: File path inside the project.
-    :param ref: Branch/ref of the content.
-    :param digest: Content digest.
-    :param title: Display title.
-    :param decision_date: Displayed decision date.
-    :param decision_date_inferred: Whether the date is only inferred.
-    :param approval_state: Approval state of this sibling's digest.
-    :param approvable: Whether this sibling's content can be decided.
-    """
-
-    namespace: str
-    adr_uuid: uuid.UUID
-    kind: RecordState
-    source_id: str
-    project: str
-    path: str
-    ref: str
-    digest: str
-    title: str
-    decision_date: datetime.date | None
-    decision_date_inferred: bool
-    approval_state: ApprovalStateCode
-    approvable: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDetail:
     """
     Everything the record detail page shows.
@@ -328,53 +279,6 @@ def _freshness(
     )
 
 
-def _siblings(
-    record: StoredRecord,
-    rows: Iterable[StoredRecord],
-    policy: Policy | None,
-    events: Iterable[DecisionEvent],
-) -> tuple[SiblingInfo, ...]:
-    """
-    Build :class:`SiblingInfo` rows, each with its own approval state.
-
-    :param record: The viewed row, which is not its own sibling.
-    :param rows: Every row of the record's ADR.
-    :param policy: The policy of the record's namespace, or ``None``.
-    :param events: The ADR's decisions.
-    :returns: The other rows.
-    """
-    views = [event.as_view() for event in events]
-    return tuple(
-        _sibling(row, policy, views) for row in rows if not row.is_row(record)
-    )
-
-
-def _sibling(
-    sibling: StoredRecord,
-    policy: Policy | None,
-    events: Sequence[DecisionEventView],
-) -> SiblingInfo:
-    """Build one :class:`SiblingInfo` with its approval state."""
-    approvable = is_approvable(sibling)
-    return SiblingInfo(
-        namespace=sibling.namespace,
-        adr_uuid=sibling.adr_uuid,
-        kind=sibling.kind,
-        source_id=sibling.source_id,
-        project=sibling.project,
-        path=sibling.path,
-        ref=sibling.ref,
-        digest=sibling.digest,
-        title=sibling.title,
-        decision_date=sibling.decision_date,
-        decision_date_inferred=sibling.decision_date_inferred,
-        approval_state=evaluate(
-            policy, events, sibling.digest, approvable, draft=sibling.draft
-        ).state,
-        approvable=approvable,
-    )
-
-
 def _legacy_signoff(metadata: JsonObject) -> tuple[str, ...]:
     """
     Read the unverified legacy ``signed-off-by`` values, if any.
@@ -468,7 +372,7 @@ def get_record_detail(
         erratum=erratum_content(record.erratum),
         erratum_for=relationships.erratum_for,
         status=relationships.status,
-        siblings=_siblings(record, siblings, policy, events),
+        siblings=build_siblings(record, siblings, policy, events),
         legacy_signoff_unverified=_legacy_signoff(record.metadata),
         approval=build_approval(
             record=record,
