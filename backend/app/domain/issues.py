@@ -57,6 +57,9 @@ class IssueCode(StrEnum):
     ERRATUM_DUPLICATE_SECTION = "erratum_duplicate_section"
     ERRATUM_TARGETS_ITSELF = "erratum_targets_itself"
     ERRATUM_RELATIONSHIP_IGNORED = "erratum_relationship_ignored"
+    #: ``erratum-for`` names another namespace; the file is treated as
+    #: a decision (errata stay in their namespace).
+    CROSS_NAMESPACE_ERRATUM = "cross_namespace_erratum"
     #: Read-time only: an erratum's ``erratum-for`` resolved to another
     #: erratum (see :mod:`app.services.record_relationships`).
     ERRATUM_TARGET_IS_ERRATUM = "erratum_target_is_erratum"

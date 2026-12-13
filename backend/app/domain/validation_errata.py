@@ -8,18 +8,29 @@ and :func:`not_self` validate ``erratum-for`` (an erratum may not
 correct itself); :func:`erratum_links` drops the decision-only
 relationships; :func:`legacy_erratum` rejects the retired
 ``kind: erratum`` / ``corrects:`` shape and flags the obsolete
-``kind`` field. Every function appends to a caller-owned issue list
-and never raises.
+``kind`` field. These functions append to a caller-owned issue list
+and never raise.
+
+``erratum-for`` is written like any link target (a bare UUID or
+``<namespace>:<uuid>``), but errata stay in their namespace:
+:func:`foreign_namespace` finds an ``erratum-for`` that names another
+namespace, and :func:`cross_namespace_issue` reports it
+(``cross_namespace_erratum``); the caller then treats the file as a
+decision.
 
 Public API: :func:`erratum_header`, :func:`erratum_target`,
-:func:`not_self`, :func:`erratum_links`, :func:`legacy_erratum`.
+:func:`not_self`, :func:`foreign_namespace`,
+:func:`cross_namespace_issue`, :func:`erratum_links`,
+:func:`legacy_erratum`.
 """
 
+import functools
 import uuid
 from collections.abc import Mapping
 
 from app.domain import fields as fv
 from app.domain.errata import ErratumHeader
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error, warning
 from app.domain.values import Links
 
@@ -65,16 +76,19 @@ def erratum_header(
 
 
 def erratum_target(
-    data: Mapping[str, object], issues: list[Issue]
-) -> uuid.UUID | None:
+    data: Mapping[str, object], namespace: str, issues: list[Issue]
+) -> AdrId | None:
     """
-    Validate ``erratum-for``, the UUID of the corrected decision.
+    Validate ``erratum-for``, the decision the erratum corrects.
 
     :param data: Frontmatter fields of an erratum.
+    :param namespace: The erratum's namespace; a bare UUID names a
+        decision in it.
     :param issues: Issue list to append to.
-    :returns: The corrected decision UUID, or ``None``.
+    :returns: The corrected decision, or ``None``.
     """
-    target = fv.parse_single(data, "erratum-for", fv.parse_uuid, issues)
+    parse = functools.partial(fv.parse_link_target, namespace=namespace)
+    target = fv.parse_single(data, "erratum-for", parse, issues)
     if target is None:
         issues.append(
             error(
@@ -88,18 +102,18 @@ def erratum_target(
 
 def not_self(
     adr_uuid: uuid.UUID | None,
-    target: uuid.UUID | None,
+    target: AdrId | None,
     issues: list[Issue],
-) -> uuid.UUID | None:
+) -> AdrId | None:
     """
     Reject an ``erratum-for`` that names the erratum's own ``uuid``.
 
     :param adr_uuid: The erratum's own UUID.
-    :param target: Its validated ``erratum-for``.
+    :param target: Its validated ``erratum-for``, in its own namespace.
     :param issues: Issue list to append to.
     :returns: *target*, or ``None`` when it is the erratum itself.
     """
-    if target is None or target != adr_uuid:
+    if target is None or target.uuid != adr_uuid:
         return target
     issues.append(
         error(
@@ -110,6 +124,45 @@ def not_self(
         )
     )
     return None
+
+
+def foreign_namespace(data: Mapping[str, object], namespace: str) -> str | None:
+    """
+    Find the other namespace an ``erratum-for`` names, if any.
+
+    Reports nothing: a malformed value is reported by
+    :func:`erratum_target`.
+
+    :param data: Frontmatter fields.
+    :param namespace: Namespace of the record.
+    :returns: The target's namespace when ``erratum-for`` is a valid
+        target in another namespace, else ``None``.
+    """
+    if data.get("erratum-for") is None:
+        return None
+    target, _issue = fv.parse_link_target(
+        data["erratum-for"], "erratum-for", namespace
+    )
+    if target is None or target.namespace == namespace:
+        return None
+    return target.namespace
+
+
+def cross_namespace_issue(foreign: str, namespace: str) -> Issue:
+    """
+    Report an ``erratum-for`` that names another namespace.
+
+    :param foreign: The namespace ``erratum-for`` names.
+    :param namespace: The record's own namespace.
+    :returns: The ``cross_namespace_erratum`` error.
+    """
+    return error(
+        IssueCode.CROSS_NAMESPACE_ERRATUM,
+        f"`erratum-for` names namespace `{foreign}`, but an erratum can "
+        f"only correct a decision of its own namespace `{namespace}`; "
+        "the file is treated as a decision. File the erratum in "
+        f"`{foreign}`, or name a decision of `{namespace}`",
+    )
 
 
 def erratum_links(links: Links, issues: list[Issue]) -> Links:

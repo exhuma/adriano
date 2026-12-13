@@ -23,7 +23,10 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   :attr:`ParsedRecord.inferred_date` and flagged by
   :attr:`ParsedRecord.decision_date_inferred`.
 - ``erratum-for`` -- makes the document an erratum of the decision with
-  that UUID (stored as the internal ``corrects`` link). Errata also use
+  that UUID (stored as the internal ``corrects`` link). Errata stay in
+  their namespace: an ``erratum-for`` naming another namespace yields
+  ``cross_namespace_erratum`` and the file is treated as a decision.
+  Errata also use
   ``type`` (required), ``section``, ``reported-by`` and ``date`` (the
   report date, exposed like ``decision-date``), and their body is
   parsed into :attr:`ParsedRecord.erratum` (:mod:`app.domain.errata`).
@@ -31,8 +34,10 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   <section>", else "Erratum: <humanised filename slug>".
 - ``kind`` / ``corrects`` -- the retired erratum shape; rejected with
   ``legacy_erratum_format`` and the file is treated as a decision.
-- ``updates`` / ``obsoletes`` -- lists of UUIDs. Every link target
-  (also ``erratum-for``) is a UUID of the record's own namespace.
+- ``updates`` / ``obsoletes`` -- lists of link targets. A link target
+  (also ``erratum-for``) is a bare UUID of the record's own namespace
+  or ``<namespace>:<uuid>``; a malformed one is ``bad_uuid`` and
+  dropped (:func:`app.domain.fields.parse_link_target`).
 - ``deprecates`` -- legacy alias merged into ``obsoletes`` (warning).
 - ``signed-off-by`` -- legacy, exposed as
   :attr:`ParsedRecord.legacy_signoff` for display as "Legacy sign-off
@@ -104,8 +109,8 @@ class ParsedRecord:
     :param decision_date: Authored ``decision-date`` (``date`` for an
         erratum), if valid.
     :param inferred_date: Date taken from the filename, if any.
-    :param links: Validated outbound links, targets qualified with the
-        record's namespace (empty without a valid UUID).
+    :param links: Validated outbound links; bare targets are qualified
+        with the record's namespace (empty without a valid UUID).
     :param adr_uuid: Authored record UUID, or ``None`` if missing/invalid.
     :param legacy_signoff: Unverified legacy ``signed-off-by`` values.
     :param issues: Validation issues in a stable order.
@@ -294,7 +299,7 @@ def parse_record(raw: bytes, *, filename: str, namespace: str) -> ParsedRecord:
     :param filename: File name or repository path (used for the title
         fallback and the inferred date only).
     :param namespace: Namespace of the registration the file belongs
-        to; link targets resolve into it.
+        to; bare link targets resolve into it.
     :returns: The parsed record with all issues found.
     """
     text, encoding_issue = _decode(raw)
