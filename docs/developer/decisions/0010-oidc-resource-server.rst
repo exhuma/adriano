@@ -5,6 +5,8 @@
    The SPA as a public client, in-memory tokens and bearer-token user
    authentication no longer apply; the backend's OIDC claim validation and
    the role mapping still do.
+   Amended by :doc:`0027-namespaces`: roles grant permissions per
+   namespace.
 :Date: 2026-10-19
 
 Context

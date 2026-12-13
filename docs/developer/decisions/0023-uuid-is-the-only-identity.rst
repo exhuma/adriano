@@ -1,7 +1,10 @@
 0023: The ADR UUID is the only identity
 =======================================
 
-:Status: Accepted (supersedes :doc:`0013-fallback-identity`)
+:Status: Accepted (supersedes :doc:`0013-fallback-identity`);
+   amended by :doc:`0027-namespaces`.
+   The identity is ``(namespace, uuid)``; the rules below apply within
+   one namespace.
 :Date: 2026-11-27
 
 Context

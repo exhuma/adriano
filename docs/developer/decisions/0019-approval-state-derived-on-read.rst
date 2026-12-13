@@ -3,6 +3,8 @@
 
 :Status: Accepted; amended by :doc:`0026-draft-flag`.
    The draft state comes before every other rule, in both places.
+   Amended by :doc:`0027-namespaces`: the policy rules apply per
+   namespace.
 :Date: 2026-10-19
 
 Context

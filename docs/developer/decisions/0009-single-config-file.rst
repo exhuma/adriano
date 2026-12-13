@@ -1,7 +1,9 @@
 0009: One configuration file, read at startup
 =============================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0027-namespaces`.
+   ``approval_policy`` and ``rbac`` became ``approval_policies``,
+   ``access`` and ``namespaces``.
 :Date: 2026-10-19
 
 Context
