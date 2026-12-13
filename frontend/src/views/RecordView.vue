@@ -27,12 +27,14 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { ApiError } from "@/api";
 import { getRecord } from "@/api/records";
-import { isForbidden } from "@/utils/apiErrors";
+import { errorHint, isForbidden } from "@/utils/apiErrors";
 import ApprovalCard from "@/components/ApprovalCard.vue";
 import DiffPanel from "@/components/DiffPanel.vue";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import NotFoundState from "@/components/NotFoundState.vue";
+import SignInButtons from "@/components/SignInButtons.vue";
 import ErrataSection from "@/components/record/ErrataSection.vue";
 import ErratumBody from "@/components/record/ErratumBody.vue";
 import RecordDecisionCard from "@/components/record/RecordDecisionCard.vue";
@@ -46,7 +48,7 @@ import {
   describeRecordLoadError,
   useRecordDetailView,
 } from "@/composables/useRecordDetailView";
-import { useMe } from "@/composables/useMe";
+import { useAuth } from "@/composables/useAuth";
 import { withLoading } from "@/composables/useLoading";
 import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordDetail } from "@/types/records";
@@ -65,11 +67,14 @@ const props = defineProps<{
 
 type LoadState = "loading" | "loaded" | "not-found" | "error";
 
-const { namespaceTitle } = useMe();
+const { namespaceTitle, signedIn } = useAuth();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load this record");
+/** The `hint` of a 404 body ("sign in to see more" for a signed-out
+ *  visitor), shown on the not-found page. */
+const notFoundHint = ref<string | null>(null);
 const detail = ref<RecordDetail | null>(null);
 const snackbarText = ref<string | null>(null);
 const digestChangedBanner = ref(false);
@@ -92,8 +97,19 @@ const {
   obsoletedByLinks,
   updatedByLinks,
   sidebarInboundLinks,
+  comparable,
   showDiff,
 } = useRecordDetailView(detail);
+
+/** A signed-out visitor sees that revisions exist but cannot compare
+ *  them: the diff is for signed-in readers. A signed-in caller who
+ *  cannot compare sees nothing, since signing in would not help. */
+const showSignInToCompare = computed(
+  () =>
+    comparable.value &&
+    detail.value?.diff_available === false &&
+    !signedIn.value,
+);
 
 /** `v-snackbar`'s `v-model` is a boolean; this adapts the single
  *  `snackbarText` message into that shape. */
@@ -133,6 +149,7 @@ async function load(): Promise<void> {
       return;
     }
     if (error instanceof ApiError && error.status === 404) {
+      notFoundHint.value = errorHint(error) ?? null;
       loadState.value = "not-found";
       return;
     }
@@ -207,29 +224,14 @@ async function onDigestChanged(): Promise<void> {
   <section aria-labelledby="record-heading">
     <LoadingState v-if="loadState === 'loading'" text="Loading record…" />
 
-    <div
+    <NotFoundState
       v-else-if="loadState === 'not-found'"
-      class="d-flex flex-column align-center text-center py-12 px-4"
-    >
-      <v-icon
-        icon="mdi-file-question-outline"
-        size="48"
-        color="medium-emphasis"
-        aria-hidden="true"
-      />
-      <h1
-        id="record-heading"
-        class="text-headline-medium font-weight-medium mt-2"
-      >
-        Record not found
-      </h1>
-      <p class="text-body-medium text-medium-emphasis">
-        This record does not exist, or has been removed from the catalog.
-      </p>
-      <v-btn class="mt-4" color="primary" variant="tonal" to="/">
-        Back to search
-      </v-btn>
-    </div>
+      heading="Record not found"
+      heading-id="record-heading"
+      text="This record does not exist, or has been removed from the catalog."
+      icon="mdi-file-question-outline"
+      :hint="notFoundHint"
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
@@ -307,6 +309,19 @@ async function onDigestChanged(): Promise<void> {
             @decided="onDecided"
             @digest-changed="onDigestChanged"
           />
+
+          <v-alert
+            v-if="showSignInToCompare"
+            type="info"
+            variant="tonal"
+            icon="mdi-file-compare"
+            class="mb-4"
+          >
+            Sign in to compare revisions.
+            <template #append>
+              <SignInButtons variant="tonal" />
+            </template>
+          </v-alert>
 
           <DiffPanel
             v-if="showDiff"

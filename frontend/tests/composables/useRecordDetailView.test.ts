@@ -305,3 +305,44 @@ describe("useRecordDetailView chip visibility (R-05) and errata link (R-04)", ()
     expect(view.errataLinkText.value).toBeNull();
   });
 });
+
+describe("useRecordDetailView diff visibility", () => {
+  function withPrevious(diffAvailable: boolean): RecordDetail {
+    const detail = baseDetail();
+    detail.metadata.previous_digest = "sha256-v1:old";
+    detail.diff_available = diffAvailable;
+    return detail;
+  }
+
+  it("shows the diff when there is a revision to compare and the caller may", () => {
+    const { view } = mountView(withPrevious(true));
+
+    expect(view.comparable.value).toBe(true);
+    expect(view.showDiff.value).toBe(true);
+  });
+
+  it("hides the diff, but keeps it comparable, when the caller may not compare", () => {
+    const { view } = mountView(withPrevious(false));
+
+    expect(view.comparable.value).toBe(true);
+    expect(view.showDiff.value).toBe(false);
+  });
+
+  it("hides the diff when there is nothing to compare, whoever asks", () => {
+    const detail = baseDetail();
+    detail.diff_available = true;
+    const { view } = mountView(detail);
+
+    expect(view.comparable.value).toBe(false);
+    expect(view.showDiff.value).toBe(false);
+  });
+
+  it("shows no freshness banner without freshness", () => {
+    const detail = baseDetail();
+    detail.metadata.kind = "published";
+    detail.freshness = null;
+    const { view } = mountView(detail);
+
+    expect(view.freshnessBanner.value).toBeNull();
+  });
+});

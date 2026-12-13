@@ -202,7 +202,11 @@ const showBlockedReason = computed(
       Decision history
     </v-card-title>
     <v-card-text>
-      <DecisionHistoryTable :history="approval.history" :record-kind="recordKind" />
+      <DecisionHistoryTable
+        :history="approval.history"
+        :record-kind="recordKind"
+        :redacted="approval.redacted"
+      />
     </v-card-text>
   </v-card>
 </template>

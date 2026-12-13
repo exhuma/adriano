@@ -103,8 +103,11 @@ export interface RecordDetailView {
    *  `"obsoleted"` (obsoleted takes priority in the banner), since
    *  the banner never mentions it in that case. */
   sidebarInboundLinks: Readonly<Ref<RecordDetail["inbound_links"]>>;
-  /** Whether the Diff card has any other revision to compare
-   *  against; it is hidden otherwise (R-08). */
+  /** Whether the record has any other revision to compare against
+   *  (R-08), whoever may do the comparing. */
+  comparable: Readonly<Ref<boolean>>;
+  /** Whether to show the Diff card: there is a revision to compare
+   *  against and the caller may compare (`diff_available`). */
   showDiff: Readonly<Ref<boolean>>;
 }
 
@@ -245,7 +248,7 @@ export function useRecordDetailView(
     );
   });
 
-  const showDiff = computed(() => {
+  const comparable = computed(() => {
     if (!detail.value) {
       return false;
     }
@@ -261,6 +264,10 @@ export function useRecordDetailView(
     });
   });
 
+  const showDiff = computed(
+    () => comparable.value && detail.value?.diff_available === true,
+  );
+
   return {
     issueCounts,
     issueIndicator,
@@ -275,6 +282,7 @@ export function useRecordDetailView(
     obsoletedByLinks,
     updatedByLinks,
     sidebarInboundLinks,
+    comparable,
     showDiff,
   };
 }

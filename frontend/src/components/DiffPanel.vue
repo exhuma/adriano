@@ -19,6 +19,7 @@ import type {
   RecordDiffOut,
 } from "@/types/approval";
 import type { SiblingOut } from "@/types/records";
+import { errorDetail } from "@/utils/apiErrors";
 import { classifyDiffLines } from "@/utils/diff";
 import { formatDateTime } from "@/utils/dates";
 import { shortDigest } from "@/utils/digest";
@@ -102,6 +103,19 @@ const summaryText = computed(() => {
     `${removed} line${removed === 1 ? "" : "s"} removed`;
 });
 
+/** The server's own `detail` for a refusal (401 "sign in to compare",
+ *  403), else a generic sentence. */
+function diffErrorText(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "The diff could not be loaded. Check your connection and try again.";
+  }
+  const refused = error.status === 401 || error.status === 403;
+  return (
+    (refused ? errorDetail(error) : undefined) ??
+    `The diff could not be loaded (status ${error.status}).`
+  );
+}
+
 async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
@@ -113,10 +127,7 @@ async function load(): Promise<void> {
     });
     loadState.value = "loaded";
   } catch (error) {
-    errorText.value =
-      error instanceof ApiError
-        ? `The diff could not be loaded (status ${error.status}).`
-        : "The diff could not be loaded. Check your connection and try again.";
+    errorText.value = diffErrorText(error);
     loadState.value = "error";
   }
 }

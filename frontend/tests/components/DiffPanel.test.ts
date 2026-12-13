@@ -7,6 +7,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/api";
 import vuetify from "@/plugins/vuetify";
 import DiffPanel from "@/components/DiffPanel.vue";
 import type { RecordDiffOut } from "@/types/approval";
@@ -114,5 +115,31 @@ describe("DiffPanel", () => {
     expect(wrapper.find(".diff-line--added").text()).toContain("+new line");
     expect(wrapper.find(".diff-line--removed").text()).toContain("-old line");
     expect(wrapper.find(".diff-line--hunk").exists()).toBe(true);
+  });
+
+  it("shows the server's reason when the diff is refused", async () => {
+    getRecordDiff.mockRejectedValue(
+      new ApiError(401, { detail: "sign in to compare revisions" }),
+    );
+    const wrapper = mount(DiffPanel, {
+      props: baseProps,
+      global: { plugins: [vuetify] },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("sign in to compare revisions");
+    expect(wrapper.text()).not.toContain("status 401");
+  });
+
+  it("falls back to the status for other failures", async () => {
+    getRecordDiff.mockRejectedValue(new ApiError(500, { detail: "boom" }));
+    const wrapper = mount(DiffPanel, {
+      props: baseProps,
+      global: { plugins: [vuetify] },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("(status 500)");
+    expect(wrapper.text()).not.toContain("boom");
   });
 });
