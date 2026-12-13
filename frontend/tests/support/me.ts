@@ -25,3 +25,28 @@ export function meWith(...ids: string[]): MeOut {
     })),
   };
 }
+
+/**
+ * A caller who reads *readable* in full and sees *publicOnly* at the
+ * published level only (public namespaces without a grant).
+ *
+ * :param readable: Ids of the namespaces the caller may read.
+ * :param publicOnly: Ids of public namespaces they hold no grant on.
+ * :returns: The `/me` answer of that caller.
+ */
+export function meWithPublic(readable: string[], publicOnly: string[]): MeOut {
+  const me = meWith(...readable);
+  return {
+    ...me,
+    namespaces: [
+      ...me.namespaces,
+      ...publicOnly.map((id) => ({
+        id,
+        title: id === "platform" ? "Platform engineering" : "Payments",
+        public: true,
+        permissions: [],
+        reviewer: { eligible: false, reason: "n/a" },
+      })),
+    ],
+  };
+}

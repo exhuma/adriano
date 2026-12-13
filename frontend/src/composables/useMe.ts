@@ -115,12 +115,33 @@ export function useMe() {
     );
   }
 
-  /** The namespaces the caller can read, in the order `/me` lists
-   *  them: the ones whose records and entries they can see. */
+  /** The namespaces the caller can read in full, in the order `/me`
+   *  lists them: the ones whose candidates, Not indexed entries and
+   *  reviewers they can see. */
   function readableNamespaces(): { id: string; title: string }[] {
     return (me.value?.namespaces ?? [])
       .filter((ns) => ns.permissions.includes("read"))
       .map(({ id, title }) => ({ id, title }));
+  }
+
+  /**
+   * The namespaces the caller can see at all: the ones they can read
+   * and the public ones, in the order `/me` lists them. A public
+   * namespace the caller cannot read (`publicOnly`) shows its
+   * published records only.
+   */
+  function visibleNamespaces(): {
+    id: string;
+    title: string;
+    publicOnly: boolean;
+  }[] {
+    return (me.value?.namespaces ?? [])
+      .filter((ns) => ns.public || ns.permissions.includes("read"))
+      .map(({ id, title, public: isPublic, permissions }) => ({
+        id,
+        title,
+        publicOnly: isPublic && !permissions.includes("read"),
+      }));
   }
 
   /** Title of a namespace `/me` lists (a grant or public), else its id. */
@@ -138,6 +159,7 @@ export function useMe() {
     can,
     canAnywhere,
     readableNamespaces,
+    visibleNamespaces,
     namespaceTitle,
   };
 }
