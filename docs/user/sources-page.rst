@@ -6,10 +6,13 @@ from, and whether the last read worked.
 It is meant for operators.
 Use it when a decision is missing or looks out of date.
 
-Everybody who is signed in can open the page.
-Only operators see the controls to refresh a source and the
-technical details of a problem.
-Other users see a note saying so, below the table.
+The page lists the sources of the namespaces you may read or
+operate.
+Only operators of a namespace see the controls to refresh its sources
+and the technical details of a problem in them.
+For the other sources, a failed, partial or disabled source shows
+"Problem details are shown to operators of this namespace." in place
+of the details.
 
 Open the page
 -------------
@@ -19,6 +22,9 @@ Each row is one source.
 
 Registration
    The name of the source.
+
+Namespace
+   The namespace whose decisions the source supplies.
 
 Type
    What kind of source it is.
@@ -85,13 +91,15 @@ Reading happens on its own, but you can ask for it now.
 
 Sources that only receive pushed files show **Not pollable**
 instead of the button.
+Readers of a namespace who do not operate it see no button at all.
+**Poll all** reads the sources of the namespaces you operate.
 
 When something is wrong
 -----------------------
 
-Operators see a message under the row with a headline such as
-"Couldn't reach the source", the technical details, and a hint for
-what to do next.
+Operators of the source's namespace see a message under the row with
+a headline such as "Couldn't reach the source", the technical
+details, and a hint for what to do next.
 Typical hints are to check the connection, the credentials or the
 path, and then to poll again.
 Problems with the setup itself, such as a missing access token, need

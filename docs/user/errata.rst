@@ -23,6 +23,8 @@ An erratum contains:
 An erratum never changes the decision itself, nor the decision's
 status or history.
 It sits beside the decision, with a status of its own.
+It always belongs to the namespace of the decision it corrects: an
+erratum cannot correct a decision in another namespace.
 
 .. figure:: /_static/screenshots/erratum-section-on-decision.png
    :alt: An erratum entry with labelled blocks for the original text,

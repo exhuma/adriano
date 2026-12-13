@@ -17,11 +17,25 @@ taken with dev sign-in; mention this when a guide is about real
 OIDC sign-in.
 
 Older UI, recapture later:
-the search images (``search-*.png`` and ``mobile-search.png``) show
-the filter bar without the **Drafts** select.
-Every other kept image matches the current frontend
-(checked against the app bar, record sidebar, decision dialogs and
-the Sources problem sub-row in ``frontend/src``).
+these images predate namespaces and no longer match the UI.
+
+- The record pages (``record-*.png``, ``review-*.png``,
+  ``erratum-*.png``, ``mobile-record-with-errata.png`` and
+  ``theme-dark-record.png``) show no namespace chip in the header and
+  list links without placeholders.
+- The search images (``search-*.png`` and ``mobile-search.png``) show
+  the filter bar without the **Drafts** select and without the
+  **Namespace** filter.
+- The Sources images (``sources-*.png``) show the table without the
+  **Namespace** column.
+- No kept image shows the **Not indexed** list; one captured now shows
+  the namespace before each entry's source and a **Namespace** filter.
+- The dev sign-in dialog (listed under "Missing screens") has a new
+  roles hint that mentions ``access`` and ``namespaces[].access``.
+
+Every other kept image matches the current frontend (checked against
+the app bar, decision dialogs and the sign-in screen in
+``frontend/src``).
 
 Sign-in
 -------
