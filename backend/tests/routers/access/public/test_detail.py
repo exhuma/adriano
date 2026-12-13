@@ -29,7 +29,7 @@ from tests.routers.access.public.support import (
 )
 from tests.routers.access.support import A_PUB, A
 from tests.routers.approval.support import as_user
-from tests.routers.conftest import adr, record_path, seed
+from tests.routers.conftest import adr, erratum, record_path, seed
 from tests.storage.conftest import new_decision
 
 P_ERRATUM = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000e1")
@@ -65,20 +65,6 @@ def _detail(client: TestClient, adr_uuid: uuid.UUID) -> dict[str, Any]:
     return response.json()
 
 
-def _erratum(adr_uuid: uuid.UUID, title: str) -> bytes:
-    """
-    Render an erratum of P's published record.
-
-    :param adr_uuid: The erratum's UUID.
-    :param title: Its title.
-    :returns: The document bytes.
-    """
-    return (
-        f"---\nuuid: {adr_uuid}\ntitle: {title}\nerratum-for: {P_PUB}\n"
-        "type: editorial\n---\n## Corrected text\n\nFixed.\n"
-    ).encode()
-
-
 @pytest.fixture
 def with_errata(
     anonymous: TestClient, provider: PostgresStoreProvider
@@ -95,7 +81,7 @@ def with_errata(
             store,
             source_id="opensrc",
             path="doc/decisions/errata/2024-01-02-e.md",
-            content=_erratum(P_ERRATUM, "Published erratum"),
+            content=erratum(P_ERRATUM, P_PUB, title="Published erratum"),
         )
         published = store.get_published(
             AdrId(P, P_ERRATUM), visibility=Visibility.internal([P])
@@ -108,7 +94,9 @@ def with_errata(
             path="doc/decisions/errata/2024-01-03-e.md",
             ref="feature",
             kind=RecordState.CANDIDATE,
-            content=_erratum(P_PROPOSED_ERRATUM, f"{P_HIDDEN} erratum"),
+            content=erratum(
+                P_PROPOSED_ERRATUM, P_PUB, title=f"{P_HIDDEN} erratum"
+            ),
         )
     return anonymous
 

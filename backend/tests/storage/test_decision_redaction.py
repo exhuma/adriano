@@ -19,14 +19,17 @@ from typing import Any
 
 import pytest
 
-from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.storage.port import CatalogStore, DecisionEvent, NewDecision
+from app.storage.port import DecisionEvent
 from app.storage.postgres import convert
 from app.storage.postgres.events import DECISION, PUBLIC_COLUMNS
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import (
+    DecisionOverrides,
+    new_decision,
+    put_record,
+)
 
 SECOND = "second"
 PUBLIC_ADR = AdrId(SECOND, uuid.UUID("7ed0c7ed-0000-4000-8000-000000000001"))
@@ -37,34 +40,18 @@ CANARY = "REVIEWER-CANARY"
 PUBLISHED_ONLY = Visibility(published=frozenset({SECOND}))
 MIXED = Visibility(full=frozenset({"test"}), published=frozenset({SECOND}))
 
+#: A canary in every column that is redacted, under policy version 2.
+CANARIED = DecisionOverrides(
+    actor_issuer=f"https://{CANARY}.example.com",
+    actor_subject=f"{CANARY}-subject",
+    actor_display=f"{CANARY} display",
+    actor_email=f"{CANARY}@example.com",
+    comment=f"{CANARY} comment",
+    policy_version=2,
+    provenance={"ref": f"{CANARY}-ref"},
+)
+
 pytestmark = pytest.mark.usefixtures("second_namespace")
-
-
-def _decide(store: CatalogStore, adr: AdrId, digest: str) -> DecisionEvent:
-    """
-    Accept a digest, with a canary in every column that is redacted.
-
-    :param store: Store of the unit of work.
-    :param adr: Decided ADR.
-    :param digest: Decided digest.
-    :returns: The stored event.
-    """
-    return store.append_decision(
-        NewDecision(
-            namespace=adr.namespace,
-            adr_uuid=adr.uuid,
-            digest=digest,
-            action=DecisionAction.ACCEPTED,
-            actor_issuer=f"https://{CANARY}.example.com",
-            actor_subject=f"{CANARY}-subject",
-            actor_display=f"{CANARY} display",
-            actor_email=f"{CANARY}@example.com",
-            comment=f"{CANARY} comment",
-            policy_id="global",
-            policy_version=2,
-            provenance={"ref": f"{CANARY}-ref"},
-        )
-    )
 
 
 @pytest.fixture
@@ -92,7 +79,7 @@ def decided(provider: PostgresStoreProvider) -> PostgresStoreProvider:
                 store.upsert_published(write)
             else:
                 store.upsert_candidate(write)
-            _decide(store, adr, write.digest)
+            store.append_decision(new_decision(adr, write.digest, **CANARIED))
     return provider
 
 

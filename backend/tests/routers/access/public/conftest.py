@@ -12,15 +12,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.storage.port import (
-    CatalogStore,
-    NewDecision,
-    PollStatus,
-    RecordState,
-)
+from app.storage.port import CatalogStore, PollStatus, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.public.support import (
     OPEN_NAMESPACE,
@@ -41,6 +35,7 @@ from tests.routers.access.public.support import (
 from tests.routers.access.support import ACCESS, GRANTS, not_indexed_entry
 from tests.routers.approval.support import as_user, catalog_yaml
 from tests.routers.conftest import adr, seed
+from tests.storage.conftest import new_decision
 
 
 @pytest.fixture
@@ -77,17 +72,14 @@ def _accept_published(store: CatalogStore) -> None:
     )
     assert published is not None
     store.append_decision(
-        NewDecision(
-            namespace=P,
-            adr_uuid=P_PUB,
-            digest=published.digest,
-            action=DecisionAction.ACCEPTED,
+        new_decision(
+            published.id,
+            published.digest,
             actor_issuer=P_ACTOR_ISSUER,
             actor_subject=P_ACTOR_SUBJECT,
             actor_display=P_ACTOR_DISPLAY,
             actor_email=P_ACTOR_EMAIL,
             comment=P_COMMENT,
-            policy_id="global",
             policy_version=3,
             provenance={"kind": "published", "ref": P_PROVENANCE},
         )
