@@ -18,6 +18,7 @@ import datetime
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -141,6 +142,43 @@ def provider(clean_engine: Engine) -> PostgresStoreProvider:
     :returns: The provider.
     """
     return PostgresStoreProvider(clean_engine)
+
+
+def record_path(
+    adr_uuid: uuid.UUID | str,
+    ref: str | None = None,
+    namespace: str = "test",
+) -> str:
+    """
+    Build the API path of a record, or of one of its candidates.
+
+    :param adr_uuid: The ADR's UUID.
+    :param ref: Candidate ref; default: the published record.
+    :param namespace: Namespace of the record.
+    :returns: The path (without the ``/api/v1`` prefix of the app).
+    """
+    tail = "" if ref is None else f"/candidates/{ref}"
+    return f"/api/v1/ns/{namespace}/records/{adr_uuid}{tail}"
+
+
+def get_detail(
+    client: TestClient,
+    adr_uuid: uuid.UUID | str,
+    ref: str | None = None,
+    namespace: str = "test",
+) -> Any:
+    """
+    Read a record's detail page (a candidate when *ref* is given).
+
+    :param client: Test client.
+    :param adr_uuid: The ADR's UUID.
+    :param ref: Candidate ref.
+    :param namespace: Namespace of the record.
+    :returns: The JSON body.
+    """
+    response = client.get(record_path(adr_uuid, ref, namespace))
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 def seed(

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from app.catalog_config import CatalogConfig, load_catalog_config
+from app.catalog_config import CatalogConfig
 from app.domain.approval import PolicyStatus
 from app.domain.issues import Severity
-from app.sources.registry import default_registry
+from tests.config_helpers import load
 
 BOARD = "{id: board, version: 2, reviewers: {roles: [adr-reviewer]}}"
 OPEN = "{id: open, version: 1, required: false}"
@@ -20,19 +20,6 @@ sources:
     root: ./root
     published_ref: local
 """
-
-
-def load(tmp_path: Path, text: str) -> CatalogConfig:
-    """
-    Write and load a configuration file.
-
-    :param tmp_path: Temporary directory.
-    :param text: YAML text.
-    :returns: The configuration.
-    """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(text, encoding="utf-8")
-    return load_catalog_config(path, env={}, registry=default_registry())
 
 
 def problems(config: CatalogConfig, severity: Severity) -> dict[str, str]:

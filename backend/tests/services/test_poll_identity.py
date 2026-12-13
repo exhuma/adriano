@@ -8,14 +8,14 @@ its own :class:`~tests.fakes.FakeSource`.
 import uuid
 from pathlib import Path
 
-from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode
 from app.services.polling import PollingService
-from app.storage.port import IntakeKind, NewDecision, PollStatus, StoredRecord
+from app.storage.port import IntakeKind, PollStatus, StoredRecord
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
+from tests.storage.conftest import new_decision
 
 X = uuid.UUID("5e1f0000-0000-4000-8000-000000000001")
 XID = AdrId("test", X)
@@ -62,21 +62,7 @@ def accept(provider: PostgresStoreProvider, digest: str) -> None:
     :param digest: The decided digest.
     """
     with provider.unit_of_work() as store:
-        store.append_decision(
-            NewDecision(
-                namespace="test",
-                adr_uuid=X,
-                digest=digest,
-                action=DecisionAction.ACCEPTED,
-                actor_issuer="iss",
-                actor_subject="sub",
-                actor_display=None,
-                actor_email=None,
-                comment=None,
-                policy_id="global",
-                policy_version=1,
-            )
-        )
+        store.append_decision(new_decision(XID, digest))
 
 
 def queued(provider: PostgresStoreProvider) -> dict[tuple[str, str], object]:

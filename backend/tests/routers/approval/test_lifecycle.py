@@ -23,6 +23,7 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
+from tests.routers.conftest import get_detail, record_path
 
 ADR = uuid.UUID("5d2a7c61-0c4e-4f43-9a61-3c1d1f1e0a01")
 #: Ref of the pushed candidates (the :func:`candidate` default).
@@ -61,21 +62,11 @@ def _published_id(client: TestClient) -> str:
     return items[0]["adr_uuid"]
 
 
-def _detail(
-    client: TestClient, record_id: str, ref: str | None = None
-) -> dict[str, object]:
-    """Read a record detail (a candidate when *ref* is given)."""
-    tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/ns/test/records/{record_id}{tail}")
-    assert response.status_code == 200
-    return response.json()
-
-
 def _approval(
     client: TestClient, record_id: str, ref: str | None = None
 ) -> dict[str, object]:
     """Read the approval block of a record."""
-    approval = _detail(client, record_id, ref)["approval"]
+    approval = get_detail(client, record_id, ref)["approval"]
     assert isinstance(approval, dict)
     return approval
 
@@ -113,7 +104,7 @@ def test_identical_content_is_accepted_when_published(
 
     _poll(client, router_settings)
     published_id = _published_id(client)
-    detail = _detail(client, published_id)
+    detail = get_detail(client, published_id)
     approval = _approval(client, published_id)
 
     metadata = detail["metadata"]
@@ -128,7 +119,7 @@ def test_identical_content_is_accepted_when_published(
     assert approval["divergence"] is None
     candidate_state = _approval(client, accepted["adr_uuid"], REF)["state"]
     assert candidate_state == "accepted"
-    diff = client.get(f"/api/v1/ns/test/records/{published_id}/diff").json()
+    diff = client.get(f"{record_path(published_id)}/diff").json()
     assert diff["base"] is None
     assert diff["reason"] == "no_prior_revision"
 
@@ -147,7 +138,7 @@ def test_edited_content_needs_new_approval_and_diffs(
 
     _poll(client, router_settings)
     approval = _approval(client, published_id)
-    diff = client.get(f"/api/v1/ns/test/records/{published_id}/diff")
+    diff = client.get(f"{record_path(published_id)}/diff")
 
     assert approval["state"] == "changed_since_acceptance"
     assert approval["needs_approval"] is True
@@ -185,7 +176,7 @@ def test_diff_refuses_unrelated_digests(
 ) -> None:
     """Ensure the diff endpoint is not an arbitrary snapshot reader."""
     other = push(client, candidate(uuid.uuid4(), ref="feature/b")).json()
-    url = f"/api/v1/ns/test/records/{accepted['adr_uuid']}/diff"
+    url = f"{record_path(accepted['adr_uuid'])}/diff"
 
     unrelated = client.get(url, params={"from": other["digest"]})
     unknown = client.get(url, params={"to": "sha256-v1:" + "0" * 64})
@@ -202,11 +193,9 @@ def test_candidate_diff_uses_previous_revision(client: TestClient) -> None:
         client, candidate(ADR, content=adr_text(ADR, body="Second."))
     ).json()
 
-    diff = client.get(
-        f"/api/v1/ns/test/records/{first['adr_uuid']}/diff"
-    ).json()
+    diff = client.get(f"{record_path(first['adr_uuid'])}/diff").json()
     same = client.get(
-        f"/api/v1/ns/test/records/{first['adr_uuid']}/diff",
+        f"{record_path(first['adr_uuid'])}/diff",
         params={"from": second["digest"], "to": second["digest"]},
     ).json()
 

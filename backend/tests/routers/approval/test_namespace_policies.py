@@ -26,7 +26,8 @@ from tests.routers.approval.support import (
     catalog_yaml,
     push,
 )
-from tests.routers.approval.test_namespaces import REMOTE, REMOTE_TOKEN
+from tests.routers.approval.test_namespaces import REMOTE_TOKEN
+from tests.routers.conftest import record_path
 
 ADR = uuid.UUID("0b0c2f4e-4444-4a4a-9a9a-000000000001")
 
@@ -65,18 +66,7 @@ def catalog_file(
     """
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
     entry, reference = SECOND[getattr(request, "param", "board")]
-    second = "  - id: second\n    title: Second\n"
-    if reference is not None:
-        second += f"    approval_policy: {reference}\n"
-    text = catalog_yaml(root, POLICY + entry).replace(
-        "    approval_policy: global\n",
-        "    approval_policy: global\n" + second,
-        1,
-    )
-    text = text.replace(
-        "\napproval_policies:",
-        REMOTE.format(root=root) + "\napproval_policies:",
-    )
+    text = catalog_yaml(root, POLICY + entry, second=reference or "")
     path = tmp_path / "catalog.yaml"
     path.write_text(text, encoding="utf-8")
     return path
@@ -107,7 +97,7 @@ def _decide(client: TestClient, namespace: str) -> Response:
     :returns: The response.
     """
     return client.post(
-        f"/api/v1/ns/{namespace}/records/{ADR}/decisions",
+        f"{record_path(ADR, namespace=namespace)}/decisions",
         json={"action": "accepted"},
     )
 
@@ -120,7 +110,7 @@ def _approval(client: TestClient, namespace: str) -> Any:
     :param namespace: Namespace.
     :returns: The approval block.
     """
-    response = client.get(f"/api/v1/ns/{namespace}/records/{ADR}")
+    response = client.get(record_path(ADR, namespace=namespace))
     assert response.status_code == 200, response.text
     return response.json()["approval"]
 

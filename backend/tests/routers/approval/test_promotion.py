@@ -26,6 +26,7 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
+from tests.routers.conftest import get_detail
 
 ADR = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b01")
 LINKER = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b02")
@@ -51,16 +52,6 @@ def _published(client: TestClient) -> list[str]:
     response = client.get("/api/v1/records", params={"state": "published"})
     items = sorted(response.json()["items"], key=lambda item: item["path"])
     return [item["adr_uuid"] for item in items]
-
-
-def _detail(
-    client: TestClient, record_id: str, ref: str | None = None
-) -> dict[str, Any]:
-    """Read a record detail (a candidate when *ref* is given)."""
-    tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/ns/test/records/{record_id}{tail}")
-    assert response.status_code == 200
-    return response.json()
 
 
 def _codes(detail: dict[str, Any]) -> list[str]:
@@ -97,8 +88,8 @@ def test_promoted_record_has_no_duplicate_uuid(
     client: TestClient, promoted: dict[str, str]
 ) -> None:
     """Ensure the published row is not a duplicate of its own candidate."""
-    published = _detail(client, promoted["published"])
-    candidate_detail = _detail(client, promoted["candidate"], REF)
+    published = get_detail(client, promoted["published"])
+    candidate_detail = get_detail(client, promoted["candidate"], REF)
 
     assert "duplicate_uuid" not in _codes(published)
     assert "duplicate_uuid" not in _codes(candidate_detail)
@@ -131,8 +122,8 @@ def test_competing_candidate_is_not_a_duplicate(
     ).json()
     as_user(client)
 
-    published = _detail(client, promoted["published"])
-    competing = _detail(client, other["adr_uuid"], "feature/other")
+    published = get_detail(client, promoted["published"])
+    competing = get_detail(client, other["adr_uuid"], "feature/other")
 
     assert "duplicate_uuid" not in _codes(published)
     assert "duplicate_uuid" not in _codes(competing)
@@ -159,7 +150,7 @@ def test_divergent_published_content_stays_decidable(
     (published_id,) = _published(client)
     as_user(client)
 
-    detail = _detail(client, published_id)
+    detail = get_detail(client, published_id)
 
     assert "duplicate_uuid" not in _codes(detail)
     approval = detail["approval"]
@@ -182,7 +173,7 @@ def test_link_to_promoted_record_resolves_once(
     )
     _write(root, linker, "doc/decisions/2024-04-01-replace.md")
     _poll(client, router_settings)
-    published = _detail(client, promoted["published"])
+    published = get_detail(client, promoted["published"])
 
     inbound = published["inbound_links"]
 
@@ -206,7 +197,7 @@ def test_second_file_with_an_indexed_uuid_is_not_indexed(
     with provider.unit_of_work() as store:
         [entry] = store.list_not_indexed()
 
-    detail = _detail(client, held)
+    detail = get_detail(client, held)
     assert detail["provenance"]["path"] == FILE
     assert "duplicate_uuid" not in _codes(detail)
     assert entry.key.path == "doc/decisions/2024-03-02-copy.md"

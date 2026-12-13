@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, text
 
-from app.catalog_config import CatalogConfig, load_catalog_config
+from app.catalog_config import CatalogConfig
 from app.errors import NotFoundError
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import ChangeTokenEntry, PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
 
 A = "doc/decisions/2024-01-01-a.md"
@@ -32,7 +33,10 @@ def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
 
 
 def make_config(
-    tmp_path: Path, worlds: dict[str, FakeSource], ids: list[str]
+    tmp_path: Path,
+    worlds: dict[str, FakeSource],
+    ids: list[str],
+    namespaces: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a configuration with one fake registration per id.
@@ -42,21 +46,24 @@ def make_config(
     :param tmp_path: Temporary directory.
     :param worlds: Fake sources by registration id.
     :param ids: Registration ids in configuration order.
+    :param namespaces: Namespace by registration id; default ``test``.
     :returns: The configuration.
     """
+    of = {i: (namespaces or {}).get(i, "test") for i in ids}
+    names = dict.fromkeys(["test", *of.values()])
+    declared = ", ".join(f"{{id: {n}, title: {n.title()}}}" for n in names)
     entries = "".join(
-        f"  - {{id: {i}, namespace: test, type: fake, world: {i}, "
+        f"  - {{id: {i}, namespace: {of[i]}, type: fake, world: {i}, "
         f"published_ref: main}}\n"
         for i in ids
     )
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        f"namespaces: [{{id: test, title: Test}}]\nsources:\n{entries}",
-        encoding="utf-8",
-    )
     registry = default_registry()
     registry.register("fake", FakeSourceType(worlds))
-    return load_catalog_config(path, env={}, registry=registry)
+    return load(
+        tmp_path,
+        f"namespaces: [{declared}]\nsources:\n{entries}",
+        reg=registry,
+    )
 
 
 @pytest.fixture

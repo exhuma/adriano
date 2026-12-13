@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, record_path, seed
 
 DECISION = uuid.UUID("5b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 FIRST = uuid.UUID("6b0c2f4e-1a2b-4c3d-8e9f-001122334455")
@@ -123,7 +123,7 @@ def test_search_with_a_self_targeting_erratum_with_updates(
     response = client.get(
         "/api/v1/records", params={"record_type": record_type}
     )
-    detail = client.get(f"/api/v1/ns/test/records/{erratum_id}")
+    detail = client.get(record_path(erratum_id))
 
     assert response.status_code == 200
     assert str(erratum_id) in {
@@ -159,8 +159,8 @@ def test_erratum_of_an_erratum(
             content=erratum(SECOND, FIRST, title="Erratum of an erratum"),
         )
 
-    first = client.get(f"/api/v1/ns/test/records/{first_id}").json()
-    second = client.get(f"/api/v1/ns/test/records/{second_id}").json()
+    first = get_detail(client, first_id)
+    second = get_detail(client, second_id)
     search = client.get("/api/v1/records", params={"record_type": "erratum"})
 
     assert first["errata"] == []

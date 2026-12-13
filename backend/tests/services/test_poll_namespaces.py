@@ -9,46 +9,16 @@ and a duplicate is only a duplicate within one namespace.
 import uuid
 from pathlib import Path
 
-from app.catalog_config import CatalogConfig, load_catalog_config
 from app.domain.identity import AdrId
-from app.services.polling import PollingService
-from app.sources.registry import default_registry
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.fakes import FakeSource, FakeSourceType
-from tests.services.test_polling import adr, service
+from tests.fakes import FakeSource
+from tests.services.test_polling import adr, make_config, service
 
 X = uuid.UUID("5e1f0000-0000-4000-8000-000000000002")
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/2024-01-02-b.md"
-
-
-def build(
-    tmp_path: Path,
-    provider: PostgresStoreProvider,
-    worlds: dict[str, FakeSource],
-) -> PollingService:
-    """
-    Configure ``one`` in namespace ``test`` and ``two`` in ``second``.
-
-    :param tmp_path: Temporary directory.
-    :param provider: Store provider.
-    :param worlds: Fake sources of ``one`` and ``two``.
-    :returns: The polling service.
-    """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        "namespaces: [{id: test, title: Test}, {id: second, title: Two}]\n"
-        "sources:\n"
-        "  - {id: one, namespace: test, type: fake, world: one, "
-        "published_ref: main}\n"
-        "  - {id: two, namespace: second, type: fake, world: two, "
-        "published_ref: main}\n",
-        encoding="utf-8",
-    )
-    registry = default_registry()
-    registry.register("fake", FakeSourceType(worlds))
-    config: CatalogConfig = load_catalog_config(path, env={}, registry=registry)
-    return service(provider, config)
+#: Registration ``one`` is in ``test``, ``two`` in ``second``.
+NAMESPACES = {"one": "test", "two": "second"}
 
 
 async def test_same_uuid_in_two_namespaces_is_held_twice(
@@ -58,7 +28,10 @@ async def test_same_uuid_in_two_namespaces_is_held_twice(
     one, two = FakeSource(), FakeSource()
     one.put("platform", A, adr("Here", X), "t1")
     two.put("platform", A, adr("There", X), "t1")
-    polling = build(tmp_path, provider, {"one": one, "two": two})
+    config = make_config(
+        tmp_path, {"one": one, "two": two}, ["one", "two"], NAMESPACES
+    )
+    polling = service(provider, config)
 
     outcomes = await polling.poll_all()
 
@@ -80,7 +53,10 @@ async def test_duplicate_is_queued_only_within_its_namespace(
     one.put("platform", A, adr("Here", X), "t1")
     two.put("platform", A, adr("There", X), "t1")
     two.put("platform", B, adr("Copy", X), "t1")
-    polling = build(tmp_path, provider, {"one": one, "two": two})
+    config = make_config(
+        tmp_path, {"one": one, "two": two}, ["one", "two"], NAMESPACES
+    )
+    polling = service(provider, config)
 
     await polling.poll_all()
 

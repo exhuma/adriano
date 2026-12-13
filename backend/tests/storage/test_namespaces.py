@@ -10,57 +10,29 @@ list and the published-rows lock are all per namespace.
 
 import dataclasses
 import uuid
-from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from app.database import _make_engine_url
-from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
 from app.domain.values import Links, RecordKind
 from app.storage.port import (
     MAX_PAGE_SIZE,
     IntakeKind,
-    NewDecision,
     NotIndexedFilters,
     NotIndexedKey,
     NotIndexedWrite,
-    RecordWrite,
     SearchFilters,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import database_url_for_tests, put_record
+from tests.storage.conftest import accepted_decision, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
 HERE, THERE = AdrId("test", U1), AdrId("second", U1)
 
 pytestmark = pytest.mark.usefixtures("second_namespace")
-
-
-def _accept(write: RecordWrite) -> NewDecision:
-    """
-    Build an acceptance of a write's digest in its namespace.
-
-    :param write: The record write.
-    :returns: The decision.
-    """
-    return NewDecision(
-        namespace=write.namespace,
-        adr_uuid=write.adr_uuid,
-        digest=write.digest,
-        action=DecisionAction.ACCEPTED,
-        actor_issuer="iss",
-        actor_subject="sub",
-        actor_display=None,
-        actor_email=None,
-        comment=None,
-        policy_id="global",
-        policy_version=1,
-    )
 
 
 def _not_indexed(source_id: str, namespace: str) -> NotIndexedWrite:
@@ -119,8 +91,8 @@ def test_same_digest_is_decided_once_per_namespace(
         there = dataclasses.replace(
             here, source_id="remote", namespace="second"
         )
-        store.append_decision(_accept(here))
-        store.append_decision(_accept(there))
+        store.append_decision(accepted_decision(here))
+        store.append_decision(accepted_decision(there))
         events = store.list_decisions(THERE)
         both = store.list_decisions_for([HERE, THERE])
     assert here.digest == there.digest
@@ -233,22 +205,6 @@ def test_not_indexed_entry_must_match_its_registration(
     """Ensure an entry cannot claim another namespace than its source."""
     with pytest.raises(IntegrityError), provider.unit_of_work() as store:
         store.put_not_indexed(_not_indexed("central", "second"))
-
-
-@pytest.fixture
-def impatient(engine: Engine) -> Iterator[PostgresStoreProvider]:
-    """
-    Build a second provider whose lock waits time out after 200 ms.
-
-    :param engine: Clean engine (ensures the schema exists).
-    :returns: A provider on a separate engine.
-    """
-    other = create_engine(
-        _make_engine_url(database_url_for_tests()),
-        connect_args={"options": "-c lock_timeout=200"},
-    )
-    yield PostgresStoreProvider(other)
-    other.dispose()
 
 
 def test_published_lock_is_per_namespace(

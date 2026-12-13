@@ -26,7 +26,7 @@ from tests.routers.approval.support import (
     candidate,
     push,
 )
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, seed
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -130,7 +130,7 @@ def test_the_holders_own_project_may_push_any_ref_and_path(
 
     assert response.status_code == 201
     assert _entries(client) == []
-    detail = client.get(f"/api/v1/ns/test/records/{ADR}").json()
+    detail = get_detail(client, ADR)
     assert detail["metadata"]["kind"] == "published"
     assert [s["ref"] for s in detail["siblings"]] == [REF]
 
@@ -290,7 +290,7 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
     _poll(client, router_settings)
 
     assert _entries(client, origin="push") == []
-    record = client.get(f"/api/v1/ns/test/records/{ADR}").json()
+    record = get_detail(client, ADR)
     assert record["provenance"]["project"] == "payments"
     assert record["metadata"]["kind"] == RecordState.PUBLISHED.value
 

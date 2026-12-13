@@ -29,21 +29,11 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.approval.test_errata import erratum_text
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, record_path, seed
 
 ADR = uuid.UUID("0b0c2f4e-3333-4a4a-9a9a-000000000001")
 OTHER = uuid.UUID("0b0c2f4e-3333-4a4a-9a9a-000000000002")
 REMOTE_TOKEN = "push-remote-" + "d4" * 16
-
-#: The ``remote`` registration in namespace ``second``.
-REMOTE = """  - id: remote
-    namespace: second
-    type: filesystem
-    root: {root}
-    published_ref: local
-    intake: [poll, push]
-    push_tokens_env: [ADRIANO_PUSH_TOKEN_REMOTE]
-"""
 
 
 @pytest.fixture
@@ -59,33 +49,9 @@ def catalog_file(
     :returns: The file path.
     """
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
-    text = catalog_yaml(root).replace(
-        "    approval_policy: global\n",
-        "    approval_policy: global\n"
-        "  - id: second\n    title: Second\n    approval_policy: global\n",
-        1,
-    )
-    text = text.replace(
-        "\napproval_policies:",
-        REMOTE.format(root=root) + "\napproval_policies:",
-    )
     path = tmp_path / "catalog.yaml"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(catalog_yaml(root, second="global"), encoding="utf-8")
     return path
-
-
-def _detail(client: TestClient, namespace: str, adr_uuid: object) -> Any:
-    """
-    Read a record's detail page.
-
-    :param client: Test client.
-    :param namespace: Namespace.
-    :param adr_uuid: UUID.
-    :returns: The JSON body.
-    """
-    response = client.get(f"/api/v1/ns/{namespace}/records/{adr_uuid}")
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 def _seed_both(provider: PostgresStoreProvider) -> None:
@@ -120,11 +86,9 @@ def test_unknown_namespace_answers_like_an_unknown_record(
     body = {"action": "accepted"} if method == "POST" else None
 
     unknown_ns = client.request(
-        method, f"/api/v1/ns/nowhere/records/{ADR}{tail}", json=body
+        method, record_path(ADR, namespace="nowhere") + tail, json=body
     )
-    unknown_uuid = client.request(
-        method, f"/api/v1/ns/test/records/{OTHER}{tail}", json=body
-    )
+    unknown_uuid = client.request(method, record_path(OTHER) + tail, json=body)
 
     assert unknown_ns.status_code == unknown_uuid.status_code == 404
     expected = unknown_uuid.text.replace(f"test:{OTHER}", f"nowhere:{ADR}")
@@ -155,10 +119,12 @@ def test_same_uuid_and_ref_push_into_each_namespace(
     )
     assert clash.status_code == 409
     assert clash.json()["code"] == "duplicate_uuid"
-    assert _detail(client, "test", ADR)["metadata"]["title"] == (
+    assert get_detail(client, ADR, namespace="test")["metadata"]["title"] == (
         "Use a catalog"
     )
-    assert _detail(client, "second", ADR)["metadata"]["title"] == "X"
+    assert (
+        get_detail(client, ADR, namespace="second")["metadata"]["title"] == "X"
+    )
 
 
 def test_decisions_stay_in_their_namespace(client: TestClient) -> None:
@@ -168,13 +134,13 @@ def test_decisions_stay_in_their_namespace(client: TestClient) -> None:
     as_user(client)
 
     accepted = client.post(
-        f"/api/v1/ns/test/records/{ADR}/decisions",
+        f"{record_path(ADR)}/decisions",
         json={"action": "accepted"},
     )
 
     assert accepted.status_code == 201, accepted.text
-    here = _detail(client, "test", ADR)
-    there = _detail(client, "second", ADR)
+    here = get_detail(client, ADR, namespace="test")
+    there = get_detail(client, ADR, namespace="second")
     assert here["metadata"]["digest"] == there["metadata"]["digest"]
     assert here["approval"]["state"] == "accepted"
     assert len(here["approval"]["history"]) == 1
@@ -201,8 +167,8 @@ def test_links_and_errata_resolve_in_their_namespace(
             content=erratum_text(uuid.uuid4(), ADR).encode(),
         )
 
-    here = _detail(client, "test", ADR)
-    linking = _detail(client, "second", OTHER)
+    here = get_detail(client, ADR, namespace="test")
+    linking = get_detail(client, OTHER, namespace="second")
 
     assert (here["inbound_links"], here["errata"]) == ([], [])
     assert here["status"] != "obsoleted"

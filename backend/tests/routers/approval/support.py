@@ -21,6 +21,7 @@ from httpx import Response
 
 from app.auth.dev import DEV_ISSUER
 from tests.auth_helpers import sign_in
+from tests.routers.conftest import record_path
 
 type ClientFactory = Callable[[str | None], TestClient]
 
@@ -51,20 +52,46 @@ rbac:
 """
 
 
-def catalog_yaml(root: Path, policy: str | None = POLICY) -> str:
+#: Namespace ``second`` and its pollable, pushable registration ``remote``.
+SECOND_NAMESPACE = "  - id: second\n    title: Second\n"
+REMOTE = """  - id: remote
+    namespace: second
+    type: filesystem
+    root: {root}
+    published_ref: local
+    intake: [poll, push]
+    push_tokens_env: [ADRIANO_PUSH_TOKEN_REMOTE]
+"""
+
+
+def catalog_yaml(
+    root: Path,
+    policy: str | None = POLICY,
+    *,
+    second: str | None = None,
+) -> str:
     """
     Render the test catalog.
 
     :param root: Filesystem root shared by the registrations.
     :param policy: ``approval_policies`` section text, or ``None``.
+    :param second: Add namespace ``second`` and the registration
+        ``remote`` in it; the value is the ``approval_policy`` line
+        reference of the namespace (``""`` for none).
     :returns: The YAML text.
     """
+    extra_namespace = remote = ""
+    if second is not None:
+        extra_namespace = SECOND_NAMESPACE
+        if second:
+            extra_namespace += f"    approval_policy: {second}\n"
+        remote = REMOTE.format(root=root)
     sources = f"""
 namespaces:
   - id: test
     title: Test
     approval_policy: global
-
+{extra_namespace}
 sources:
   - id: central
     namespace: test
@@ -87,7 +114,7 @@ sources:
     root: {root}
     published_ref: local
     push_tokens_env: [ADRIANO_PUSH_TOKEN_POLLONLY]
-"""
+{remote}"""
     return sources + (policy or "") + RBAC
 
 
@@ -205,6 +232,6 @@ def decide(
     :returns: The response.
     """
     return client.post(
-        f"/api/v1/ns/test/records/{record_id}/decisions",
+        f"{record_path(record_id)}/decisions",
         json={"action": action, **extra},
     )

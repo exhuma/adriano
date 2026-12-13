@@ -7,17 +7,16 @@ import uuid
 import pytest
 from sqlalchemy import Engine, text
 
-from app.domain.approval import DecisionAction, Policy
+from app.domain.approval import Policy
 from app.domain.values import RecordKind
 from app.storage.port import (
     MAX_PAGE_SIZE,
-    NewDecision,
     RecordWrite,
     SearchFilters,
     SearchSort,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import accepted_decision, put_record
 
 #: Every scenario lives in namespace ``test``.
 POLICIES = {"test": Policy(id="global", version=1)}
@@ -295,21 +294,7 @@ def accept(provider: PostgresStoreProvider, write: RecordWrite) -> None:
     :param write: The stored write.
     """
     with provider.unit_of_work() as store:
-        store.append_decision(
-            NewDecision(
-                namespace=write.namespace,
-                adr_uuid=write.adr_uuid,
-                digest=write.digest,
-                action=DecisionAction.ACCEPTED,
-                actor_issuer="iss",
-                actor_subject="sub",
-                actor_display=None,
-                actor_email=None,
-                comment=None,
-                policy_id="global",
-                policy_version=1,
-            )
-        )
+        store.append_decision(accepted_decision(write))
 
 
 def test_recent_with_needs_approval_and_record_kind(

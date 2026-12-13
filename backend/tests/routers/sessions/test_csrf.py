@@ -9,6 +9,7 @@ from tests.auth_helpers import (
     session_row,
     sign_in,
 )
+from tests.routers.conftest import record_path
 from tests.routers.sessions.support import (
     ZERO_UUID,
 )
@@ -40,7 +41,7 @@ def test_dev_login_requires_csrf(
     "path",
     [
         "/api/v1/sources/poll",
-        f"/api/v1/ns/test/records/{ZERO_UUID}/decisions",
+        f"{record_path(ZERO_UUID)}/decisions",
     ],
 )
 def test_unsafe_api_requests_without_csrf_header_are_403(

@@ -25,11 +25,10 @@ from app.domain.identity import AdrId
 from app.domain.values import Links, RecordKind
 from app.storage.port import (
     CatalogStore,
-    NewDecision,
     RecordState,
     RecordWrite,
 )
-from tests.storage.conftest import NAMESPACES, put_record
+from tests.storage.conftest import NAMESPACES, new_decision, put_record
 
 A = DecisionAction.ACCEPTED
 R = DecisionAction.REJECTED
@@ -249,21 +248,7 @@ def _append(
     :param digest: Digest.
     :param action: The action.
     """
-    store.append_decision(
-        NewDecision(
-            namespace=adr.namespace,
-            adr_uuid=adr.uuid,
-            digest=digest,
-            action=action,
-            actor_issuer="iss",
-            actor_subject="sub",
-            actor_display=None,
-            actor_email=None,
-            comment=None,
-            policy_id="global",
-            policy_version=1,
-        )
-    )
+    store.append_decision(new_decision(adr, digest, action))
 
 
 def _store_single(store: CatalogStore) -> None:

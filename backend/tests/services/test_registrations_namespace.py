@@ -9,6 +9,7 @@ from app.sources.port import ConfigErrorCode
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.config_helpers import load
 
 CATALOG = """
 namespaces:
@@ -25,19 +26,16 @@ sources:
 """
 
 
-def load(tmp_path: Path, namespace: str) -> CatalogConfig:
+def catalog(tmp_path: Path, namespace: str) -> CatalogConfig:
     """
-    Load a catalog with one source in *namespace*.
+    Load the catalog with its one source in *namespace*.
 
     :param tmp_path: Temporary directory.
     :param namespace: Namespace of the source.
     :returns: The configuration.
     """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(CATALOG.format(namespace=namespace), encoding="utf-8")
-    return load_catalog_config(
-        path, env={"PUSH": "token"}, registry=default_registry()
-    )
+    text = CATALOG.format(namespace=namespace)
+    return load(tmp_path, text, {"PUSH": "token"})
 
 
 def test_storage_never_updates_the_namespace_of_a_stored_registration(
@@ -62,7 +60,7 @@ def test_unchanged_namespace_leaves_the_configuration_as_loaded(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure a first sync and a repeat sync return the same config."""
-    config = load(tmp_path, "a")
+    config = catalog(tmp_path, "a")
 
     first = sync_registrations(provider, config)
     second = sync_registrations(provider, config)
@@ -78,9 +76,9 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure the effective config and the database agree on a move."""
-    sync_registrations(provider, load(tmp_path, "a"))
+    sync_registrations(provider, catalog(tmp_path, "a"))
 
-    effective = sync_registrations(provider, load(tmp_path, "b"))
+    effective = sync_registrations(provider, catalog(tmp_path, "b"))
 
     assert effective is not None
     (source,) = effective.sources
@@ -109,10 +107,10 @@ def test_moving_back_reenables_the_registration(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure restoring the stored namespace clears the error."""
-    sync_registrations(provider, load(tmp_path, "a"))
-    sync_registrations(provider, load(tmp_path, "b"))
+    sync_registrations(provider, catalog(tmp_path, "a"))
+    sync_registrations(provider, catalog(tmp_path, "b"))
 
-    effective = sync_registrations(provider, load(tmp_path, "a"))
+    effective = sync_registrations(provider, catalog(tmp_path, "a"))
 
     assert effective is not None
     assert not any("changed" in p.message for p in effective.problems)

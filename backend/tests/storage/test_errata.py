@@ -6,19 +6,17 @@ import uuid
 
 from sqlalchemy import Engine, text
 
-from app.domain.approval import DecisionAction
 from app.domain.errata import ErratumType
 from app.domain.identity import AdrId
 from app.domain.values import Links, RecordKind
 from app.storage.port import (
     CatalogStore,
-    NewDecision,
     RecordState,
     RecordWrite,
     StoredErratum,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import accepted_decision, put_record
 
 TARGET = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 OTHER = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -169,28 +167,6 @@ def test_list_errata_for_ignores_decisions(
     assert rows == []
 
 
-def _decision(write: RecordWrite) -> NewDecision:
-    """
-    Build an acceptance of a record write's digest.
-
-    :param write: The record write.
-    :returns: The decision.
-    """
-    return NewDecision(
-        namespace=write.namespace,
-        adr_uuid=write.adr_uuid,
-        digest=write.digest,
-        action=DecisionAction.ACCEPTED,
-        actor_issuer="iss",
-        actor_subject="sub",
-        actor_display=None,
-        actor_email=None,
-        comment=None,
-        policy_id="global",
-        policy_version=1,
-    )
-
-
 def test_list_decisions_for_reads_several_uuids_at_once(
     provider: PostgresStoreProvider,
 ) -> None:
@@ -202,7 +178,7 @@ def test_list_decisions_for_reads_several_uuids_at_once(
         ]
         for write in writes:
             store.upsert_published(write)
-            store.append_decision(_decision(write))
+            store.append_decision(accepted_decision(write))
 
         events = store.list_decisions_for([w.id for w in writes[:2]])
         empty = store.list_decisions_for([])

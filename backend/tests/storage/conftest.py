@@ -22,11 +22,14 @@ from sqlalchemy import Connection, Engine, create_engine, text
 from alembic import command
 from app.config import Settings
 from app.database import _make_engine_url
+from app.domain.approval import DecisionAction
 from app.domain.hashing import content_digest
+from app.domain.identity import AdrId
 from app.domain.issues import Issue
 from app.domain.values import Links, RecordKind, TitleSource
 from app.storage.port import (
     CatalogStore,
+    NewDecision,
     RecordWrite,
     RegistrationConfig,
 )
@@ -158,6 +161,22 @@ def second_namespace(engine: Engine) -> str:
 
 
 @pytest.fixture
+def impatient(engine: Engine) -> Iterator[PostgresStoreProvider]:
+    """
+    Build a second provider whose lock waits time out after 200 ms.
+
+    :param engine: Clean engine (ensures the schema exists).
+    :returns: A provider on a separate engine.
+    """
+    other = create_engine(
+        _make_engine_url(database_url_for_tests()),
+        connect_args={"options": "-c lock_timeout=200"},
+    )
+    yield PostgresStoreProvider(other)
+    other.dispose()
+
+
+@pytest.fixture
 def provider(engine: Engine) -> PostgresStoreProvider:
     """
     Build a store provider over the clean test database.
@@ -234,3 +253,41 @@ def put_record(
         rendered_html=f"<p>{body}</p>",
         issues=issues,
     )
+
+
+def new_decision(
+    adr: AdrId,
+    digest: str,
+    action: DecisionAction = DecisionAction.ACCEPTED,
+) -> NewDecision:
+    """
+    Build a decision by ``iss``/``sub`` under policy ``global`` v1.
+
+    :param adr: Decided ADR.
+    :param digest: Decided digest.
+    :param action: Accepted or rejected.
+    :returns: The decision.
+    """
+    return NewDecision(
+        namespace=adr.namespace,
+        adr_uuid=adr.uuid,
+        digest=digest,
+        action=action,
+        actor_issuer="iss",
+        actor_subject="sub",
+        actor_display=None,
+        actor_email=None,
+        comment=None,
+        policy_id="global",
+        policy_version=1,
+    )
+
+
+def accepted_decision(write: RecordWrite) -> NewDecision:
+    """
+    Build an acceptance of a record write's digest in its namespace.
+
+    :param write: The record write.
+    :returns: The decision.
+    """
+    return new_decision(AdrId(write.namespace, write.adr_uuid), write.digest)

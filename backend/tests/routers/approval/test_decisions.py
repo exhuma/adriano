@@ -25,7 +25,7 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
-from tests.routers.conftest import seed
+from tests.routers.conftest import get_detail, record_path, seed
 
 
 def _pushed(client: TestClient, **overrides: Any) -> dict[str, str]:
@@ -44,7 +44,7 @@ def _pushed(client: TestClient, **overrides: Any) -> dict[str, str]:
 
 def _approval(client: TestClient, record_id: str) -> dict[str, object]:
     """Read the approval block of a record's detail."""
-    return client.get(f"/api/v1/ns/test/records/{record_id}").json()["approval"]
+    return get_detail(client, record_id)["approval"]
 
 
 def test_reviewer_role_accepts(
@@ -235,7 +235,7 @@ def test_decisions_need_authentication(client: TestClient) -> None:
     client.cookies.clear()
 
     response = client.post(
-        f"/api/v1/ns/test/records/{pushed['adr_uuid']}/decisions",
+        f"{record_path(pushed['adr_uuid'])}/decisions",
         json={"action": "accepted"},
         headers={"Authorization": "Bearer not-a-jwt"},
     )

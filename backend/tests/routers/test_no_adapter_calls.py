@@ -24,7 +24,7 @@ from app.domain.identity import AdrId
 from app.sources import filesystem, gitlab, gitlab_api
 from app.storage.port import NewDecision, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, record_path, seed
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -125,9 +125,9 @@ def test_every_read_route_never_constructs_an_adapter(
     searches = [
         client.get("/api/v1/records", params=params) for params in READ_QUERIES
     ]
-    detail = client.get(f"/api/v1/ns/test/records/{record_id}")
-    diff = client.get(f"/api/v1/ns/test/records/{record_id}/diff")
-    missing = client.get(f"/api/v1/ns/test/records/{uuid.uuid4()}")
+    detail = client.get(record_path(record_id))
+    diff = client.get(f"{record_path(record_id)}/diff")
+    missing = client.get(record_path(uuid.uuid4()))
     others = [
         client.get(path)
         for path in ("/api/v1/sources", "/api/v1/facets", "/api/v1/me")

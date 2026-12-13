@@ -27,7 +27,7 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
-from tests.routers.conftest import seed
+from tests.routers.conftest import get_detail, record_path, seed
 
 ADR = uuid.UUID("0b0c2f4e-1111-4a4a-9a9a-000000000001")
 
@@ -61,7 +61,7 @@ def test_put_creates_then_is_idempotent(
     assert second.status_code == 200
     assert second.json() == {**body, "created": False}
     assert _revision_count(clean_engine) == revisions
-    detail = client.get(f"/api/v1/ns/test/records/{body['adr_uuid']}").json()
+    detail = get_detail(client, body["adr_uuid"])
     assert detail["metadata"]["kind"] == "candidate"
     assert detail["metadata"]["digest"] == body["digest"]
     assert detail["metadata"]["previous_digest"] is None
@@ -81,7 +81,7 @@ def test_put_replace_updates_digest_and_keeps_previous(
     assert changed.json()["updated"] is True
     assert changed.json()["adr_uuid"] == first["adr_uuid"]
     assert changed.json()["digest"] != first["digest"]
-    detail = client.get(f"/api/v1/ns/test/records/{first['adr_uuid']}").json()
+    detail = get_detail(client, first["adr_uuid"])
     assert detail["metadata"]["previous_digest"] == first["digest"]
 
 
@@ -306,7 +306,7 @@ def test_delivery_id_is_deduplicated(client: TestClient) -> None:
     assert again.status_code == 200
     assert again.json()["deduplicated"] is True
     assert again.json()["digest"] == first.json()["digest"]
-    record = client.get(f"/api/v1/ns/test/records/{first.json()['adr_uuid']}")
+    record = client.get(record_path(first.json()["adr_uuid"]))
     assert record.json()["metadata"]["digest"] == first.json()["digest"]
 
 
@@ -356,7 +356,7 @@ def test_intake_decisions_and_diff_never_open_an_adapter(
     pushed = push(client, candidate(ADR)).json()
     as_user(client)
     decided = decide(client, pushed["adr_uuid"])
-    diff = client.get(f"/api/v1/ns/test/records/{pushed['adr_uuid']}/diff")
+    diff = client.get(f"{record_path(pushed['adr_uuid'])}/diff")
     listed = client.get("/api/v1/records", params={"needs_approval": "true"})
 
     assert decided.status_code == 201
