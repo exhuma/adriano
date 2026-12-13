@@ -12,8 +12,8 @@ diff is available.
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.routers.access.public.support import P_PUB, P, same_as_unknown
-from tests.routers.access.support import A_PUB, UNKNOWN, A
+from tests.routers.access.public.support import P_PUB, P
+from tests.routers.access.support import A_PUB, UNKNOWN, A, swapped
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import record_path
 
@@ -89,7 +89,8 @@ def test_invisible_namespace_answers_like_an_unknown_record(
     hidden = nobody.get(_diff(A_PUB, A))
     unknown = nobody.get(_diff(UNKNOWN, A))
 
-    assert same_as_unknown(hidden, unknown, _diff(A_PUB, A))
+    assert hidden.status_code == 404
+    assert hidden.text == swapped(unknown, UNKNOWN, f"{A}:{A_PUB}")
     assert hidden.json()["code"] == "record_not_found"
 
 

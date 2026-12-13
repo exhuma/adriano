@@ -14,13 +14,10 @@ from fastapi.testclient import TestClient
 
 from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
-from app.domain.issues import IssueCode, error
 from app.domain.visibility import Visibility
 from app.storage.port import (
     CatalogStore,
-    IntakeKind,
     NewDecision,
-    NotIndexedWrite,
     PollStatus,
     RecordState,
 )
@@ -41,7 +38,7 @@ from tests.routers.access.public.support import (
     P_TITLE,
     P,
 )
-from tests.routers.access.support import ACCESS, GRANTS
+from tests.routers.access.support import ACCESS, GRANTS, not_indexed_entry
 from tests.routers.approval.support import as_user, catalog_yaml
 from tests.routers.conftest import adr, seed
 
@@ -57,14 +54,12 @@ def catalog_file(tmp_path: Path) -> Path:
     root = tmp_path / "root"
     root.mkdir()
     text = catalog_yaml(
-        root, second="global", access=ACCESS, namespace_access=GRANTS
-    )
-    assert text.count("\nsources:\n") == 1
-    assert text.count("\napproval_policies:") == 1
-    text = text.replace("\nsources:\n", f"{OPEN_NAMESPACE}\nsources:\n")
-    text = text.replace(
-        "\napproval_policies:",
-        OPEN_SOURCE.format(root=root) + "\napproval_policies:",
+        root,
+        second="global",
+        access=ACCESS,
+        namespace_access=GRANTS,
+        extra_namespaces=OPEN_NAMESPACE,
+        extra_sources=OPEN_SOURCE.format(root=root),
     )
     path = tmp_path / "catalog.yaml"
     path.write_text(text, encoding="utf-8")
@@ -124,15 +119,7 @@ def _seed_open(provider: PostgresStoreProvider) -> None:
             content=adr(P_DRAFT, title=f"{P_HIDDEN} draft"),
         )
     with provider.unit_of_work() as store:
-        store.put_not_indexed(
-            NotIndexedWrite(
-                key=P_ENTRY,
-                namespace=P,
-                origin=IntakeKind.POLL,
-                reasons=(error(IssueCode.DUPLICATE_UUID, P_ENTRY.path),),
-                holder_uuid=P_PUB,
-            )
-        )
+        store.put_not_indexed(not_indexed_entry(P_ENTRY, P, P_PUB))
         store.update_poll_status(
             "opensrc",
             PollStatus.FAILED,

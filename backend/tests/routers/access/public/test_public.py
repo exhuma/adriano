@@ -26,7 +26,6 @@ from tests.routers.access.public.support import (
     P_TITLE,
     P,
     private_leaks,
-    same_as_unknown,
 )
 from tests.routers.access.support import (
     B_PUB,
@@ -35,6 +34,7 @@ from tests.routers.access.support import (
     A,
     B,
     entry_path,
+    swapped,
 )
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import record_path
@@ -111,7 +111,12 @@ def test_hidden_rows_are_unknown_to_anonymous(
     hidden_response = anonymous.get(hidden)
     unknown_response = anonymous.get(unknown)
 
-    assert same_as_unknown(hidden_response, unknown_response, hidden)
+    parts = hidden.split("/")
+    namespace, adr_uuid = parts[4], parts[6]
+    assert hidden_response.status_code == 404
+    assert hidden_response.text == swapped(
+        unknown_response, UNKNOWN, f"{namespace}:{adr_uuid}", namespace
+    )
 
 
 @pytest.mark.parametrize(("method", "path"), SESSION_ONLY)
@@ -166,7 +171,7 @@ def test_reader_elsewhere_cannot_decide_a_public_record(
     )
 
     assert hidden.status_code == 404
-    assert hidden.text == unknown.text.replace(str(UNKNOWN), str(P_PUB))
+    assert hidden.text == swapped(unknown, UNKNOWN, f"{P}:{P_PUB}", P)
 
 
 def _open_entry(reason: str) -> dict[str, Any]:

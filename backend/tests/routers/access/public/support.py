@@ -114,18 +114,3 @@ def private_leaks(response: Response) -> list[str]:
     :returns: The canaries it contains.
     """
     return leaks(response, PRIVATE)
-
-
-def same_as_unknown(hidden: Response, unknown: Response, path: str) -> bool:
-    """
-    Tell whether a hidden row's 404 is the unknown row's, but for its id.
-
-    :param hidden: The answer for the hidden row.
-    :param unknown: The answer for :data:`UNKNOWN` in the same namespace.
-    :param path: The hidden row's path (its UUID is the fifth segment
-        after the leading slash).
-    :returns: Whether the bodies match.
-    """
-    hidden_uuid = path.split("/")[6]
-    expected = unknown.text.replace(str(UNKNOWN), hidden_uuid)
-    return hidden.status_code == 404 and hidden.text == expected

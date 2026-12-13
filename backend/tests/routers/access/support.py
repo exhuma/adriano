@@ -150,15 +150,22 @@ def _seed_b_links(store: CatalogStore) -> None:
         )
 
 
-def not_indexed_entry(key: NotIndexedKey, namespace: str) -> NotIndexedWrite:
+def not_indexed_entry(
+    key: NotIndexedKey,
+    namespace: str,
+    holder: uuid.UUID | None = None,
+) -> NotIndexedWrite:
     """
-    Build a Not indexed entry that names the ADR of its namespace.
+    Build a Not indexed entry that names the ADR holding its UUID.
 
     :param key: Location.
     :param namespace: Namespace of its registration.
+    :param holder: The holding ADR; default: the published record of A
+        or, in namespace B, of B.
     :returns: The entry.
     """
-    holder = B_PUB if namespace == B else A_PUB
+    if holder is None:
+        holder = B_PUB if namespace == B else A_PUB
     return NotIndexedWrite(
         key=key,
         namespace=namespace,
@@ -255,16 +262,22 @@ def leaks(
     return [canary for canary in canaries if canary in text]
 
 
-def swapped(response: Response, unknown: uuid.UUID, hidden: str) -> str:
+def swapped(
+    response: Response,
+    unknown: uuid.UUID,
+    hidden: str,
+    namespace: str = A,
+) -> str:
     """
     Rewrite an unknown record's 404 body as if it named a hidden one.
 
-    :param response: The 404 for :data:`UNKNOWN` in namespace A.
+    :param response: The 404 for *unknown* in *namespace*.
     :param unknown: The unknown UUID.
     :param hidden: The hidden record's ``namespace:uuid``.
+    :param namespace: The namespace the unknown record was asked in.
     :returns: The body with the id swapped.
     """
-    return response.text.replace(f"{A}:{unknown}", hidden)
+    return response.text.replace(f"{namespace}:{unknown}", hidden)
 
 
 def sources(client: TestClient) -> dict[str, dict[str, Any]]:
