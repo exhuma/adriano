@@ -133,7 +133,9 @@ These checks only decide what to show; the backend enforces access
 (:doc:`security`).
 
 Links into a namespace the caller cannot read arrive as
-``restricted`` placeholders without a title or UUID.
+``restricted`` placeholders without a title.
+An outbound placeholder carries the UUID the visible document already
+names; an inbound one has no UUID.
 The record page shows them as a lock icon and the namespace id, never
 as a link.
 The Sources page shows problem details only for registrations of

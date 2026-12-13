@@ -34,6 +34,8 @@ const selected = computed({
     v-model="selected"
     :items="options"
     label="Namespace"
+    placeholder="All namespaces"
+    persistent-placeholder
     variant="outlined"
     multiple
     chips

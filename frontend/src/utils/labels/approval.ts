@@ -92,7 +92,8 @@ export function approvalStateLabel(
  * else matters until its author removes the draft flag.
  *
  * :param state: Approval state of the record's current content.
- * :param policyStatus: Configuration status of the global policy.
+ * :param policyStatus: Configuration status of the approval policy of the
+ *     record's namespace.
  * :param recordKind: Decision or erratum; picks the wording.
  * :param approvable: Whether the content itself can be decided at
  *     all, independent of policy/reviewer (`ApprovalOut.approvable`).

@@ -36,7 +36,7 @@ export type DivergenceOut = components["schemas"]["DivergenceOut"];
 /** Another candidate of the ADR with different content. */
 export type CompetingCandidateOut =
   components["schemas"]["CompetingCandidateOut"];
-/** Body of `POST /api/v1/records/{uuid}/decisions`. */
+/** Body of `POST /api/v1/ns/{namespace}/records/{uuid}/decisions`. */
 export type DecisionIn = components["schemas"]["DecisionIn"];
 /** Outcome of `PUT`/`POST /api/v1/candidates`. */
 export type CandidateResultOut = components["schemas"]["CandidateResultOut"];
@@ -59,7 +59,7 @@ export type DecideBlockedCode =
   | "anonymous"
   | "draft";
 
-/** Error codes `POST /records/{uuid}/decisions` may return. */
+/** Error codes `POST /ns/{namespace}/records/{uuid}/decisions` may return. */
 export type DecisionErrorCode =
   | "digest_changed"
   | "already_decided"

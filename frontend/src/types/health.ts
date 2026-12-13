@@ -14,8 +14,9 @@ export type DatabaseStatus = "ok" | "unavailable";
 export type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
 
 /** Approval policy status across namespaces, as loaded at startup:
- *  `"problems"` when some namespace has no usable policy. */
-export type PolicyConfigStatus = "ok" | "problems";
+ *  `"problems"` when some namespace has no usable policy;
+ *  `"unknown"` before start-up has finished. */
+export type PolicyConfigStatus = "ok" | "problems" | "unknown";
 
 /** Source registration sync status, as performed at startup. */
 export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
@@ -33,8 +34,9 @@ export interface HealthPayload {
   database: DatabaseStatus;
   /** Status of the `catalog.yaml` file loaded at startup. */
   config?: ConfigFileStatus;
-  /** Number of namespaces configured (never their ids). */
-  namespaces?: number;
+  /** Number of namespaces configured (never their ids); `"unknown"`
+   *  before start-up has finished. */
+  namespaces?: number | "unknown";
   /** Whether every namespace has a usable approval policy. */
   policies?: PolicyConfigStatus;
   /** Outcome of syncing source registrations at startup. */

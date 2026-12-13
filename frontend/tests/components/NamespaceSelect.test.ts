@@ -38,6 +38,12 @@ describe("NamespaceSelect", () => {
     expect(wrapper.find("label").text()).toBe("Namespace");
   });
 
+  it("reads \"All namespaces\" while nothing is selected", () => {
+    const wrapper = mountSelect();
+
+    expect(wrapper.find("input").attributes("placeholder")).toBe("All namespaces");
+  });
+
   it("shows the title of a selected id", () => {
     const wrapper = mountSelect(TWO, ["payments"]);
 
