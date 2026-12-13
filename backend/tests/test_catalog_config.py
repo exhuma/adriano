@@ -329,12 +329,17 @@ def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
     assert config.file_status is ConfigFileStatus.OK
     (policy,) = config.approval_policies
     assert config.policies() == {"platform": policy, "payments": policy}
-    assert [s.id for s in config.sources] == ["central", "gitlab-platform"]
-    central, gitlab = config.sources
+    assert [(s.id, s.namespace) for s in config.sources] == [
+        ("central", "platform"),
+        ("gitlab-platform", "platform"),
+        ("gitlab-payments", "payments"),
+    ]
+    central, *gitlab_sources = config.sources
     assert central.enabled and central.config_error is None
-    assert gitlab.config_error is not None
-    assert "ADRIANO_GITLAB_TOKEN_PLATFORM is not set" in gitlab.config_error
-    assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
+    for gitlab in gitlab_sources:
+        assert gitlab.config_error is not None
+        assert "ADRIANO_GITLAB_TOKEN_PLATFORM is not set" in gitlab.config_error
+        assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
 
 
 def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
@@ -347,5 +352,6 @@ def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
     gitlab = config.sources[1]
     assert gitlab.enabled and gitlab.config_error is None
     assert gitlab.binding is not None
-    assert gitlab.binding.in_scope("platform/sub/api")
+    assert gitlab.binding.in_scope("shop/gateway")
+    assert not gitlab.binding.in_scope("shop/ledger")
     assert SECRET not in repr(config.registration_configs())

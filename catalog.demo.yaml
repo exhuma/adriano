@@ -12,7 +12,7 @@
 # inside the container, see the `backend`/`frontend` Dockerfiles and
 # docker-compose.yml volumes).
 
-# One approval policy, named by the demo's only namespace.
+# One approval policy, shared by both demo namespaces.
 approval_policies:
   - id: architecture-board
     version: 1
@@ -22,8 +22,10 @@ approval_policies:
       roles: [adr-reviewer]
     allow_self_approval: false
 
-# `admin` reads and operates every namespace; the demo namespace grants
-# read to the reviewer and reader roles of the dev sign-in presets.
+# `admin` reads and operates every namespace. Per namespace: the
+# `adr-reviewer` role reads both (reviewers need `read` to decide),
+# while `reader` reads `platform` only, so signing in as the Reader of
+# the dev sign-in presets shows placeholders for payments.
 access:
   read: [admin]
   operate: [admin]
@@ -34,17 +36,37 @@ namespaces:
     approval_policy: architecture-board
     access:
       read: [adr-reviewer, reader]
+  - id: payments
+    title: Payments
+    approval_policy: architecture-board
+    access:
+      read: [adr-reviewer]
 
 sources:
-  # One filesystem registration, scoped to all three demo projects
-  # (including the cross-project `central` project itself).
+  # The `platform` namespace: the platform project and the
+  # cross-project `central` project itself. Both hold ADRs of one
+  # namespace, so the duplicate UUID sample is a conflict.
   - id: central
     namespace: platform
     type: filesystem
     root: ./samples/adr-root
     scope:
-      projects: [platform, payments, central]
+      projects: [platform, central]
     path: doc/decisions
     published_ref: local
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
+
+  # The `payments` namespace has its own registration (a registration
+  # belongs to exactly one namespace) and its own push token, so a
+  # push lands in `payments`.
+  - id: payments
+    namespace: payments
+    type: filesystem
+    root: ./samples/adr-root
+    scope:
+      projects: [payments]
+    path: doc/decisions
+    published_ref: local
+    intake: [poll, push]
+    push_tokens_env: [ADRIANO_PUSH_TOKEN_PAYMENTS]

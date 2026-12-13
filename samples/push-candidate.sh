@@ -15,22 +15,31 @@
 # path to keep an erratum candidate's push consistent with where it
 # would land once published (see "erratum candidate" example below).
 #
+# A push token belongs to one registration, so the candidate lands in
+# that registration's namespace (the push body names no namespace). In
+# the demo, `central` is the `platform` namespace and `payments` the
+# `payments` namespace. Push each candidate through the registration
+# whose namespace holds the ADRs it links to.
+#
 # Example (the "use Redis" candidate demo, against the demo stack):
 #   export ADRIANO_PUSH_TOKEN_CENTRAL=<token from .env.demo>
 #   samples/push-candidate.sh \
 #     samples/candidates/2026-01-05-use-redis-for-caching.md \
 #     platform feature/redis-cache
 #
-# Example (erratum candidate demo, see docs/operator/ci-push.rst):
-#   export ADRIANO_PUSH_TOKEN_CENTRAL=<token from .env.demo>
+# Example (erratum candidate demo, see docs/operator/ci-push.rst). The
+# erratum corrects a payments ADR, so it goes through the `payments`
+# registration, whose token belongs to the `payments` namespace:
+#   export ADRIANO_PUSH_TOKEN_PAYMENTS=<token from .env.demo>
 #   samples/push-candidate.sh \
 #     samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \
-#     payments feature/erratum-ledger-snapshot-cadence central "" \
+#     payments feature/erratum-ledger-snapshot-cadence payments "" \
 #     doc/decisions/errata/2026-02-01-erratum-ledger-snapshot-cadence.md
 #
 # Reads the push token from the environment variable named
 # ADRIANO_PUSH_TOKEN_<SOURCE_ID UPPERCASED> (default source id: central,
-# matching catalog.demo.yaml's push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]).
+# matching catalog.demo.yaml's push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL];
+# the `payments` registration uses ADRIANO_PUSH_TOKEN_PAYMENTS).
 # No token is ever hard-coded or committed here.
 #
 # Env vars:

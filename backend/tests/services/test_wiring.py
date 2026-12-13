@@ -110,7 +110,7 @@ def test_check_config_exit_codes(
 
     assert failing == 1
     assert (
-        "gitlab-platform [gitlab] (namespace: payments) DISABLED"
+        "gitlab-platform [gitlab] (namespace: platform) DISABLED"
         in out.getvalue()
     )
     assert "Approval policies (1):" in out.getvalue()
@@ -132,13 +132,14 @@ def test_check_config_lists_namespaces_and_source_namespaces(
     assert "Namespaces (2):" in text
     assert (
         "  platform: Platform engineering "
-        "(1 sources; policy: architecture-board v1)"
+        "(2 sources; policy: architecture-board v1)"
     ) in text
     assert (
         "  payments: Payments (1 sources; policy: architecture-board v1)"
     ) in text
     assert "central [filesystem] (namespace: platform)" in text
-    assert "gitlab-platform [gitlab] (namespace: payments)" in text
+    assert "gitlab-platform [gitlab] (namespace: platform)" in text
+    assert "gitlab-payments [gitlab] (namespace: payments)" in text
 
 
 def test_poll_command_handles_nothing_to_poll_and_unknown_ids(

@@ -16,7 +16,7 @@
 #   - give the registration's namespace an approval policy, so seeded
 #     decision events have a real policy id/version and the "needs
 #     approval" filter has meaningful states to benchmark;
-#   - grant `read` to an RBAC role, so a minted dev token can call the
+#   - grant `read` to a role, so a minted dev token can call the
 #     search/detail endpoints the benchmark exercises.
 #
 # Paths are relative to this file's directory (the repository root).
