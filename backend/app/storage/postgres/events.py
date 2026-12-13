@@ -10,14 +10,18 @@ Decisions are read from the namespaces the caller sees fully and from
 the published ADRs of those it sees at the published level
 (:func:`~app.storage.postgres.visibility_sql.decisions_visible`). At
 the published level the outcome is public, but who decided and why is
-not (ADR 0028): the reviewer columns, the comment and the provenance
-are **redacted in SQL**, like hidden linkers
+not (ADR 0028): only the columns of :data:`PUBLIC_COLUMNS` are read
+as stored, and every other one, the reviewer, the comment and the
+provenance among them, is **redacted in SQL**, like hidden linkers
 (:mod:`app.storage.postgres.record_listings`). A ``CASE`` on the
-namespace being seen fully replaces them with ``NULL``, so their
-values never leave the database. Intake runs are write-side
-bookkeeping of one registration and not filtered.
+namespace being seen fully
+(:func:`~app.storage.postgres.visibility_sql.shown_if`) replaces them
+with ``NULL``, so their values never leave the database, and a column
+added to ``decision_event`` later is redacted until it is listed there.
+Intake runs are write-side bookkeeping of one registration and not
+filtered.
 
-Public API: :data:`REDACTED_COLUMNS`, :func:`append_decision`,
+Public API: :data:`PUBLIC_COLUMNS`, :func:`append_decision`,
 :func:`list_decisions`, :func:`list_decisions_for`,
 :func:`start_intake_run`, :func:`finish_intake_run`,
 :func:`find_intake_run`.
@@ -25,14 +29,13 @@ Public API: :data:`REDACTED_COLUMNS`, :func:`append_decision`,
 
 import uuid
 from collections.abc import Collection
+from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
     Select,
     Table,
-    case,
     func,
-    null,
     select,
     text,
     tuple_,
@@ -57,21 +60,28 @@ from app.storage.postgres.models import DecisionEventRow, IntakeRunRow
 from app.storage.postgres.visibility_sql import (
     decisions_visible,
     fully_visible,
+    shown_if,
 )
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
 INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
 
-#: Columns that say who decided and why: ``NULL`` unless the caller
-#: sees the decision's namespace fully.
-REDACTED_COLUMNS = frozenset(
+#: Columns of a decision that every caller who sees it may read: which
+#: content of which ADR, the outcome, the policy applied and when. The
+#: approval state needs the id, digest, action and time, the grouping
+#: per ADR the namespace and UUID, and the history shows the policy.
+#: Every other column is ``NULL`` unless the caller sees the decision's
+#: namespace fully.
+PUBLIC_COLUMNS = frozenset(
     {
-        "actor_issuer",
-        "actor_subject",
-        "actor_display",
-        "actor_email",
-        "comment",
-        "provenance",
+        "id",
+        "namespace",
+        "adr_uuid",
+        "digest",
+        "action",
+        "policy_id",
+        "policy_version",
+        "created_at",
     }
 )
 
@@ -123,14 +133,13 @@ def _decisions(visibility: Visibility) -> Select[tuple[object, ...]]:
 
     :param visibility: What the caller may see.
     :returns: The statement over every column of ``decision_event``,
-        with :data:`REDACTED_COLUMNS` replaced by ``NULL`` outside the
-        namespaces seen fully; ordered oldest first (ties by id).
+        each one not in :data:`PUBLIC_COLUMNS` replaced by ``NULL``
+        outside the namespaces seen fully; ordered oldest first (ties
+        by id).
     """
     full = fully_visible(DECISION.c.namespace, visibility)
-    columns: list[ColumnElement[object]] = [
-        case((full, column), else_=null()).label(column.name)
-        if column.name in REDACTED_COLUMNS
-        else column
+    columns: list[ColumnElement[Any]] = [
+        column if column.name in PUBLIC_COLUMNS else shown_if(full, column)
         for column in DECISION.c
     ]
     return (

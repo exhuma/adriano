@@ -5,11 +5,13 @@ Namespace ``second`` (registration ``remote``) is read at the published
 level, namespace ``test`` fully. Both hold a decision on a published
 ADR whose reviewer, comment and provenance are canaries. At the
 published level the store must return the digest, action, time and
-policy of a decision and ``NULL`` for everything in
-:data:`~app.storage.postgres.events.REDACTED_COLUMNS`, in the rows the
+policy of a decision and ``NULL`` for every column of
+``decision_event`` that is not in
+:data:`~app.storage.postgres.events.PUBLIC_COLUMNS`, in the rows the
 database sends (captured before conversion), so Python never holds
-the redacted values. Decisions of an ADR without a published row stay
-hidden at that level.
+the redacted values. The columns are taken from the table, not from a
+list of redacted ones, so a column added later is checked too.
+Decisions of an ADR without a published row stay hidden at that level.
 """
 
 import uuid
@@ -22,7 +24,7 @@ from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
 from app.storage.port import CatalogStore, DecisionEvent, NewDecision
 from app.storage.postgres import convert
-from app.storage.postgres.events import REDACTED_COLUMNS
+from app.storage.postgres.events import DECISION, PUBLIC_COLUMNS
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import put_record
 
@@ -135,13 +137,13 @@ def test_published_level_receives_null_reviewer_columns(
     decided: PostgresStoreProvider, received: list[dict[str, Any]]
 ) -> None:
     """Ensure the rows from the database hold no redacted value."""
+    redacted = set(DECISION.c.keys()) - PUBLIC_COLUMNS
+
     _read_both(decided, PUBLISHED_ONLY)
 
     assert len(received) == 2
     for row in received:
-        assert {name: row[name] for name in REDACTED_COLUMNS} == dict.fromkeys(
-            REDACTED_COLUMNS
-        )
+        assert {name: row[name] for name in redacted} == dict.fromkeys(redacted)
         assert CANARY not in repr(row)
 
 

@@ -20,17 +20,30 @@ loading:
 An empty set compiles to a condition that is always false, so an empty
 visibility matches nothing.
 
+Where a read returns rows the caller may see only in part, the hidden
+linkers (:mod:`app.storage.postgres.record_listings`) and the decisions
+at the published level (:mod:`app.storage.postgres.events`), it selects
+the columns that must stay hidden with :func:`shown_if`: a ``CASE``
+replaces their values with ``NULL`` where the caller may not see them,
+so the values never leave the database.
+
 Public API: :func:`rows_visible`, :func:`decisions_visible`,
-:func:`fully_visible`.
+:func:`fully_visible`, :func:`shown_if`.
 """
 
+from typing import Any
+
 from sqlalchemy import (
+    Column,
     ColumnElement,
     FromClause,
+    Label,
     Table,
     and_,
+    case,
     exists,
     false,
+    null,
     or_,
 )
 
@@ -107,3 +120,16 @@ def decisions_visible(
             )
         )
     return or_(*conditions)
+
+
+def shown_if(condition: ColumnElement[bool], column: Column[Any]) -> Label[Any]:
+    """
+    Select a column only where a condition holds.
+
+    :param condition: When the value may be shown, e.g.
+        :func:`fully_visible` or :func:`rows_visible`.
+    :param column: The column.
+    :returns: The column under its own name; SQL ``NULL`` where
+        *condition* is false.
+    """
+    return case((condition, column), else_=null()).label(column.name)
