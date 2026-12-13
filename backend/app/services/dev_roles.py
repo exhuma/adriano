@@ -7,7 +7,9 @@ It lists the roles the ``access`` blocks grant something to, with what
 they grant on which namespace (top-level grants count for every
 namespace), and, per namespace, the role names its approval policy
 accepts as reviewers -- never the reviewer users (``issuer|subject``
-pairs), which a sign-in preset cannot use anyway.
+pairs), which a sign-in preset cannot use anyway, and never the
+pseudo-role :data:`~app.config_access.SIGNED_IN_ROLE`, which every
+signed-in user holds whatever their roles, so there is nothing to pick.
 
 Public API: :class:`DevRole`, :class:`DevRoleNamespace`,
 :class:`DevNamespaceReviewers`, :class:`DevRoleCatalog`,
@@ -17,6 +19,7 @@ Public API: :class:`DevRole`, :class:`DevRoleNamespace`,
 from dataclasses import dataclass
 
 from app.catalog_config import CatalogConfig, NamespaceConfig, Permission
+from app.config_access import SIGNED_IN_ROLE
 
 __all__ = [
     "DevNamespaceReviewers",
@@ -111,16 +114,22 @@ def dev_role_catalog(config: CatalogConfig | None) -> DevRoleCatalog:
     :param config: The loaded configuration, or ``None`` when the app
         lifespan did not run.
     :returns: The roles granted access and the reviewer roles of every
-        namespace; both empty when nothing was loaded.
+        namespace, without the pseudo-role; both empty when nothing was
+        loaded.
     """
     if config is None:
         return DevRoleCatalog(roles=(), namespaces=())
     names = {role for ns in config.namespaces for role in ns.grants.roles}
-    roles = tuple(_role(name, config.namespaces) for name in sorted(names))
+    roles = tuple(
+        _role(name, config.namespaces)
+        for name in sorted(names - {SIGNED_IN_ROLE})
+    )
     namespaces = tuple(
         DevNamespaceReviewers(
             id=namespace_id,
-            reviewer_roles=tuple(sorted(policy.reviewer_roles))
+            reviewer_roles=tuple(
+                sorted(policy.reviewer_roles - {SIGNED_IN_ROLE})
+            )
             if policy is not None
             else (),
         )
