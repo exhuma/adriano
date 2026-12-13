@@ -19,7 +19,7 @@ from app.domain.errata import ErratumType
 from app.domain.issues import IssueCode, Severity
 from app.domain.relationships import DisplayStatus, InboundType
 from app.domain.values import LinkType, RecordKind, TitleSource
-from app.services.approval_view import DivergenceKind
+from app.services.approval_summary import DivergenceKind
 from app.storage.port import IntakeKind, PollStatus, RecordState
 
 

@@ -37,11 +37,8 @@ from app.domain.approval import (
 from app.domain.issues import Issue
 from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
-from app.services.approval_view import (
-    ApprovalSummary,
-    build_approval,
-    is_approvable,
-)
+from app.services.approval_summary import ApprovalSummary
+from app.services.approval_view import build_approval, is_approvable
 from app.services.decisions import Reviewer
 from app.services.errata_view import (
     ErrataSummary,

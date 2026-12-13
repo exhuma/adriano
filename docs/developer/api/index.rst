@@ -120,6 +120,7 @@ storage port.
    :maxdepth: 1
 
    app.services
+   app.services.approval_summary
    app.services.approval_view
    app.services.auth_sessions
    app.services.decisions
