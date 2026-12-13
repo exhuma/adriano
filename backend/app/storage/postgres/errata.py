@@ -17,6 +17,9 @@ link resolves against published rows (see
 filter on ``record_kind``, so an erratum of an erratum is labelled with
 the corrected erratum's title, as its detail page does.
 
+Both queries return only rows the caller may see
+(:func:`~app.storage.postgres.visibility_sql.rows_visible`).
+
 Public API: :data:`CORRECTS_TARGET`, :func:`list_errata_for`,
 :func:`published_titles`.
 """
@@ -36,9 +39,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.storage.port import ErratumRow, RecordState
 from app.storage.postgres import convert
 from app.storage.postgres.models import RecordRow
+from app.storage.postgres.visibility_sql import rows_visible
 
 RECORD: Table = RecordRow.__table__  # type: ignore[assignment]
 
@@ -66,14 +71,17 @@ _ERRATUM_COLUMNS = (
 )
 
 
-def list_errata_for(session: Session, target: AdrId) -> list[ErratumRow]:
+def list_errata_for(
+    session: Session, target: AdrId, visibility: Visibility
+) -> list[ErratumRow]:
     """
     List published and candidate errata that correct one decision.
 
     :param session: Unit-of-work session.
     :param target: Identity of the corrected decision.
-    :returns: Errata of the target's namespace, published rows first,
-        then by source, project, path, ref and UUID.
+    :param visibility: What the caller may see.
+    :returns: Visible errata of the target's namespace, published rows
+        first, then by source, project, path, ref and UUID.
     """
     stmt = (
         select(*_ERRATUM_COLUMNS)
@@ -81,6 +89,7 @@ def list_errata_for(session: Session, target: AdrId) -> list[ErratumRow]:
             CORRECTS_TARGET == literal(str(target), Text),
             RECORD.c.namespace == target.namespace,
             text("record_kind = 'erratum'"),
+            rows_visible(RECORD, visibility),
         )
         .order_by(
             RECORD.c.kind != RecordState.PUBLISHED.value,
@@ -96,21 +105,24 @@ def list_errata_for(session: Session, target: AdrId) -> list[ErratumRow]:
 
 
 def published_titles(
-    session: Session, ids: Collection[AdrId]
+    session: Session, ids: Collection[AdrId], visibility: Visibility
 ) -> dict[AdrId, str]:
     """
     Look up the titles of the published rows of some ADRs.
 
     :param session: Unit-of-work session.
     :param ids: ADR identities; empty means no query.
-    :returns: Title by identity, for ADRs with a published row.
+    :param visibility: What the caller may see; nothing visible means
+        no query.
+    :returns: Title by identity, for ADRs with a visible published row.
     """
-    if not ids:
+    if not ids or not visibility.namespaces:
         return {}
     key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
     stmt = select(RECORD.c.namespace, RECORD.c.adr_uuid, RECORD.c.title).where(
         RECORD.c.kind == RecordState.PUBLISHED.value,
         key.in_([(adr.namespace, adr.uuid) for adr in ids]),
+        rows_visible(RECORD, visibility),
     )
     return {
         AdrId(row.namespace, row.adr_uuid): row.title

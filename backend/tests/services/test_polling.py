@@ -15,6 +15,7 @@ from app.storage.port import ChangeTokenEntry, PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
+from tests.storage.conftest import EVERYTHING
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
@@ -155,7 +156,7 @@ async def test_first_poll_ingests_and_logs_the_run(
     assert row["status"] == "ok" and row["kind"] == "poll"
     assert row["finished_at"] is not None
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None
     assert registration.last_status is PollStatus.OK
     assert registration.last_success_at is not None
@@ -268,7 +269,7 @@ async def test_failed_poll_preserves_content_and_reports(
     polling = service(provider, make_config(tmp_path, {"one": world}, ["one"]))
     await polling.poll_all()
     with provider.unit_of_work() as store:
-        ok = store.get_registration("one")
+        ok = store.get_registration("one", visibility=EVERYTHING)
     world.fail_projects = True
 
     (outcome,) = await polling.poll_all()
@@ -278,7 +279,7 @@ async def test_failed_poll_preserves_content_and_reports(
     assert len(tokens(provider)) == 3
     assert run_row(engine, outcome)["status"] == "failed"
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None and ok is not None
     assert registration.last_status is PollStatus.FAILED
     assert registration.last_success_at == ok.last_success_at

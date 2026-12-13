@@ -35,6 +35,12 @@ already one row per ADR, ``candidate`` keeps the newest candidate of
 each ADR. The text query and the other filters apply to that row.
 The ``namespaces`` filter restricts the rows to the given namespaces.
 
+**Visibility.** Only rows the caller may see take part
+(:func:`~app.storage.postgres.visibility_sql.rows_visible`, a WHERE
+condition shared by both paths): a namespace filter naming a hidden
+namespace matches nothing, and where only published rows are visible
+an ADR without a published row has no hit.
+
 Public API: :func:`search`.
 """
 
@@ -56,11 +62,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from app.domain.approval import Policy
+from app.domain.visibility import Visibility
 from app.storage.port import (
     MAX_PAGE_SIZE,
     RecordState,
     SearchFilters,
     SearchPage,
+    SearchQuery,
     SearchSort,
 )
 from app.storage.postgres import convert
@@ -69,6 +77,7 @@ from app.storage.postgres.approval_sql import (
     approval_join,
 )
 from app.storage.postgres.records import RECORD
+from app.storage.postgres.visibility_sql import rows_visible
 
 _SIMPLE = literal_column("'simple'::regconfig")
 _ENGLISH = literal_column("'english'::regconfig")
@@ -161,7 +170,9 @@ def _target_rows(kind: RecordState | None) -> ColumnElement[bool]:
 
 
 def _conditions(
-    filters: SearchFilters, tsquery: ColumnElement | None
+    filters: SearchFilters,
+    tsquery: ColumnElement | None,
+    visibility: Visibility,
 ) -> list[ColumnElement[bool]]:
     """
     Translate the state-independent filters into WHERE conditions.
@@ -169,9 +180,13 @@ def _conditions(
     :param filters: Search filters (``needs_approval`` is handled by
         the caller).
     :param tsquery: Text query, if any.
+    :param visibility: What the caller may see.
     :returns: Conditions to AND together.
     """
-    result: list[ColumnElement[bool]] = [_target_rows(filters.kind)]
+    result: list[ColumnElement[bool]] = [
+        rows_visible(RECORD, visibility),
+        _target_rows(filters.kind),
+    ]
     if filters.namespaces is not None:
         result.append(RECORD.c.namespace.in_(sorted(filters.namespaces)))
     if filters.source_id is not None:
@@ -346,33 +361,29 @@ def _browse_page(
 
 def search(
     session: Session,
-    query: str | None,
-    filters: SearchFilters,
-    page: int,
-    page_size: int,
+    query: SearchQuery,
     policies: Mapping[str, Policy | None],
-    sort: SearchSort = SearchSort.RELEVANCE,
+    visibility: Visibility,
 ) -> SearchPage:
     """
-    Run a filtered, paginated full-text search.
+    Run a filtered, paginated full-text search over the visible rows.
 
     :param session: Unit-of-work session.
-    :param query: Free text, or ``None``/blank for all records.
-    :param filters: Filters.
-    :param page: 1-based page number.
-    :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
+    :param query: Text, filters, order (see
+        :class:`~app.storage.port.SearchSort`) and page.
     :param policies: Policy per namespace (``None`` when missing or
         invalid; an absent namespace counts as missing).
-    :param sort: Result order (see :class:`~app.storage.port.SearchSort`).
+    :param visibility: What the caller may see.
     :returns: The page.
-    :raises ValueError: If *page* or *page_size* is out of bounds.
+    :raises ValueError: If the page or page size is out of bounds.
     """
+    page, page_size = query.page, query.page_size
     _check_bounds(page, page_size)
-    tsquery = _tsquery(query)
-    conditions = _conditions(filters, tsquery)
-    lead = _lead_key(tsquery, sort)
+    tsquery = _tsquery(query.text)
+    conditions = _conditions(query.filters, tsquery, visibility)
+    lead = _lead_key(tsquery, query.sort)
     offset = (page - 1) * page_size
-    if filters.needs_approval:
+    if query.filters.needs_approval:
         count, stmt = _needs_approval_page(conditions, lead, policies)
         stmt = stmt.limit(page_size).offset(offset)
     else:

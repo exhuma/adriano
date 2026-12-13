@@ -5,9 +5,14 @@ import uuid
 import pytest
 
 from app.domain.approval import Policy
-from app.storage.port import MAX_PAGE_SIZE, RecordState, SearchFilters
+from app.storage.port import (
+    MAX_PAGE_SIZE,
+    RecordState,
+    SearchFilters,
+    SearchQuery,
+)
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import EVERYTHING, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -66,7 +71,13 @@ def titles(provider: PostgresStoreProvider, query: str | None) -> list[str]:
     :returns: ``"<title>/<kind>"`` per hit.
     """
     with provider.unit_of_work() as store:
-        page = store.search(query, ALL, 1, MAX_PAGE_SIZE, policies=POLICIES)
+        page = store.search(
+            SearchQuery(
+                text=query, filters=ALL, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
     return [f"{item.title}/{item.kind}" for item in page.items]
 
 
@@ -141,7 +152,11 @@ def test_filters(
 ) -> None:
     """Ensure source, project and kind filters combine with AND."""
     with seeded.unit_of_work() as store:
-        page = store.search(None, filters, 1, 10, policies=POLICIES)
+        page = store.search(
+            SearchQuery(text=None, filters=filters, page=1, page_size=10),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
     assert page.total == count
     assert len(page.items) == count
 
@@ -156,7 +171,11 @@ def test_pagination(provider: PostgresStoreProvider) -> None:
     seen: list[str] = []
     with provider.unit_of_work() as store:
         for number in (1, 2, 3, 4):
-            page = store.search(None, ALL, number, 3, policies=POLICIES)
+            page = store.search(
+                SearchQuery(text=None, filters=ALL, page=number, page_size=3),
+                policies=POLICIES,
+                visibility=EVERYTHING,
+            )
             assert page.total == 7
             assert page.page == number and page.page_size == 3
             seen += [item.title for item in page.items]
@@ -172,13 +191,23 @@ def test_pagination_bounds(
 ) -> None:
     """Ensure out-of-range page arguments are refused."""
     with provider.unit_of_work() as store, pytest.raises(ValueError):
-        store.search(None, ALL, page, page_size, policies=POLICIES)
+        store.search(
+            SearchQuery(text=None, filters=ALL, page=page, page_size=page_size),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
 
 
 def test_search_item_fields(seeded: PostgresStoreProvider) -> None:
     """Ensure items carry the UUID, digest and the approval state."""
     with seeded.unit_of_work() as store:
-        page = store.search("queue", ALL, 1, MAX_PAGE_SIZE, policies=POLICIES)
+        page = store.search(
+            SearchQuery(
+                text="queue", filters=ALL, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
     (item,) = page.items
     assert item.adr_uuid == U2
     assert item.digest.startswith("sha256-v1:")

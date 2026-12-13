@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 
 from app.catalog_config import SourceRegistration
 from app.domain.issues import IssueCode, error
+from app.domain.visibility import Visibility
 from app.services.ingest import (
     IncomingDocument,
     PreparedDocument,
@@ -102,10 +103,14 @@ class PollCollector:
         """
         own: dict[str, dict[str, ChangeTokenEntry]] = {}
         queued: dict[str, dict[str, list[NotIndexedEntry]]] = {}
+        visibility = Visibility.internal([source.namespace])
         with self._provider.unit_of_work() as store:
             for entry in store.list_change_tokens(source.id):
                 own.setdefault(entry.project, {})[entry.path] = entry
-            for item in store.list_not_indexed(source.id, IntakeKind.POLL):
+            entries = store.list_not_indexed(
+                source.id, IntakeKind.POLL, visibility=visibility
+            )
+            for item in entries:
                 key = item.key
                 paths = queued.setdefault(key.project, {})
                 paths.setdefault(key.path, []).append(item)

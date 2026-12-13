@@ -27,6 +27,7 @@ from app.domain.hashing import content_digest
 from app.domain.identity import AdrId
 from app.domain.issues import Issue
 from app.domain.values import Links, RecordKind, TitleSource
+from app.domain.visibility import Visibility
 from app.storage.port import (
     CatalogStore,
     NewDecision,
@@ -46,6 +47,11 @@ SOURCES = ("central", "other")
 #: the :func:`second_namespace` fixture). Records follow their
 #: registration's namespace, as in intake.
 NAMESPACES = {"central": "test", "other": "test", "remote": "second"}
+
+#: Sees every namespace the tests store rows in. Storage tests that are
+#: not about access read with it; the deny paths are in
+#: ``test_visibility.py``.
+EVERYTHING = Visibility.internal(set(NAMESPACES.values()))
 
 #: The migration's TRUNCATE guard on ``decision_event``.
 _TRUNCATE_GUARD = "decision_event_no_truncate"

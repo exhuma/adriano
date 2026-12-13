@@ -8,7 +8,7 @@ from sqlalchemy import Engine, text
 from app.domain.issues import IssueCode, error
 from app.storage.port import IntakeKind, NotIndexedKey, NotIndexedWrite
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import NAMESPACES
+from tests.storage.conftest import EVERYTHING, NAMESPACES
 
 KEY = NotIndexedKey("central", "platform", "doc/decisions/a.md", "main")
 HOLDER = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -50,7 +50,7 @@ def test_entry_round_trips(provider: PostgresStoreProvider) -> None:
     with provider.unit_of_work() as store:
         store.put_revision("sha256-v1:abc", "content")
         store.put_not_indexed(write)
-        [stored] = store.list_not_indexed()
+        [stored] = store.list_not_indexed(visibility=EVERYTHING)
     for field in dataclasses.fields(NotIndexedWrite):
         assert getattr(stored, field.name) == getattr(write, field.name)
     assert stored.first_seen_at == stored.last_seen_at
@@ -71,7 +71,7 @@ def test_rewrite_keeps_first_seen(
         )
     with provider.unit_of_work() as store:
         store.put_not_indexed(entry(code=IssueCode.BAD_YAML))
-        [stored] = store.list_not_indexed()
+        [stored] = store.list_not_indexed(visibility=EVERYTHING)
     assert stored.first_seen_at.year == 2020
     assert stored.last_seen_at.year > 2020
     assert [r.code for r in stored.reasons] == [IssueCode.BAD_YAML]
@@ -87,9 +87,11 @@ def test_entries_are_keyed_by_location_and_ref(
         store.put_not_indexed(entry())
         store.put_not_indexed(entry(other_ref, IntakeKind.PUSH))
         store.put_not_indexed(entry(other_source))
-        everything = store.list_not_indexed()
-        central = store.list_not_indexed("central")
-        polled = store.list_not_indexed("central", IntakeKind.POLL)
+        everything = store.list_not_indexed(visibility=EVERYTHING)
+        central = store.list_not_indexed("central", visibility=EVERYTHING)
+        polled = store.list_not_indexed(
+            "central", IntakeKind.POLL, visibility=EVERYTHING
+        )
     assert [e.key for e in everything] == sorted([KEY, other_ref, other_source])
     assert [e.key for e in central] == sorted([KEY, other_ref])
     assert [e.key for e in polled] == [KEY]
@@ -104,6 +106,6 @@ def test_delete_by_key(provider: PostgresStoreProvider) -> None:
         assert store.delete_not_indexed([]) == 0
         unknown = dataclasses.replace(KEY, ref="x")
         deleted = store.delete_not_indexed([KEY, unknown])
-        remaining = store.list_not_indexed()
+        remaining = store.list_not_indexed(visibility=EVERYTHING)
     assert deleted == 1
     assert [e.key for e in remaining] == [other]

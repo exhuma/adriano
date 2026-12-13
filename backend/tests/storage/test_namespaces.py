@@ -24,9 +24,10 @@ from app.storage.port import (
     NotIndexedKey,
     NotIndexedWrite,
     SearchFilters,
+    SearchQuery,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import accepted_decision, put_record
+from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -61,8 +62,13 @@ def test_same_uuid_publishes_once_per_namespace(
         there = store.upsert_published(
             put_record(store, adr_uuid=U1, source_id="remote")
         )
-        rows = (store.get_published(HERE), store.get_published(THERE))
-        entries = store.list_published_entries("second", [U1, U2])
+        rows = (
+            store.get_published(HERE, visibility=EVERYTHING),
+            store.get_published(THERE, visibility=EVERYTHING),
+        )
+        entries = store.list_published_entries(
+            "second", [U1, U2], visibility=EVERYTHING
+        )
     assert here.created and there.created and not there.moved
     assert [row.source_id for row in rows if row] == ["central", "remote"]
     assert [entry.source_id for entry in entries] == ["remote"]
@@ -77,7 +83,7 @@ def test_same_uuid_and_ref_are_two_candidates(
         there = store.create_candidate(
             put_record(store, adr_uuid=U1, ref="f", source_id="remote")
         )
-        rows = store.list_records(THERE)
+        rows = store.list_records(THERE, visibility=EVERYTHING)
     assert there.created
     assert [(row.namespace, row.ref) for row in rows] == [("second", "f")]
 
@@ -93,8 +99,8 @@ def test_same_digest_is_decided_once_per_namespace(
         )
         store.append_decision(accepted_decision(here))
         store.append_decision(accepted_decision(there))
-        events = store.list_decisions(THERE)
-        both = store.list_decisions_for([HERE, THERE])
+        events = store.list_decisions(THERE, visibility=EVERYTHING)
+        both = store.list_decisions_for([HERE, THERE], visibility=EVERYTHING)
     assert here.digest == there.digest
     assert [event.namespace for event in events] == ["second"]
     assert sorted(event.namespace for event in both) == ["second", "test"]
@@ -126,9 +132,14 @@ def test_errata_and_links_resolve_in_their_namespace(
                 links=Links(corrects=HERE),
             )
         )
-        errata = (store.list_errata_for(HERE), store.list_errata_for(THERE))
-        related = store.list_relationship_candidates(THERE, [THERE])
-        titles = store.published_titles([HERE, THERE])
+        errata = (
+            store.list_errata_for(HERE, visibility=EVERYTHING),
+            store.list_errata_for(THERE, visibility=EVERYTHING),
+        )
+        related = store.list_relationship_candidates(
+            THERE, [THERE], visibility=EVERYTHING
+        )
+        titles = store.published_titles([HERE, THERE], visibility=EVERYTHING)
     assert [[row.id for row in rows] for rows in errata] == [
         [AdrId("test", U2)],
         [],
@@ -147,21 +158,34 @@ def test_search_lists_each_namespace_and_filters(
             put_record(store, adr_uuid=U1, source_id="remote")
         )
         both = store.search(
-            None, SearchFilters(), 1, MAX_PAGE_SIZE, policies={}
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies={},
+            visibility=EVERYTHING,
         )
         second = store.search(
-            None,
-            SearchFilters(namespaces=frozenset({"second"})),
-            1,
-            MAX_PAGE_SIZE,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(namespaces=frozenset({"second"})),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
             policies={},
+            visibility=EVERYTHING,
         )
         none = store.search(
-            None,
-            SearchFilters(namespaces=frozenset()),
-            1,
-            MAX_PAGE_SIZE,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(namespaces=frozenset()),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
             policies={},
+            visibility=EVERYTHING,
         )
     assert sorted(item.id for item in both.items) == [THERE, HERE]
     assert [item.id for item in second.items] == [THERE]
@@ -175,7 +199,7 @@ def test_facets_carry_the_namespace(provider: PostgresStoreProvider) -> None:
         store.upsert_published(
             put_record(store, adr_uuid=U1, source_id="remote")
         )
-        entries = store.list_facets()
+        entries = store.list_facets(visibility=EVERYTHING)
     assert [(e.namespace, e.source_id, e.count) for e in entries] == [
         ("second", "remote", 1),
         ("test", "central", 1),
@@ -190,9 +214,14 @@ def test_not_indexed_entries_carry_and_filter_namespace(
         store.put_not_indexed(_not_indexed("central", "test"))
         store.put_not_indexed(_not_indexed("remote", "second"))
         page = store.page_not_indexed(
-            NotIndexedFilters(namespaces=frozenset({"second"})), 1, 10
+            NotIndexedFilters(namespaces=frozenset({"second"})),
+            1,
+            10,
+            visibility=EVERYTHING,
         )
-        everything = store.page_not_indexed(NotIndexedFilters(), 1, 10)
+        everything = store.page_not_indexed(
+            NotIndexedFilters(), 1, 10, visibility=EVERYTHING
+        )
     assert [(e.namespace, e.holder_uuid) for e in page.items] == [
         ("second", U1)
     ]

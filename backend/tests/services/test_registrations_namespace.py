@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.catalog_config import CatalogConfig, load_catalog_config
 from app.domain.issues import Severity
+from app.domain.visibility import Visibility
 from app.services.registrations import sync_registrations
 from app.sources.port import ConfigErrorCode
 from app.sources.registry import default_registry
@@ -16,6 +17,8 @@ namespaces:
   - {id: a, title: A}
   - {id: b, title: B}
 sources:"""
+#: Sees both namespaces of this module.
+BOTH = Visibility.internal(["a", "b"])
 INTAKE = """    intake: [poll, push]
     push_tokens_env: [PUSH]
 """
@@ -44,7 +47,7 @@ def test_storage_never_updates_the_namespace_of_a_stored_registration(
         store.sync_registrations(
             [RegistrationConfig(id="x", namespace="b", type="u", config={})]
         )
-        stored = store.get_registration("x")
+        stored = store.get_registration("x", visibility=BOTH)
 
     assert stored is not None
     assert stored.namespace == "a"
@@ -62,7 +65,7 @@ def test_unchanged_namespace_leaves_the_configuration_as_loaded(
 
     assert first is config and second is config
     with provider.unit_of_work() as store:
-        stored = store.get_registration("s1")
+        stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
     assert stored.namespace == "a" and stored.enabled
 
@@ -90,7 +93,7 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
     assert effective.problems[-1].severity is Severity.ERROR
     assert message in effective.problems[-1].message
     with provider.unit_of_work() as store:
-        stored = store.get_registration("s1")
+        stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
     assert stored.namespace == "a"
     assert stored.enabled is False
@@ -111,7 +114,7 @@ def test_moving_back_reenables_the_registration(
     assert not any("changed" in p.message for p in effective.problems)
     assert effective.sources[0].enabled
     with provider.unit_of_work() as store:
-        stored = store.get_registration("s1")
+        stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
     assert stored.enabled and stored.config_error is None
 

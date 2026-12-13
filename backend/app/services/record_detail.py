@@ -16,11 +16,13 @@ legacy sign-offs. The row is found with
 :func:`app.services.record_lookup.find_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
 policy of the record's namespace: the other rows of an ADR and its
-errata share its namespace.
+errata share its namespace. Every read uses the caller's visibility,
+so the page never shows a row, decision or registration the caller may
+not see.
 
-Public API: :class:`RecordMetadata`, :class:`RecordProvenance`,
-:class:`RecordFreshness`, :class:`SiblingInfo`, :class:`RecordDetail`,
-:func:`get_record_detail`.
+Public API: :class:`DetailContext`, :class:`RecordMetadata`,
+:class:`RecordProvenance`, :class:`RecordFreshness`,
+:class:`SiblingInfo`, :class:`RecordDetail`, :func:`get_record_detail`.
 """
 
 import datetime
@@ -39,6 +41,7 @@ from app.domain.approval import (
 from app.domain.issues import Issue
 from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
+from app.domain.visibility import Visibility
 from app.services.approval_summary import ApprovalSummary
 from app.services.approval_view import build_approval, is_approvable
 from app.services.decisions import Reviewer
@@ -68,6 +71,7 @@ from app.storage.port import (
 )
 
 __all__ = [
+    "DetailContext",
     "RecordDetail",
     "RecordFreshness",
     "RecordMetadata",
@@ -75,6 +79,29 @@ __all__ = [
     "SiblingInfo",
     "get_record_detail",
 ]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DetailContext:
+    """
+    What a detail page is evaluated against, besides the visibility.
+
+    :param policy: The approval policy of the addressed namespace (the
+        record's), or why it has none.
+    :param now: The current time (injected for testability).
+    :param stale_after_minutes: Configured staleness threshold.
+    :param reviewer: The caller, for ``approval.can_decide``; ``None``
+        means nobody can decide.
+    :param config_sources: The current configuration's registrations,
+        for ``freshness.intake`` (empty for a registration removed from
+        ``catalog.yaml``).
+    """
+
+    policy: PolicyConfig
+    now: datetime.datetime
+    stale_after_minutes: int
+    reviewer: Reviewer | None = None
+    config_sources: Sequence[SourceRegistration] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -345,53 +372,70 @@ def _legacy_signoff(metadata: JsonObject) -> tuple[str, ...]:
     return values
 
 
+def _record_freshness(
+    store: CatalogStore,
+    record: StoredRecord,
+    context: DetailContext,
+    visibility: Visibility,
+) -> RecordFreshness:
+    """
+    Describe the freshness of the record's registration.
+
+    :param store: Store of the caller's unit of work.
+    :param record: The viewed row.
+    :param context: The current time, threshold and configuration.
+    :param visibility: What the caller may see.
+    :returns: The freshness.
+    """
+    registration = store.get_registration(
+        record.source_id, visibility=visibility
+    )
+    config_source = next(
+        (s for s in context.config_sources if s.id == record.source_id), None
+    )
+    return _freshness(
+        registration, config_source, context.now, context.stale_after_minutes
+    )
+
+
 def get_record_detail(
     store: CatalogStore,
     address: RecordAddress,
+    context: DetailContext,
     *,
-    policy: PolicyConfig,
-    now: datetime.datetime,
-    stale_after_minutes: int,
-    reviewer: Reviewer | None = None,
-    config_sources: Sequence[SourceRegistration] = (),
+    visibility: Visibility,
 ) -> RecordDetail | None:
     """
     Assemble everything the record detail page shows.
 
+    Every part is read with the caller's visibility; a row the caller
+    may not see is reported like an unknown one.
+
     :param store: Store of the caller's unit of work.
     :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
-    :param policy: The approval policy of the addressed namespace (the
-        record's), or why it has none.
-    :param now: The current time (injected for testability).
-    :param stale_after_minutes: Configured staleness threshold.
-    :param reviewer: The caller, for ``approval.can_decide``; ``None``
-        means nobody can decide.
-    :param config_sources: The current configuration's registrations,
-        for ``freshness.intake`` (empty for a registration removed
-        from ``catalog.yaml``).
-    :returns: The detail, or ``None`` for an unknown record/namespace.
+    :param context: Policy, time, threshold, reviewer and configured
+        registrations the page is evaluated against.
+    :param visibility: What the caller may see.
+    :returns: The detail, or ``None`` for an unknown or hidden record
+        (also for an unknown namespace).
     """
-    record = find_record(store, address)
+    record = find_record(store, address, visibility=visibility)
     if record is None:
         return None
-    siblings = store.list_records(record.id)
-    decision_events = store.list_decisions(record.id)
-    event_views = [event.as_view() for event in decision_events]
-    relationships = build_relationships(store, record)
-    errata = build_errata(store, relationships.errata, policy.policy)
-    registration = store.get_registration(record.source_id)
-    config_source = next(
-        (s for s in config_sources if s.id == record.source_id), None
+    siblings = store.list_records(record.id, visibility=visibility)
+    events = store.list_decisions(record.id, visibility=visibility)
+    relationships = build_relationships(store, record, visibility=visibility)
+    policy = context.policy.policy
+    errata = build_errata(
+        store, relationships.errata, policy, visibility=visibility
     )
     return RecordDetail(
         metadata=_metadata(record),
         issues=tuple(record.issues) + relationships.issues,
         rendered_html=record.rendered_html,
         provenance=_provenance(record),
-        freshness=_freshness(
-            registration, config_source, now, stale_after_minutes
-        ),
+        freshness=_record_freshness(store, record, context, visibility),
         outbound_links=relationships.outbound_links,
         inbound_links=relationships.inbound_links,
         errata=errata.errata,
@@ -401,15 +445,15 @@ def get_record_detail(
         status=relationships.status,
         siblings=_siblings(
             (s for s in siblings if not s.is_row(record)),
-            policy.policy,
-            event_views,
+            policy,
+            [event.as_view() for event in events],
         ),
         legacy_signoff_unverified=_legacy_signoff(record.metadata),
         approval=build_approval(
             record=record,
             siblings=siblings,
-            events=decision_events,
-            policy=policy,
-            reviewer=reviewer,
+            events=events,
+            policy=context.policy,
+            reviewer=context.reviewer,
         ),
     )

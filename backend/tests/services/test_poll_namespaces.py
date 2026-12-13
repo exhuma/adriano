@@ -13,6 +13,7 @@ from app.domain.identity import AdrId
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
+from tests.storage.conftest import EVERYTHING
 
 X = uuid.UUID("5e1f0000-0000-4000-8000-000000000002")
 A = "doc/decisions/2024-01-01-a.md"
@@ -36,9 +37,9 @@ async def test_same_uuid_in_two_namespaces_is_held_twice(
     outcomes = await polling.poll_all()
 
     with provider.unit_of_work() as store:
-        here = store.get_published(AdrId("test", X))
-        there = store.get_published(AdrId("second", X))
-        queued = store.list_not_indexed()
+        here = store.get_published(AdrId("test", X), visibility=EVERYTHING)
+        there = store.get_published(AdrId("second", X), visibility=EVERYTHING)
+        queued = store.list_not_indexed(visibility=EVERYTHING)
     assert [o.counts.created for o in outcomes] == [1, 1]
     assert here is not None and here.title == "Here"
     assert there is not None and there.title == "There"
@@ -61,9 +62,9 @@ async def test_duplicate_is_queued_only_within_its_namespace(
     await polling.poll_all()
 
     with provider.unit_of_work() as store:
-        here = store.get_published(AdrId("test", X))
-        there = store.get_published(AdrId("second", X))
-        [entry] = store.list_not_indexed()
+        here = store.get_published(AdrId("test", X), visibility=EVERYTHING)
+        there = store.get_published(AdrId("second", X), visibility=EVERYTHING)
+        [entry] = store.list_not_indexed(visibility=EVERYTHING)
     assert here is not None and (here.source_id, here.path) == ("one", A)
     assert there is not None and (there.source_id, there.path) == ("two", A)
     assert (entry.namespace, entry.key.source_id, entry.key.path) == (

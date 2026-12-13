@@ -24,11 +24,15 @@ Claim mapping:
 
 Permissions come from the ``rbac`` section loaded at startup
 (:mod:`app.auth.rbac`); no configuration means no permissions.
+:func:`get_access` turns them into the caller's
+:class:`~app.auth.access.CallerAccess`, whose visibility every read of
+the catalog passes to the storage port.
 
-Public API: :class:`Principal`, :func:`principal_from_claims`,
-:func:`get_oidc_validator`, :func:`get_idp_client`,
-:func:`get_session_service`, :func:`get_login_service`,
-:func:`get_principal`, :func:`get_permissions`,
+Public API: :class:`Principal`, :class:`Caller`,
+:func:`principal_from_claims`, :func:`get_oidc_validator`,
+:func:`get_idp_client`, :func:`get_session_service`,
+:func:`get_login_service`, :func:`get_principal`,
+:func:`get_permissions`, :func:`get_access`,
 :func:`require_permission`.
 """
 
@@ -38,6 +42,7 @@ from typing import Any
 
 from fastapi import Depends, Request
 
+from app.auth.access import CallerAccess, caller_access
 from app.auth.cipher import SessionCipher
 from app.auth.cookies import SESSION_COOKIE, read_cookie
 from app.auth.csrf import UNSAFE_METHODS, check_csrf
@@ -63,7 +68,9 @@ from app.storage.session_port import SessionKind, SessionStoreProvider
 from app.tls import ssl_context_from_settings
 
 __all__ = [
+    "Caller",
     "Principal",
+    "get_access",
     "get_idp_client",
     "get_login_service",
     "get_oidc_validator",
@@ -93,6 +100,19 @@ class Principal:
     display: str
     email: str | None
     roles: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """
+    The authenticated caller with what they may read and operate.
+
+    :param principal: Who the caller is.
+    :param access: The namespaces the caller may read and operate.
+    """
+
+    principal: Principal
+    access: CallerAccess
 
 
 def _claim_at(claims: Mapping[str, Any], path: str) -> object:
@@ -346,28 +366,45 @@ def get_permissions(
     return permissions_for(rbac, principal.roles)
 
 
+def get_access(
+    principal: Principal = Depends(get_principal),
+    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+) -> CallerAccess:
+    """
+    FastAPI dependency: what the caller may read and operate.
+
+    :param principal: The authenticated caller.
+    :param runtime: Startup state (the loaded configuration).
+    :returns: The caller's access (nothing without configuration).
+    """
+    config = runtime.config if runtime is not None else None
+    return caller_access(config, principal.roles)
+
+
 def require_permission(
     permission: Permission,
-) -> Callable[..., Principal]:
+) -> Callable[..., Caller]:
     """
     Build a dependency that requires *permission*.
 
     Use as ``Depends(require_permission(Permission.READ))``.
 
     :param permission: The required permission.
-    :returns: A dependency returning the authenticated principal.
+    :returns: A dependency returning the authenticated caller.
     """
 
     def _check(
         principal: Principal = Depends(get_principal),
         granted: frozenset[Permission] = Depends(get_permissions),
-    ) -> Principal:
+        access: CallerAccess = Depends(get_access),
+    ) -> Caller:
         """
         Refuse callers without the permission.
 
         :param principal: The authenticated caller.
         :param granted: The caller's permissions.
-        :returns: The principal.
+        :param access: What the caller may read and operate.
+        :returns: The caller.
         :raises ForbiddenError: If the permission is not granted.
         """
         if permission not in granted:
@@ -376,6 +413,6 @@ def require_permission(
                 f"administrator for a role that grants it",
                 code="permission_required",
             )
-        return principal
+        return Caller(principal, access)
 
     return _check

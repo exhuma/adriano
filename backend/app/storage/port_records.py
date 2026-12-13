@@ -5,6 +5,12 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`RecordStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
+Every read takes the caller's :class:`~app.domain.visibility.Visibility`
+(see :mod:`app.storage.port`), except :meth:`RecordStore.get_revision`
+(content-addressed: callers only pass digests of rows they can see) and
+:meth:`RecordStore.list_change_tokens` (write side, scoped by one
+registration).
+
 Public API: :class:`RecordStore`.
 """
 
@@ -14,6 +20,7 @@ from typing import Protocol
 
 from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
+from app.domain.visibility import Visibility
 from app.storage.values import (
     ChangeTokenEntry,
     ErratumRow,
@@ -40,6 +47,9 @@ class RecordStore(Protocol):
     def get_revision(self, digest: str) -> Revision | None:
         """
         Fetch a snapshot.
+
+        Not filtered by visibility: a snapshot is shared by digest, and
+        callers pass only digests taken from rows they can see.
 
         :param digest: Digest string.
         :returns: The snapshot, or ``None``.
@@ -98,31 +108,42 @@ class RecordStore(Protocol):
         """
         ...
 
-    def get_published(self, adr: AdrId) -> StoredRecord | None:
+    def get_published(
+        self, adr: AdrId, *, visibility: Visibility
+    ) -> StoredRecord | None:
         """
         Fetch the published row of an ADR.
 
         :param adr: The ADR's identity.
-        :returns: The row, or ``None`` (also for an unknown namespace).
+        :param visibility: What the caller may see.
+        :returns: The row, or ``None`` (also for an unknown or hidden
+            namespace).
         """
         ...
 
-    def get_candidate(self, adr: AdrId, ref: str) -> StoredRecord | None:
+    def get_candidate(
+        self, adr: AdrId, ref: str, *, visibility: Visibility
+    ) -> StoredRecord | None:
         """
         Fetch one candidate row.
 
         :param adr: The ADR's identity.
         :param ref: The candidate's ref.
-        :returns: The row, or ``None``.
+        :param visibility: What the caller may see.
+        :returns: The row, or ``None`` (also when it is hidden).
         """
         ...
 
-    def list_records(self, adr: AdrId) -> list[StoredRecord]:
+    def list_records(
+        self, adr: AdrId, *, visibility: Visibility
+    ) -> list[StoredRecord]:
         """
         List every row (published and candidates) of an ADR.
 
         :param adr: The ADR's identity.
-        :returns: Rows, published first, then candidates by ref.
+        :param visibility: What the caller may see.
+        :returns: The visible rows, published first, then candidates by
+            ref.
         """
         ...
 
@@ -134,7 +155,8 @@ class RecordStore(Protocol):
 
         Listings know paths before content is fetched, so change
         detection looks up by location; the row it maps to is keyed by
-        :attr:`ChangeTokenEntry.id`.
+        :attr:`ChangeTokenEntry.id`. Not filtered by visibility: only
+        the poll of that registration calls it (write side).
 
         :param source_id: Registration id.
         :param project: Restrict to one project; ``None`` means all.
@@ -143,7 +165,11 @@ class RecordStore(Protocol):
         ...
 
     def list_published_entries(
-        self, namespace: str, uuids: Collection[uuid.UUID]
+        self,
+        namespace: str,
+        uuids: Collection[uuid.UUID],
+        *,
+        visibility: Visibility,
     ) -> list[ChangeTokenEntry]:
         """
         List where the published rows of some UUIDs of a namespace live.
@@ -153,7 +179,8 @@ class RecordStore(Protocol):
 
         :param namespace: The namespace.
         :param uuids: ADR UUIDs.
-        :returns: One entry per UUID that has a published row.
+        :param visibility: What the caller may see.
+        :returns: One entry per UUID that has a visible published row.
         """
         ...
 
@@ -184,7 +211,11 @@ class RecordStore(Protocol):
         ...
 
     def list_relationship_candidates(
-        self, self_id: AdrId, link_targets: Collection[AdrId]
+        self,
+        self_id: AdrId,
+        link_targets: Collection[AdrId],
+        *,
+        visibility: Visibility,
     ) -> list[RecordSummary]:
         """
         List published rows that can affect one record's relationships.
@@ -196,11 +227,14 @@ class RecordStore(Protocol):
         :param self_id: The viewed record's own identity.
         :param link_targets: Targets of the viewed record's own
             ``updates``, ``obsoletes`` and ``corrects`` links.
-        :returns: One summary per matching published ADR.
+        :param visibility: What the caller may see.
+        :returns: One summary per matching visible published ADR.
         """
         ...
 
-    def list_errata_for(self, target: AdrId) -> list[ErratumRow]:
+    def list_errata_for(
+        self, target: AdrId, *, visibility: Visibility
+    ) -> list[ErratumRow]:
         """
         List the erratum rows whose ``corrects`` link is *target*.
 
@@ -209,12 +243,15 @@ class RecordStore(Protocol):
         Decisions are never returned.
 
         :param target: Identity of the corrected decision.
-        :returns: Published rows first, then by source, project, path,
-            ref and UUID.
+        :param visibility: What the caller may see.
+        :returns: The visible rows, published rows first, then by
+            source, project, path, ref and UUID.
         """
         ...
 
-    def published_titles(self, ids: Collection[AdrId]) -> dict[AdrId, str]:
+    def published_titles(
+        self, ids: Collection[AdrId], *, visibility: Visibility
+    ) -> dict[AdrId, str]:
         """
         Look up the titles of the published rows of some ADRs.
 
@@ -222,6 +259,8 @@ class RecordStore(Protocol):
         erratum targets of a search page).
 
         :param ids: ADR identities.
-        :returns: Title by identity, for ADRs with a published row.
+        :param visibility: What the caller may see.
+        :returns: Title by identity, for ADRs with a visible published
+            row.
         """
         ...

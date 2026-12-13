@@ -17,7 +17,9 @@ Only digests related to the record may be requested: its current and
 previous digest, digests decided for its ADR (namespace and UUID),
 and the current digests of the other rows of its ADR. Any other digest
 is answered with 404 ``unknown_revision``, so the endpoint cannot be
-used to read arbitrary snapshots.
+used to read arbitrary snapshots. The record, its rows and its
+decisions are read with the caller's visibility: a hidden record
+answers 404 ``record_not_found`` like an unknown one.
 
 Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 :func:`diff_record`, :func:`short_digest`.
@@ -30,6 +32,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.domain.approval import DecisionAction, last_decided
+from app.domain.visibility import Visibility
 from app.errors import NotFoundError
 from app.services.record_lookup import RecordAddress, find_record
 from app.storage.port import CatalogStore, DecisionEvent, StoredRecord
@@ -263,26 +266,32 @@ def diff_record(
     *,
     from_digest: str | None = None,
     to_digest: str | None = None,
+    visibility: Visibility,
 ) -> RecordDiff:
     """
     Diff two snapshots of an ADR.
+
+    Snapshots are read by digest, but only digests of rows and
+    decisions the caller can see are accepted.
 
     :param store: Store of the caller's unit of work.
     :param address: The record row: ADR (namespace and UUID) and
         optional candidate ref.
     :param from_digest: Base digest; default per the module docstring.
     :param to_digest: Target digest; default the current digest.
+    :param visibility: What the caller may see.
     :returns: The diff.
     :raises NotFoundError: ``record_not_found`` (also for an unknown
-        namespace) or ``unknown_revision``.
+        namespace or a record the caller may not see) or
+        ``unknown_revision``.
     """
-    record = find_record(store, address)
+    record = find_record(store, address, visibility=visibility)
     if record is None:
         raise NotFoundError(
             f"record {address.adr} not found", code="record_not_found"
         )
-    events = store.list_decisions(record.id)
-    siblings = store.list_records(record.id)
+    events = store.list_decisions(record.id, visibility=visibility)
+    siblings = store.list_records(record.id, visibility=visibility)
     _require_related(_allowed(record, events, siblings), from_digest, to_digest)
     target = _endpoint(record, events, to_digest or record.digest)
     base_digest = from_digest or _default_base(record, events)

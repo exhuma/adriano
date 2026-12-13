@@ -13,7 +13,7 @@ from app.domain.values import Links
 from app.errors import CandidateExistsError
 from app.storage.port import ChangeTokenEntry, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import make_engine, put_record
+from tests.storage.conftest import EVERYTHING, make_engine, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -44,7 +44,7 @@ def test_upsert_published_tracks_digest_changes(
         same = store.upsert_published(first)
         second = put_record(store, adr_uuid=U1, body="Changed body.")
         changed = store.upsert_published(second)
-        row = store.get_published(I1)
+        row = store.get_published(I1, visibility=EVERYTHING)
     assert created.created and not created.digest_changed
     assert not same.created and not same.digest_changed
     assert changed.digest_changed and not changed.moved
@@ -87,7 +87,7 @@ def test_move_keeps_first_seen_and_digest_history(
         first = put_record(store, adr_uuid=U1)
         store.upsert_published(first)
     with provider.unit_of_work() as store:
-        before = store.get_published(I1)
+        before = store.get_published(I1, visibility=EVERYTHING)
         store.upsert_published(
             put_record(
                 store,
@@ -98,7 +98,7 @@ def test_move_keeps_first_seen_and_digest_history(
                 body="Edited while moving.",
             )
         )
-        after = store.get_published(I1)
+        after = store.get_published(I1, visibility=EVERYTHING)
     assert before is not None and after is not None
     assert after.first_seen_at == before.first_seen_at
     assert after.previous_digest == first.digest
@@ -126,7 +126,7 @@ def test_record_round_trips_all_fields(
             draft=True,
         )
         store.upsert_published(write)
-        row = store.get_published(I1)
+        row = store.get_published(I1, visibility=EVERYTHING)
     assert row is not None
     for item in dataclasses.fields(write):
         assert getattr(row, item.name) == getattr(write, item.name)
@@ -147,10 +147,10 @@ def test_candidates_are_keyed_by_uuid_and_ref(
         store.upsert_candidate(
             put_record(store, adr_uuid=U1, ref="other", body="Alt.")
         )
-        rows = store.list_records(I1)
-        candidate = store.get_candidate(I1, "feature")
-        assert store.get_candidate(I1, "missing") is None
-        assert store.get_candidate(I2, "feature") is None
+        rows = store.list_records(I1, visibility=EVERYTHING)
+        candidate = store.get_candidate(I1, "feature", visibility=EVERYTHING)
+        assert store.get_candidate(I1, "missing", visibility=EVERYTHING) is None
+        assert store.get_candidate(I2, "feature", visibility=EVERYTHING) is None
     assert feature.created
     assert again.digest_changed and not again.created
     assert [(row.kind, row.ref) for row in rows] == [
@@ -169,7 +169,7 @@ def test_create_candidate_conflict(provider: PostgresStoreProvider) -> None:
         changed = put_record(store, adr_uuid=U1, ref="feature", body="New.")
         with pytest.raises(CandidateExistsError):
             store.create_candidate(changed)
-        row = store.get_candidate(I1, "feature")
+        row = store.get_candidate(I1, "feature", visibility=EVERYTHING)
     assert created.created
     assert row is not None and row.digest == write.digest
 
@@ -218,7 +218,7 @@ def test_change_tokens_and_reconcile_delete(
         deleted = store.delete_published([all_tokens[1]])
         assert store.delete_published([]) == 0
         remaining = store.list_change_tokens("central")
-        candidate = store.get_candidate(I1, "feature")
+        candidate = store.get_candidate(I1, "feature", visibility=EVERYTHING)
     assert [(t.project, t.path) for t in all_tokens] == [
         ("payments", "b.md"),
         ("platform", "a.md"),
@@ -242,7 +242,9 @@ def test_delete_and_token_refresh_are_guarded_by_location(
         )
         refreshed = store.set_change_token(stale, "new")
         deleted = store.delete_published([stale])
-        [moved] = store.list_published_entries(NS, [U1, U2])
+        [moved] = store.list_published_entries(
+            NS, [U1, U2], visibility=EVERYTHING
+        )
     assert (refreshed, deleted) == (False, 0)
     assert moved.source_id == "other"
     assert moved.change_token == "1:1"
@@ -280,7 +282,9 @@ def test_relationship_candidates_match_targets_and_inbound_links(
                 links=Links(corrects=I1),
             )
         )
-        related = store.list_relationship_candidates(I1, [I2])
+        related = store.list_relationship_candidates(
+            I1, [I2], visibility=EVERYTHING
+        )
     assert [s.adr_id for s in related] == sorted([I2, I3, I4])
     assert {s.adr_id: s.links for s in related}[I3].updates == (I1,)
 
@@ -297,7 +301,9 @@ def test_relationship_candidates_exclude_candidates_and_self(
                 links=Links(updates=(I1,)),
             )
         )
-        related = store.list_relationship_candidates(I1, [I1])
+        related = store.list_relationship_candidates(
+            I1, [I1], visibility=EVERYTHING
+        )
     assert related == []
 
 
@@ -308,8 +314,8 @@ def test_published_titles(provider: PostgresStoreProvider) -> None:
         store.upsert_candidate(
             put_record(store, adr_uuid=U2, ref="f", title="Draft")
         )
-        titles = store.published_titles({I1, I2, I3})
-        assert store.published_titles(set()) == {}
+        titles = store.published_titles({I1, I2, I3}, visibility=EVERYTHING)
+        assert store.published_titles(set(), visibility=EVERYTHING) == {}
     assert titles == {I1: "One"}
 
 
@@ -331,7 +337,7 @@ def test_data_survives_a_new_engine(engine: Engine) -> None:
     fresh_engine = make_engine()
     try:
         with PostgresStoreProvider(fresh_engine).unit_of_work() as store:
-            row = store.get_published(I1)
+            row = store.get_published(I1, visibility=EVERYTHING)
     finally:
         fresh_engine.dispose()
     assert row is not None and row.adr_uuid == U1

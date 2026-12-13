@@ -37,6 +37,7 @@ from app.domain.approval import Policy
 from app.domain.frontmatter import JsonValue
 from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
+from app.domain.visibility import Visibility
 from app.storage.port import (
     ChangeTokenEntry,
     DecisionEvent,
@@ -58,9 +59,8 @@ from app.storage.port import (
     Registration,
     RegistrationConfig,
     Revision,
-    SearchFilters,
     SearchPage,
-    SearchSort,
+    SearchQuery,
     StoredRecord,
     UpsertResult,
 )
@@ -120,13 +120,23 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.sync_registrations`."""
         registration_sql.sync_registrations(self._session, registrations)
 
-    def get_registration(self, source_id: str) -> Registration | None:
+    def get_registration(
+        self, source_id: str, *, visibility: Visibility
+    ) -> Registration | None:
         """See :meth:`app.storage.port.CatalogStore.get_registration`."""
-        return registration_sql.get_registration(self._session, source_id)
+        return registration_sql.get_registration(
+            self._session, source_id, visibility
+        )
 
-    def list_registrations(self) -> list[Registration]:
+    def list_registrations(
+        self, *, visibility: Visibility
+    ) -> list[Registration]:
         """See :meth:`app.storage.port.CatalogStore.list_registrations`."""
-        return registration_sql.list_registrations(self._session)
+        return registration_sql.list_registrations(self._session, visibility)
+
+    def stored_namespaces(self) -> frozenset[str]:
+        """See :meth:`app.storage.port.CatalogStore.stored_namespaces`."""
+        return registration_sql.stored_namespaces(self._session)
 
     def update_poll_status(
         self,
@@ -174,21 +184,27 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.create_candidate`."""
         return records.create_candidate(self._session, record)
 
-    def get_published(self, adr: AdrId) -> StoredRecord | None:
+    def get_published(
+        self, adr: AdrId, *, visibility: Visibility
+    ) -> StoredRecord | None:
         """See :meth:`app.storage.port.CatalogStore.get_published`."""
         return records.get_record(
-            self._session, adr, RecordState.PUBLISHED, None
+            self._session, adr, RecordState.PUBLISHED, None, visibility
         )
 
-    def get_candidate(self, adr: AdrId, ref: str) -> StoredRecord | None:
+    def get_candidate(
+        self, adr: AdrId, ref: str, *, visibility: Visibility
+    ) -> StoredRecord | None:
         """See :meth:`app.storage.port.CatalogStore.get_candidate`."""
         return records.get_record(
-            self._session, adr, RecordState.CANDIDATE, ref
+            self._session, adr, RecordState.CANDIDATE, ref, visibility
         )
 
-    def list_records(self, adr: AdrId) -> list[StoredRecord]:
+    def list_records(
+        self, adr: AdrId, *, visibility: Visibility
+    ) -> list[StoredRecord]:
         """See :meth:`app.storage.port.CatalogStore.list_records`."""
-        return records.list_records(self._session, adr)
+        return records.list_records(self._session, adr, visibility)
 
     def list_change_tokens(
         self, source_id: str, project: str | None = None
@@ -197,11 +213,15 @@ class PostgresCatalogStore:
         return record_sync.list_change_tokens(self._session, source_id, project)
 
     def list_published_entries(
-        self, namespace: str, uuids: Collection[uuid.UUID]
+        self,
+        namespace: str,
+        uuids: Collection[uuid.UUID],
+        *,
+        visibility: Visibility,
     ) -> list[ChangeTokenEntry]:
         """See :meth:`.CatalogStore.list_published_entries`."""
         return record_sync.list_published_entries(
-            self._session, namespace, uuids
+            self._session, namespace, uuids, visibility
         )
 
     def set_change_token(
@@ -215,75 +235,97 @@ class PostgresCatalogStore:
         return record_sync.delete_published(self._session, entries)
 
     def list_relationship_candidates(
-        self, self_id: AdrId, link_targets: Collection[AdrId]
+        self,
+        self_id: AdrId,
+        link_targets: Collection[AdrId],
+        *,
+        visibility: Visibility,
     ) -> list[RecordSummary]:
         """See :meth:`.CatalogStore.list_relationship_candidates`."""
         return record_listings.list_relationship_candidates(
-            self._session, self_id, link_targets
+            self._session, self_id, link_targets, visibility
         )
 
-    def list_errata_for(self, target: AdrId) -> list[ErratumRow]:
+    def list_errata_for(
+        self, target: AdrId, *, visibility: Visibility
+    ) -> list[ErratumRow]:
         """See :meth:`app.storage.port.CatalogStore.list_errata_for`."""
-        return errata.list_errata_for(self._session, target)
+        return errata.list_errata_for(self._session, target, visibility)
 
-    def published_titles(self, ids: Collection[AdrId]) -> dict[AdrId, str]:
+    def published_titles(
+        self, ids: Collection[AdrId], *, visibility: Visibility
+    ) -> dict[AdrId, str]:
         """See :meth:`app.storage.port.CatalogStore.published_titles`."""
-        return errata.published_titles(self._session, ids)
+        return errata.published_titles(self._session, ids, visibility)
 
-    def list_facets(self) -> list[FacetEntry]:
+    def list_facets(self, *, visibility: Visibility) -> list[FacetEntry]:
         """See :meth:`app.storage.port.CatalogStore.list_facets`."""
-        return record_listings.list_facets(self._session)
+        return record_listings.list_facets(self._session, visibility)
 
     def search(
         self,
-        query: str | None,
-        filters: SearchFilters,
-        page: int,
-        page_size: int,
+        query: SearchQuery,
         *,
         policies: Mapping[str, Policy | None],
-        sort: SearchSort = SearchSort.RELEVANCE,
+        visibility: Visibility,
     ) -> SearchPage:
         """See :meth:`app.storage.port.CatalogStore.search`."""
-        return search.search(
-            self._session, query, filters, page, page_size, policies, sort
-        )
+        return search.search(self._session, query, policies, visibility)
 
     def append_decision(self, decision: NewDecision) -> DecisionEvent:
         """See :meth:`app.storage.port.CatalogStore.append_decision`."""
         return events.append_decision(self._session, decision)
 
-    def list_decisions(self, adr: AdrId) -> list[DecisionEvent]:
+    def list_decisions(
+        self, adr: AdrId, *, visibility: Visibility
+    ) -> list[DecisionEvent]:
         """See :meth:`app.storage.port.CatalogStore.list_decisions`."""
-        return events.list_decisions(self._session, adr)
+        return events.list_decisions(self._session, adr, visibility)
 
-    def list_decisions_for(self, ids: Collection[AdrId]) -> list[DecisionEvent]:
+    def list_decisions_for(
+        self, ids: Collection[AdrId], *, visibility: Visibility
+    ) -> list[DecisionEvent]:
         """See :meth:`.CatalogStore.list_decisions_for`."""
-        return events.list_decisions_for(self._session, ids)
+        return events.list_decisions_for(self._session, ids, visibility)
 
     def put_not_indexed(self, entry: NotIndexedWrite) -> None:
         """See :meth:`app.storage.port.CatalogStore.put_not_indexed`."""
         queue.put_not_indexed(self._session, entry)
 
     def list_not_indexed(
-        self, source_id: str | None = None, origin: IntakeKind | None = None
+        self,
+        source_id: str | None = None,
+        origin: IntakeKind | None = None,
+        *,
+        visibility: Visibility,
     ) -> list[NotIndexedEntry]:
         """See :meth:`app.storage.port.CatalogStore.list_not_indexed`."""
-        return queue.list_not_indexed(self._session, source_id, origin)
+        return queue.list_not_indexed(
+            self._session, source_id, origin, visibility
+        )
 
     def page_not_indexed(
-        self, filters: NotIndexedFilters, page: int, page_size: int
+        self,
+        filters: NotIndexedFilters,
+        page: int,
+        page_size: int,
+        *,
+        visibility: Visibility,
     ) -> NotIndexedPage:
         """See :meth:`app.storage.port.CatalogStore.page_not_indexed`."""
-        return queue.page_not_indexed(self._session, filters, page, page_size)
+        return queue.page_not_indexed(
+            self._session, filters, page, page_size, visibility
+        )
 
-    def get_not_indexed(self, key: NotIndexedKey) -> NotIndexedEntry | None:
+    def get_not_indexed(
+        self, key: NotIndexedKey, *, visibility: Visibility
+    ) -> NotIndexedEntry | None:
         """See :meth:`app.storage.port.CatalogStore.get_not_indexed`."""
-        return queue.get_not_indexed(self._session, key)
+        return queue.get_not_indexed(self._session, key, visibility)
 
-    def count_not_indexed(self) -> dict[str, int]:
+    def count_not_indexed(self, *, visibility: Visibility) -> dict[str, int]:
         """See :meth:`app.storage.port.CatalogStore.count_not_indexed`."""
-        return queue.count_not_indexed(self._session)
+        return queue.count_not_indexed(self._session, visibility)
 
     def clear_pushed_at(self, locations: Collection[Location]) -> int:
         """See :meth:`app.storage.port.CatalogStore.clear_pushed_at`."""

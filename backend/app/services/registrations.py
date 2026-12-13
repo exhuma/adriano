@@ -28,6 +28,7 @@ from dataclasses import replace
 
 from app.catalog_config import CatalogConfig, ConfigFileStatus, ConfigProblem
 from app.domain.issues import Severity
+from app.domain.visibility import Visibility
 from app.source_config import SourceRegistration
 from app.sources.port import ConfigErrorCode
 from app.storage.port import CatalogStoreProvider, Registration
@@ -107,6 +108,10 @@ def sync_registrations(
     if config.file_status is not ConfigFileStatus.OK:
         return None
     with provider.unit_of_work() as store:
-        effective = effective_config(config, store.list_registrations())
+        # A system caller across the whole catalog: a registration may
+        # be stored in a namespace that is no longer configured.
+        everything = Visibility.internal(store.stored_namespaces())
+        stored = store.list_registrations(visibility=everything)
+        effective = effective_config(config, stored)
         store.sync_registrations(effective.registration_configs())
     return effective

@@ -13,6 +13,7 @@ from app.services.ingest import (
 from app.storage.port import IntakeKind, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, get_detail, record_path, seed
+from tests.storage.conftest import EVERYTHING
 
 U1 = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 U2 = uuid.UUID("1b0c2f4e-1a2b-4c3d-8e9f-001122334455")
@@ -188,7 +189,7 @@ def test_a_document_without_uuid_is_not_a_record(
         queue_document(
             store, broken, not_indexed_entry(broken, IntakeKind.POLL)
         )
-        [entry] = store.list_not_indexed()
+        [entry] = store.list_not_indexed(visibility=EVERYTHING)
 
     valid_response = client.get(record_path(valid_id))
     listing = client.get("/api/v1/records").json()

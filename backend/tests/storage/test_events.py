@@ -17,7 +17,7 @@ from app.storage.port import (
     NewDecision,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import EVERYTHING, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -66,9 +66,9 @@ def test_append_and_list_decisions(provider: PostgresStoreProvider) -> None:
         rejected = decide(store, second.digest, DecisionAction.REJECTED)
         other = decide(store, first.digest, adr=I2)
     with provider.unit_of_work() as store:
-        events = store.list_decisions(I1)
-        both = store.list_decisions_for({I1, I2})
-        assert store.list_decisions_for(set()) == []
+        events = store.list_decisions(I1, visibility=EVERYTHING)
+        both = store.list_decisions_for({I1, I2}, visibility=EVERYTHING)
+        assert store.list_decisions_for(set(), visibility=EVERYTHING) == []
     assert [event.id for event in events] == [accepted.id, rejected.id]
     assert [event.id for event in both] == [accepted.id, rejected.id, other.id]
     assert events[0].adr_uuid == U1
@@ -89,7 +89,7 @@ def test_second_decision_for_digest_is_refused(
         decide(store, write.digest)
         with pytest.raises(DecisionExistsError):
             decide(store, write.digest, DecisionAction.REJECTED)
-        assert len(store.list_decisions(I1)) == 1
+        assert len(store.list_decisions(I1, visibility=EVERYTHING)) == 1
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def test_decision_events_are_append_only(
         with engine.begin() as connection:
             connection.execute(text(statement))
     with provider.unit_of_work() as store:
-        events = store.list_decisions(I1)
+        events = store.list_decisions(I1, visibility=EVERYTHING)
     assert [event.comment for event in events] == ["looks good"]
 
 

@@ -4,7 +4,10 @@ Decision-event and intake-run queries of the PostgreSQL store.
 Decision uniqueness per (namespace, ADR UUID, digest) is enforced by
 ``uq_decision_event_ns_uuid_digest``; inserts use ``ON CONFLICT DO
 NOTHING`` so a conflict (including a concurrent one) is reported as a
-domain error without aborting the surrounding transaction.
+domain error without aborting the surrounding transaction. Decisions
+are read only from namespaces the caller sees fully
+(:func:`~app.storage.postgres.visibility_sql.fully_visible`); intake
+runs are write-side bookkeeping of one registration and not filtered.
 
 Public API: :func:`append_decision`, :func:`list_decisions`,
 :func:`list_decisions_for`, :func:`start_intake_run`, :func:`finish_intake_run`,
@@ -20,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.frontmatter import JsonValue
 from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.errors import DecisionExistsError, DeliveryExistsError
 from app.storage.port import (
     DecisionEvent,
@@ -30,6 +34,7 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import DecisionEventRow, IntakeRunRow
+from app.storage.postgres.visibility_sql import fully_visible
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
 INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
@@ -76,12 +81,15 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     return convert.decision_event(row)
 
 
-def list_decisions(session: Session, adr: AdrId) -> list[DecisionEvent]:
+def list_decisions(
+    session: Session, adr: AdrId, visibility: Visibility
+) -> list[DecisionEvent]:
     """
     List all decision events of an ADR.
 
     :param session: Unit-of-work session.
     :param adr: The ADR's identity.
+    :param visibility: What the caller may see (``full`` only).
     :returns: Events, oldest first (ties by id).
     """
     stmt = (
@@ -89,6 +97,7 @@ def list_decisions(session: Session, adr: AdrId) -> list[DecisionEvent]:
         .where(
             DECISION.c.namespace == adr.namespace,
             DECISION.c.adr_uuid == adr.uuid,
+            fully_visible(DECISION.c.namespace, visibility),
         )
         .order_by(DECISION.c.created_at, DECISION.c.id)
     )
@@ -97,21 +106,26 @@ def list_decisions(session: Session, adr: AdrId) -> list[DecisionEvent]:
 
 
 def list_decisions_for(
-    session: Session, ids: Collection[AdrId]
+    session: Session, ids: Collection[AdrId], visibility: Visibility
 ) -> list[DecisionEvent]:
     """
     List the decision events of several ADRs in one query.
 
     :param session: Unit-of-work session.
     :param ids: ADR identities; empty means no query.
-    :returns: Events of all of them, oldest first (ties by id).
+    :param visibility: What the caller may see (``full`` only); nothing
+        visible means no query.
+    :returns: Events of the visible ones, oldest first (ties by id).
     """
-    if not ids:
+    if not ids or not visibility.full:
         return []
     key = tuple_(DECISION.c.namespace, DECISION.c.adr_uuid)
     stmt = (
         select(DECISION)
-        .where(key.in_([(adr.namespace, adr.uuid) for adr in ids]))
+        .where(
+            key.in_([(adr.namespace, adr.uuid) for adr in ids]),
+            fully_visible(DECISION.c.namespace, visibility),
+        )
         .order_by(DECISION.c.created_at, DECISION.c.id)
     )
     rows = session.execute(stmt).mappings()

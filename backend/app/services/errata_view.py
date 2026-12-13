@@ -56,6 +56,7 @@ from app.domain.approval import (
 )
 from app.domain.errata import ErratumType
 from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.services.approval_view import is_approvable
 from app.storage.port import (
     CatalogStore,
@@ -298,6 +299,8 @@ def build_errata(
     store: CatalogStore,
     rows: Sequence[ErratumRow],
     policy: Policy | None,
+    *,
+    visibility: Visibility,
 ) -> ErrataView:
     """
     Evaluate the approval state of each erratum and count them.
@@ -306,11 +309,12 @@ def build_errata(
     :param rows: Erratum rows that belong to the viewed record.
     :param policy: The policy of the viewed record's namespace (errata
         never leave it), or ``None``.
+    :param visibility: What the caller may see (for the decisions).
     :returns: The errata and their summary.
     """
     ids = {row.id for row in rows}
     events: dict[AdrId, list[DecisionEventView]] = defaultdict(list)
-    for event in store.list_decisions_for(ids):
+    for event in store.list_decisions_for(ids, visibility=visibility):
         events[event.adr_id].append(event.as_view())
     errata = tuple(_info(row, policy, events[row.id]) for row in rows)
     return ErrataView(errata=errata, summary=_summary(errata))

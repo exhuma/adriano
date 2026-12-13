@@ -7,7 +7,9 @@ work, plain dataclasses out, no FastAPI, no source adapter).
 
 The facets list the namespaces (with the configured title) and, per
 namespace, its sources and their projects, so the search UI can offer
-a namespace filter next to the source and project filters.
+a namespace filter next to the source and project filters. Both views
+read with the caller's visibility: hidden registrations, records and
+namespaces are left out.
 
 Public API: :class:`SourceSummary`, :class:`FacetProject`,
 :class:`FacetSource`, :class:`FacetNamespace`, :class:`CatalogFacets`,
@@ -23,6 +25,7 @@ from dataclasses import dataclass
 
 from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.sources.port import ConfigErrorCode
 from app.storage.port import (
     CatalogStore,
@@ -139,9 +142,10 @@ def list_sources(
     *,
     now: datetime.datetime,
     stale_after_minutes: int,
+    visibility: Visibility,
 ) -> tuple[SourceSummary, ...]:
     """
-    List every stored registration with its configuration and freshness.
+    List the visible registrations with configuration and freshness.
 
     Registrations removed from ``catalog.yaml`` are still listed (they
     are disabled, never deleted, per ``sync_registrations``); their
@@ -152,12 +156,14 @@ def list_sources(
     :param config_sources: The current configuration's registrations.
     :param now: The current time (injected for testability).
     :param stale_after_minutes: Configured staleness threshold.
-    :returns: One summary per stored registration, ordered by id.
+    :param visibility: What the caller may see.
+    :returns: One summary per visible stored registration, ordered by
+        id.
     """
     config_by_id = {source.id: source for source in config_sources}
-    not_indexed = store.count_not_indexed()
+    not_indexed = store.count_not_indexed(visibility=visibility)
     summaries = []
-    for registration in store.list_registrations():
+    for registration in store.list_registrations(visibility=visibility):
         config = config_by_id.get(registration.id)
         summaries.append(
             SourceSummary(
@@ -245,18 +251,23 @@ class CatalogFacets:
 
 
 def get_facets(
-    store: CatalogStore, config: CatalogConfig | None
+    store: CatalogStore,
+    config: CatalogConfig | None,
+    *,
+    visibility: Visibility,
 ) -> CatalogFacets:
     """
     Build the namespace/source/project filter options with counts.
 
     :param store: Store of the caller's unit of work.
     :param config: Catalog configuration (namespace titles), if any.
+    :param visibility: What the caller may see; hidden namespaces get
+        no facet.
     :returns: The facets, namespaces and sources ordered as
         :meth:`~app.storage.port.CatalogStore.list_facets` returns them.
     """
     by_source: dict[tuple[str, str], list[FacetProject]] = defaultdict(list)
-    for entry in store.list_facets():
+    for entry in store.list_facets(visibility=visibility):
         by_source[entry.namespace, entry.source_id].append(
             FacetProject(project=entry.project, count=entry.count)
         )

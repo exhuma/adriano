@@ -7,6 +7,7 @@ import pytest
 from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.registrations import REMOVED_FROM_CONFIG
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import EVERYTHING
 
 T0 = datetime.datetime(2026, 10, 19, 12, 0, tzinfo=datetime.UTC)
 
@@ -35,7 +36,10 @@ def test_sync_inserts_updates_and_disables(
             ]
         )
     with provider.unit_of_work() as store:
-        regs = {reg.id: reg for reg in store.list_registrations()}
+        regs = {
+            reg.id: reg
+            for reg in store.list_registrations(visibility=EVERYTHING)
+        }
     assert sorted(regs) == ["broken", "central", "other"]
     assert regs["central"].config == {"root": "/x"}
     assert regs["central"].last_status is PollStatus.NEVER
@@ -62,7 +66,7 @@ def test_reenabled_registration_restarts_at_never(
                 )
             ]
         )
-        reg = store.get_registration("other")
+        reg = store.get_registration("other", visibility=EVERYTHING)
     assert reg is not None
     assert reg.enabled is True
     assert reg.config_error is None
@@ -79,7 +83,7 @@ def test_poll_status_tracks_success_only_for_ok(
         store.update_poll_status(
             "central", PollStatus.FAILED, later, {"message": "boom"}
         )
-        reg = store.get_registration("central")
+        reg = store.get_registration("central", visibility=EVERYTHING)
     assert reg is not None
     assert reg.last_status is PollStatus.FAILED
     assert reg.last_attempt_at == later

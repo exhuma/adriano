@@ -13,10 +13,11 @@ from app.storage.port import (
     MAX_PAGE_SIZE,
     RecordWrite,
     SearchFilters,
+    SearchQuery,
     SearchSort,
 )
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import accepted_decision, put_record
+from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
 
 #: Every scenario lives in namespace ``test``.
 POLICIES = {"test": Policy(id="global", version=1)}
@@ -44,7 +45,15 @@ def titles(
     """
     with provider.unit_of_work() as store:
         page = store.search(
-            query, filters, 1, MAX_PAGE_SIZE, policies=POLICIES, sort=sort
+            SearchQuery(
+                text=query,
+                filters=filters,
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+                sort=sort,
+            ),
+            policies=POLICIES,
+            visibility=EVERYTHING,
         )
     return [item.title for item in page.items]
 
@@ -191,8 +200,16 @@ def test_each_sort_with_a_query(
 def test_default_sort_is_relevance(ranked: PostgresStoreProvider) -> None:
     """Ensure the store defaults to relevance (title without a query)."""
     with ranked.unit_of_work() as store:
-        hit = store.search("caching", ALL, 1, 10, policies=POLICIES)
-        browse = store.search(None, ALL, 1, 10, policies=POLICIES)
+        hit = store.search(
+            SearchQuery(text="caching", filters=ALL, page=1, page_size=10),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
+        browse = store.search(
+            SearchQuery(text=None, filters=ALL, page=1, page_size=10),
+            policies=POLICIES,
+            visibility=EVERYTHING,
+        )
     assert [item.title for item in hit.items] == [
         "Zulu Caching",
         "Alpha",
@@ -246,7 +263,15 @@ def page_ids(
         number = 1
         while True:
             page = store.search(
-                None, filters, number, page_size, policies=POLICIES, sort=sort
+                SearchQuery(
+                    text=None,
+                    filters=filters,
+                    page=number,
+                    page_size=page_size,
+                    sort=sort,
+                ),
+                policies=POLICIES,
+                visibility=EVERYTHING,
             )
             result += [
                 (item.adr_uuid, item.kind.value, item.ref)

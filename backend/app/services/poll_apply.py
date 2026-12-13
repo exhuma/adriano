@@ -63,6 +63,7 @@ from dataclasses import dataclass, field
 
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error
+from app.domain.visibility import Visibility
 from app.services.ingest import (
     PreparedDocument,
     ingest_document,
@@ -311,10 +312,10 @@ def apply_plan(
     namespace, position = source.namespace, source.position
     store.lock_published(namespace)
     claimed = {p.record.adr_uuid for p in plan.prepared if p.record}
-    holders = {
-        entry.id: entry
-        for entry in store.list_published_entries(namespace, claimed)
-    }
+    entries = store.list_published_entries(
+        namespace, claimed, visibility=Visibility.internal([namespace])
+    )
+    holders = {entry.id: entry for entry in entries}
     state = _Apply(store=store, plan=plan, run=run, holders=holders)
     for prepared in sorted(plan.prepared, key=_location):
         state.index(prepared)
@@ -342,16 +343,18 @@ def clear_removed_sources(
     Clear the entries of registrations no longer configured.
 
     Both origins go: no push can arrive for an unconfigured
-    registration, so a push entry could never clear otherwise.
+    registration, so a push entry could never clear otherwise. Works
+    across the whole catalog, so it sees every stored namespace.
 
     :param store: Store of the caller's unit of work.
     :param configured: Ids of the configured registrations.
     :returns: Number of cleared entries.
     """
     known = set(configured)
+    everything = Visibility.internal(store.stored_namespaces())
     stale = [
         entry.key
-        for entry in store.list_not_indexed()
+        for entry in store.list_not_indexed(visibility=everything)
         if entry.key.source_id not in known
     ]
     return store.delete_not_indexed(stale)

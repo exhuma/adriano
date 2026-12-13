@@ -25,8 +25,9 @@ from app.services.seed_synthetic_gen import (
     generate_published,
 )
 from app.sources.registry import default_registry
-from app.storage.port import RecordState, SearchFilters
+from app.storage.port import RecordState, SearchFilters, SearchQuery
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import EVERYTHING
 
 _SEED_CATALOG = """
 approval_policies: [{id: bench, version: 1, reviewers: {roles: [r]}}]
@@ -245,18 +246,28 @@ def test_seed_catalog_ingests_through_the_shared_path(
 
     with provider.unit_of_work() as store:
         published_rows = store.search(
-            None,
-            SearchFilters(source_id="central", kind=RecordState.PUBLISHED),
-            1,
-            50,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(
+                    source_id="central", kind=RecordState.PUBLISHED
+                ),
+                page=1,
+                page_size=50,
+            ),
             policies=config.policies(),
+            visibility=EVERYTHING,
         ).items
         candidate_rows = store.search(
-            None,
-            SearchFilters(source_id="central", kind=RecordState.CANDIDATE),
-            1,
-            50,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(
+                    source_id="central", kind=RecordState.CANDIDATE
+                ),
+                page=1,
+                page_size=50,
+            ),
             policies=config.policies(),
+            visibility=EVERYTHING,
         ).items
     assert len(published_rows) == 12
     assert len(candidate_rows) == summary.candidates
@@ -286,9 +297,18 @@ def test_seeded_decisions_record_the_policy_of_the_namespace(
 
     with provider.unit_of_work() as store:
         rows = store.search(
-            None, SearchFilters(source_id="central"), 1, 50, policies={}
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(source_id="central"),
+                page=1,
+                page_size=50,
+            ),
+            policies={},
+            visibility=EVERYTHING,
         ).items
-        events = store.list_decisions_for({row.id for row in rows})
+        events = store.list_decisions_for(
+            {row.id for row in rows}, visibility=EVERYTHING
+        )
     assert events
     assert {(e.namespace, e.policy_id, e.policy_version) for e in events} == {
         ("test", "bench", 2)
@@ -322,7 +342,14 @@ def test_cli_seeds_through_the_test_database(
     assert "seeded 5 published" in out.getvalue()
     with provider.unit_of_work() as store:
         page = store.search(
-            None, SearchFilters(source_id="central"), 1, 50, policies={}
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(source_id="central"),
+                page=1,
+                page_size=50,
+            ),
+            policies={},
+            visibility=EVERYTHING,
         )
     assert page.total >= 5
 

@@ -28,7 +28,12 @@ from app.storage.port import (
     RecordState,
     RecordWrite,
 )
-from tests.storage.conftest import NAMESPACES, new_decision, put_record
+from tests.storage.conftest import (
+    EVERYTHING,
+    NAMESPACES,
+    new_decision,
+    put_record,
+)
 
 A = DecisionAction.ACCEPTED
 R = DecisionAction.REJECTED
@@ -374,7 +379,7 @@ def _store_mirror(store: CatalogStore) -> None:
     """
     for name in MIRRORED:
         accepted: set[str] = set()
-        for row in store.list_records(scenario_id(name)):
+        for row in store.list_records(scenario_id(name), visibility=EVERYTHING):
             fields = dataclasses.fields(RecordWrite)
             copy = RecordWrite(
                 **{field.name: getattr(row, field.name) for field in fields}

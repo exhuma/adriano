@@ -8,6 +8,7 @@ from sqlalchemy import Engine, text
 
 from app.cli import main
 from app.config import Settings, get_settings
+from app.domain.visibility import Visibility
 from app.main import create_app
 from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
@@ -59,7 +60,8 @@ def test_startup_syncs_registrations_and_reports_health(
     assert (body["namespaces"], body["policies"]) == (2, "ok")
     assert body["registrations"] == "synced"
     with provider.unit_of_work() as store:
-        rows = {r.id: r for r in store.list_registrations()}
+        stored = Visibility.internal(store.stored_namespaces())
+        rows = {r.id: r for r in store.list_registrations(visibility=stored)}
     assert rows["central"].enabled is True
     assert rows["central"].config_error is None
     assert rows["central"].last_status is PollStatus.NEVER
@@ -166,4 +168,6 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     assert unknown == 2
     assert disabled == 1
     with provider.unit_of_work() as store:
-        assert store.get_registration("gitlab-platform") is not None
+        stored = Visibility.internal(store.stored_namespaces())
+        row = store.get_registration("gitlab-platform", visibility=stored)
+    assert row is not None

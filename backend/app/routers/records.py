@@ -18,9 +18,12 @@ under ``/ns/{namespace}/records/{uuid}``:
   ref, so they take it as the optional ``ref`` query parameter instead
   (omitted: the same row as the first route).
 
-An unknown namespace answers like an unknown record (404
-``record_not_found``, same body). Search (``GET /records``) spans every
-namespace unless filtered with the repeatable ``namespace`` parameter.
+An unknown namespace, and a record the caller may not see, answer like
+an unknown record (404 ``record_not_found``, same body). Search (``GET
+/records``) spans every namespace the caller can read unless filtered
+with the repeatable ``namespace`` parameter; a hidden namespace in the
+filter matches nothing. Every read passes the caller's visibility
+(:attr:`app.auth.access.CallerAccess.visibility`) to the services.
 The address and query parameters are declared in
 :mod:`app.routers.request_params`.
 
@@ -39,7 +42,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.auth.deps import Principal, require_permission
+from app.auth.access import CallerAccess
+from app.auth.deps import Caller, get_access, require_permission
 from app.auth.rbac import Permission
 from app.catalog_config import PolicyConfig
 from app.composition import (
@@ -61,6 +65,7 @@ from app.routers.request_params import (
 from app.schemas.records import RecordDetailOut, RecordDiffOut, SearchPageOut
 from app.services import record_detail, search
 from app.services.diff import diff_record
+from app.services.record_detail import DetailContext
 from app.services.record_lookup import RecordAddress
 from app.storage.port import CatalogStoreProvider, SearchFilters
 
@@ -92,9 +97,10 @@ def list_records(
     params: Annotated[SearchParams, Query()],
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+    access: CallerAccess = Depends(get_access),
 ) -> SearchPageOut:
     """
-    Search the catalog with the Phase 1 filters.
+    Search the records the caller can read, with the Phase 1 filters.
 
     :param params: Free text (titles, bodies, UUIDs, paths; blank or
         omitted matches everything), filters (namespaces, registration,
@@ -103,6 +109,7 @@ def list_records(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (each hit's approval
         state follows the policy of its namespace).
+    :param access: What the caller may read.
     :returns: The page.
     """
     request = search.SearchRequest(
@@ -125,6 +132,7 @@ def list_records(
             store,
             request,
             policies=runtime.config.policies() if runtime else {},
+            visibility=access.visibility,
         )
     return SearchPageOut.model_validate(page_result)
 
@@ -134,7 +142,7 @@ def _detail(
     provider: CatalogStoreProvider,
     runtime: CatalogRuntime | None,
     settings: Settings,
-    principal: Principal,
+    caller: Caller,
 ) -> RecordDetailOut:
     """
     Assemble the detail of one row of an ADR.
@@ -143,21 +151,22 @@ def _detail(
     :param provider: Storage provider.
     :param runtime: Startup configuration state.
     :param settings: Application settings.
-    :param principal: The authenticated caller.
+    :param caller: The authenticated caller and their access.
     :returns: The detail.
-    :raises app.errors.NotFoundError: If the row does not exist (also
-        for an unknown namespace, with the same code and message form).
+    :raises app.errors.NotFoundError: If the row does not exist or the
+        caller may not see it (also for an unknown namespace, with the
+        same code and message form).
     """
-    policy = _policy(runtime, address.adr.namespace)
+    context = DetailContext(
+        policy=_policy(runtime, address.adr.namespace),
+        now=datetime.datetime.now(datetime.UTC),
+        stale_after_minutes=settings.stale_after_minutes,
+        reviewer=reviewer_from(caller.principal),
+        config_sources=runtime.config.sources if runtime else (),
+    )
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(
-            store,
-            address,
-            policy=policy,
-            now=datetime.datetime.now(datetime.UTC),
-            stale_after_minutes=settings.stale_after_minutes,
-            reviewer=reviewer_from(principal),
-            config_sources=runtime.config.sources if runtime else (),
+            store, address, context, visibility=caller.access.visibility
         )
     if detail is None:
         where = f" at ref {address.ref!r}" if address.ref is not None else ""
@@ -176,7 +185,7 @@ def get_record(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    principal: Principal = Depends(_read),
+    caller: Caller = Depends(_read),
 ) -> RecordDetailOut:
     """
     Fetch an ADR's detail page.
@@ -190,11 +199,12 @@ def get_record(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
-    :param principal: The authenticated caller.
+    :param caller: The authenticated caller and their access.
     :returns: The detail.
-    :raises app.errors.NotFoundError: If the record does not exist.
+    :raises app.errors.NotFoundError: If the record does not exist or
+        the caller may not see it.
     """
-    return _detail(address, provider, runtime, settings, principal)
+    return _detail(address, provider, runtime, settings, caller)
 
 
 @router.get(
@@ -206,7 +216,7 @@ def get_candidate(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    principal: Principal = Depends(_read),
+    caller: Caller = Depends(_read),
 ) -> RecordDetailOut:
     """
     Fetch the detail page of the candidate of an ADR read from *ref*.
@@ -216,11 +226,12 @@ def get_candidate(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
-    :param principal: The authenticated caller.
+    :param caller: The authenticated caller and their access.
     :returns: The detail.
-    :raises app.errors.NotFoundError: If there is no row at *ref*.
+    :raises app.errors.NotFoundError: If there is no row at *ref* the
+        caller may see.
     """
-    return _detail(address, provider, runtime, settings, principal)
+    return _detail(address, provider, runtime, settings, caller)
 
 
 @router.get(
@@ -242,23 +253,30 @@ def get_record_diff(
         description="Target digest; default: the current digest.",
     ),
     provider: CatalogStoreProvider = Depends(get_store_provider),
+    access: CallerAccess = Depends(get_access),
 ) -> RecordDiffOut:
     """
     Diff two stored snapshots of the record's ADR.
 
     Only digests related to the record are accepted (404
-    ``unknown_revision`` otherwise); see :mod:`app.services.diff`.
+    ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
+    record the caller may not see answers like an unknown one.
 
     :param address: The ADR and the optional ``ref`` query parameter
         (omitted for the published row).
     :param from_digest: Base digest (query ``from``).
     :param to_digest: Target digest (query ``to``).
     :param provider: Storage provider (overridden by tests).
+    :param access: What the caller may read.
     :returns: The diff, or ``base: null`` with ``reason:
         "no_prior_revision"``.
     """
     with provider.unit_of_work() as store:
         diff = diff_record(
-            store, address, from_digest=from_digest, to_digest=to_digest
+            store,
+            address,
+            from_digest=from_digest,
+            to_digest=to_digest,
+            visibility=access.visibility,
         )
     return RecordDiffOut.model_validate(diff)

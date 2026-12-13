@@ -27,6 +27,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import adr, get_detail, seed
+from tests.storage.conftest import EVERYTHING
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -115,7 +116,9 @@ def test_another_projects_candidate_of_the_ref_is_not_replaced(
     assert response.status_code == 409
     assert response.json()["code"] == "duplicate_uuid"
     with provider.lock_registration("central") as store:
-        kept = store.get_candidate(AdrId("test", ADR), REF)
+        kept = store.get_candidate(
+            AdrId("test", ADR), REF, visibility=EVERYTHING
+        )
     assert kept is not None
     assert (kept.source_id, kept.project) == ("central", "platform")
 

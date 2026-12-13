@@ -41,6 +41,7 @@ role-based permission rules.
    :maxdepth: 1
 
    app.auth
+   app.auth.access
    app.auth.cipher
    app.auth.cookies
    app.auth.csrf
@@ -92,6 +93,7 @@ approval rules. It does no I/O.
    app.domain.validation
    app.domain.validation_errata
    app.domain.values
+   app.domain.visibility
 
 Routers
 -------
@@ -223,5 +225,6 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.search
    app.storage.postgres.sessions
    app.storage.postgres.store
+   app.storage.postgres.visibility_sql
    app.storage.values
 

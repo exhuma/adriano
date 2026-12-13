@@ -21,6 +21,7 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
+from tests.storage.conftest import EVERYTHING
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/2024-01-02-b.md"
@@ -36,7 +37,7 @@ def entries(provider: PostgresStoreProvider) -> list[NotIndexedEntry]:
     :returns: The entries, ordered by key.
     """
     with provider.unit_of_work() as store:
-        return store.list_not_indexed()
+        return store.list_not_indexed(visibility=EVERYTHING)
 
 
 def codes(provider: PostgresStoreProvider) -> dict[str, list[IssueCode]]:
@@ -294,6 +295,6 @@ async def test_not_indexed_document_releases_the_uuid_it_held(
     (outcome,) = await polling.poll_all()
 
     with provider.unit_of_work() as store:
-        assert store.get_published(held.id) is None
+        assert store.get_published(held.id, visibility=EVERYTHING) is None
     assert outcome.counts.deleted == 1
     assert set(codes(provider)) == {A, B}

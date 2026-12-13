@@ -11,6 +11,8 @@ maintained by a database trigger, so it is never written here.
 
 The ingest-sync queries live in :mod:`app.storage.postgres.record_sync`,
 the listing queries in :mod:`app.storage.postgres.record_listings`.
+Reads add :func:`~app.storage.postgres.visibility_sql.rows_visible` to
+their ``WHERE``.
 
 Public API: :data:`RECORD`, :data:`REVISION`, :data:`PUBLISHED`,
 :func:`is_adr`, :func:`put_revision`, :func:`get_revision`,
@@ -35,6 +37,7 @@ from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.orm import Session
 
 from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.errors import CandidateExistsError
 from app.storage.port import (
     RecordState,
@@ -45,6 +48,7 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import RecordRow, RevisionRow
+from app.storage.postgres.visibility_sql import rows_visible
 
 RECORD: Table = RecordRow.__table__  # type: ignore[assignment]
 REVISION: Table = RevisionRow.__table__  # type: ignore[assignment]
@@ -223,33 +227,44 @@ def create_candidate(session: Session, record: RecordWrite) -> UpsertResult:
 
 
 def get_record(
-    session: Session, adr: AdrId, kind: RecordState, ref: str | None
+    session: Session,
+    adr: AdrId,
+    kind: RecordState,
+    ref: str | None,
+    visibility: Visibility,
 ) -> StoredRecord | None:
     """
-    Fetch one record row by its key.
+    Fetch one visible record row by its key.
 
     :param session: Unit-of-work session.
     :param adr: The ADR's identity.
     :param kind: Published or candidate.
     :param ref: The candidate's ref (ignored for the published row).
-    :returns: The row, or ``None``.
+    :param visibility: What the caller may see.
+    :returns: The row, or ``None`` (also when it is hidden).
     """
-    row = (
-        session.execute(select(RECORD).where(_key_condition(adr, kind, ref)))
-        .mappings()
-        .first()
+    stmt = select(RECORD).where(
+        _key_condition(adr, kind, ref), rows_visible(RECORD, visibility)
     )
+    row = session.execute(stmt).mappings().first()
     return None if row is None else convert.stored_record(row)
 
 
-def list_records(session: Session, adr: AdrId) -> list[StoredRecord]:
+def list_records(
+    session: Session, adr: AdrId, visibility: Visibility
+) -> list[StoredRecord]:
     """
-    List every row of an ADR.
+    List every visible row of an ADR.
 
     :param session: Unit-of-work session.
     :param adr: The ADR's identity.
+    :param visibility: What the caller may see.
     :returns: The published row first, then candidates by ref.
     """
-    stmt = select(RECORD).where(is_adr(adr)).order_by(~PUBLISHED, RECORD.c.ref)
+    stmt = (
+        select(RECORD)
+        .where(is_adr(adr), rows_visible(RECORD, visibility))
+        .order_by(~PUBLISHED, RECORD.c.ref)
+    )
     rows = session.execute(stmt).mappings()
     return [convert.stored_record(row) for row in rows]

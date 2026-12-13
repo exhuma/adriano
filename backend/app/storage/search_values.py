@@ -5,8 +5,8 @@ Plain frozen dataclasses, independent of any ORM; kept apart from
 :mod:`app.storage.values` only to keep modules small. Import them
 through :mod:`app.storage.port`, which re-exports them.
 
-Public API: :class:`SearchFilters`, :class:`SearchItem`,
-:class:`SearchPage`, :class:`FacetEntry`.
+Public API: :class:`SearchFilters`, :class:`SearchQuery`,
+:class:`SearchItem`, :class:`SearchPage`, :class:`FacetEntry`.
 """
 
 import datetime
@@ -17,7 +17,7 @@ from app.domain.approval import ApprovalStateCode
 from app.domain.identity import AdrId
 from app.domain.issues import Issue
 from app.domain.values import RecordKind
-from app.storage.values import RecordState
+from app.storage.values import RecordState, SearchSort
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,6 +43,28 @@ class SearchFilters:
     needs_approval: bool = False
     record_kind: RecordKind | None = None
     draft: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchQuery:
+    """
+    What to search for, in which order, and which page.
+
+    :param text: Free text (titles, bodies, UUIDs, paths); blank or
+        ``None`` matches everything.
+    :param filters: Filters, including the namespace filter.
+    :param page: 1-based page number.
+    :param page_size: Page size, 1 to
+        :data:`~app.storage.values.MAX_PAGE_SIZE`.
+    :param sort: Result order; ``relevance`` without a text falls back
+        to ``title``.
+    """
+
+    text: str | None = None
+    filters: SearchFilters = SearchFilters()
+    page: int
+    page_size: int
+    sort: SearchSort = SearchSort.RELEVANCE
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

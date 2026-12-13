@@ -25,6 +25,7 @@ from app.sources import filesystem, gitlab, gitlab_api
 from app.storage.port import NewDecision, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, record_path, seed
+from tests.storage.conftest import EVERYTHING
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -81,7 +82,9 @@ def _seed_catalog(provider: PostgresStoreProvider) -> uuid.UUID:
             path="doc/decisions/2024-01-02-b.md",
             kind=RecordState.CANDIDATE,
         )
-        stored = store.get_published(AdrId("test", record_id))
+        stored = store.get_published(
+            AdrId("test", record_id), visibility=EVERYTHING
+        )
         assert stored is not None
         store.append_decision(
             NewDecision(

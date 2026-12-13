@@ -28,6 +28,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import get_detail, record_path, seed
+from tests.storage.conftest import EVERYTHING
 
 ADR = uuid.UUID("0b0c2f4e-1111-4a4a-9a9a-000000000001")
 
@@ -284,9 +285,11 @@ def test_candidate_never_overwrites_published(
     assert response.status_code == 201
     assert response.json()["adr_uuid"] == str(published_id)
     with provider.unit_of_work() as store:
-        published = store.get_published(AdrId("test", published_id))
+        published = store.get_published(
+            AdrId("test", published_id), visibility=EVERYTHING
+        )
         assert published is not None
-        siblings = store.list_records(published.id)
+        siblings = store.list_records(published.id, visibility=EVERYTHING)
     assert published.kind is RecordState.PUBLISHED
     assert "Published text." in published.rendered_html
     assert {s.kind for s in siblings} == {

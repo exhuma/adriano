@@ -17,6 +17,14 @@ Unit-of-work rules:
   which makes concurrent workers and replicas safe. Polls also take
   :meth:`CatalogStore.lock_published` for their namespace, because a
   UUID is unique across the registrations of a namespace.
+- **One access choke point.** Every read method takes the caller's
+  :class:`~app.domain.visibility.Visibility` as a required keyword
+  argument and filters by it in SQL, so a row the caller may not see
+  never leaves the database. A guard test
+  (``tests/storage/test_port_visibility_guard.py``) checks every method
+  of :class:`CatalogStore`; the few exempt reads document why. System
+  callers pass :meth:`Visibility.internal
+  <app.domain.visibility.Visibility.internal>`.
 - An ADR is identified by :class:`~app.domain.identity.AdrId`
   (namespace and UUID); every method that addresses an ADR takes one.
   The same UUID in another namespace is another ADR.
@@ -64,6 +72,7 @@ from app.storage.search_values import (
     SearchFilters,
     SearchItem,
     SearchPage,
+    SearchQuery,
 )
 from app.storage.values import (
     MAX_PAGE_SIZE,
@@ -112,6 +121,7 @@ __all__ = [
     "SearchFilters",
     "SearchItem",
     "SearchPage",
+    "SearchQuery",
     "SearchSort",
     "StoredErratum",
     "StoredRecord",

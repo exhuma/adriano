@@ -12,8 +12,9 @@ eligibility, self-approval and the policy id and version recorded with
 the event all come from it. Checks, in this order (the same rules give
 the detail page's ``can_decide`` through :func:`decision_blocker`):
 
-1. the record exists -> else 404 ``record_not_found`` (an unknown
-   namespace answers the same);
+1. the record exists and the caller can read its namespace (``full``
+   visibility; deciding needs read) -> else 404 ``record_not_found``
+   (an unknown namespace answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
 3. the namespace's approval policy is configured -> else 409
@@ -40,9 +41,9 @@ deletes one. Their ``provenance`` is a historical snapshot of the
 decided row (kind, source, project, ref, path, source URL), not a
 reference to it.
 
-Public API: :class:`Reviewer`, :class:`DecisionBlocker`,
-:class:`Approvable`, :func:`approval_blocker`, :func:`decision_blocker`,
-:func:`record_decision`.
+Public API: :class:`Reviewer`, :class:`DecisionRequest`,
+:class:`DecisionBlocker`, :class:`Approvable`, :func:`approval_blocker`,
+:func:`decision_blocker`, :func:`record_decision`.
 """
 
 from collections.abc import Sequence
@@ -58,6 +59,7 @@ from app.domain.approval import (
     principal,
 )
 from app.domain.issues import Issue, IssueCode
+from app.domain.visibility import Visibility
 from app.errors import (
     AdrianoError,
     ConflictError,
@@ -76,6 +78,7 @@ from app.storage.port import (
 __all__ = [
     "Approvable",
     "DecisionBlocker",
+    "DecisionRequest",
     "Reviewer",
     "approval_blocker",
     "decision_blocker",
@@ -100,6 +103,23 @@ class Reviewer:
     display: str | None
     email: str | None
     roles: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DecisionRequest:
+    """
+    What a reviewer asks to decide.
+
+    :param address: The record row: ADR and optional candidate ref.
+    :param action: Accepted or rejected.
+    :param comment: Optional reviewer comment (blank means none).
+    :param expected_digest: Digest the reviewer saw, if sent.
+    """
+
+    address: RecordAddress
+    action: DecisionAction
+    comment: str | None = None
+    expected_digest: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -333,26 +353,23 @@ def _new_decision(
 
 def record_decision(
     provider: CatalogStoreProvider,
-    address: RecordAddress,
+    request: DecisionRequest,
     *,
-    action: DecisionAction,
-    comment: str | None,
-    expected_digest: str | None,
     reviewer: Reviewer,
     policy_config: PolicyConfig | None,
+    visibility: Visibility,
 ) -> DecisionEvent:
     """
     Append an accept/reject decision for a record's current content.
 
     :param provider: Storage provider.
-    :param address: The record row: ADR and optional candidate ref.
-    :param action: Accepted or rejected.
-    :param comment: Optional reviewer comment (blank means none).
-    :param expected_digest: Digest the reviewer saw, if sent.
+    :param request: The record row, action, comment and expected digest.
     :param reviewer: The caller.
     :param policy_config: The approval policy of the addressed
         namespace (which is the record's), or ``None`` when no
         configuration was loaded.
+    :param visibility: What the caller may see; only its ``full``
+        namespaces can be decided in.
     :returns: The stored event.
     :raises NotFoundError: ``record_not_found``.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
@@ -360,26 +377,32 @@ def record_decision(
         ``approval_not_required``, ``not_approvable``,
         ``digest_changed``, ``already_decided``.
     """
+    # Deciding needs read: a namespace whose published rows alone are
+    # visible yields no row to decide.
+    readable = Visibility(full=visibility.full)
     with provider.unit_of_work() as store:
-        record = find_record(store, address)
+        record = find_record(store, request.address, visibility=readable)
         if record is None:
             raise NotFoundError(
-                f"record {address.adr} not found", code="record_not_found"
+                f"record {request.address.adr} not found",
+                code="record_not_found",
             )
-        events = store.list_decisions(record.id)
+        events = store.list_decisions(record.id, visibility=readable)
         blocker = decision_blocker(
             record,
             events,
             policy_config,
             reviewer,
-            expected_digest=expected_digest,
+            expected_digest=request.expected_digest,
         )
         if blocker is not None:
             raise blocker.to_error()
         policy = policy_config.policy if policy_config else None
         if policy is None:  # pragma: no cover
             raise ConflictError("decision refused", code="policy_missing")
-        decision = _new_decision(record, action, comment, reviewer, policy)
+        decision = _new_decision(
+            record, request.action, request.comment, reviewer, policy
+        )
         try:
             return store.append_decision(decision)
         except DecisionExistsError as exc:

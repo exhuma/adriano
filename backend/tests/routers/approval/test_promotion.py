@@ -27,6 +27,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import get_detail
+from tests.storage.conftest import EVERYTHING
 
 ADR = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b01")
 LINKER = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b02")
@@ -195,7 +196,7 @@ def test_second_file_with_an_indexed_uuid_is_not_indexed(
 
     [held] = _published(client)
     with provider.unit_of_work() as store:
-        [entry] = store.list_not_indexed()
+        [entry] = store.list_not_indexed(visibility=EVERYTHING)
 
     detail = get_detail(client, held)
     assert detail["provenance"]["path"] == FILE

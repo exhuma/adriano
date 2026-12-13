@@ -21,6 +21,7 @@ from app.services.ingest import (
 )
 from app.storage.port import IntakeKind, NotIndexedKey, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import EVERYTHING
 
 ADR_UUID = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 ADR_ID = AdrId("test", ADR_UUID)
@@ -143,7 +144,7 @@ def test_queue_document_stores_the_snapshot_and_entry(
 
     with provider.lock_registration("central") as store:
         queue_document(store, prepared, entry)
-        [stored] = store.list_not_indexed()
+        [stored] = store.list_not_indexed(visibility=EVERYTHING)
         revision = store.get_revision(prepared.digest)
 
     assert stored.key == prepared.document.key
@@ -177,7 +178,9 @@ def test_ingest_published_upserts_and_stores_the_snapshot(
         same = ingest_document(store, first, RecordState.PUBLISHED)
         changed = ingest_document(store, second, RecordState.PUBLISHED)
         revision = store.get_revision(first.digest)
-        row = store.get_published(AdrId("test", created.adr_uuid))
+        row = store.get_published(
+            AdrId("test", created.adr_uuid), visibility=EVERYTHING
+        )
 
     assert created.created and not same.created and not same.digest_changed
     assert changed.digest_changed
@@ -264,7 +267,7 @@ def test_ingest_stores_erratum_content(
 
     with provider.lock_registration("central") as store:
         result = ingest_document(store, prepared, RecordState.CANDIDATE)
-        rows = store.list_errata_for(ADR_ID)
+        rows = store.list_errata_for(ADR_ID, visibility=EVERYTHING)
 
     assert [(row.adr_uuid, row.ref) for row in rows] == [
         (result.adr_uuid, result.ref)

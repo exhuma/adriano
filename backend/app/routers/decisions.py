@@ -8,14 +8,15 @@ live in :mod:`app.services.decisions`. A candidate is decided by
 its ``ref`` query parameter (a ref may contain slashes and cannot end
 a path that continues with ``/decisions``); the response is the stored,
 append-only event (201) with server-set id and timestamp. An unknown
-namespace answers like an unknown record (404 ``record_not_found``).
+namespace, and a record the caller cannot read, answer like an unknown
+record (404 ``record_not_found``).
 """
 
 from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import Principal, require_permission
+from app.auth.deps import Caller, Principal, require_permission
 from app.auth.rbac import Permission
 from app.composition import (
     CatalogRuntime,
@@ -26,7 +27,7 @@ from app.routers.request_params import ref_address
 from app.schemas.approval import DecisionIn
 from app.schemas.records import DecisionSummaryOut
 from app.services.approval_view import decision_summary
-from app.services.decisions import Reviewer, record_decision
+from app.services.decisions import DecisionRequest, Reviewer, record_decision
 from app.services.record_lookup import RecordAddress
 from app.storage.port import CatalogStoreProvider
 
@@ -67,7 +68,7 @@ def reviewer_from(principal: Principal) -> Reviewer:
 def post_decision(
     body: DecisionIn,
     address: RecordAddress = Depends(ref_address),
-    principal: Principal = Depends(_read),
+    caller: Caller = Depends(_read),
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
 ) -> DecisionSummaryOut:
@@ -77,22 +78,27 @@ def post_decision(
     :param body: Action, optional comment and expected digest.
     :param address: The ADR and the optional ``ref`` query parameter of
         the candidate to decide (omitted for the published row).
-    :param principal: The authenticated caller (``read`` required).
+    :param caller: The authenticated caller (``read`` required) and
+        their access.
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (approval policies).
     :returns: The stored event.
     """
     namespace = address.adr.namespace
-    event = record_decision(
-        provider,
-        address,
+    request = DecisionRequest(
+        address=address,
         action=body.action,
         comment=body.comment,
         expected_digest=body.expected_digest,
-        reviewer=reviewer_from(principal),
+    )
+    event = record_decision(
+        provider,
+        request,
+        reviewer=reviewer_from(caller.principal),
         policy_config=(
             runtime.config.policy_config_for(namespace) if runtime else None
         ),
+        visibility=caller.access.visibility,
     )
     return DecisionSummaryOut.model_validate(
         decision_summary(event, event.digest)

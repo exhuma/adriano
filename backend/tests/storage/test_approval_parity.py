@@ -34,11 +34,13 @@ from app.storage.port import (
     RecordState,
     SearchFilters,
     SearchItem,
+    SearchQuery,
 )
 from app.storage.postgres.approval_sql import approval_join
 from app.storage.postgres.records import RECORD
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import (
+    EVERYTHING,
     SOURCES,
     sync_test_registrations,
     truncate_all,
@@ -112,7 +114,11 @@ def _all_pages(
     page = 1
     while True:
         result = store.search(
-            query, filters, page, page_size, policies=policies
+            SearchQuery(
+                text=query, filters=filters, page=page, page_size=page_size
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
         )
         items += result.items
         if page * page_size >= result.total:
@@ -134,22 +140,28 @@ def test_sql_state_matches_domain(
     policies = POLICIES[policy_name]
     with scenarios.unit_of_work() as store:
         page = store.search(
-            query,
-            SearchFilters(kind=kind),
-            1,
-            MAX_PAGE_SIZE,
+            SearchQuery(
+                text=query,
+                filters=SearchFilters(kind=kind),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
             policies=policies,
+            visibility=EVERYTHING,
         )
         needs = store.search(
-            query,
-            SearchFilters(needs_approval=True, kind=kind),
-            1,
-            MAX_PAGE_SIZE,
+            SearchQuery(
+                text=query,
+                filters=SearchFilters(needs_approval=True, kind=kind),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
             policies=policies,
+            visibility=EVERYTHING,
         )
         expected = {}
         for item in page.items:
-            events = store.list_decisions(item.id)
+            events = store.list_decisions(item.id, visibility=EVERYTHING)
             expected[_key(item)] = evaluate(
                 policies.get(item.namespace),
                 [event.as_view() for event in events],
@@ -183,7 +195,13 @@ def test_small_pages_match_one_large_page(
     policies = POLICIES[policy_name]
     filters = SearchFilters(needs_approval=needs_approval)
     with scenarios.unit_of_work() as store:
-        whole = store.search(None, filters, 1, MAX_PAGE_SIZE, policies=policies)
+        whole = store.search(
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
+        )
         paged = _all_pages(store, None, filters, policies, page_size=4)
     assert paged == list(whole.items)
 
@@ -197,11 +215,14 @@ def test_fixture_covers_every_required_state(
             item
             for kind in (RecordState.PUBLISHED, RecordState.CANDIDATE)
             for item in store.search(
-                None,
-                SearchFilters(kind=kind),
-                1,
-                MAX_PAGE_SIZE,
+                SearchQuery(
+                    text=None,
+                    filters=SearchFilters(kind=kind),
+                    page=1,
+                    page_size=MAX_PAGE_SIZE,
+                ),
                 policies=REQUIRED,
+                visibility=EVERYTHING,
             ).items
         ]
     by_location = {
@@ -230,9 +251,15 @@ def test_decisions_stay_in_their_namespace(
     filters = SearchFilters(namespaces=frozenset({MIRROR_NAMESPACE}))
     with scenarios.unit_of_work() as store:
         copies = store.search(
-            None, filters, 1, MAX_PAGE_SIZE, policies=REQUIRED
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=REQUIRED,
+            visibility=EVERYTHING,
         ).items
-        original = store.list_decisions(scenario_id("none"))
+        original = store.list_decisions(
+            scenario_id("none"), visibility=EVERYTHING
+        )
     assert {item.adr_uuid for item in copies} == {
         scenario_uuid(name) for name in MIRRORED
     }
@@ -280,7 +307,13 @@ def test_fixture_covers_every_erratum_state(
     """Ensure each erratum row has its expected state and target."""
     filters = SearchFilters(record_kind=RecordKind.ERRATUM)
     with scenarios.unit_of_work() as store:
-        page = store.search(None, filters, 1, MAX_PAGE_SIZE, policies=REQUIRED)
+        page = store.search(
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=REQUIRED,
+            visibility=EVERYTHING,
+        )
     states = {item.title: item.approval_state.value for item in page.items}
     assert states == {name: state for name, (_, state) in ERRATA.items()}
     assert {item.corrects for item in page.items} == {scenario_id("none")}
@@ -331,7 +364,14 @@ def test_each_namespace_follows_its_own_policy(
     policies = POLICIES[policy_name]
     with scenarios.unit_of_work() as store:
         items = store.search(
-            None, SearchFilters(), 1, MAX_PAGE_SIZE, policies=policies
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
         ).items
 
     states = _states_by_namespace(list(items))

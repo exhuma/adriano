@@ -6,7 +6,8 @@ The list holds every document intake could not index (see
 :mod:`app.services.search`: a :class:`~app.storage.port.CatalogStore`
 inside the caller's unit of work in, plain dataclasses out. Every
 entry names the namespace of its registration; a duplicate's holder is
-an ADR of that namespace.
+an ADR of that namespace. Entries are read with the caller's
+visibility: a hidden entry is reported like a missing one.
 
 Public API: :class:`NotIndexedItem`, :class:`NotIndexedDetail`,
 :class:`NotIndexedListPage`, :func:`list_not_indexed`,
@@ -18,6 +19,7 @@ import uuid
 from dataclasses import dataclass
 
 from app.domain.issues import Issue
+from app.domain.visibility import Visibility
 from app.storage.port import (
     CatalogStore,
     IntakeKind,
@@ -121,18 +123,23 @@ def list_not_indexed(
     filters: NotIndexedFilters,
     page: int,
     page_size: int,
+    *,
+    visibility: Visibility,
 ) -> NotIndexedListPage:
     """
-    List one page of the not-indexed list.
+    List one page of the visible part of the not-indexed list.
 
     :param store: Store of the caller's unit of work.
     :param filters: Filters.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to
         :data:`~app.storage.port.MAX_PAGE_SIZE`.
+    :param visibility: What the caller may see.
     :returns: The page.
     """
-    result = store.page_not_indexed(filters, page, page_size)
+    result = store.page_not_indexed(
+        filters, page, page_size, visibility=visibility
+    )
     return NotIndexedListPage(
         items=tuple(_item(entry) for entry in result.items),
         total=result.total,
@@ -142,16 +149,18 @@ def list_not_indexed(
 
 
 def get_not_indexed_detail(
-    store: CatalogStore, key: NotIndexedKey
+    store: CatalogStore, key: NotIndexedKey, *, visibility: Visibility
 ) -> NotIndexedDetail | None:
     """
     Fetch one entry with its rejected content.
 
     :param store: Store of the caller's unit of work.
     :param key: The location.
-    :returns: The detail, or ``None`` if there is no such entry.
+    :param visibility: What the caller may see.
+    :returns: The detail, or ``None`` if there is no such entry or the
+        caller may not see it.
     """
-    entry = store.get_not_indexed(key)
+    entry = store.get_not_indexed(key, visibility=visibility)
     if entry is None:
         return None
     revision = (

@@ -39,6 +39,9 @@ Design decisions worth recording:
   decisions. An erratum whose ``erratum-for`` is another erratum keeps
   ``erratum_for.resolved`` but gets the read-time warning
   ``erratum_target_is_erratum``.
+- **Visibility.** Related rows, errata and titles are read with the
+  caller's visibility. Links stay within the record's namespace, which
+  the caller can read, so nothing related is hidden from them.
 
 Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 :class:`ErratumForInfo`, :class:`RecordRelationships`,
@@ -61,6 +64,7 @@ from app.domain.relationships import (
     ResolvedLink,
 )
 from app.domain.values import LinkType, RecordKind
+from app.domain.visibility import Visibility
 from app.storage.port import CatalogStore, ErratumRow, StoredRecord
 
 __all__ = [
@@ -155,18 +159,21 @@ class RecordRelationships:
 
 
 def _summaries(
-    store: CatalogStore, record: StoredRecord
+    store: CatalogStore, record: StoredRecord, visibility: Visibility
 ) -> dict[AdrId, RecordSummary]:
     """
     Collect the summaries of the relationship index for one request.
 
     :param store: Store of the caller's unit of work.
     :param record: The row whose detail page is being assembled.
-    :returns: Summaries by ADR: the related published ADRs plus the
-        viewed row for its own ADR.
+    :param visibility: What the caller may see.
+    :returns: Summaries by ADR: the related visible published ADRs plus
+        the viewed row for its own ADR.
     """
     targets = [target for _link_type, target in record.links.pairs()]
-    related = store.list_relationship_candidates(record.id, targets)
+    related = store.list_relationship_candidates(
+        record.id, targets, visibility=visibility
+    )
     summaries = {summary.adr_id: summary for summary in related}
     summaries[record.id] = RecordSummary(
         adr_id=record.id,
@@ -178,18 +185,19 @@ def _summaries(
 
 
 def _errata(
-    store: CatalogStore, record: StoredRecord
+    store: CatalogStore, record: StoredRecord, visibility: Visibility
 ) -> tuple[ErratumRow, ...]:
     """
     List the errata of the record (see the module docstring).
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed record.
-    :returns: The erratum rows, in store order.
+    :param visibility: What the caller may see.
+    :returns: The visible erratum rows, in store order.
     """
     if record.record_kind is RecordKind.ERRATUM:
         return ()
-    rows = store.list_errata_for(record.id)
+    rows = store.list_errata_for(record.id, visibility=visibility)
     return tuple(row for row in rows if row.id != record.id)
 
 
@@ -223,18 +231,19 @@ def _erratum_target_issues(
 
 
 def _related_titles(
-    store: CatalogStore, view: RelationshipView
+    store: CatalogStore, view: RelationshipView, visibility: Visibility
 ) -> dict[AdrId, str]:
     """
     Look up the title of every record referenced by a relationship view.
 
     :param store: Store of the caller's unit of work.
     :param view: The relationship view.
-    :returns: Title by ADR, for ADRs with a published row.
+    :param visibility: What the caller may see.
+    :returns: Title by ADR, for ADRs with a visible published row.
     """
     ids = {link.target for link in view.outbound if link.resolved}
     ids |= {link.source for link in view.inbound}
-    return store.published_titles(ids)
+    return store.published_titles(ids, visibility=visibility)
 
 
 def _outbound_links(
@@ -294,18 +303,20 @@ def _erratum_for(
 
 
 def build_relationships(
-    store: CatalogStore, record: StoredRecord
+    store: CatalogStore, record: StoredRecord, *, visibility: Visibility
 ) -> RecordRelationships:
     """
     Resolve the relationships of one record for its detail page.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row (published or candidate).
+    :param visibility: What the caller may see; every related row is
+        read with it.
     :returns: Links, errata, status and read-time issues.
     """
-    summaries = _summaries(store, record)
+    summaries = _summaries(store, record, visibility)
     view = RelationshipIndex(summaries.values()).view(record.id)
-    titles = _related_titles(store, view)
+    titles = _related_titles(store, view, visibility)
     outbound = _outbound_links(view.outbound, titles)
     erratum_for = _erratum_for(record, outbound)
     if erratum_for is not None:
@@ -315,7 +326,7 @@ def build_relationships(
     return RecordRelationships(
         outbound_links=outbound,
         inbound_links=_inbound_links(view.inbound, titles),
-        errata=_errata(store, record),
+        errata=_errata(store, record, visibility),
         erratum_for=erratum_for,
         status=view.status,
         issues=view.issues + _erratum_target_issues(erratum_for, summaries),

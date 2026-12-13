@@ -46,6 +46,9 @@ Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
 
+**Visibility.** Hits and target titles come only from rows the caller
+may see; a namespace filter naming a hidden namespace matches nothing.
+
 Public API: :class:`RecordTypeFilter`, :class:`SearchRequest`,
 :class:`IssueCounts`, :class:`CatalogSearchItem`,
 :class:`CatalogSearchPage`, :func:`resolve_sort`,
@@ -61,12 +64,14 @@ from app.domain.approval import ApprovalStateCode, Policy
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, Severity
 from app.domain.values import RecordKind
+from app.domain.visibility import Visibility
 from app.services.approval_view import is_approvable
 from app.storage.port import (
     CatalogStore,
     RecordState,
     SearchFilters,
     SearchItem,
+    SearchQuery,
     SearchSort,
 )
 
@@ -205,21 +210,22 @@ def _issue_counts(issues: Iterable[Issue]) -> IssueCounts:
 
 
 def _target_titles(
-    store: CatalogStore, items: Sequence[SearchItem]
+    store: CatalogStore, items: Sequence[SearchItem], visibility: Visibility
 ) -> dict[AdrId, str]:
     """
     Resolve the corrected decision's title of every erratum hit.
 
     :param store: Store of the caller's unit of work.
     :param items: Hits of one page.
-    :returns: Title by target ADR, for targets that resolve.
+    :param visibility: What the caller may see.
+    :returns: Title by target ADR, for visible targets that resolve.
     """
     targets = {
         item.corrects
         for item in items
         if item.record_kind is RecordKind.ERRATUM and item.corrects
     }
-    return store.published_titles(targets)
+    return store.published_titles(targets, visibility=visibility)
 
 
 def _erratum_title(item: SearchItem, titles: dict[AdrId, str]) -> str | None:
@@ -288,9 +294,10 @@ def search_records(
     request: SearchRequest,
     *,
     policies: Mapping[str, Policy | None],
+    visibility: Visibility,
 ) -> CatalogSearchPage:
     """
-    Search the catalog.
+    Search the catalog rows the caller may see.
 
     Each hit's approval state is evaluated under the policy of its
     namespace.
@@ -300,18 +307,19 @@ def search_records(
     :param policies: The approval policy of each namespace (``None``
         when missing or invalid; see
         :meth:`app.catalog_config.CatalogConfig.policies`).
+    :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.
     """
-    page_result = store.search(
-        request.query,
-        request.filters,
-        request.page,
-        request.page_size,
-        policies=policies,
+    query = SearchQuery(
+        text=request.query,
+        filters=request.filters,
+        page=request.page,
+        page_size=request.page_size,
         sort=resolve_sort(request.sort, request.query),
     )
-    titles = _target_titles(store, page_result.items)
+    page_result = store.search(query, policies=policies, visibility=visibility)
+    titles = _target_titles(store, page_result.items, visibility)
     return CatalogSearchPage(
         items=tuple(
             _search_item(item, _erratum_title(item, titles))

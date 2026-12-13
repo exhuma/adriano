@@ -15,7 +15,7 @@ from app.storage.port import IntakeKind, PollStatus, StoredRecord
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
-from tests.storage.conftest import new_decision
+from tests.storage.conftest import EVERYTHING, new_decision
 
 X = uuid.UUID("5e1f0000-0000-4000-8000-000000000001")
 XID = AdrId("test", X)
@@ -32,7 +32,7 @@ def published(provider: PostgresStoreProvider) -> StoredRecord:
     :returns: The row.
     """
     with provider.unit_of_work() as store:
-        row = store.get_published(XID)
+        row = store.get_published(XID, visibility=EVERYTHING)
     assert row is not None
     return row
 
@@ -73,7 +73,7 @@ def queued(provider: PostgresStoreProvider) -> dict[tuple[str, str], object]:
     :returns: The entries.
     """
     with provider.unit_of_work() as store:
-        entries = store.list_not_indexed()
+        entries = store.list_not_indexed(visibility=EVERYTHING)
     return {(e.key.source_id, e.key.path): e.holder_uuid for e in entries}
 
 
@@ -98,7 +98,9 @@ async def test_renamed_file_keeps_its_identity(
     assert after.first_seen_at == before.first_seen_at
     assert after.digest == before.digest
     with provider.unit_of_work() as store:
-        assert [e.digest for e in store.list_decisions(XID)] == [before.digest]
+        assert [
+            e.digest for e in store.list_decisions(XID, visibility=EVERYTHING)
+        ] == [before.digest]
 
 
 async def test_move_across_projects_keeps_identity(
@@ -248,7 +250,7 @@ async def test_holder_releases_its_uuid_by_changing_it(
 
     assert published(provider).path == B
     with provider.unit_of_work() as store:
-        held = store.get_published(AdrId("test", other))
+        held = store.get_published(AdrId("test", other), visibility=EVERYTHING)
     assert held is not None and held.path == A
     assert queued(provider) == {}
 
@@ -322,8 +324,8 @@ async def test_complete_listing_deletes_and_frees_the_uuid(
 
     assert outcome.counts.deleted == 1
     with provider.unit_of_work() as store:
-        assert store.get_published(XID) is None
-        assert len(store.list_decisions(XID)) == 1
+        assert store.get_published(XID, visibility=EVERYTHING) is None
+        assert len(store.list_decisions(XID, visibility=EVERYTHING)) == 1
 
 
 async def test_duplicate_reason_names_the_holder(
@@ -337,7 +339,7 @@ async def test_duplicate_reason_names_the_holder(
     await build(tmp_path, provider, {"one": world}).poll_all()
 
     with provider.unit_of_work() as store:
-        [entry] = store.list_not_indexed()
+        [entry] = store.list_not_indexed(visibility=EVERYTHING)
     [reason] = entry.reasons
     assert reason.code is IssueCode.DUPLICATE_UUID
     assert f"one/platform/{A}" in reason.message

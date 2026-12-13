@@ -8,7 +8,8 @@ for the filter UI.
 Links are stored fully qualified (``<namespace>:<uuid>``, see
 :meth:`app.domain.values.Links.to_dict`), so an inbound link is found by
 the viewed record's qualified identity and never matches the same UUID
-in another namespace.
+in another namespace. Both queries return only rows the caller may see
+(:func:`~app.storage.postgres.visibility_sql.rows_visible`).
 
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """
@@ -21,8 +22,10 @@ from sqlalchemy.orm import Session
 from app.domain.identity import AdrId
 from app.domain.relationships import RecordSummary
 from app.domain.values import Links, RecordKind
+from app.domain.visibility import Visibility
 from app.storage.port import FacetEntry
 from app.storage.postgres.records import PUBLISHED, RECORD, is_adr
+from app.storage.postgres.visibility_sql import rows_visible
 
 _SUMMARY_COLUMNS = ("namespace", "adr_uuid", "links", "record_kind", "draft")
 
@@ -46,6 +49,7 @@ def list_relationship_candidates(
     session: Session,
     self_id: AdrId,
     link_targets: Collection[AdrId],
+    visibility: Visibility,
 ) -> list[RecordSummary]:
     """
     List the published rows that can affect one record's relationships.
@@ -69,8 +73,9 @@ def list_relationship_candidates(
     :param self_id: The viewed record's own identity.
     :param link_targets: Targets of the viewed record's own
         ``updates``, ``obsoletes`` and ``corrects`` links.
-    :returns: One summary per matching published ADR, ordered by
-        namespace and UUID.
+    :param visibility: What the caller may see.
+    :returns: One summary per matching visible published ADR, ordered
+        by namespace and UUID.
     """
     target = str(self_id)
     targets = [(adr.namespace, adr.uuid) for adr in link_targets]
@@ -80,6 +85,7 @@ def list_relationship_candidates(
         .where(
             PUBLISHED,
             ~is_adr(self_id),
+            rows_visible(RECORD, visibility),
             or_(
                 key.in_(targets),
                 RECORD.c.links["updates"].op("?")(target),
@@ -92,15 +98,16 @@ def list_relationship_candidates(
     return [_summary(row) for row in session.execute(stmt).mappings()]
 
 
-def list_facets(session: Session) -> list[FacetEntry]:
+def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:
     """
     Count decision ADRs per namespace, source and project, for filter UIs.
 
     A registration belongs to one namespace, so counting distinct UUIDs
     per group counts distinct ADRs. Errata are not counted, matching
-    the default search.
+    the default search, and neither are rows the caller cannot see.
 
     :param session: Unit-of-work session.
+    :param visibility: What the caller may see.
     :returns: One entry per group, ordered by namespace, source id and
         project.
     """
@@ -110,7 +117,10 @@ def list_facets(session: Session) -> list[FacetEntry]:
             *group,
             func.count(RECORD.c.adr_uuid.distinct()).label("count"),
         )
-        .where(RECORD.c.record_kind == RecordKind.DECISION.value)
+        .where(
+            RECORD.c.record_kind == RecordKind.DECISION.value,
+            rows_visible(RECORD, visibility),
+        )
         .group_by(*group)
         .order_by(*group)
     )

@@ -40,6 +40,7 @@ Public API: :func:`ensure_not_held_elsewhere`, :func:`queue_rejection`,
 
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error
+from app.domain.visibility import Visibility
 from app.errors import AdrianoError, ConflictError
 from app.services.ingest import (
     PreparedDocument,
@@ -97,9 +98,10 @@ def ensure_not_held_elsewhere(
     """
     here = (source.id, submission.project)
     adr = AdrId(source.namespace, submission.adr_uuid)
+    visibility = Visibility.internal([source.namespace])
     holders = (
-        store.get_published(adr),
-        store.get_candidate(adr, submission.ref),
+        store.get_published(adr, visibility=visibility),
+        store.get_candidate(adr, submission.ref, visibility=visibility),
     )
     if all(
         holder is None or (holder.source_id, holder.project) == here
@@ -212,6 +214,7 @@ def clear_push_entry(
     :param submission: The validated body of the accepted push.
     """
     key = build_document(source, submission).key
-    entry = store.get_not_indexed(key)
+    visibility = Visibility.internal([source.namespace])
+    entry = store.get_not_indexed(key, visibility=visibility)
     if entry is not None and entry.origin is IntakeKind.PUSH:
         store.delete_not_indexed([key])

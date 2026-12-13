@@ -14,11 +14,14 @@ namespace finds no record and answers exactly like an unknown UUID
 filters as query-parameter models (:class:`SearchParams`,
 :class:`NotIndexedParams`); FastAPI still publishes every field as its
 own query parameter. ``namespace`` is repeatable on both
-(``?namespace=a&namespace=b``); omitted, every namespace is listed.
+(``?namespace=a&namespace=b``); omitted, every namespace the caller can
+read is listed. The location of one Not indexed entry is a model too
+(:class:`NotIndexedLocationParams`).
 
 Public API: :data:`DEFAULT_PAGE_SIZE`, :func:`adr_address`,
 :func:`candidate_address`, :func:`ref_address`, :class:`SearchParams`,
-:class:`NotIndexedParams`, :func:`namespaces`.
+:class:`NotIndexedParams`, :class:`NotIndexedLocationParams`,
+:func:`namespaces`.
 """
 
 import uuid
@@ -34,12 +37,14 @@ from app.services.search import RecordTypeFilter
 from app.storage.port import (
     MAX_PAGE_SIZE,
     IntakeKind,
+    NotIndexedKey,
     RecordState,
     SearchSort,
 )
 
 __all__ = [
     "DEFAULT_PAGE_SIZE",
+    "NotIndexedLocationParams",
     "NotIndexedParams",
     "SearchParams",
     "adr_address",
@@ -55,7 +60,10 @@ _REF = (
     "Ref of a candidate; omitted: the published row (or, without one, "
     "the newest candidate)."
 )
-_NAMESPACES = "Only these namespaces (repeatable); omitted: every namespace."
+_NAMESPACES = (
+    "Only these namespaces (repeatable); omitted: every namespace the "
+    "caller can read."
+)
 
 _NamespacePath = Annotated[str, Path(description="Namespace of the ADR.")]
 _UuidPath = Annotated[uuid.UUID, Path(description="The ADR's authored UUID.")]
@@ -168,6 +176,23 @@ class NotIndexedParams(BaseModel):
     )
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
+
+
+class NotIndexedLocationParams(BaseModel):
+    """Query parameters of ``GET /api/v1/not-indexed/entry``."""
+
+    source_id: str = Field(description="Registration id of the location.")
+    project: str = Field(description="Project path of the location.")
+    path: str = Field(description="File path of the location.")
+    ref: str = Field(description="Ref of the location.")
+
+    def key(self) -> NotIndexedKey:
+        """
+        Build the key of the addressed entry.
+
+        :returns: The location as a not-indexed key.
+        """
+        return NotIndexedKey(self.source_id, self.project, self.path, self.ref)
 
 
 def namespaces(selected: list[str] | None) -> frozenset[str] | None:
