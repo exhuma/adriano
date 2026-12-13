@@ -80,6 +80,10 @@ DECISION_CANARIES = (
 #: P is decided under.
 REVIEWERS = (f"{DEV_ISSUER}|carol", "carol", "adr-reviewer")
 
+#: The hidden rows and decision details of P, and the reviewers of its
+#: policy: what the published level of P never shows.
+PUBLISHED_LEVEL = (P_HIDDEN, str(P_DRAFT), *DECISION_CANARIES, *REVIEWERS)
+
 #: Strings of A, B and the hidden rows and decision details of P that
 #: must never reach a caller who sees P at the published level only.
 PRIVATE = (
@@ -91,10 +95,7 @@ PRIVATE = (
     '"Test"',
     '"central"',
     '"pollonly"',
-    P_HIDDEN,
-    str(P_DRAFT),
-    *DECISION_CANARIES,
-    *REVIEWERS,
+    *PUBLISHED_LEVEL,
 )
 
 #: Rows hidden at the published level, each with its unknown
@@ -113,7 +114,7 @@ HIDDEN_GETS = (
 OPEN_NAMESPACE = """  - id: open
     title: Open
     approval_policy: global
-    access: {public: true}
+    access: {{public: {public}}}
 """
 OPEN_SOURCE = """  - id: opensrc
     namespace: open
@@ -123,11 +124,13 @@ OPEN_SOURCE = """  - id: opensrc
 """
 
 
-def public_catalog(root: Path) -> str:
+def public_catalog(root: Path, *, public: bool = True) -> str:
     """
-    Render the catalog of A and B plus the public namespace P.
+    Render the catalog of A and B plus the namespace P.
 
     :param root: Filesystem root shared by the registrations.
+    :param public: Whether P is public; ``False`` keeps every
+        registration but makes P visible to nobody but ``admin``.
     :returns: The YAML text.
     """
     return catalog_yaml(
@@ -135,7 +138,7 @@ def public_catalog(root: Path) -> str:
         second="global",
         access=ACCESS,
         namespace_access=GRANTS,
-        extra_namespaces=OPEN_NAMESPACE,
+        extra_namespaces=OPEN_NAMESPACE.format(public=str(public).lower()),
         extra_sources=OPEN_SOURCE.format(root=root),
     )
 

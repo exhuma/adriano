@@ -307,15 +307,22 @@ Legacy sign-off is never approval
 Access
 ------
 
-Every API route needs a token, except health and docs
-   ``/api/v1`` routes depend on ``require_any``, ``get_caller`` (which
-   checks the namespace of the addressed object) or the push-token
-   check; ``/healthz``, ``/openapi.json`` and ``/api/docs`` are public
-   and expose no record data.
+Every API route has an access class
+   Each ``/api/v1`` route is an anonymous read route
+   (``require_visible``, and ``require_comparable`` for the diff), a
+   session-only route (``require_session`` or ``require_any``) or push
+   intake (the push-token check).
+   Without a session only the anonymous read routes answer, to ``GET``
+   and ``HEAD``, and only with the published rows of public namespaces
+   (:doc:`decisions/0028-public-namespaces`).
+   ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in
+   routes under ``/auth`` need no session and expose no record data.
 
-   *Tests:* ``routers/test_auth.py``
-   (``test_every_api_route_requires_authentication`` sweeps the OpenAPI
-   schema, ``test_healthz_and_docs_stay_public``).
+   *Tests:* ``routers/test_access_matrix.py``
+   (``test_every_operation_is_classified`` fails for a route without a
+   class; the matrix pins what each route answers every caller),
+   ``routers/sessions/test_cookie_auth.py``
+   (``test_healthz_and_docs_stay_public``).
 
 Read never implies review
    Eligibility comes from the policy of the namespace only; deciding

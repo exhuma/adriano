@@ -19,9 +19,6 @@ from tests.auth_helpers import (
     session_row,
     sign_in,
 )
-from tests.routers.sessions.support import (
-    ZERO_UUID,
-)
 
 
 def test_healthz_and_docs_stay_public(make_client: ClientFactory) -> None:
@@ -179,31 +176,3 @@ def test_dev_session_is_refused_once_dev_auth_is_off(
 
     assert response.status_code == 401
     assert session_row(clean_engine, cookie) is None
-
-
-def test_every_api_route_requires_authentication(
-    make_client: ClientFactory,
-) -> None:
-    """Ensure no /api/v1 route (now or later) is reachable without auth."""
-    client = make_client()
-    paths: dict[str, dict[str, object]] = client.get("/openapi.json").json()[
-        "paths"
-    ]
-    api = {p: ops for p, ops in paths.items() if p.startswith("/api/v1/")}
-
-    # Candidate intake uses CI push tokens instead of sessions, but it
-    # is covered by the same sweep: no credentials -> 401.
-    assert set(api["/api/v1/candidates"]) == {"put", "post"}
-    assert "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions" in api
-    assert "/api/v1/ns/{namespace}/records/{adr_uuid}/diff" in api
-    # GET /api/v1/me also answers anonymous callers (ADR 0028); with no
-    # public namespace configured, every other route still needs auth.
-    assert client.get("/api/v1/me").json()["signed_in"] is False
-    for template, operations in api.items():
-        path = re.sub(r"\{[^}]+\}", ZERO_UUID, template)
-        for method in operations:
-            if (template, method) == ("/api/v1/me", "get"):
-                continue
-            response = client.request(method.upper(), path)
-            assert response.status_code == 401, (method, template)
-            assert response.json()["code"] == "not_authenticated"
