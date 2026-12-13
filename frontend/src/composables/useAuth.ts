@@ -34,7 +34,7 @@ import {
   handleUnauthorized,
   notifyAuthSuccess,
 } from "@/auth/reauthGuard";
-import { oidcEnabled } from "@/config";
+import { devAuthEnabled, oidcEnabled } from "@/config";
 import { useMe } from "@/composables/useMe";
 
 export type AuthMode = "oidc" | "dev" | null;
@@ -62,11 +62,19 @@ const meState = useMe();
  *  sign-in screen never flashes for a user who is signed in. */
 const sessionChecked = ref(false);
 const devSession = ref(readDevFlag());
+/** Whether the app believes a session exists: set when the startup
+ *  check (or a dev login) finds one, cleared when it ends. A 401
+ *  means "session expired" only while this is set; for a signed-out
+ *  visitor it is an ordinary answer (see `reauthGuard.ts`). */
+const believesSignedIn = ref(false);
+/** Whether the dev-login dialog is open; the dialog lives in the app
+ *  shell, any "Sign in" control opens it through `openDevLogin`. */
+const devDialogOpen = ref(false);
 let initialized = false;
 
 /** Which kind of session is active, for the mode indicator. */
 const authMode = computed<AuthMode>(() => {
-  if (meState.me.value === null) {
+  if (!meState.signedIn.value) {
     return null;
   }
   return devSession.value ? "dev" : "oidc";
@@ -95,6 +103,7 @@ function writeDevFlag(value: boolean): void {
 
 /** Drop the cached identity and the dev flag. */
 function dropIdentity(): void {
+  believesSignedIn.value = false;
   writeDevFlag(false);
   meState.clear();
 }
@@ -107,9 +116,11 @@ function clearLocalSession(): void {
 }
 
 /**
- * Ask the backend whether the browser has a session and, if so, load
- * the caller's identity. Never throws: a failed check leaves the user
- * signed out, which shows the sign-in screen.
+ * Ask the backend whether the browser has a session and load `/me`:
+ * the caller's identity with a session, the public namespaces
+ * without one (a signed-out visitor may browse those). Never throws:
+ * a failed check leaves the user signed out, which shows the sign-in
+ * screen.
  *
  * Does not take part in the re-auth loop guard (`trackAuth: false`):
  * a valid session says nothing about whether the API accepts it.
@@ -120,9 +131,11 @@ export async function restoreSession(): Promise<void> {
       trackAuth: false,
     });
     if (status.authenticated) {
+      believesSignedIn.value = true;
       await meState.load();
     } else {
       dropIdentity();
+      await meState.load();
     }
   } catch {
     dropIdentity();
@@ -153,6 +166,7 @@ function loginUrl(): string {
 async function redirectToSignIn(): Promise<boolean> {
   if (!oidcEnabled || devSession.value) {
     clearLocalSession();
+    await meState.load();
     return false;
   }
   window.location.assign(loginUrl());
@@ -167,7 +181,12 @@ export function initAuth(): void {
     return;
   }
   initialized = true;
-  setUnauthorizedHandler(() => handleUnauthorized({ redirectToSignIn }));
+  setUnauthorizedHandler(() =>
+    handleUnauthorized({
+      redirectToSignIn,
+      signedIn: () => believesSignedIn.value,
+    }),
+  );
   setAuthSuccessHandler(notifyAuthSuccess);
   void restoreSession();
 }
@@ -185,7 +204,8 @@ export function signInWithOidc(): void {
 /**
  * Sign out: end the server-side session, drop the cached identity,
  * and follow the IdP's end-session URL if the backend returned one.
- * Otherwise the sign-in screen appears.
+ * Otherwise the signed-out catalog (or the sign-in screen when no
+ * namespace is public) appears.
  *
  * The local state is cleared even if the request fails (the server
  * ends the session by expiry regardless), so the UI never claims a
@@ -204,7 +224,15 @@ export async function signOut(): Promise<void> {
   clearLocalSession();
   if (endSessionUrl) {
     window.location.assign(endSessionUrl);
+    return;
   }
+  await meState.load();
+}
+
+/** Open the dev-login dialog (a no-op unless the build offers dev
+ *  login, since only then is the dialog mounted). */
+export function openDevLogin(): void {
+  devDialogOpen.value = true;
 }
 
 /**
@@ -222,6 +250,7 @@ export async function setDevSession(): Promise<void> {
 export function useAuth() {
   return {
     me: meState.me,
+    signedIn: meState.signedIn,
     meLoading: meState.loading,
     meError: meState.error,
     can: meState.can,
@@ -231,8 +260,11 @@ export function useAuth() {
     authError: readonly(authError),
     sessionChecked: readonly(sessionChecked),
     oidcEnabled,
+    devAuthEnabled,
+    devDialogOpen,
     initAuth,
     signInWithOidc,
+    openDevLogin,
     signOut,
   };
 }

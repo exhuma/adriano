@@ -11,7 +11,7 @@
  * "UI modes" + "Fitt's/Hick's law").
  */
 import { flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,6 +45,7 @@ const authModeRef = ref<"oidc" | "dev" | null>(null);
 const authErrorRef = ref<string | null>(null);
 const sessionCheckedRef = ref(true);
 
+const devDialogOpenRef = ref(false);
 const signInWithOidc = vi.fn();
 const signOut = vi.fn();
 const initAuth = vi.fn();
@@ -60,13 +61,17 @@ vi.mock("@/composables/useHealth", () => ({
 vi.mock("@/composables/useAuth", () => ({
   useAuth: () => ({
     me: meRef,
+    signedIn: computed(() => meRef.value?.signed_in === true),
     meError: meErrorRef,
     authMode: authModeRef,
     authError: authErrorRef,
     sessionChecked: sessionCheckedRef,
     oidcEnabled: true,
+    devAuthEnabled: false,
+    devDialogOpen: devDialogOpenRef,
     initAuth,
     signInWithOidc,
+    openDevLogin: vi.fn(),
     signOut,
   }),
 }));
@@ -76,16 +81,22 @@ async function mountApp(
   // (Vuetify `v-menu`/`v-overlay`), and focus returns to a real DOM
   // node on Escape -- both only observable once attached.
   attachTo?: Element,
+  path = "/",
 ): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
   const App = (await import("@/App.vue")).default;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "search", component: { template: "<div>catalog</div>" } },
-      { path: "/sources", name: "sources", component: { template: "<div>sources</div>" } },
+      {
+        path: "/sources",
+        name: "sources",
+        component: { template: "<div>sources page</div>" },
+        meta: { requiresSession: true },
+      },
     ],
   });
-  await router.push("/");
+  await router.push(path);
   await router.isReady();
   const wrapper = mount(App, {
     global: { plugins: [router, vuetify] },
@@ -291,6 +302,93 @@ describe("App", () => {
     expect(sourcesIndex).toBeGreaterThan(catalogIndex);
     // Visible to every signed-in user, not only operators.
     expect(text.indexOf("Not indexed")).toBeGreaterThan(sourcesIndex);
+  });
+
+  describe("signed-out visitor on a catalog with a public namespace", () => {
+    const visitor: MeOut = {
+      signed_in: false,
+      issuer: null,
+      subject: null,
+      display: null,
+      email: null,
+      roles: [],
+      namespaces: [
+        {
+          id: "docs",
+          title: "Docs",
+          public: true,
+          permissions: [],
+          reviewer: { eligible: false, reason: "not signed in" },
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      meRef.value = visitor;
+      healthPayload.value = {
+        status: "degraded",
+        database: "ok",
+        auth: "dev",
+        config: "invalid",
+      };
+    });
+
+    it("shows the catalog with a Sign in button, not the sign-in screen", async () => {
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("catalog");
+      expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
+      const signIn = wrapper.findAll("button").find((b) => b.text() === "Sign in");
+      expect(signIn).toBeDefined();
+      await signIn!.trigger("click");
+      expect(signInWithOidc).toHaveBeenCalledOnce();
+    });
+
+    it("links only the catalog, and hides the config-problem chip", async () => {
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Catalog");
+      expect(wrapper.text()).not.toContain("Sources");
+      expect(wrapper.text()).not.toContain("Not indexed");
+      expect(wrapper.text()).not.toContain("Configuration issue");
+      expect(wrapper.find("[aria-label^='Configuration issue']").exists()).toBe(false);
+    });
+
+    it("shows a sign-in prompt, not the page, on a route that needs a session", async () => {
+      const { wrapper } = await mountApp(undefined, "/sources");
+
+      expect(wrapper.text()).toContain("Sign in to see this page");
+      expect(wrapper.text()).not.toContain("sources page");
+    });
+
+    it("shows the page on a route that needs a session once signed in", async () => {
+      meRef.value = { ...visitor, signed_in: true, display: "Alice" };
+      const { wrapper } = await mountApp(undefined, "/sources");
+
+      expect(wrapper.text()).toContain("sources page");
+      expect(wrapper.text()).not.toContain("Sign in to see this page");
+    });
+
+    it("offers Sign in and the catalog link, but no Sources, in the collapsed menu", async () => {
+      mdAndUpRef.value = false;
+      await mountApp(document.body);
+
+      (document.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement).click();
+      await flushPromises();
+
+      expect(document.body.textContent).toContain("Catalog");
+      expect(document.body.textContent).toContain("Sign in");
+      expect(document.body.textContent).not.toContain("Sources");
+      expect(document.body.textContent).not.toContain("Configuration issue");
+    });
+
+    it("falls back to the sign-in screen when no namespace is public", async () => {
+      meRef.value = { ...visitor, namespaces: [] };
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Sign in to browse the decision catalog");
+      expect(wrapper.text()).not.toContain("Catalog");
+    });
   });
 
   it("shows a blocking dialog instead of looping when the re-auth guard fails", async () => {

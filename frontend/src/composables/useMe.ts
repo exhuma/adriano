@@ -1,14 +1,15 @@
 /**
- * Singleton composable for `GET /api/v1/me`: the authenticated
- * caller's identity and, per namespace, their permissions and
- * reviewer eligibility.
+ * Singleton composable for `GET /api/v1/me`: the caller's identity
+ * and, per namespace, their permissions and reviewer eligibility.
+ * A signed-out visitor gets the same answer without an identity
+ * (`signed_in` false), listing only the public namespaces.
  *
  * Module-level state (no Pinia; `module-vue-vuetify` "State
  * management") so every component sees the same identity without
  * re-fetching, and `useAuth` can call `load`/`clear` from its
  * sign-in/sign-out flows.
  */
-import { readonly, ref } from "vue";
+import { computed, readonly, ref } from "vue";
 
 import { ApiError } from "@/api";
 import { getMe } from "@/api/auth";
@@ -29,6 +30,8 @@ export interface MeError {
 const me = ref<MeOut | null>(null);
 const loading = ref(false);
 const error = ref<MeError | null>(null);
+/** Whether `/me` describes a signed-in caller (not an anonymous one). */
+const signedIn = computed(() => me.value?.signed_in === true);
 
 /** Singleton `/api/v1/me` state and loader, plus permission checks. */
 export function useMe() {
@@ -37,7 +40,8 @@ export function useMe() {
    * (OIDC or dev) and whenever a check against the policy is
    * needed; a 401 is left to the global re-auth guard (see
    * `src/auth/reauthGuard.ts`), so it clears `me` without setting
-   * `error`.
+   * `error`. Works without a session: the answer then lists the
+   * public namespaces.
    */
   async function load(): Promise<void> {
     loading.value = true;
@@ -119,13 +123,14 @@ export function useMe() {
       .map(({ id, title }) => ({ id, title }));
   }
 
-  /** Title of a namespace the caller has a grant on, else its id. */
+  /** Title of a namespace `/me` lists (a grant or public), else its id. */
   function namespaceTitle(namespace: string): string {
     return me.value?.namespaces.find((ns) => ns.id === namespace)?.title ?? namespace;
   }
 
   return {
     me: readonly(me),
+    signedIn,
     loading: readonly(loading),
     error: readonly(error),
     load,

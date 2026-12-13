@@ -39,6 +39,13 @@ function attempts(): number {
  *  is active. */
 export interface ReauthActions {
   /**
+   * Whether the app believed the user was signed in when the 401
+   * arrived. A signed-out visitor's 401 is an answer about what they
+   * may see (for example "sign in to compare"), not an expired
+   * session: it never starts a redirect.
+   */
+  signedIn: () => boolean;
+  /**
    * Attempt to resolve the rejection, returning whether a redirect
    * to the identity provider was actually initiated.
    *
@@ -61,10 +68,13 @@ export interface ReauthActions {
  * signed out), there is no loop risk -- the caller already cleared
  * the session, so the app falls back to the sign-in screen.
  *
+ * A 401 to a visitor the app believes is signed out is ignored here:
+ * the caller shows the server's `detail` where the request was made.
+ *
  * :param actions: Callbacks resolving the current auth mode.
  */
 export function handleUnauthorized(actions: ReauthActions): void {
-  if (redirectInFlight) {
+  if (!actions.signedIn() || redirectInFlight) {
     return;
   }
   if (attempts() >= 1) {

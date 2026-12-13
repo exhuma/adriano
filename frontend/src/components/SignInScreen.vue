@@ -2,15 +2,30 @@
 /**
  * Signed-out landing screen, shown instead of a broken/empty page
  * whenever there is no authenticated session yet
- * (module-ux-principles "Show explicit state").
+ * (module-ux-principles "Show explicit state"). It also stands in for
+ * a page that needs a session (`meta.requiresSession`) when a
+ * signed-out visitor opens it: the app shell passes a heading and a
+ * sentence saying why.
  */
+withDefaults(
 defineProps<{
+  /** Heading; the default invites browsing the whole catalog. */
+  heading?: string;
+  /** The sentence under the heading, saying why a sign-in is needed. */
+  text?: string;
   /** Whether OIDC sign-in can be offered. */
   oidcAvailable: boolean;
   /** Whether the gated dev-login entry point can be offered (always
    *  `false` in a production build; see `src/config.ts`). */
   devAuthAvailable: boolean;
-}>();
+}>(),
+{
+  heading: "Sign in to browse the decision catalog",
+  text:
+    "This catalog requires an authenticated identity to view decision " +
+    "records, trigger polling, or record approvals.",
+},
+);
 
 defineEmits<{
   /** User chose to sign in with the configured identity provider. */
@@ -37,12 +52,9 @@ defineEmits<{
       id="sign-in-heading"
       class="text-headline-medium font-weight-medium mt-2"
     >
-      Sign in to browse the decision catalog
+      {{ heading }}
     </h1>
-    <p class="text-body-medium text-medium-emphasis">
-      This catalog requires an authenticated identity to view decision
-      records, trigger polling, or record approvals.
-    </p>
+    <p class="text-body-medium text-medium-emphasis">{{ text }}</p>
 
     <div class="sign-in-actions mt-4 d-flex flex-wrap ga-3 justify-center">
       <v-btn

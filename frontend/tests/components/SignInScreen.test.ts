@@ -64,4 +64,20 @@ describe("SignInScreen", () => {
     expect(signInButton!.classes()).toContain("bg-primary");
     expect(devButton!.classes()).toContain("text-primary");
   });
+
+  it("takes a heading and a reason for a page that needs a session", () => {
+    const wrapper = mount(SignInScreen, {
+      props: {
+        oidcAvailable: true,
+        devAuthAvailable: false,
+        heading: "Sign in to see this page",
+        text: "Only for signed-in users.",
+      },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.find("h1").text()).toBe("Sign in to see this page");
+    expect(wrapper.text()).toContain("Only for signed-in users.");
+    expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
+  });
 });

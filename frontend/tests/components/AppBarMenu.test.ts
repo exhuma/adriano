@@ -18,10 +18,12 @@ vi.mock("@/composables/useThemePreference", () => ({
 }));
 
 async function openMenu(props: {
-  showNav: boolean;
+  nav: "none" | "catalog" | "full";
   hasConfigProblem: boolean;
   health: { icon: string; text: string; color?: string } | null;
   userDisplay: string | null;
+  oidcAvailable?: boolean;
+  devAuthAvailable?: boolean;
 }) {
   const wrapper = mount(AppBarMenu, {
     props,
@@ -43,7 +45,7 @@ describe("AppBarMenu", () => {
 
   it("lists Catalog before Sources when nav is shown", async () => {
     await openMenu({
-      showNav: true,
+      nav: "full",
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -57,7 +59,7 @@ describe("AppBarMenu", () => {
 
   it("omits the backend-status row when health is null (healthy)", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -68,7 +70,7 @@ describe("AppBarMenu", () => {
 
   it("shows the backend-status row when given one (degraded/offline)", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
       hasConfigProblem: false,
       health: {
         icon: "mdi-alert-circle",
@@ -83,7 +85,7 @@ describe("AppBarMenu", () => {
 
   it("merges the theme choice into the signed-in user's section, once", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
       hasConfigProblem: false,
       health: null,
       userDisplay: "Alice",
@@ -102,7 +104,7 @@ describe("AppBarMenu", () => {
 
   it("omits the user section entirely when signed out", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -112,9 +114,46 @@ describe("AppBarMenu", () => {
     expect(document.body.textContent).not.toContain("Sign out");
   });
 
+  it("lists only the Catalog link for a signed-out visitor, with Sign in", async () => {
+    await openMenu({
+      nav: "catalog",
+      hasConfigProblem: false,
+      health: null,
+      userDisplay: null,
+      oidcAvailable: true,
+    });
+
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Catalog");
+    expect(text).not.toContain("Sources");
+    expect(text).not.toContain("Not indexed");
+    expect(text).toContain("Sign in");
+    expect(text).not.toContain("Dev sign-in");
+  });
+
+  it("emits signInOidc and openDevLogin from the signed-out entries", async () => {
+    const wrapper = await openMenu({
+      nav: "catalog",
+      hasConfigProblem: false,
+      health: null,
+      userDisplay: null,
+      oidcAvailable: true,
+      devAuthAvailable: true,
+    });
+    const items = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".v-list-item"),
+    );
+
+    items.find((item) => item.textContent?.trim() === "Sign in")!.click();
+    items.find((item) => item.textContent?.includes("Dev sign-in"))!.click();
+
+    expect(wrapper.emitted("signInOidc")).toHaveLength(1);
+    expect(wrapper.emitted("openDevLogin")).toHaveLength(1);
+  });
+
   it("emits signOut when 'Sign out' is clicked", async () => {
     const wrapper = await openMenu({
-      showNav: false,
+      nav: "none",
       hasConfigProblem: false,
       health: null,
       userDisplay: "Alice",

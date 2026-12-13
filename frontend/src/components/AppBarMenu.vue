@@ -21,9 +21,14 @@
 import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
 
 defineProps<{
-  /** Whether the primary nav (Catalog, Sources, Not indexed) should be
-   *  listed. */
-  showNav: boolean;
+  /** Which of the primary nav to list: nothing, the Catalog link
+   *  alone (a signed-out visitor), or Catalog, Sources and Not
+   *  indexed. */
+  nav: "none" | "catalog" | "full";
+  /** Whether OIDC sign-in is offered to a signed-out visitor. */
+  oidcAvailable?: boolean;
+  /** Whether the gated dev sign-in is offered to a signed-out visitor. */
+  devAuthAvailable?: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -37,6 +42,10 @@ defineProps<{
 defineEmits<{
   /** The user chose "Sign out" from the menu. */
   signOut: [];
+  /** A signed-out visitor chose "Sign in". */
+  signInOidc: [];
+  /** A signed-out visitor chose "Dev sign-in". */
+  openDevLogin: [];
 }>();
 </script>
 
@@ -52,10 +61,12 @@ defineEmits<{
     </template>
 
     <v-list density="comfortable" nav>
-      <template v-if="showNav">
+      <template v-if="nav !== 'none'">
         <v-list-item to="/" title="Catalog" />
-        <v-list-item to="/sources" title="Sources" />
-        <v-list-item to="/not-indexed" title="Not indexed" />
+        <template v-if="nav === 'full'">
+          <v-list-item to="/sources" title="Sources" />
+          <v-list-item to="/not-indexed" title="Not indexed" />
+        </template>
         <v-divider class="my-1" />
       </template>
 
@@ -77,7 +88,21 @@ defineEmits<{
         <v-list-item-title>{{ health.text }}</v-list-item-title>
       </v-list-item>
 
-      <template v-if="userDisplay !== null">
+      <template v-if="userDisplay === null">
+        <v-list-item
+          v-if="oidcAvailable"
+          prepend-icon="mdi-login"
+          title="Sign in"
+          @click="$emit('signInOidc')"
+        />
+        <v-list-item
+          v-if="devAuthAvailable"
+          prepend-icon="mdi-flask-outline"
+          title="Dev sign-in"
+          @click="$emit('openDevLogin')"
+        />
+      </template>
+      <template v-else>
         <v-divider class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />
         <ThemeMenuItems />

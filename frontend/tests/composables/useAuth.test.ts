@@ -42,6 +42,7 @@ vi.mock("@/config", () => ({
   get oidcEnabled() {
     return oidc.enabled;
   },
+  devAuthEnabled: false,
 }));
 
 vi.mock("@/api/auth", () => ({
@@ -62,6 +63,25 @@ const alice = {
       public: false,
       permissions: ["read", "operate"],
       reviewer: { eligible: false, reason: "n/a" },
+    },
+  ],
+};
+
+/** What `/api/v1/me` answers a visitor without a session. */
+const anonymous = {
+  signed_in: false,
+  issuer: null,
+  subject: null,
+  display: null,
+  email: null,
+  roles: [],
+  namespaces: [
+    {
+      id: "docs",
+      title: "Docs",
+      public: true,
+      permissions: [],
+      reviewer: { eligible: false, reason: "not signed in" },
     },
   ],
 };
@@ -125,17 +145,30 @@ describe("useAuth", () => {
       expect(auth.authMode.value).toBe("oidc");
     });
 
-    it("stays signed out without loading /me when there is no session", async () => {
+    it("loads /me anonymously when there is no session", async () => {
       sessionIs(false);
+      getMe.mockResolvedValue(anonymous);
       const { initAuth, useAuth } = await loadAuth();
       const auth = useAuth();
 
       initAuth();
       await vi.waitFor(() => expect(auth.sessionChecked.value).toBe(true));
 
-      expect(getMe).not.toHaveBeenCalled();
-      expect(auth.me.value).toBeNull();
+      expect(getMe).toHaveBeenCalledOnce();
+      expect(auth.signedIn.value).toBe(false);
+      expect(auth.me.value?.namespaces.map((ns) => ns.id)).toEqual(["docs"]);
       expect(auth.authMode.value).toBeNull();
+    });
+
+    it("is signed in when the session check finds a session", async () => {
+      sessionIs(true);
+      const { initAuth, useAuth } = await loadAuth();
+      const auth = useAuth();
+
+      initAuth();
+      await vi.waitFor(() => expect(auth.sessionChecked.value).toBe(true));
+
+      expect(auth.signedIn.value).toBe(true);
     });
 
     it("treats a failed session check as signed out and finishes checking", async () => {
@@ -194,14 +227,34 @@ describe("useAuth", () => {
   });
 
   describe("401 handling", () => {
+    /** A 401 arrives while the app believes a session exists. */
     async function unauthorized(): Promise<void> {
-      sessionIs(false);
-      const { initAuth } = await loadAuth();
+      sessionIs(true);
+      const { initAuth, useAuth } = await loadAuth();
       initAuth();
+      await vi.waitFor(() => expect(useAuth().sessionChecked.value).toBe(true));
       const handler = setUnauthorizedHandler.mock.calls[0]?.[0] as () => void;
       handler();
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
+
+    it("ignores a 401 for a signed-out visitor: no redirect, no blocking error", async () => {
+      sessionIs(false);
+      getMe.mockResolvedValue(anonymous);
+      const guard = await import("@/auth/reauthGuard");
+      guard._resetReauthGuardForTests();
+      const { initAuth, useAuth } = await loadAuth();
+      initAuth();
+      await vi.waitFor(() => expect(useAuth().sessionChecked.value).toBe(true));
+      const handler = setUnauthorizedHandler.mock.calls[0]?.[0] as () => void;
+
+      handler();
+      handler();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(assign).not.toHaveBeenCalled();
+      expect(guard.authError.value).toBeNull();
+    });
 
     it("redirects to the sign-in once, with the return path", async () => {
       await unauthorized();
@@ -242,13 +295,14 @@ describe("useAuth", () => {
       const auth = useAuth();
       initAuth();
       await vi.waitFor(() => expect(auth.me.value).not.toBeNull());
+      getMe.mockResolvedValue(anonymous);
 
       await signOut();
 
       expect(apiPost).toHaveBeenCalledWith("/auth/logout", undefined, {
         trackAuth: false,
       });
-      expect(auth.me.value).toBeNull();
+      expect(auth.signedIn.value).toBe(false);
       expect(assign).toHaveBeenCalledWith("https://idp/logout?x=1");
     });
 
@@ -259,10 +313,11 @@ describe("useAuth", () => {
       const auth = useAuth();
       initAuth();
       await vi.waitFor(() => expect(auth.me.value).not.toBeNull());
+      getMe.mockResolvedValue(anonymous);
 
       await signOut();
 
-      expect(auth.me.value).toBeNull();
+      expect(auth.signedIn.value).toBe(false);
       expect(assign).not.toHaveBeenCalled();
     });
 
@@ -273,10 +328,11 @@ describe("useAuth", () => {
       const auth = useAuth();
       initAuth();
       await vi.waitFor(() => expect(auth.me.value).not.toBeNull());
+      getMe.mockResolvedValue(anonymous);
 
       await signOut();
 
-      expect(auth.me.value).toBeNull();
+      expect(auth.signedIn.value).toBe(false);
       expect(assign).not.toHaveBeenCalled();
     });
   });
@@ -316,6 +372,7 @@ describe("useAuth", () => {
       apiPost.mockResolvedValue({ end_session_url: null });
       const { setDevSession, signOut, useAuth } = await loadAuth();
       await setDevSession();
+      getMe.mockResolvedValue(anonymous);
 
       await signOut();
 
