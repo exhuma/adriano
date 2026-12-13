@@ -13,7 +13,7 @@ The relationship part comes from
 :mod:`app.services.approval_view`; this module adds metadata,
 provenance, freshness, the other rows of the ADR (siblings) and
 legacy sign-offs. The row is found with
-:func:`app.services.record_lookup.find_record`. Every approval state on
+:func:`app.services.record_lookup.require_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
 policy of the record's namespace: the other rows of an ADR and its
 errata share its namespace. Every read uses the caller's visibility,
@@ -52,7 +52,7 @@ from app.services.errata_view import (
     build_errata,
     erratum_content,
 )
-from app.services.record_lookup import RecordAddress, find_record
+from app.services.record_lookup import RecordAddress, require_record
 from app.services.record_relationships import (
     ErratumForInfo,
     InboundLinkInfo,
@@ -423,7 +423,7 @@ def get_record_detail(
     context: DetailContext,
     *,
     visibility: Visibility,
-) -> RecordDetail | None:
+) -> RecordDetail:
     """
     Assemble everything the record detail page shows.
 
@@ -436,12 +436,12 @@ def get_record_detail(
     :param context: Policy, time, threshold, reviewer, configured
         registrations and namespaces the page is evaluated against.
     :param visibility: What the caller may see.
-    :returns: The detail, or ``None`` for an unknown or hidden record
-        (also for an unknown namespace).
+    :returns: The detail.
+    :raises app.errors.NotFoundError: ``record_not_found`` for an
+        unknown or hidden record, or an unknown namespace (see
+        :func:`~app.services.record_lookup.require_record`).
     """
-    record = find_record(store, address, visibility=visibility)
-    if record is None:
-        return None
+    record = require_record(store, address, visibility=visibility)
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(

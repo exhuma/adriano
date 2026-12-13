@@ -53,7 +53,6 @@ from app.composition import (
 from app.config import Settings, get_settings
 from app.config_access import Permission
 from app.domain.approval import PolicyStatus
-from app.errors import NotFoundError
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
     SearchParams,
@@ -168,12 +167,6 @@ def _detail(
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(
             store, address, context, visibility=caller.access.visibility
-        )
-    if detail is None:
-        where = f" at ref {address.ref!r}" if address.ref is not None else ""
-        raise NotFoundError(
-            f"record {address.adr}{where} not found",
-            code="record_not_found",
         )
     return RecordDetailOut.model_validate(detail)
 

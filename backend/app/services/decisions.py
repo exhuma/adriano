@@ -5,7 +5,7 @@ Served at ``POST /api/v1/ns/{namespace}/records/{adr_uuid}/decisions``.
 A decision binds to the ADR (namespace and UUID) and the digest of the
 addressed row's **current** content at request time (the row is the published
 one, or a candidate picked by its ref; see
-:func:`app.services.record_lookup.find_record`); the server sets the
+:func:`app.services.record_lookup.require_record`); the server sets the
 event id and timestamp. The ADR is decided under the approval policy
 of its namespace (``namespaces[].approval_policy`` in ``catalog.yaml``):
 eligibility, self-approval and the policy id and version recorded with
@@ -66,9 +66,8 @@ from app.errors import (
     ConflictError,
     DecisionExistsError,
     ForbiddenError,
-    NotFoundError,
 )
-from app.services.record_lookup import RecordAddress, find_record
+from app.services.record_lookup import RecordAddress, require_record
 from app.storage.port import (
     CatalogStoreProvider,
     DecisionEvent,
@@ -373,19 +372,15 @@ def record_decision(
         :attr:`~app.auth.access.CallerAccess.decide_visibility` (full
         visibility of the namespaces they read; deciding needs read).
     :returns: The stored event.
-    :raises NotFoundError: ``record_not_found``.
+    :raises app.errors.NotFoundError: ``record_not_found`` (see
+        :func:`~app.services.record_lookup.require_record`).
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
     :raises ConflictError: ``draft``, ``policy_missing``,
         ``approval_not_required``, ``not_approvable``,
         ``digest_changed``, ``already_decided``.
     """
     with provider.unit_of_work() as store:
-        record = find_record(store, request.address, visibility=visibility)
-        if record is None:
-            raise NotFoundError(
-                f"record {request.address.adr} not found",
-                code="record_not_found",
-            )
+        record = require_record(store, request.address, visibility=visibility)
         events = store.list_decisions(record.id, visibility=visibility)
         blocker = decision_blocker(
             record,

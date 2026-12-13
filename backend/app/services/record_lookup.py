@@ -6,15 +6,18 @@ a ref: the ref picks a candidate, no ref picks the published row. An
 ADR that is only proposed (candidates, no published row) is shown
 through its most recently updated candidate. An unknown namespace, and
 a row the caller may not see, find nothing, exactly like an unknown
-UUID.
+UUID. :func:`require_record` turns "nothing" into the one 404 every
+route that addresses a record answers.
 
-Public API: :class:`RecordAddress`, :func:`find_record`.
+Public API: :class:`RecordAddress`, :func:`find_record`,
+:func:`require_record`.
 """
 
 from dataclasses import dataclass
 
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
+from app.errors import NotFoundError
 from app.storage.port import CatalogStore, StoredRecord
 
 
@@ -57,3 +60,29 @@ def find_record(
         return published
     rows = store.list_records(adr, visibility=visibility)
     return max(rows, key=lambda row: (row.updated_at, row.ref), default=None)
+
+
+def require_record(
+    store: CatalogStore, address: RecordAddress, *, visibility: Visibility
+) -> StoredRecord:
+    """
+    Find the row of an ADR to show, diff or decide, or answer 404.
+
+    An unknown UUID, an unknown namespace and a row the caller may not
+    see get the same code and message form, so the answer never tells
+    them apart.
+
+    :param store: Store of the caller's unit of work.
+    :param address: The ADR and optional ref.
+    :param visibility: What the caller may see.
+    :returns: The row (see :func:`find_record`).
+    :raises NotFoundError: ``record_not_found`` if no visible row
+        matches.
+    """
+    record = find_record(store, address, visibility=visibility)
+    if record is None:
+        where = f" at ref {address.ref!r}" if address.ref is not None else ""
+        raise NotFoundError(
+            f"record {address.adr}{where} not found", code="record_not_found"
+        )
+    return record

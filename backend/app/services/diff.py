@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from app.domain.approval import DecisionAction, last_decided
 from app.domain.visibility import Visibility
 from app.errors import NotFoundError
-from app.services.record_lookup import RecordAddress, find_record
+from app.services.record_lookup import RecordAddress, require_record
 from app.storage.port import CatalogStore, DecisionEvent, StoredRecord
 
 __all__ = ["DiffEndpoint", "RecordDiff", "diff_record", "short_digest"]
@@ -285,11 +285,7 @@ def diff_record(
         namespace or a record the caller may not see) or
         ``unknown_revision``.
     """
-    record = find_record(store, address, visibility=visibility)
-    if record is None:
-        raise NotFoundError(
-            f"record {address.adr} not found", code="record_not_found"
-        )
+    record = require_record(store, address, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     siblings = store.list_records(record.id, visibility=visibility)
     _require_related(_allowed(record, events, siblings), from_digest, to_digest)

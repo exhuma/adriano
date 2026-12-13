@@ -60,6 +60,30 @@ def test_an_unknown_ref_is_404(client: TestClient) -> None:
     assert "feature/zzz" in response.json()["detail"]
 
 
+def test_every_record_route_answers_one_not_found(client: TestClient) -> None:
+    """Ensure detail, diff and decision answer an unknown row alike."""
+    push(client, candidate(ADR, ref="feature/a"))
+    query = {"ref": "feature/zzz"}
+
+    responses = [
+        client.get(record_path(ADR, "feature/zzz")),
+        client.get(f"{record_path(ADR)}/diff", params=query),
+        client.post(
+            f"{record_path(ADR)}/decisions",
+            params=query,
+            json={"action": "accepted"},
+        ),
+    ]
+
+    assert [response.status_code for response in responses] == [404] * 3
+    assert [response.json() for response in responses] == [
+        {
+            "detail": f"record test:{ADR} at ref 'feature/zzz' not found",
+            "code": "record_not_found",
+        }
+    ] * 3
+
+
 def test_the_plain_route_prefers_the_published_row(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:

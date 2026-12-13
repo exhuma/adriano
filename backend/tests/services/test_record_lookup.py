@@ -3,9 +3,16 @@
 import dataclasses
 import uuid
 
+import pytest
+
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.services.record_lookup import RecordAddress, find_record
+from app.errors import NotFoundError
+from app.services.record_lookup import (
+    RecordAddress,
+    find_record,
+    require_record,
+)
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, put_record
@@ -116,3 +123,29 @@ def test_published_visibility_finds_no_candidate(
         )
     assert default is not None and default.kind is RecordState.PUBLISHED
     assert (candidate, draft) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("ref", "message"),
+    [
+        (None, f"record test:{X} not found"),
+        ("nope", f"record test:{X} at ref 'nope' not found"),
+    ],
+    ids=["published", "candidate"],
+)
+def test_require_record_answers_a_hidden_row_like_an_unknown_one(
+    provider: PostgresStoreProvider, ref: str | None, message: str
+) -> None:
+    """Ensure the one 404 names the address, never why it was not found."""
+    hidden = Visibility.internal(["elsewhere"])
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=X))
+        found = require_record(store, RecordAddress(XID), visibility=EVERYTHING)
+        with pytest.raises(NotFoundError) as raised:
+            require_record(store, RecordAddress(XID, ref), visibility=hidden)
+
+    assert found.id == XID
+    assert (raised.value.message, raised.value.code) == (
+        message,
+        "record_not_found",
+    )
