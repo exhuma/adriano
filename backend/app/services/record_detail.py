@@ -20,6 +20,12 @@ errata share its namespace. Every read uses the caller's visibility,
 so the page never shows a row, decision or registration the caller may
 not see.
 
+At the published level of a public namespace (ADR 0028) the reads
+return published rows only, so the siblings and errata are published
+rows, there are no competing candidates and divergence names no
+candidate row; the decisions come redacted, the freshness is ``None``
+(source state is internal) and no diff is available.
+
 Public API: :class:`DetailContext`, :class:`RecordMetadata`,
 :class:`RecordProvenance`, :class:`RecordFreshness`,
 :class:`RecordDetail`, :func:`get_record_detail`.
@@ -193,7 +199,8 @@ class RecordDetail:
         ``erratum_target_is_erratum``).
     :param rendered_html: Sanitized HTML rendering of the body.
     :param provenance: Where the content came from.
-    :param freshness: Freshness of the owning registration.
+    :param freshness: Freshness of the owning registration; ``None``
+        when the caller sees the namespace only at the published level.
     :param outbound_links: Resolved outbound links, authored order;
         placeholders for targets the caller cannot read.
     :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links;
@@ -217,7 +224,7 @@ class RecordDetail:
     issues: tuple[Issue, ...]
     rendered_html: str
     provenance: RecordProvenance
-    freshness: RecordFreshness
+    freshness: RecordFreshness | None
     outbound_links: tuple[OutboundLinkInfo, ...]
     inbound_links: tuple[InboundLinkInfo, ...]
     errata: tuple[ErratumInfo, ...]
@@ -307,16 +314,23 @@ def _record_freshness(
     record: StoredRecord,
     context: DetailContext,
     visibility: Visibility,
-) -> RecordFreshness:
+) -> RecordFreshness | None:
     """
     Describe the freshness of the record's registration.
+
+    Registrations are visible only to readers of their namespace, and
+    source state stays internal at the published level (ADR 0028): a
+    caller who sees the namespace only there gets no freshness, rather
+    than one computed from a registration they cannot see.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row.
     :param context: The current time, threshold and configuration.
     :param visibility: What the caller may see.
-    :returns: The freshness.
+    :returns: The freshness; ``None`` at the published level.
     """
+    if record.namespace not in visibility.full:
+        return None
     registration = store.get_registration(
         record.source_id, visibility=visibility
     )

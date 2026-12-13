@@ -378,8 +378,9 @@ class RecordDetailOut(BaseModel):
     """
     Everything the record detail page shows.
 
-    ``diff_available`` is false when the caller sees the namespace only
-    at the published level: the diff route then refuses them.
+    At the published level (the caller sees the namespace only there)
+    ``freshness`` is ``null``, since source state is internal, and
+    ``diff_available`` is false, since the diff route refuses them.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -388,7 +389,7 @@ class RecordDetailOut(BaseModel):
     issues: list[IssueOut]
     rendered_html: str
     provenance: ProvenanceOut
-    freshness: FreshnessOut
+    freshness: FreshnessOut | None
     outbound_links: list[OutboundLinkOut]
     inbound_links: list[InboundLinkOut]
     errata: list[ErratumOut]

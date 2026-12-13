@@ -15,8 +15,13 @@ from fastapi.testclient import TestClient
 
 from tests.routers.access.public.support import (
     HIDDEN_GETS,
+    P_ACTOR_DISPLAY,
+    P_ACTOR_ISSUER,
+    P_ACTOR_SUBJECT,
+    P_COMMENT,
     P_ENTRY,
     P_HIDDEN,
+    P_PROVENANCE,
     P_PUB,
     P_TITLE,
     P,
@@ -46,6 +51,7 @@ PUBLISHED_GETS = (
     "/api/v1/facets",
     "/api/v1/me",
     record_path(P_PUB, namespace=P),
+    record_path(P_PUB, "local", namespace=P),
 )
 
 #: Routes that need a session, with their method.
@@ -221,3 +227,23 @@ def test_me_marks_public_namespaces_for_readers(anonymous: TestClient) -> None:
         (B, False, ["operate", "read"]),
         (P, True, ["operate", "read"]),
     ]
+
+
+def test_reader_of_p_sees_what_the_published_level_hides(
+    anonymous: TestClient,
+) -> None:
+    """Ensure the canaries of P are in its detail for a reader (control)."""
+    as_user(anonymous, sub="admin", roles=("admin",))
+
+    response = anonymous.get(record_path(P_PUB, namespace=P))
+
+    assert response.status_code == 200
+    shown = [
+        P_ACTOR_ISSUER,
+        P_ACTOR_SUBJECT,
+        P_ACTOR_DISPLAY,
+        P_COMMENT,
+        P_PROVENANCE,
+        f"{P_HIDDEN} candidate",
+    ]
+    assert [canary for canary in shown if canary not in response.text] == []
