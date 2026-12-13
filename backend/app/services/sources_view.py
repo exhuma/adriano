@@ -18,10 +18,10 @@ Public API: :class:`SourceSummary`, :class:`FacetProject`,
 
 import datetime
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import SourceRegistration
+from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
 from app.sources.port import ConfigErrorCode
 from app.storage.port import (
@@ -244,12 +244,14 @@ class CatalogFacets:
     sources: tuple[FacetSource, ...]
 
 
-def get_facets(store: CatalogStore, titles: Mapping[str, str]) -> CatalogFacets:
+def get_facets(
+    store: CatalogStore, config: CatalogConfig | None
+) -> CatalogFacets:
     """
     Build the namespace/source/project filter options with counts.
 
     :param store: Store of the caller's unit of work.
-    :param titles: Configured namespace titles by id.
+    :param config: Catalog configuration (namespace titles), if any.
     :returns: The facets, namespaces and sources ordered as
         :meth:`~app.storage.port.CatalogStore.list_facets` returns them.
     """
@@ -270,9 +272,10 @@ def get_facets(store: CatalogStore, titles: Mapping[str, str]) -> CatalogFacets:
     counts: dict[str, int] = defaultdict(int)
     for source in sources:
         counts[source.namespace] += source.count
+    title_of = config.namespace_title if config else str
     return CatalogFacets(
         namespaces=tuple(
-            FacetNamespace(id=ns, title=titles.get(ns, ns), count=count)
+            FacetNamespace(id=ns, title=title_of(ns), count=count)
             for ns, count in counts.items()
         ),
         sources=sources,

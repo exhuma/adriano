@@ -418,9 +418,7 @@ def test_result_is_json_serialisable() -> None:
     )
 
     assert f"{NS}:{UUID_B}" in payload
-    assert Links.from_dict(record.links.to_dict(), namespace="x") == (
-        record.links
-    )
+    assert Links.from_dict(record.links.to_dict()) == (record.links)
     assert [Issue.from_dict(d) for d in record.issue_dicts()] == list(
         record.issues
     )

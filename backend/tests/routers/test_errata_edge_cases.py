@@ -53,7 +53,7 @@ def _codes(body: dict[str, object]) -> set[str]:
 
 
 @pytest.mark.parametrize("record_type", ["erratum", "all"])
-def test_search_survives_a_legacy_self_targeting_erratum(
+def test_search_survives_a_stored_self_targeting_erratum(
     client: TestClient,
     provider: PostgresStoreProvider,
     clean_engine: Engine,
@@ -71,10 +71,10 @@ def test_search_survives_a_legacy_self_targeting_erratum(
             path="doc/decisions/errata/2024-01-02-self.md",
             content=erratum(FIRST, FIRST, title="Self erratum"),
         )
-    legacy = {
-        "updates": [str(DECISION)],
+    stored = {
+        "updates": [f"test:{DECISION}"],
         "obsoletes": [],
-        "corrects": str(FIRST),
+        "corrects": f"test:{FIRST}",
     }
     with clean_engine.begin() as connection:
         connection.execute(
@@ -82,7 +82,7 @@ def test_search_survives_a_legacy_self_targeting_erratum(
                 "UPDATE record SET links = CAST(:links AS jsonb) "
                 "WHERE adr_uuid = :id"
             ),
-            {"links": json.dumps(legacy), "id": erratum_id},
+            {"links": json.dumps(stored), "id": erratum_id},
         )
 
     response = client.get(

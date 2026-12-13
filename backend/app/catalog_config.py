@@ -188,6 +188,17 @@ class CatalogConfig:
         """
         return next((n for n in self.namespaces if n.id == namespace_id), None)
 
+    def namespace_title(self, namespace_id: str) -> str:
+        """
+        Find the display title of a namespace.
+
+        :param namespace_id: Namespace id.
+        :returns: The title; the id itself for a namespace that is not
+            configured (rows may outlive its configuration).
+        """
+        namespace = self.get_namespace(namespace_id)
+        return namespace.title if namespace else namespace_id
+
     def policy_config_for(self, namespace_id: str) -> PolicyConfig:
         """
         Find the approval policy of a namespace, or why it has none.

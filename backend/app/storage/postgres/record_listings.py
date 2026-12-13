@@ -36,7 +36,7 @@ def _summary(row: RowMapping) -> RecordSummary:
     """
     return RecordSummary(
         adr_id=AdrId(row["namespace"], row["adr_uuid"]),
-        links=Links.from_dict(row["links"], namespace=row["namespace"]),
+        links=Links.from_dict(row["links"]),
         record_kind=RecordKind(row["record_kind"]),
         draft=row["draft"],
     )

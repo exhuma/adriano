@@ -81,22 +81,21 @@ class Links:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, object], *, namespace: str) -> Links:
+    def from_dict(cls, data: Mapping[str, object]) -> Links:
         """
         Rebuild links from :meth:`to_dict` output.
 
         :param data: Stored mapping; missing keys mean no links.
-        :param namespace: Namespace of the linking record, for a target
-            stored without one.
         :returns: The links.
-        :raises ValueError: If a stored target is malformed.
+        :raises ValueError: If a stored target is not a qualified
+            ``<namespace>:<uuid>``.
         """
         updates = cast(Iterable[object], data.get("updates") or [])
         obsoletes = cast(Iterable[object], data.get("obsoletes") or [])
         corrects = data.get("corrects")
 
         def parse(item: object) -> AdrId:
-            return AdrId.parse(str(item), namespace=namespace)
+            return AdrId.parse(str(item))
 
         return cls(
             updates=tuple(parse(item) for item in updates),

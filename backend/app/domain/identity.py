@@ -41,18 +41,16 @@ class AdrId:
         return f"{self.namespace}:{self.uuid}"
 
     @classmethod
-    def parse(cls, text: str, *, namespace: str) -> AdrId:
+    def parse(cls, text: str) -> AdrId:
         """
-        Parse a bare UUID or a qualified ``<namespace>:<uuid>``.
+        Parse the qualified form ``<namespace>:<uuid>``.
 
-        :param text: The text to parse.
-        :param namespace: Namespace of a bare UUID (the linking ADR's).
+        :param text: The text to parse (the output of :meth:`__str__`).
         :returns: The identity.
-        :raises ValueError: If the namespace or the UUID is malformed.
+        :raises ValueError: If the namespace or the UUID is malformed,
+            or the text is not qualified.
         """
         prefix, separator, rest = text.partition(":")
-        if not separator:
-            return cls(namespace, uuid.UUID(text))
-        if _NAMESPACE_RE.match(prefix) is None:
+        if not separator or _NAMESPACE_RE.match(prefix) is None:
             raise ValueError(f"invalid namespace in {text!r}")
         return cls(prefix, uuid.UUID(rest))

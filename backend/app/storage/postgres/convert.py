@@ -157,7 +157,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
         decision_date_inferred=row["decision_date_inferred"],
         record_kind=RecordKind(row["record_kind"]),
         draft=row["draft"],
-        links=Links.from_dict(row["links"], namespace=row["namespace"]),
+        links=Links.from_dict(row["links"]),
         rendered_html=row["rendered_html"],
         issues=_issues(row["issues"]),
         source_url=row["source_url"],
@@ -200,7 +200,7 @@ def search_item(row: RowMapping) -> SearchItem:
     :param row: Row with the search columns and ``approval_state``.
     :returns: The search item.
     """
-    links = Links.from_dict(row["links"], namespace=row["namespace"])
+    links = Links.from_dict(row["links"])
     return SearchItem(
         namespace=row["namespace"],
         kind=RecordState(row["kind"]),

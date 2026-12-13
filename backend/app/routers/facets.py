@@ -38,8 +38,8 @@ def get_facets(
     :param runtime: Startup configuration state (namespace titles).
     :returns: The facets.
     """
-    namespaces = runtime.config.namespaces if runtime else ()
-    titles = {namespace.id: namespace.title for namespace in namespaces}
     with provider.unit_of_work() as store:
-        facets = sources_view.get_facets(store, titles)
+        facets = sources_view.get_facets(
+            store, runtime.config if runtime else None
+        )
     return FacetsOut.model_validate(facets)
