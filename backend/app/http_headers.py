@@ -27,6 +27,7 @@ Public API: :data:`PRIVATE_PREFIXES`, :data:`NO_STORE`,
 
 from collections.abc import Iterable
 
+from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 __all__ = [
@@ -41,10 +42,6 @@ PRIVATE_PREFIXES = ("/api", "/auth")
 
 NO_STORE = "no-store"
 
-_CACHE_CONTROL = b"cache-control"
-_VARY = b"vary"
-_COOKIE = b"Cookie"
-
 
 def is_below(path: str, prefixes: Iterable[str]) -> bool:
     """
@@ -57,43 +54,18 @@ def is_below(path: str, prefixes: Iterable[str]) -> bool:
     return any(path == p or path.startswith(f"{p}/") for p in prefixes)
 
 
-def _vary_values(headers: Iterable[tuple[bytes, bytes]]) -> list[bytes]:
+def _vary_tokens(headers: MutableHeaders) -> set[str]:
     """
-    Collect the ``Vary`` values of a response, plus ``Cookie``.
+    Collect the lower-cased ``Vary`` tokens of a response.
 
-    :param headers: The response's raw headers.
-    :returns: Its values in order, ``Cookie`` added once.
+    :param headers: The response's headers.
+    :returns: Every token of every ``Vary`` header.
     """
-    values = [
-        part.strip()
-        for name, value in headers
-        if name.lower() == _VARY
-        for part in value.split(b",")
-        if part.strip()
-    ]
-    if not any(value.lower() == _COOKIE.lower() for value in values):
-        values.append(_COOKIE)
-    return values
-
-
-def _private_headers(
-    headers: Iterable[tuple[bytes, bytes]],
-) -> list[tuple[bytes, bytes]]:
-    """
-    Make raw response headers uncacheable and varying by cookie.
-
-    :param headers: The response's raw headers.
-    :returns: The other headers unchanged, then ``Cache-Control:
-        no-store`` and one ``Vary`` that includes ``Cookie``.
-    """
-    original = list(headers)
-    kept = [
-        (name, value)
-        for name, value in original
-        if name.lower() not in (_CACHE_CONTROL, _VARY)
-    ]
-    vary = b", ".join(_vary_values(original))
-    return [*kept, (_CACHE_CONTROL, NO_STORE.encode()), (_VARY, vary)]
+    return {
+        token.strip().lower()
+        for value in headers.getlist("vary")
+        for token in value.split(",")
+    }
 
 
 class CacheHeadersMiddleware:
@@ -134,9 +106,10 @@ class CacheHeadersMiddleware:
             :param message: An outgoing ASGI message.
             """
             if message["type"] == "http.response.start":
-                message["headers"] = _private_headers(
-                    message.get("headers", [])
-                )
+                headers = MutableHeaders(scope=message)
+                headers["cache-control"] = NO_STORE
+                if "cookie" not in _vary_tokens(headers):
+                    headers.add_vary_header("Cookie")
             await send(message)
 
         await self.app(scope, receive, send_private)
