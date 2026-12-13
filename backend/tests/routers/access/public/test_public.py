@@ -61,7 +61,6 @@ HIDDEN_GETS = (
         record_path(UNKNOWN, "feature", namespace=P),
     ),
     (record_path(P_DRAFT, namespace=P), record_path(UNKNOWN, namespace=P)),
-    (f"{record_path(A_PUB)}/diff", f"{record_path(UNKNOWN)}/diff"),
 )
 
 #: Routes that need a session, with their method.

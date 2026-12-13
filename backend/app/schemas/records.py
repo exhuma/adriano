@@ -375,7 +375,12 @@ class ApprovalOut(BaseModel):
 
 
 class RecordDetailOut(BaseModel):
-    """Everything the record detail page shows."""
+    """
+    Everything the record detail page shows.
+
+    ``diff_available`` is false when the caller sees the namespace only
+    at the published level: the diff route then refuses them.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -394,6 +399,7 @@ class RecordDetailOut(BaseModel):
     siblings: list[SiblingOut]
     legacy_signoff_unverified: list[str]
     approval: ApprovalOut
+    diff_available: bool
 
 
 class DiffEndpointOut(BaseModel):

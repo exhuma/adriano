@@ -23,7 +23,12 @@ level of the public namespaces; a caller who sees no namespace at all
 gets 401 when anonymous and 403 when signed in
 (:func:`~app.auth.deps.require_visible`). An unknown namespace, and a
 record the caller may not see, answer like an unknown record (404
-``record_not_found``, same body). Search (``GET /records``) spans every
+``record_not_found``, same body). Comparing revisions needs ``read``:
+the diff route answers 401 to an anonymous caller and 403 to a
+signed-in one who sees the namespace only at the published level,
+before looking the record up, so neither answer tells whether it
+exists; the detail says whether a diff is available
+(``diff_available``). Search (``GET /records``) spans every
 namespace the caller can see unless filtered with the repeatable
 ``namespace`` parameter; a hidden namespace in the filter matches
 nothing. Every read passes the caller's visibility
@@ -56,6 +61,7 @@ from app.composition import (
 )
 from app.config import Settings, get_settings
 from app.domain.approval import PolicyStatus
+from app.errors import AuthenticationError, ForbiddenError
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
     SearchParams,
@@ -231,6 +237,36 @@ def get_candidate(
     return _detail(address, provider, runtime, settings, caller)
 
 
+def _require_comparable(caller: Caller, namespace: str) -> None:
+    """
+    Refuse a diff to a caller who cannot read the namespace (ADR 0028).
+
+    Runs before the record is looked up, so the answer is the same for
+    every UUID of the namespace. A namespace the caller cannot see at
+    all passes, and its lookup answers 404 like an unknown one.
+
+    :param caller: The caller and their access.
+    :param namespace: The addressed namespace.
+    :raises AuthenticationError: If the caller is anonymous (HTTP 401
+        ``not_authenticated``).
+    :raises ForbiddenError: If the caller sees the namespace only at
+        the published level (HTTP 403 ``permission_required``).
+    """
+    if caller.principal is None:
+        raise AuthenticationError(
+            "sign in to compare revisions",
+            code="not_authenticated",
+            token_presented=False,
+        )
+    if namespace in caller.access.published:
+        raise ForbiddenError(
+            "the 'read' permission on this namespace is required to "
+            "compare revisions; ask an administrator for a role that "
+            "grants it",
+            code="permission_required",
+        )
+
+
 @router.get(
     "/ns/{namespace}/records/{adr_uuid}/diff", response_model=RecordDiffOut
 )
@@ -250,12 +286,13 @@ def get_record_diff(
         description="Target digest; default: the current digest.",
     ),
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    access: CallerAccess = Depends(get_access),
+    caller: Caller = Depends(require_visible),
 ) -> RecordDiffOut:
     """
     Diff two stored snapshots of the record's ADR.
 
-    Only digests related to the record are accepted (404
+    Needs ``read`` on the namespace (:func:`_require_comparable`). Only
+    digests related to the record are accepted (404
     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
     record the caller may not see answers like an unknown one.
 
@@ -264,16 +301,20 @@ def get_record_diff(
     :param from_digest: Base digest (query ``from``).
     :param to_digest: Target digest (query ``to``).
     :param provider: Storage provider (overridden by tests).
-    :param access: What the caller may read.
+    :param caller: The caller and their access.
     :returns: The diff, or ``base: null`` with ``reason:
         "no_prior_revision"``.
+    :raises AuthenticationError: If the caller is anonymous.
+    :raises ForbiddenError: If the caller sees the namespace only at
+        the published level.
     """
+    _require_comparable(caller, address.adr.namespace)
     with provider.unit_of_work() as store:
         diff = diff_record(
             store,
             address,
             from_digest=from_digest,
             to_digest=to_digest,
-            visibility=access.visibility,
+            visibility=caller.access.visibility,
         )
     return RecordDiffOut.model_validate(diff)

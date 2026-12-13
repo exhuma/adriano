@@ -19,7 +19,10 @@ and the current digests of the other rows of its ADR. Any other digest
 is answered with 404 ``unknown_revision``, so the endpoint cannot be
 used to read arbitrary snapshots. The record, its rows and its
 decisions are read with the caller's visibility: a hidden record
-answers 404 ``record_not_found`` like an unknown one.
+answers 404 ``record_not_found`` like an unknown one. Comparing needs
+``read`` on the namespace, which the route checks first (ADR 0028), so
+the decisions read here are never redacted; only their digests,
+actions and times are used anyway.
 
 Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 :func:`diff_record`, :func:`short_digest`.

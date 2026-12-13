@@ -209,6 +209,8 @@ class RecordDetail:
     :param legacy_signoff_unverified: Unverified legacy
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
+    :param diff_available: Whether the caller may compare revisions:
+        only a reader of the namespace may (ADR 0028).
     """
 
     metadata: RecordMetadata
@@ -226,6 +228,7 @@ class RecordDetail:
     siblings: tuple[SiblingInfo, ...]
     legacy_signoff_unverified: tuple[str, ...]
     approval: ApprovalSummary
+    diff_available: bool
 
 
 def _metadata(record: StoredRecord) -> RecordMetadata:
@@ -350,6 +353,7 @@ def get_record_detail(
         :func:`~app.services.record_lookup.require_record`).
     """
     record = require_record(store, address, visibility=visibility)
+    full = record.namespace in visibility.full
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(
@@ -379,9 +383,7 @@ def get_record_detail(
             siblings=siblings,
             events=events,
             policy=context.policy,
-            viewer=ApprovalViewer(
-                reviewer=context.reviewer,
-                full=record.namespace in visibility.full,
-            ),
+            viewer=ApprovalViewer(reviewer=context.reviewer, full=full),
         ),
+        diff_available=full,
     )
