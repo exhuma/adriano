@@ -2363,6 +2363,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     post_candidate_api_v1_candidates_post: {
@@ -2456,6 +2463,13 @@ export interface operations {
             };
             /** @description Error body `{detail, code, hint}`. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

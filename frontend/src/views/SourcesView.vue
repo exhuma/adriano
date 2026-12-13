@@ -164,6 +164,10 @@ function pollErrorText(error: unknown): string {
         "This registration cannot be polled right now (disabled or " +
           "push-only).";
     }
+    if (error.status === 503) {
+      return errorDetail(error) ??
+        "The source registrations are not synced yet; try again shortly.";
+    }
   }
   return "Could not start the poll. Check your connection and try again.";
 }

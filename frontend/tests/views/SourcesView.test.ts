@@ -2,7 +2,7 @@
  * Ensure "Poll all"/"Poll now" render only for callers with the
  * `operate` permission (otherwise a short explanation), that a
  * successful poll shows a snackbar and refreshes the status a few
- * times, and that poll/list errors (403/404/409) are shown with
+ * times, and that poll/list errors (403/404/409/503) are shown with
  * actionable text. Also covers: one status chip per row with staleness as
  * secondary text, a
  * default-size "Poll now", the problem/recovery sub-row, the
@@ -170,6 +170,32 @@ describe("SourcesView", () => {
     await flushPromises();
 
     expect(document.body.textContent).toContain("nothing is pollable");
+  });
+
+  it("shows the server detail for a 503 registrations_not_synced", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    const detail = "registrations are not synced; fix the database and restart";
+    pollAllSources.mockRejectedValue(
+      new ApiError(503, { detail, code: "registrations_not_synced" }),
+    );
+    pollSource.mockRejectedValue(
+      new ApiError(503, { detail, code: "registrations_not_synced" }),
+    );
+    const wrapper = await mountView();
+
+    const pollAllButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll all"));
+    await pollAllButton!.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain(detail);
+
+    const pollNowButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll now"));
+    await pollNowButton!.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain(detail);
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
