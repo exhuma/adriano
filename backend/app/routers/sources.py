@@ -17,7 +17,9 @@ namespace. Both validate the request, then run the polling service in
 a background worker thread and answer **202** with the accepted
 registration ids. Unknown id, or one in a namespace the caller can
 neither read nor operate: 404 (same body); read only: 403; disabled or
-push-only registration (or nothing pollable at all): 409. Progress is
+push-only registration (or nothing pollable at all): 409; registrations
+not synced at startup: 503 ``registrations_not_synced``, for every id
+(see :meth:`app.composition.CatalogRuntime.intake_config`). Progress is
 visible through ``GET /api/v1/sources``. See
 :mod:`app.services.poll_trigger`.
 """
@@ -84,15 +86,17 @@ def list_sources(
 
 def _config(runtime: CatalogRuntime | None) -> CatalogConfig:
     """
-    Return the loaded configuration.
+    Return the configuration polls may act on.
 
     :param runtime: Startup state.
-    :returns: The configuration.
+    :returns: The effective configuration.
     :raises ConfigurationError: If the lifespan did not run.
+    :raises app.errors.RegistrationsNotSyncedError: If the startup
+        sync of the registrations failed or was skipped.
     """
     if runtime is None:
         raise ConfigurationError("catalog configuration is not loaded")
-    return runtime.config
+    return runtime.intake_config()
 
 
 def _accept(

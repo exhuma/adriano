@@ -259,6 +259,10 @@ Errors carry a ``code`` and a ``hint``:
    ``adr_uuid`` differs from the uuid in the file.
 ``422 bad_encoding``
    The content is not valid text.
+``503 registrations_not_synced``
+   Adriano could not store the sources of its catalog file when it
+   started, so it accepts no push until it is restarted
+   (see :doc:`troubleshooting`).
 
 Rejected pushes in the not-indexed list
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

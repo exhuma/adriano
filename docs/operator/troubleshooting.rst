@@ -69,6 +69,20 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    the database address, user and password
    (:doc:`configuration`).
 
+Polls and pushes answer 503 ``registrations_not_synced``
+   *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
+   was unreachable when Adriano started) or ``registrations: skipped``
+   (the catalog file could not be loaded).
+   Adriano stores the sources of the catalog file only at start-up,
+   and refuses polls from the web UI and the API, and CI pushes,
+   until a start-up has stored them.
+   The scheduled ``adriano poll`` is not affected: it stores the
+   sources itself.
+
+   *Check:* ``/healthz`` answers 200 and ``adriano check-config``
+   loads the catalog file; then restart the container and check that
+   ``/healthz`` shows ``registrations: synced``.
+
 ``/healthz`` shows ``config: missing``
    *Cause:* the catalog file is not where Adriano expects it.
 

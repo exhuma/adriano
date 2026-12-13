@@ -12,6 +12,9 @@ the outcome to a status code:
   unchanged); idempotent for identical content.
 - ``POST``: 201, or 409 ``candidate_exists``.
 - A repeated ``delivery_id``: 200 with ``deduplicated: true``.
+- Registrations not synced at startup: 503 ``registrations_not_synced``
+  before anything else is checked (see
+  :meth:`app.composition.CatalogRuntime.intake_config`).
 
 The request body schema is :class:`~app.services.intake.
 CandidateSubmission`, published in OpenAPI through ``openapi_extra``.
@@ -66,6 +69,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     409: _ERROR,
     413: _ERROR,
     422: _ERROR,
+    503: _ERROR,
 }
 
 
@@ -127,10 +131,12 @@ async def _submit(
     :param runtime: Startup configuration state.
     :param mode: ``PUT`` or ``POST`` semantics.
     :returns: The response body.
+    :raises app.errors.RegistrationsNotSyncedError: If the startup sync
+        of the registrations failed or was skipped.
     """
+    sources = runtime.intake_config().sources if runtime is not None else ()
     token = credentials.credentials if credentials is not None else None
     body = await _read_body(request) if token else b""
-    sources = runtime.config.sources if runtime is not None else ()
     result = await run_in_threadpool(
         submit_candidate,
         provider,

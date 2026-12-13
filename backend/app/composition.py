@@ -9,10 +9,13 @@ Both the FastAPI lifespan (:mod:`app.main`) and the CLI
 (:mod:`app.cli`) build their object graph here.
 
 :class:`CatalogRuntime` is the startup state kept on ``app.state`` and
-read by routes through :func:`get_catalog_runtime`. Read routes get
-their storage provider through the :func:`get_store_provider`
-dependency, which tests override with a provider bound to the test
-database, exactly like :func:`app.config.get_settings`.
+read by routes through :func:`get_catalog_runtime`. The registration
+sync runs once, at startup: when it fails or is skipped, polls and
+pushes are refused (:meth:`CatalogRuntime.intake_config`) until a
+restart syncs again. Read routes get their storage provider through the
+:func:`get_store_provider` dependency, which tests override with a
+provider bound to the test database, exactly like
+:func:`app.config.get_settings`.
 
 Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
 :func:`load_catalog`, :func:`build_store_provider`,
@@ -34,6 +37,7 @@ from app.catalog_config import CatalogConfig, load_catalog_config
 from app.config import Settings, get_settings
 from app.database import get_engine
 from app.domain.issues import Severity
+from app.errors import RegistrationsNotSyncedError
 from app.services.polling import PollingService
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
@@ -54,17 +58,57 @@ class SyncStatus(StrEnum):
     FAILED = "failed"
 
 
+#: Why polls and pushes are refused, and the way out, per sync outcome.
+_NOT_SYNCED = {
+    SyncStatus.FAILED: (
+        "the database was unreachable at startup",
+        "restart Adriano once the database is reachable",
+    ),
+    SyncStatus.SKIPPED: (
+        "the catalog file could not be loaded at startup",
+        "fix the catalog file (adriano check-config) and restart Adriano",
+    ),
+}
+
+
 @dataclass(frozen=True, slots=True)
 class CatalogRuntime:
     """
     Startup state of the catalog.
 
-    :param config: Loaded configuration.
+    :param config: Loaded configuration; after a successful sync, the
+        effective one (see
+        :func:`~app.services.registrations.effective_config`).
     :param sync: Outcome of the registration sync.
     """
 
     config: CatalogConfig
     sync: SyncStatus
+
+    def intake_config(self) -> CatalogConfig:
+        """
+        Return the configuration that polls and pushes may act on.
+
+        Only a successful sync makes the configuration agree with the
+        stored registrations: it keeps each registration in the
+        namespace it was stored with. Without it, a registration the
+        file moved to another namespace would be polled or pushed to
+        under the new namespace's grants.
+
+        :returns: The effective configuration.
+        :raises RegistrationsNotSyncedError: If the sync failed or was
+            skipped (code ``registrations_not_synced``); only a restart
+            syncs again.
+        """
+        if self.sync is SyncStatus.SYNCED:
+            return self.config
+        cause, remedy = _NOT_SYNCED[self.sync]
+        raise RegistrationsNotSyncedError(
+            f"source registrations are not synced because {cause}; "
+            "polls and pushes are refused",
+            code="registrations_not_synced",
+            hint=remedy,
+        )
 
 
 def load_catalog(settings: Settings) -> CatalogConfig:

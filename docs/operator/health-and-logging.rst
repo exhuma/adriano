@@ -47,9 +47,12 @@ bring the database back.
    Whether the sources from the catalog file were stored at start-up:
    ``synced``; ``skipped`` (the catalog file could not be loaded);
    or ``failed`` (the database was unreachable at start-up).
-   The value is only updated when the container restarts;
-   restart it once the database is back (each ``adriano poll``
-   stores the sources anyway).
+   The value is only updated when the container restarts.
+   Until it reads ``synced``, polls from the web UI and the API, and
+   CI pushes, answer 503 ``registrations_not_synced``;
+   restart the container once the database is back or the file is
+   fixed.
+   The scheduled ``adriano poll`` is not affected.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -106,6 +109,7 @@ Log lines worth alerting on:
    when something is disabled, else as a warning).
 ``source registrations not synced``
    The database was unreachable at start-up.
+   Polls and pushes are refused until a restart.
 
 The scheduled ``adriano poll`` prints its results to standard output
 and its warnings and errors to standard error;
