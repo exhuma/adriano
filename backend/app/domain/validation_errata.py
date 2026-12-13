@@ -16,7 +16,7 @@ and never raise.
 :func:`read_erratum_for` parses the field once into an
 :class:`ErratumFor`, which also says whether it names another
 namespace; :func:`cross_namespace_issue` reports that
-(``cross_namespace_erratum``) and the caller then treats the file as a
+(``erratum_target_other_namespace``) and the caller then treats the file as a
 decision.
 
 Public API: :class:`ErratumFor`, :func:`read_erratum_for`,
@@ -178,10 +178,10 @@ def cross_namespace_issue(foreign: str, namespace: str) -> Issue:
 
     :param foreign: The namespace ``erratum-for`` names.
     :param namespace: The record's own namespace.
-    :returns: The ``cross_namespace_erratum`` error.
+    :returns: The ``erratum_target_other_namespace`` error.
     """
     return error(
-        IssueCode.CROSS_NAMESPACE_ERRATUM,
+        IssueCode.ERRATUM_TARGET_OTHER_NAMESPACE,
         f"`erratum-for` names namespace `{foreign}`, but an erratum can "
         f"only correct a decision of its own namespace `{namespace}`; "
         "the file is treated as a decision. File the erratum in "

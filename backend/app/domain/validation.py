@@ -27,7 +27,7 @@ the record's own namespace or ``<namespace>:<uuid>``
 (:func:`app.domain.fields.parse_link_target`): :func:`parse_fields`
 turns them into :class:`~app.domain.identity.AdrId` targets. Errata
 stay in their namespace: an ``erratum-for`` naming another namespace
-yields ``cross_namespace_erratum`` and the file is treated as a
+yields ``erratum_target_other_namespace`` and the file is treated as a
 decision, like the retired erratum shape; its erratum fields are then
 ignored without an ``unknown_field`` warning each.
 
@@ -246,7 +246,7 @@ def _unknown_fields(
     Legacy erratum fields are reported by
     :func:`app.domain.validation_errata.legacy_erratum`; the erratum
     fields of a file treated as a decision because its ``erratum-for``
-    names another namespace are explained by ``cross_namespace_erratum``.
+    names another namespace are explained by ``erratum_target_other_namespace``.
 
     :param data: Frontmatter fields.
     :param link: The parsed ``erratum-for``.

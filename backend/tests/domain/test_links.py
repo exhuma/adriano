@@ -115,14 +115,14 @@ def test_erratum_for_own_namespace_written_out_is_an_erratum() -> None:
     assert record.links.corrects == AdrId(NS, uuid.UUID(TARGET_UUID))
 
 
-def test_cross_namespace_erratum_is_a_decision() -> None:
+def test_erratum_target_other_namespace_is_a_decision() -> None:
     """Ensure ``erratum-for`` naming another namespace makes a decision."""
     record = parse_record(
         _erratum(f"far-away:{TARGET_UUID}"), filename=NAME, namespace=NS
     )
 
     assert codes(record.issues) == [
-        IssueCode.CROSS_NAMESPACE_ERRATUM,
+        IssueCode.ERRATUM_TARGET_OTHER_NAMESPACE,
         IssueCode.MISSING_DATE,
     ]
     issue = record.issues[0]
@@ -135,7 +135,7 @@ def test_cross_namespace_erratum_is_a_decision() -> None:
     assert record.links == Links(updates=(OWN_B,))
 
 
-def test_cross_namespace_erratum_target_is_not_self() -> None:
+def test_erratum_target_other_namespace_target_is_not_self() -> None:
     """Ensure the own UUID in another namespace is not "targets itself"."""
     record = parse_record(
         _erratum(f"far-away:{ERRATUM_UUID}"), filename=NAME, namespace=NS

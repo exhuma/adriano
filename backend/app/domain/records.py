@@ -25,7 +25,7 @@ Field handling (see ``docs/developer/domain/schema.rst``):
 - ``erratum-for`` -- makes the document an erratum of the decision with
   that UUID (stored as the internal ``corrects`` link). Errata stay in
   their namespace: an ``erratum-for`` naming another namespace yields
-  ``cross_namespace_erratum`` and the file is treated as a decision.
+  ``erratum_target_other_namespace`` and the file is treated as a decision.
   Errata also use
   ``type`` (required), ``section``, ``reported-by`` and ``date`` (the
   report date, exposed like ``decision-date``), and their body is
