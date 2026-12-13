@@ -45,7 +45,7 @@ Banners
    A newer decision replaced this one.
    Follow the link and read that one instead.
    If that decision is in a namespace you cannot read, the banner
-   shows "a decision in namespace ... (no access)" instead of a
+   shows "ADR in namespace ... (no access)" instead of a
    link; see `Decisions in other namespaces`_.
 
 "This decision was updated, see ..."

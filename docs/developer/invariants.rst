@@ -146,11 +146,41 @@ The namespace and the authored UUID are the only identity
 A registration stays in its namespace
    Storage never updates the namespace of a stored registration.
    If ``catalog.yaml`` moves one, the sync keeps the stored namespace
-   and disables it with ``namespace_changed``.
+   and disables it with ``namespace_changed``, and polls and pushes
+   act on that effective configuration.
+   Until a sync has succeeded nothing applied this rule, so polls and
+   pushes are refused (see the next rule).
 
    *Tests:* ``services/test_registrations_namespace.py``
    (``test_storage_never_updates_the_namespace_of_a_stored_registration``,
-   ``test_moved_registration_is_disabled_with_the_stored_namespace``).
+   ``test_moved_registration_is_disabled_with_the_stored_namespace``),
+   ``test_synced_registration_keeps_its_namespace``
+   (``routers/access/test_unsynced.py``).
+
+No poll or push while the registrations are not synced
+   :meth:`CatalogRuntime.intake_config
+   <app.composition.CatalogRuntime.intake_config>` hands the
+   configuration to polls and pushes only after a successful sync;
+   otherwise they answer 503 ``registrations_not_synced`` and change
+   nothing.
+   The next poll or push retries a failed sync
+   (:class:`~app.composition.CatalogState`): one retry at a time,
+   callers that find one running answer 503 without waiting, and at
+   least 30 seconds pass between attempts.
+   A successful retry replaces the runtime as a whole, so no request
+   sees a mix of the raw and the effective configuration.
+   A skipped sync (the catalog file was not loaded) is never retried.
+   The scheduled ``adriano poll`` syncs before it polls.
+
+   *Tests:* ``routers/access/test_unsynced.py``
+   (``test_polls_are_refused_while_not_synced``,
+   ``test_push_is_refused_while_not_synced``,
+   ``test_push_is_refused_when_the_catalog_was_not_loaded``,
+   ``test_poll_goes_through_once_a_retry_syncs``,
+   ``test_retry_waits_30_seconds_after_each_attempt``,
+   ``test_successful_retry_replaces_the_runtime``,
+   ``test_skipped_sync_is_never_retried``,
+   ``test_request_does_not_wait_for_a_running_retry``).
 
 No UUID is ever invented
    A document without a valid authored UUID is not a record; it is
@@ -324,9 +354,12 @@ Anything hidden answers 404, like an unknown object
    (``routers/approval/test_namespaces.py``).
 
 A hidden linker reveals only its namespace
-   A hidden ADR that updates or obsoletes a visible one still changes
-   the visible one's status, but leaves the database redacted: its
-   namespace, its link type and its draft flag only.
+   A hidden ADR in a configured namespace that updates or obsoletes a
+   visible one still changes the visible one's status, but leaves the
+   database redacted: its namespace, its link type and its draft flag
+   only.
+   A linker in a namespace that is no longer configured changes
+   nothing (see the next rule).
    Links into an unreadable namespace are placeholders, never
    resolved and never reported missing.
    A dormant (draft) link from a hidden namespace is not listed.
@@ -340,6 +373,35 @@ A hidden linker reveals only its namespace
    ``routers/access/test_links.py``
    (``test_dormant_link_from_b``,
    ``test_missing_target_only_in_readable_namespaces``).
+
+A removed namespace affects no reader
+   Rows of a namespace that is no longer in ``catalog.yaml`` stay in
+   the database but are invisible to everyone, administrators
+   included.
+   Its linkers neither change a display status nor show as
+   placeholders
+   (:meth:`LinkScope.admits
+   <app.domain.relationships.LinkScope.admits>`).
+
+   *Tests:* ``test_hidden_link_from_an_unconfigured_namespace_is_ignored``
+   (``domain/test_relationships.py``),
+   ``test_linker_in_a_removed_namespace_changes_nothing``
+   (``routers/access/test_links.py``).
+
+A link never reveals which namespaces exist
+   A link into any namespace the reader cannot read is a placeholder,
+   whether that namespace is configured or not, and the two look
+   alike.
+   ``unknown_namespace`` is reported only to a reader of every
+   configured namespace, who knows the list anyway
+   (:class:`~app.domain.relationships.LinkScope`).
+
+   *Tests:* ``domain/test_relationships.py``
+   (``test_link_to_an_unknown_namespace_is_flagged``,
+   ``test_unknown_namespace_looks_hidden_to_a_reader_of_some``),
+   ``routers/access/test_links.py``
+   (``test_unknown_namespace_is_a_read_time_issue``,
+   ``test_reader_of_a_cannot_tell_unknown_from_hidden_namespaces``).
 
 Operate does not imply read
    An operator sees the sources of their namespace and its problem

@@ -208,9 +208,9 @@ Uniform 404
    An answer must never tell the two apart.
 
 Hidden linkers
-   A hidden ADR that updates or obsoletes a visible one changes the
-   visible one's display status, because hiding it would show a
-   replaced decision as current.
+   A hidden ADR in a configured namespace that updates or obsoletes a
+   visible one changes the visible one's display status, because
+   hiding it would show a replaced decision as current.
    The storage returns such a linker **redacted in SQL**
    (:mod:`app.storage.postgres.record_listings`): only its namespace,
    which link type it holds and its draft flag leave the database.
@@ -218,9 +218,19 @@ Hidden linkers
    apart from the record summaries, so no link can resolve to it.
    The page shows it as a placeholder naming the namespace.
    A draft linker is dormant and not listed at all.
+   The storage does not know the configuration, so it also returns
+   linkers of namespaces that are no longer configured.
+   Rows of such a namespace are invisible to everyone: these linkers
+   change nothing and are not listed, for every reader including
+   administrators
+   (:meth:`LinkScope.admits
+   <app.domain.relationships.LinkScope.admits>`).
    An outbound link into a namespace the reader cannot read is a
-   placeholder too, never resolved and never reported missing, so it
-   does not reveal whether the target exists.
+   placeholder too, whether that namespace is configured or not.
+   It is never resolved and never reported missing, so it reveals
+   neither whether the target exists nor whether the namespace does;
+   only a reader of every configured namespace gets the
+   ``unknown_namespace`` issue.
 
 Revisions
    Content snapshots are addressed by digest and shared across
@@ -239,6 +249,12 @@ Sources
    namespaces the caller operates; ``POST /api/v1/sources/{id}/poll``
    answers 404 when the caller can neither read nor operate its
    namespace, and 403 when they can only read it.
+   Polls and pushes act only on the configuration of a successful
+   registration sync, which keeps each registration in the namespace
+   it was stored with; until one has succeeded they answer 503
+   ``registrations_not_synced``.
+   The next poll or push retries a failed sync
+   (:class:`~app.composition.CatalogState`).
 
 Reviewing
    Not a permission.
