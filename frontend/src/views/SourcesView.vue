@@ -25,21 +25,14 @@ import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
 import SourceProblemCell from "@/components/SourceProblemCell.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
+import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { SourceOut } from "@/types/sources";
-import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import { errorDetail, forbiddenText, isForbidden } from "@/utils/apiErrors";
-import {
-  pollStatusLabel,
-  recoveryHint,
-  staleStatusText,
-  type StatusLabel,
-} from "@/utils/labels";
-import { describeLastError, type SourceProblemDisplay } from "@/utils/sourceErrors";
 
 type LoadState = "loading" | "loaded" | "error";
 
-const { can, canAnywhere, namespaceTitle } = useAuth();
+const { canAnywhere } = useAuth();
 const canOperateAny = computed(() => canAnywhere("operate"));
 
 // Vuetify display breakpoints (step 4 of the "Vuetify first" ladder),
@@ -74,34 +67,6 @@ const snackbar = ref<SnackbarState | null>(null);
 
 function showSnackbar(text: string, color?: string): void {
   snackbar.value = { text, color };
-}
-
-/** Pre-resolved view data for one registration row. */
-interface SourceRow {
-  id: string;
-  /** Title of the registration's namespace. */
-  namespace: string;
-  /** Whether the caller operates this registration's namespace. */
-  canOperate: boolean;
-  type: string;
-  intake: string;
-  publishedRef: string;
-  enabled: boolean;
-  pollable: boolean;
-  statusLabel: StatusLabel;
-  /** Secondary staleness note shown next to the status chip, or
-   *  `null` -- never a second chip. */
-  staleText: string | null;
-  lastAttempt: { relative: string; absolute: string } | null;
-  lastSuccess: { relative: string; absolute: string } | null;
-  /** Documents of this registration intake could not index. */
-  notIndexedCount: number;
-  problem: SourceProblemDisplay;
-  hint: string | null;
-  /** Whether this row has problem/recovery detail to show as a
-   *  full-width sub-row: the detail itself for an operator, a neutral
-   *  note that it is withheld for everyone else. */
-  hasProblemDetail: boolean;
 }
 
 function describeError(error: unknown): string {
@@ -198,83 +163,7 @@ async function pollOne(id: string): Promise<void> {
   }
 }
 
-/** How to display a registration's problem, readably -- never the
- *  raw `last_error` JSON (audit finding S3). */
-function problemDisplay(source: SourceOut): SourceProblemDisplay {
-  if (source.config_error) {
-    return {
-      kind: "config",
-      code: source.config_error_code,
-      text: source.config_error,
-    };
-  }
-  return describeLastError(source.last_error);
-}
-
-/** A concrete next step for the operator, or `null` when healthy.
- *  Tailored per problem code (`recoveryHint` in `utils/labels/sources
- *  .ts`), not a single per-source-type sentence: that generic text
- *  used to recommend checking a token env var even for e.g.
- *  `removed_from_config`, which has no catalog.yaml entry left to
- *  check at all (Batch B follow-up to Task 8/R-10). */
-function nextStep(
-  source: SourceOut,
-  problem: SourceProblemDisplay,
-): string | null {
-  const hasProblem = problem.kind !== "none";
-  if (!hasProblem && source.last_status !== "failed" && source.last_status !== "partial") {
-    return null;
-  }
-  return recoveryHint(problem, source.type);
-}
-
-/** Resolve the display-ready fields for one registration row once,
- *  so the template never re-derives them (and never has to narrow
- *  the recursive `JsonValue` type of `last_error` itself). */
-function toRow(source: SourceOut): SourceRow {
-  const canOperate = can("operate", source.namespace);
-  const problem = problemDisplay(source);
-  const hint = nextStep(source, problem);
-  return {
-    id: source.id,
-    namespace: namespaceTitle(source.namespace),
-    canOperate,
-    type: source.type,
-    intake: source.intake.join(", "),
-    publishedRef: source.published_ref,
-    enabled: source.enabled,
-    pollable: source.enabled && source.intake.includes("poll"),
-    statusLabel: pollStatusLabel(source.last_status, source.stale),
-    staleText: staleStatusText(source.last_status, source.stale),
-    lastAttempt: source.last_attempt_at
-      ? {
-          relative: formatRelativeTime(source.last_attempt_at) ?? "",
-          absolute: formatDateTime(source.last_attempt_at) ?? "",
-        }
-      : null,
-    lastSuccess: source.last_success_at
-      ? {
-          relative: formatRelativeTime(source.last_success_at) ?? "",
-          absolute: formatDateTime(source.last_success_at) ?? "",
-        }
-      : null,
-    notIndexedCount: source.not_indexed_count,
-    problem,
-    hint,
-    // The backend withholds `config_error` and `last_error` from callers
-    // who do not operate the namespace. The status it still serves
-    // (a failed or partial poll, a disabled registration) tells them
-    // there is something they cannot see, so say that instead of
-    // showing nothing, which would read as "healthy".
-    hasProblemDetail: canOperate
-      ? problem.kind !== "none" || hint !== null
-      : source.last_status === "failed" ||
-        source.last_status === "partial" ||
-        !source.enabled,
-  };
-}
-
-const rows = computed<SourceRow[]>(() => sources.value.map(toRow));
+const { rows } = useSourceRows(sources);
 
 // Registration, Status, Last attempt, Last success and Not indexed are
 // always their
