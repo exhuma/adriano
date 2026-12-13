@@ -13,20 +13,21 @@ and never raise.
 
 ``erratum-for`` is written like any link target (a bare UUID or
 ``<namespace>:<uuid>``), but errata stay in their namespace:
-:func:`foreign_namespace` finds an ``erratum-for`` that names another
-namespace, and :func:`cross_namespace_issue` reports it
-(``cross_namespace_erratum``); the caller then treats the file as a
+:func:`read_erratum_for` parses the field once into an
+:class:`ErratumFor`, which also says whether it names another
+namespace; :func:`cross_namespace_issue` reports that
+(``cross_namespace_erratum``) and the caller then treats the file as a
 decision.
 
-Public API: :func:`erratum_header`, :func:`erratum_target`,
-:func:`not_self`, :func:`foreign_namespace`,
+Public API: :class:`ErratumFor`, :func:`read_erratum_for`,
+:func:`erratum_header`, :func:`erratum_target`, :func:`not_self`,
 :func:`cross_namespace_issue`, :func:`erratum_links`,
 :func:`legacy_erratum`.
 """
 
-import functools
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from app.domain import fields as fv
 from app.domain.errata import ErratumHeader
@@ -75,21 +76,66 @@ def erratum_header(
     )
 
 
-def erratum_target(
-    data: Mapping[str, object], namespace: str, issues: list[Issue]
-) -> AdrId | None:
+@dataclass(frozen=True, slots=True)
+class ErratumFor:
     """
-    Validate ``erratum-for``, the decision the erratum corrects.
+    The parsed ``erratum-for`` field of a document.
 
-    :param data: Frontmatter fields of an erratum.
-    :param namespace: The erratum's namespace; a bare UUID names a
+    :param present: Whether the document has the field.
+    :param target: The validated target, or ``None`` if the field is
+        empty or malformed.
+    :param issues: Issues found while parsing the field.
+    :param namespace: Namespace of the record.
+    """
+
+    present: bool
+    target: AdrId | None
+    issues: tuple[Issue, ...]
+    namespace: str
+
+    @property
+    def foreign(self) -> str | None:
+        """The other namespace the target names, or ``None``."""
+        if self.target is None or self.target.namespace == self.namespace:
+            return None
+        return self.target.namespace
+
+    @property
+    def is_erratum(self) -> bool:
+        """Whether the document is an erratum of its own namespace."""
+        return self.present and self.foreign is None
+
+
+def read_erratum_for(data: Mapping[str, object], namespace: str) -> ErratumFor:
+    """
+    Parse ``erratum-for`` once, reporting nothing yet.
+
+    :param data: Frontmatter fields.
+    :param namespace: Namespace of the record; a bare UUID names a
         decision in it.
+    :returns: The parsed field; its issues are reported by
+        :func:`erratum_target`.
+    """
+    found: list[Issue] = []
+    target = fv.parse_single(
+        data,
+        "erratum-for",
+        lambda value, name: fv.parse_link_target(value, name, namespace),
+        found,
+    )
+    return ErratumFor("erratum-for" in data, target, tuple(found), namespace)
+
+
+def erratum_target(link: ErratumFor, issues: list[Issue]) -> AdrId | None:
+    """
+    Report the issues of ``erratum-for``, the decision the erratum corrects.
+
+    :param link: The parsed field of an erratum.
     :param issues: Issue list to append to.
     :returns: The corrected decision, or ``None``.
     """
-    parse = functools.partial(fv.parse_link_target, namespace=namespace)
-    target = fv.parse_single(data, "erratum-for", parse, issues)
-    if target is None:
+    issues.extend(link.issues)
+    if link.target is None:
         issues.append(
             error(
                 IssueCode.ERRATUM_WITHOUT_TARGET,
@@ -97,7 +143,7 @@ def erratum_target(
                 "erratum corrects; the erratum is not linked until it is",
             )
         )
-    return target
+    return link.target
 
 
 def not_self(
@@ -124,28 +170,6 @@ def not_self(
         )
     )
     return None
-
-
-def foreign_namespace(data: Mapping[str, object], namespace: str) -> str | None:
-    """
-    Find the other namespace an ``erratum-for`` names, if any.
-
-    Reports nothing: a malformed value is reported by
-    :func:`erratum_target`.
-
-    :param data: Frontmatter fields.
-    :param namespace: Namespace of the record.
-    :returns: The target's namespace when ``erratum-for`` is a valid
-        target in another namespace, else ``None``.
-    """
-    if data.get("erratum-for") is None:
-        return None
-    target, _issue = fv.parse_link_target(
-        data["erratum-for"], "erratum-for", namespace
-    )
-    if target is None or target.namespace == namespace:
-        return None
-    return target.namespace
 
 
 def cross_namespace_issue(foreign: str, namespace: str) -> Issue:

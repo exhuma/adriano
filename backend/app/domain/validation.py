@@ -202,27 +202,6 @@ def _obsoletes(
     return obsoletes + tuple(t for t in legacy if t not in obsoletes)
 
 
-def _is_erratum(
-    data: Mapping[str, object], namespace: str, issues: list[Issue]
-) -> bool:
-    """
-    Tell whether the document is an erratum of its own namespace.
-
-    :param data: Frontmatter fields.
-    :param namespace: Namespace of the record.
-    :param issues: Issue list to append ``cross_namespace_erratum`` to.
-    :returns: ``True`` with ``erratum-for``, unless it names another
-        namespace (the file is then treated as a decision).
-    """
-    if "erratum-for" not in data:
-        return False
-    foreign = ve.foreign_namespace(data, namespace)
-    if foreign is None:
-        return True
-    issues.append(ve.cross_namespace_issue(foreign, namespace))
-    return False
-
-
 def _signoff(
     data: Mapping[str, object], issues: list[Issue]
 ) -> tuple[str, ...]:
@@ -259,7 +238,7 @@ _UNKNOWN_HINTS = {
 
 
 def _unknown_fields(
-    data: Mapping[str, object], is_erratum: bool
+    data: Mapping[str, object], link: ve.ErratumFor
 ) -> list[Issue]:
     """
     Report fields the catalog does not understand for this record kind.
@@ -270,12 +249,12 @@ def _unknown_fields(
     names another namespace are explained by ``cross_namespace_erratum``.
 
     :param data: Frontmatter fields.
-    :param is_erratum: Whether the record is an erratum.
+    :param link: The parsed ``erratum-for``.
     :returns: One warning per unknown field.
     """
-    if is_erratum:
+    if link.is_erratum:
         allowed = ERRATUM_FIELDS
-    elif "erratum-for" in data:
+    elif link.foreign is not None:
         allowed = KNOWN_FIELDS
     else:
         allowed = DECISION_FIELDS
@@ -308,12 +287,15 @@ def parse_fields(
     adr_uuid = _uuid_field(data, issues)
     title = fv.parse_single(data, "title", fv.parse_text, issues)
     draft = _draft(data, issues)
-    is_erratum = _is_erratum(data, namespace, issues)
+    link = ve.read_erratum_for(data, namespace)
+    if link.foreign is not None:
+        issues.append(ve.cross_namespace_issue(link.foreign, namespace))
+    is_erratum = link.is_erratum
     if is_erratum:
         erratum = ve.erratum_header(data, issues)
         decision_date = erratum.reported_date
         corrects = ve.not_self(
-            adr_uuid, ve.erratum_target(data, namespace, issues), issues
+            adr_uuid, ve.erratum_target(link, issues), issues
         )
     else:
         erratum = None
@@ -328,7 +310,7 @@ def parse_fields(
     if is_erratum:
         links = ve.erratum_links(links, issues)
     signoff = _signoff(data, issues)
-    issues.extend(_unknown_fields(data, is_erratum))
+    issues.extend(_unknown_fields(data, link))
     return FieldValues(
         adr_uuid=adr_uuid,
         title=title,
