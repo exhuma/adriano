@@ -57,7 +57,8 @@ Design decisions worth recording:
   any identity of the linker, so no outbound link can resolve to one.
   They are listed as restricted inbound links with only the link type
   and the namespace (no UUID, title or draft flag), and a dormant one
-  is not listed.
+  is not listed. Links from a namespace that is no longer configured
+  have no effect at all: its rows are invisible to everyone.
 
 Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 :class:`ErratumForInfo`, :class:`RecordRelationships`,

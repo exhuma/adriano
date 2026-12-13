@@ -43,7 +43,10 @@ leave the target's display status unchanged until the flag is removed.
   the display status and is listed as a restricted inbound link
   (:attr:`RelationshipView.restricted_inbound`); a dormant one has no
   effect and is not listed at all, so a placeholder never reveals a
-  draft.
+  draft;
+- a hidden link from a namespace that is no longer configured has no
+  effect for any reader (:meth:`LinkScope.admits`): such rows stay in
+  the database but are invisible to everyone.
 
 Public API: :class:`DisplayStatus`, :class:`InboundType`,
 :class:`LinkScope`, :class:`RecordSummary`, :class:`HiddenLink`,
@@ -106,6 +109,19 @@ class LinkScope:
         if namespace not in self.configured:
             return False
         return not self.visibility.can_read(namespace)
+
+    def admits(self, link: HiddenLink) -> bool:
+        """
+        Tell whether a link from a hidden linker may affect the view.
+
+        Rows of a namespace that is no longer configured are invisible
+        to everyone, so their links neither change the display status
+        nor show as placeholders.
+
+        :param link: A link from an ADR the reader cannot read.
+        :returns: ``True`` if the linker's namespace is configured.
+        """
+        return link.namespace in self.configured
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,7 +400,7 @@ class RelationshipIndex:
         restricted = tuple(
             link
             for link in self._hidden
-            if link.target == adr_id and not link.dormant
+            if link.target == adr_id and not link.dormant and scope.admits(link)
         )
         errata = tuple(
             source

@@ -16,7 +16,10 @@ so they are returned **redacted in SQL**: only their namespace, which
 of the two links they hold and their draft flag leave the database.
 Their UUID, links, title, path and everything else stay behind, and
 they come back as :class:`~app.domain.relationships.HiddenLink`, apart
-from the summaries, so nothing can mistake them for a link target.
+from the summaries, so nothing can mistake them for a link target. The
+store does not know the configuration, so this includes linkers of
+namespaces that are no longer configured; the relationship index drops
+those (:meth:`~app.domain.relationships.LinkScope.admits`).
 
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """

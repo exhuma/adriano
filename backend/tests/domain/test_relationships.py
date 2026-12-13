@@ -333,6 +333,21 @@ def test_hidden_link_only_affects_its_target() -> None:
 
 
 @pytest.mark.parametrize(
+    "scope", [READER_OF_NS, READS_EVERYTHING], ids=["reader", "everything"]
+)
+def test_hidden_link_from_an_unconfigured_namespace_is_ignored(
+    scope: LinkScope,
+) -> None:
+    """Ensure a namespace no longer configured affects no reader's view."""
+    hidden = HiddenLink(InboundType.OBSOLETED_BY, "nowhere", OLD)
+    index = RelationshipIndex([summary(OLD)], [hidden])
+
+    view = index.view(OLD, scope)
+
+    assert (view.restricted_inbound, view.status) == ((), DisplayStatus.ACTIVE)
+
+
+@pytest.mark.parametrize(
     ("authored", "inbound"),
     [
         (LinkType.UPDATES, InboundType.UPDATED_BY),

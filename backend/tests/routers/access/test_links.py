@@ -16,6 +16,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domain.visibility import Visibility
+from app.services.ingest import (
+    IncomingDocument,
+    ingest_document,
+    prepare_document,
+)
+from app.storage.port import RecordState, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.support import A, B
 from tests.routers.approval.support import as_user
@@ -32,6 +39,10 @@ GONE_B = uuid.UUID("b1b1b1b1-0000-4000-8000-0000000000ff")
 
 BOTH = ("reader-a", "reader-b")
 ONLY_A = ("reader-a",)
+
+#: A namespace that still has rows but is no longer configured.
+REMOVED = "removed"
+REMOVED_LINKER = uuid.UUID("c1c1c1c1-0000-4000-8000-000000000001")
 
 
 @pytest.fixture
@@ -141,6 +152,73 @@ def test_dormant_link_from_b(
         for link in detail["inbound_links"]
     ] == inbound
     assert detail["status"] == status
+
+
+def _publish_in_removed_namespace(
+    provider: PostgresStoreProvider, extra: str
+) -> None:
+    """
+    Publish an ADR in a namespace removed from ``catalog.yaml``.
+
+    Its registration is stored the way a sync leaves one that is no
+    longer configured: disabled, its rows kept.
+
+    :param provider: Store provider.
+    :param extra: Extra frontmatter lines (its links).
+    """
+    with provider.unit_of_work() as store:
+        stored = store.list_registrations(
+            visibility=Visibility.internal([A, B])
+        )
+        store.sync_registrations(
+            [
+                *(
+                    RegistrationConfig(
+                        id=row.id,
+                        namespace=row.namespace,
+                        type=row.type,
+                        config=row.config,
+                        enabled=row.enabled,
+                        config_error=row.config_error,
+                    )
+                    for row in stored
+                ),
+                RegistrationConfig(
+                    id="removed-src",
+                    namespace=REMOVED,
+                    type="filesystem",
+                    config={},
+                    enabled=False,
+                ),
+            ]
+        )
+    document = IncomingDocument(
+        source_id="removed-src",
+        namespace=REMOVED,
+        project="platform",
+        path=f"doc/decisions/{REMOVED_LINKER}.md",
+        ref="local",
+        content=adr(REMOVED_LINKER, title="Removed", extra=extra),
+        change_token="1:1",
+    )
+    with provider.lock_registration("removed-src") as store:
+        ingest_document(
+            store, prepare_document(document), RecordState.PUBLISHED
+        )
+
+
+@pytest.mark.parametrize(
+    "roles", [ONLY_A, ("admin",)], ids=["reader-of-a", "admin"]
+)
+def test_linker_in_a_removed_namespace_changes_nothing(
+    linked: TestClient, provider: PostgresStoreProvider, roles: tuple[str, ...]
+) -> None:
+    """Ensure rows of a namespace no longer configured are invisible to all."""
+    _publish_in_removed_namespace(provider, f"obsoletes: [{A}:{A3}]\n")
+
+    detail = _detail(linked, roles, A3, A)
+
+    assert (detail["status"], detail["inbound_links"]) == ("active", [])
 
 
 def _issues(detail: Any) -> list[tuple[str, str]]:
