@@ -9,19 +9,14 @@ from app.sources.port import ConfigErrorCode
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.config_helpers import load
+from tests.config_helpers import SOURCE, load
 
 CATALOG = """
 namespaces:
-  - {{id: a, title: A}}
-  - {{id: b, title: B}}
-sources:
-  - id: s1
-    namespace: {namespace}
-    type: filesystem
-    root: ./root
-    published_ref: local
-    intake: [poll, push]
+  - {id: a, title: A}
+  - {id: b, title: B}
+sources:"""
+INTAKE = """    intake: [poll, push]
     push_tokens_env: [PUSH]
 """
 
@@ -34,7 +29,7 @@ def catalog(tmp_path: Path, namespace: str) -> CatalogConfig:
     :param namespace: Namespace of the source.
     :returns: The configuration.
     """
-    text = CATALOG.format(namespace=namespace)
+    text = CATALOG + SOURCE.format(namespace=namespace) + INTAKE
     return load(tmp_path, text, {"PUSH": "token"})
 
 

@@ -6,15 +6,7 @@ import pytest
 
 from app.catalog_config import CatalogConfig
 from app.domain.issues import Severity
-from tests.config_helpers import load
-
-SOURCE = """
-  - id: s1
-    namespace: {namespace}
-    type: filesystem
-    root: ./root
-    published_ref: local
-"""
+from tests.config_helpers import SOURCE, load, problems
 
 
 def warnings(config: CatalogConfig) -> list[str]:
@@ -30,20 +22,6 @@ def warnings(config: CatalogConfig) -> list[str]:
         if p.severity is Severity.WARNING
         and p.location.startswith(("namespaces", "sources"))
     ]
-
-
-def errors(config: CatalogConfig) -> dict[str, str]:
-    """
-    Collect the error messages by location.
-
-    :param config: Loaded configuration.
-    :returns: Location to message.
-    """
-    return {
-        p.location: p.message
-        for p in config.problems
-        if p.severity is Severity.ERROR
-    }
 
 
 def test_valid_namespaces_are_parsed(tmp_path: Path) -> None:
@@ -75,7 +53,10 @@ def test_missing_or_empty_section_is_an_error(
     config = load(tmp_path, text)
 
     assert config.namespaces == ()
-    assert "no namespaces are configured" in errors(config)["namespaces"]
+    assert (
+        "no namespaces are configured"
+        in problems(config, Severity.ERROR)["namespaces"]
+    )
 
 
 def test_duplicate_namespace_is_an_error_and_later_entry_is_ignored(
@@ -88,7 +69,10 @@ def test_duplicate_namespace_is_an_error_and_later_entry_is_ignored(
     )
 
     assert [(n.id, n.title) for n in config.namespaces] == [("a", "First")]
-    assert "duplicate id 'a'" in errors(config)["namespaces[1] (a)"]
+    assert (
+        "duplicate id 'a'"
+        in problems(config, Severity.ERROR)["namespaces[1] (a)"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -115,7 +99,7 @@ def test_invalid_namespace_entries_are_reported_and_skipped(
     )
 
     assert [n.id for n in config.namespaces] == ["ok"]
-    assert "namespaces[0]" in errors(config)
+    assert "namespaces[0]" in problems(config, Severity.ERROR)
 
 
 def test_source_without_namespace_is_reported_and_not_stored(
@@ -129,7 +113,10 @@ def test_source_without_namespace_is_reported_and_not_stored(
     config = load(tmp_path, text)
 
     assert config.sources == ()
-    assert "`namespace` is missing" in errors(config)["sources[0]"]
+    assert (
+        "`namespace` is missing"
+        in problems(config, Severity.ERROR)["sources[0]"]
+    )
     assert config.registration_configs() == []
 
 
@@ -144,7 +131,10 @@ def test_source_with_unknown_namespace_is_reported_and_not_stored(
     )
 
     assert config.sources == ()
-    assert "not a configured namespace" in errors(config)["sources[0]"]
+    assert (
+        "not a configured namespace"
+        in problems(config, Severity.ERROR)["sources[0]"]
+    )
 
 
 def test_namespace_never_reaches_the_type_options_or_the_stored_config(
@@ -162,7 +152,10 @@ def test_namespace_never_reaches_the_type_options_or_the_stored_config(
     assert "namespace" not in source.config
     (stored,) = config.registration_configs()
     assert stored.namespace == "a"
-    assert set(errors(config)) <= {"approval_policies", "namespaces[0] (a)"}
+    assert set(problems(config, Severity.ERROR)) <= {
+        "approval_policies",
+        "namespaces[0] (a)",
+    }
     assert warnings(config) == []
 
 
@@ -171,7 +164,10 @@ def test_namespaces_section_must_be_a_list(tmp_path: Path) -> None:
     config = load(tmp_path, "namespaces: {id: ns, title: Namespace}\n")
 
     assert config.namespaces == ()
-    assert errors(config)["namespaces"] == "must be a list of namespaces"
+    assert (
+        problems(config, Severity.ERROR)["namespaces"]
+        == "must be a list of namespaces"
+    )
 
 
 def test_namespace_title_falls_back_to_the_id(tmp_path: Path) -> None:

@@ -4,35 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from app.catalog_config import CatalogConfig
 from app.domain.approval import PolicyStatus
 from app.domain.issues import Severity
-from tests.config_helpers import load
+from tests.config_helpers import SOURCE, load, problems
 
 BOARD = "{id: board, version: 2, reviewers: {roles: [adr-reviewer]}}"
 OPEN = "{id: open, version: 1, required: false}"
-
-SOURCE = """
-sources:
-  - id: s1
-    namespace: {namespace}
-    type: filesystem
-    root: ./root
-    published_ref: local
-"""
-
-
-def problems(config: CatalogConfig, severity: Severity) -> dict[str, str]:
-    """
-    Collect the messages of one severity by location.
-
-    :param config: Loaded configuration.
-    :param severity: Error or warning.
-    :returns: Location to message.
-    """
-    return {
-        p.location: p.message for p in config.problems if p.severity is severity
-    }
 
 
 def catalog(policies: str, *namespaces: str) -> str:
@@ -98,7 +75,8 @@ def test_missing_or_unknown_reference_is_missing(
 ) -> None:
     """Ensure the namespace stays, with a missing policy and an error."""
     config = load(
-        tmp_path, catalog(BOARD, namespace) + SOURCE.format(namespace="a")
+        tmp_path,
+        catalog(BOARD, namespace) + "sources:" + SOURCE.format(namespace="a"),
     )
 
     (found,) = config.namespaces
