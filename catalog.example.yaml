@@ -145,7 +145,9 @@ sources:
     namespace: payments
     type: gitlab
     base_url: https://gitlab.example.com
-    token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
+    # Its own token, scoped to its own projects: each registration
+    # holds only the secrets of its namespace.
+    token_env: ADRIANO_GITLAB_TOKEN_PAYMENTS
     scope:
       groups: []
       projects: [shop/ledger, shop/checkout]

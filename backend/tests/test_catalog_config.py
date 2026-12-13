@@ -336,22 +336,27 @@ def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
     ]
     central, *gitlab_sources = config.sources
     assert central.enabled and central.config_error is None
-    for gitlab in gitlab_sources:
+    for gitlab, variable in zip(
+        gitlab_sources,
+        ["ADRIANO_GITLAB_TOKEN_PLATFORM", "ADRIANO_GITLAB_TOKEN_PAYMENTS"],
+        strict=True,
+    ):
         assert gitlab.config_error is not None
-        assert "ADRIANO_GITLAB_TOKEN_PLATFORM is not set" in gitlab.config_error
+        assert f"{variable} is not set" in gitlab.config_error
         assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
 
 
 def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
-    """Ensure the example gitlab entry validates once its token is set."""
+    """Ensure an example gitlab entry validates with its own token only."""
     example = Path(__file__).resolve().parents[2] / "catalog.example.yaml"
     env = {"ADRIANO_GITLAB_TOKEN_PLATFORM": SECRET}
 
     config = load_catalog_config(example, env=env, registry=default_registry())
 
-    gitlab = config.sources[1]
+    gitlab, payments = config.sources[1:]
     assert gitlab.enabled and gitlab.config_error is None
     assert gitlab.binding is not None
     assert gitlab.binding.in_scope("shop/gateway")
     assert not gitlab.binding.in_scope("shop/ledger")
+    assert not payments.enabled
     assert SECRET not in repr(config.registration_configs())
