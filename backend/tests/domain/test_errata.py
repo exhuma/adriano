@@ -20,6 +20,7 @@ from app.domain.records import (
 )
 from app.domain.relationships import RecordSummary, resolve_relationships
 from app.services.decisions import approval_blocker
+from tests.domain.test_relationships import READS_EVERYTHING
 
 ERRATUM_UUID = "7c1e0000-1a2b-4c3d-8e9f-001122334455"
 TARGET_UUID = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
@@ -476,8 +477,8 @@ def test_erratum_is_listed_on_its_target() -> None:
     target_id = AdrId(NS, uuid.UUID(TARGET_UUID))
     erratum_id = AdrId(NS, uuid.UUID(ERRATUM_UUID))
 
-    view = resolve_relationships(summaries, target_id)
-    own = resolve_relationships(summaries, erratum_id)
+    view = resolve_relationships(summaries, target_id, READS_EVERYTHING)
+    own = resolve_relationships(summaries, erratum_id, READS_EVERYTHING)
 
     assert view.errata == (erratum_id,)
     assert view.inbound == ()

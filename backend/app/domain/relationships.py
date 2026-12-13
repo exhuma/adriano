@@ -24,24 +24,24 @@ From the resolved links the index derives, for one record:
 *dormant*: they are listed (marked :attr:`InboundLink.dormant`) but
 leave the target's display status unchanged until the flag is removed.
 
-**Readers.** A view for a reader takes their :class:`LinkScope`:
+**Readers.** Every view is for one reader, described by their
+:class:`LinkScope`:
 
 - an outbound link into a namespace that is not configured stays
   unresolved and yields ``unknown_namespace`` instead of
   ``missing_target``;
 - an outbound link into a configured namespace the reader cannot read
-  is *restricted* (:attr:`ResolvedLink.restricted`): it is never
-  resolved and never reported missing, so the view reveals nothing
-  about the target, not even whether it exists;
-- a linker the reader cannot read (a :attr:`RecordSummary.restricted`
-  summary, or any summary outside the readable namespaces) still
-  changes the display status, and is listed as a restricted inbound
-  link (:attr:`InboundLink.restricted`); a restricted linker whose link
-  is dormant has no effect and is not listed at all, so a placeholder
+  (:meth:`~app.domain.visibility.Visibility.can_read`) is *restricted*
+  (:attr:`ResolvedLink.restricted`): it is never resolved and never
+  reported missing, so the view reveals nothing about the target, not
+  even whether it exists;
+- a linker the reader cannot read arrives already redacted by the
+  store (a :attr:`RecordSummary.restricted` summary); the store alone
+  decides which linkers those are. It still changes the display
+  status, and is listed as a restricted inbound link
+  (:attr:`InboundLink.restricted`); a restricted linker whose link is
+  dormant has no effect and is not listed at all, so a placeholder
   never reveals a draft.
-
-Without a scope every namespace counts as configured and readable;
-that is only right for summaries the caller may see in full.
 
 Public API: :class:`DisplayStatus`, :class:`InboundType`,
 :class:`LinkScope`, :class:`RecordSummary`, :class:`ResolvedLink`,
@@ -57,6 +57,7 @@ from enum import StrEnum
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, warning
 from app.domain.values import Links, LinkType, RecordKind
+from app.domain.visibility import Visibility
 
 
 class DisplayStatus(StrEnum):
@@ -83,13 +84,13 @@ _INBOUND = {
 @dataclass(frozen=True, slots=True)
 class LinkScope:
     """
-    What one reader may learn about the ADRs a record is linked with.
+    What one reader may learn about the ADRs a record links to.
 
-    :param readable: Namespaces the reader can read.
-    :param configured: Namespaces of the configuration.
+    :param visibility: What the reader may see.
+    :param configured: Ids of the configured namespaces.
     """
 
-    readable: frozenset[str]
+    visibility: Visibility
     configured: frozenset[str]
 
     def restricts(self, namespace: str) -> bool:
@@ -100,7 +101,9 @@ class LinkScope:
         :returns: ``True`` for a configured namespace the reader cannot
             read.
         """
-        return namespace in self.configured and namespace not in self.readable
+        if namespace not in self.configured:
+            return False
+        return not self.visibility.can_read(namespace)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,21 +214,21 @@ class RelationshipView:
         )
 
 
-def _scoped(link: ResolvedLink, scope: LinkScope | None) -> ResolvedLink:
+def _scoped(link: ResolvedLink, scope: LinkScope) -> ResolvedLink:
     """
     Turn a link the reader may not follow into a placeholder.
 
     :param link: The resolved link.
-    :param scope: The reader's scope, or ``None``.
+    :param scope: The reader's scope.
     :returns: *link*, or an unresolved restricted copy of it.
     """
-    if scope is None or not scope.restricts(link.target.namespace):
+    if not scope.restricts(link.target.namespace):
         return link
     return ResolvedLink(link.link_type, link.target, False, restricted=True)
 
 
 def _link_issue(
-    link: ResolvedLink, namespace: str, scope: LinkScope | None
+    link: ResolvedLink, namespace: str, scope: LinkScope
 ) -> Issue | None:
     """
     Describe an unresolved outbound link.
@@ -233,14 +236,14 @@ def _link_issue(
     :param link: The resolved link.
     :param namespace: Namespace of the linking record; a target in it
         is named by its UUID alone, as it is authored.
-    :param scope: The reader's scope, or ``None``.
+    :param scope: The reader's scope.
     :returns: A warning, or ``None`` if the link resolved or is
         restricted.
     """
     if link.resolved or link.restricted:
         return None
     target = link.target
-    if scope is not None and target.namespace not in scope.configured:
+    if target.namespace not in scope.configured:
         return warning(
             IssueCode.UNKNOWN_NAMESPACE,
             f"`{link.link_type.value}` target {target} is in the unknown "
@@ -299,41 +302,37 @@ class RelationshipIndex:
             for link_type, target in summary.links.pairs()
         )
 
-    def _inbound(
-        self, adr_id: AdrId, scope: LinkScope | None
-    ) -> tuple[InboundLink, ...]:
+    def _inbound(self, adr_id: AdrId) -> tuple[InboundLink, ...]:
         """
         List the inbound lifecycle links of one record.
 
         :param adr_id: Identity of the record.
-        :param scope: The reader's scope, or ``None``.
         :returns: The links; a dormant link of a restricted linker is
             left out.
         """
         result: list[InboundLink] = []
         for link_type, source in self._reverse.get(adr_id, []):
             linker = self._records[source]
-            restricted = linker.restricted or (
-                scope is not None and source.namespace not in scope.readable
-            )
-            if link_type in _INBOUND and not (restricted and linker.draft):
+            if link_type in _INBOUND and not (
+                linker.restricted and linker.draft
+            ):
                 result.append(
                     InboundLink(
-                        _INBOUND[link_type], source, linker.draft, restricted
+                        _INBOUND[link_type],
+                        source,
+                        linker.draft,
+                        linker.restricted,
                     )
                 )
         return tuple(result)
 
-    def view(
-        self, adr_id: AdrId, scope: LinkScope | None = None
-    ) -> RelationshipView:
+    def view(self, adr_id: AdrId, scope: LinkScope) -> RelationshipView:
         """
-        Compute the relationship view of one record.
+        Compute the relationship view of one record for one reader.
 
         :param adr_id: Identity of the record.
         :param scope: What the reader may learn (see the module
-            docstring); ``None`` treats every namespace as configured
-            and readable.
+            docstring).
         :returns: Outbound, inbound, errata, status and issues.
         :raises KeyError: If *adr_id* is not in the index.
         """
@@ -341,7 +340,7 @@ class RelationshipIndex:
             _scoped(link, scope)
             for link in self._outbound(self._records[adr_id])
         )
-        inbound = self._inbound(adr_id, scope)
+        inbound = self._inbound(adr_id)
         errata = tuple(
             source
             for link_type, source in self._reverse.get(adr_id, [])
@@ -377,9 +376,7 @@ def _status(inbound: tuple[InboundLink, ...]) -> DisplayStatus:
 
 
 def resolve_relationships(
-    summaries: Iterable[RecordSummary],
-    adr_id: AdrId,
-    scope: LinkScope | None = None,
+    summaries: Iterable[RecordSummary], adr_id: AdrId, scope: LinkScope
 ) -> RelationshipView:
     """
     Compute the relationship view of one record in a single call.

@@ -366,9 +366,7 @@ def build_relationships(
     :returns: Links, errata, status and read-time issues.
     """
     summaries = _summaries(store, record, visibility)
-    scope = LinkScope(
-        readable=visibility.namespaces, configured=frozenset(namespaces)
-    )
+    scope = LinkScope(visibility, configured=frozenset(namespaces))
     view = RelationshipIndex(summaries.values()).view(record.id, scope)
     titles = _related_titles(store, view, visibility)
     outbound = _outbound_links(view.outbound, titles)
