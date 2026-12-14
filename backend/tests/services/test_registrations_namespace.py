@@ -128,13 +128,16 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
     assert source.push_tokens == ()
     assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
     message = (
-        "namespace changed from a to b; give the registration a new id "
-        "to move it"
+        "its namespace changed in catalog.yaml; give the registration a "
+        "new id to move it"
     )
     assert source.config_error == message
     problem = effective.problems[-1]
     assert problem.severity is Severity.ERROR
-    assert message in problem.message
+    assert problem.message == (
+        "disabled: namespace changed from a to b; give the registration a "
+        "new id to move it"
+    )
     assert (problem.namespace, problem.source_id) == ("a", "s1")
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)

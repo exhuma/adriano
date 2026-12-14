@@ -19,7 +19,10 @@ A registration keeps the namespace it was stored with. When the
 configuration gives a stored registration another namespace, the sync
 keeps the stored one and disables the registration (code
 :attr:`~app.sources.port.ConfigErrorCode.NAMESPACE_CHANGED`): moving a
-project means a new registration id. The sync works on the *effective*
+project means a new registration id. Its configuration error names
+neither namespace, because the stored namespace's operators see it and
+may not see the other; only the logged problem names both. The sync
+works on the *effective*
 configuration, in which such a registration is replaced by a disabled
 one (stored namespace, no binding, no push tokens) and the problem is
 reported, so the runtime agrees with the database. The stored
@@ -46,6 +49,12 @@ from app.domain.issues import Severity
 from app.source_config import SourceRegistration, entry_location
 from app.sources.port import ConfigErrorCode
 from app.storage.port import CatalogStoreProvider
+
+#: The configuration error of a registration whose namespace changed.
+_NAMESPACE_CHANGED = (
+    "its namespace changed in catalog.yaml; give the registration a new "
+    "id to move it"
+)
 
 
 def _require_namespace(config: CatalogConfig, namespace: str) -> None:
@@ -132,10 +141,7 @@ def _freeze_namespace(
         source,
         namespace=stored_namespace,
         enabled=False,
-        config_error=(
-            f"namespace changed from {stored_namespace} to "
-            f"{source.namespace}; give the registration a new id to move it"
-        ),
+        config_error=_NAMESPACE_CHANGED,
         config_error_code=ConfigErrorCode.NAMESPACE_CHANGED,
         push_tokens=(),
         binding=None,
@@ -160,14 +166,15 @@ def effective_config(
         if stored_namespace == source.namespace:
             sources.append(source)
             continue
-        frozen = _freeze_namespace(source, stored_namespace)
-        sources.append(frozen)
+        sources.append(_freeze_namespace(source, stored_namespace))
         problems.append(
             ConfigProblem(
                 Severity.ERROR,
                 entry_location("sources", source.position, source.id),
-                f"disabled: {frozen.config_error}",
-                frozen.namespace,
+                f"disabled: namespace changed from {stored_namespace} to "
+                f"{source.namespace}; give the registration a new id to "
+                "move it",
+                stored_namespace,
                 source.id,
             )
         )

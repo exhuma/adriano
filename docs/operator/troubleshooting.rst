@@ -357,11 +357,12 @@ Every record of a namespace says the approval policy is missing
    ``access`` and ``namespaces[].access``
    (:doc:`catalog-file`).
 
-A registration is disabled with "namespace changed"
+A registration is disabled with "its namespace changed"
    *Cause:* the catalog file gives a stored registration another
    namespace than the one it was stored with
    (``namespace_changed``).
    The registration keeps its stored namespace and its records.
+   The log names both namespaces ("namespace changed from A to B").
 
    *Check:* put the registration back into its namespace, or give it a
    new ``id`` to register the project in the new namespace.

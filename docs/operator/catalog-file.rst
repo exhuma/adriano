@@ -181,8 +181,11 @@ A registration keeps the namespace it was first stored with.
 If the file gives a stored registration another namespace, Adriano
 keeps the stored one and disables the registration with the
 configuration error ``namespace_changed``
-("namespace changed from A to B; give the registration a new id to
-move it").
+("its namespace changed in catalog.yaml; give the registration a new
+id to move it").
+The error names neither namespace, since the operators of the stored
+namespace see it and may not see the other one; the log names both
+("namespace changed from A to B").
 Its records stay where they are.
 To move a project to another namespace, register it under a new
 ``id``; it then creates new ADRs in the new namespace, and the
