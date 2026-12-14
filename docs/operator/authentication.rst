@@ -195,8 +195,9 @@ gets 403, so a public namespace shows no diff to its visitors.
 Push intake needs neither: it takes only a push token (see
 :doc:`ci-push`).
 
-When no namespace is public, an anonymous caller sees nothing, and
-every read route answers 401 as for any signed-out request; the web UI
+When no namespace is public, an anonymous caller sees nothing: the
+record search, its filters and the record routes answer 401 as for any
+signed-out request, ``/api/v1/me`` lists no namespace, and the web UI
 shows the sign-in screen.
 A signed-in user who can see no namespace at all gets 403
 ``permission_required``.

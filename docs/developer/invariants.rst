@@ -311,7 +311,8 @@ Every API route is classified in the access matrix
    Each ``/api/v1`` route is an anonymous read route
    (``require_visible``, and ``require_comparable`` for the diff), a
    session-only route (``require_session`` or ``require_any``) or push
-   intake (the push-token check).
+   intake (the push-token check), except ``/api/v1/me``: it has no
+   guard and answers 200 whatever the caller sees.
    ``tests/routers/access_matrix/routes.py`` has one row per route
    with its class and what every caller gets, so a new route cannot
    be added without choosing.
@@ -455,10 +456,9 @@ Anything hidden answers 404, like an unknown object
    exist.
    An anonymous caller's 404 carries the same hint, "sign in to see
    more", for both; a signed-in caller's has none.
-   A sweep requests every GET route under ``/api/v1`` as the reader of
-   one namespace and checks that no answer contains a canary of
-   another (``test_every_get_route_is_scanned`` keeps the list of
-   routes complete).
+   The access matrix requests every route as the reader of one
+   namespace and checks that no answer contains a canary of another
+   (``test_every_operation_is_classified`` keeps its table complete).
 
    *Tests:* ``routers/access/test_records.py``
    (``test_reader_of_a_sees_nothing_of_b``,
@@ -468,7 +468,8 @@ Anything hidden answers 404, like an unknown object
    ``test_unknown_namespace_answers_like_an_unknown_record``
    (``routers/approval/test_namespaces.py``),
    ``routers/test_access_matrix.py``
-   (``test_hidden_404_is_an_unknown_404``,
+   (``test_no_canary_reaches_the_caller``,
+   ``test_hidden_404_is_an_unknown_404``,
    ``test_only_anonymous_404s_say_to_sign_in``),
    ``routers/access/public/test_not_found.py``
    (``test_anonymous_404_says_to_sign_in``,

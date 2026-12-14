@@ -44,6 +44,9 @@ class RouteClass(enum.StrEnum):
     PUSH = "push"
     #: Health, schema and sign-in flows: reachable by everybody.
     AUTH_HEALTH = "auth/health"
+    #: ``/me``: no guard, so every caller gets 200, even one who sees
+    #: no namespace.
+    WHO_AM_I = "who am I"
 
 
 NOWHERE = "nowhere"
@@ -69,7 +72,6 @@ ENTRIES = (
     NotIndexedKey(NOWHERE, "platform", "doc/none.md", "local"),
 )
 
-ME = "/api/v1/me"
 RECORD = "/api/v1/ns/{namespace}/records/{adr_uuid}"
 CANDIDATE = f"{RECORD}/candidates/{{ref}}"
 DIFF = f"{RECORD}/diff"
@@ -183,6 +185,7 @@ def _single(kind: RouteClass, method: str, path: str, **extra: Any) -> Route:
 
 ANON, SESSION = RouteClass.ANONYMOUS_READ, RouteClass.SESSION
 AUTH, PUSH = RouteClass.AUTH_HEALTH, RouteClass.PUSH
+WHO_AM_I = RouteClass.WHO_AM_I
 NAMESPACES = tuple(namespace for namespace, _ in RECORDS)
 
 #: Every OpenAPI operation. Sign-in answers 404 because the tests run
@@ -196,7 +199,7 @@ ROUTES: tuple[Route, ...] = (
     _single(AUTH, "POST", "/auth/logout", expected=every(200), signs_out=True),
     _single(AUTH, "POST", "/auth/dev/login", expected=every(422)),
     _single(AUTH, "GET", DEV_ROLES, expected=every(200)),
-    _single(ANON, "GET", ME, expected=every(200)),
+    _single(WHO_AM_I, "GET", "/api/v1/me", expected=every(200)),
     Route(
         "GET",
         "/api/v1/records",

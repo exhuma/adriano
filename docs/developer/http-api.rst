@@ -18,13 +18,16 @@ Authentication
 
    * *Anonymous read* routes answer a ``GET`` or ``HEAD`` without a
      session cookie at the published level of the public namespaces:
-     search, facets, a record, a candidate, the diff (which refuses
-     with 401 or 403, see below) and ``GET /api/v1/me``.
+     search, facets, a record, a candidate and the diff (which refuses
+     with 401 or 403, see below).
    * *Session only* routes need the ``__Host-adriano-session``
      cookie, set by the sign-in flow below: the sources list and poll
      triggers, Not indexed, and ``POST .../decisions``.
      A request without a session answers 401 before anything else.
    * *Push* routes take a push token (see below).
+
+   ``GET /api/v1/me`` has none of these guards: it answers 200 with
+   or without a session, whatever the caller sees.
 
    Requests with an unsafe method and a cookie also need the header
    ``X-Adriano-CSRF: 1``; an ``Origin`` header, if present, must match
@@ -35,7 +38,7 @@ Authentication
    or ended session, answers 401.
    When an anonymous caller or a signed-in caller without a grant
    sees no namespace, the anonymous read routes answer 401 or 403
-   ``permission_required``.
+   ``permission_required``; ``/api/v1/me`` still answers 200.
    See :mod:`app.auth.deps`.
    Without any configured sign-in mechanism (:mod:`app.auth.status`),
    every ``/api/v1`` route answers 503.

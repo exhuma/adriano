@@ -206,16 +206,14 @@ Published level
    (``diff_available``).
 
 Route classes
-   Every ``/api/v1`` route has one of three classes, and a guard that
-   enforces it (:mod:`app.auth.deps`):
+   Every ``/api/v1`` route but ``/api/v1/me`` has one of three classes,
+   and a guard that enforces it (:mod:`app.auth.deps`):
 
    * *Anonymous read*: :func:`~app.auth.deps.require_visible`.
      Anonymous callers pass when they see at least one namespace; a
      caller who sees nothing gets 401 (anonymous) or 403
      ``permission_required`` (signed in).
-     Search, facets, the record, candidate and diff routes, and
-     ``/api/v1/me`` (which answers anonymous callers with
-     ``signed_in: false``).
+     Search, facets, and the record, candidate and diff routes.
    * *Session only*: :func:`~app.auth.deps.require_session`, or
      :func:`~app.auth.deps.require_any` which builds on it and then
      needs ``read`` or ``operate`` on some namespace (403
@@ -224,6 +222,12 @@ Route classes
      Sources and both poll triggers, Not indexed, and recording a
      decision.
    * *Push*: the push-token check, no session.
+
+   ``/api/v1/me`` has no guard: it depends only on
+   :func:`~app.auth.deps.get_caller` and answers 200 whatever the
+   caller sees, with ``signed_in: false`` without a session cookie.
+   Only the session check that every route shares refuses it: an
+   expired or unknown cookie answers 401.
 
    The grant on the addressed object's namespace is enforced in the
    storage port, as below.

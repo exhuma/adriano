@@ -3,10 +3,11 @@ The access matrix: who reaches every route, and what they get back.
 
 Every OpenAPI operation has one row in
 :data:`~tests.routers.access_matrix.routes.ROUTES`, which gives its
-class (anonymous read, session, push or auth/health; ADR 0028) and the
-status each caller gets in P (public), A and B (private) and an unknown
-namespace. A route added without a row, or a row whose route is gone,
-fails :func:`test_every_operation_is_classified` and
+class (anonymous read, session, push, auth/health or who am I; ADR
+0028) and the status each caller gets in P (public), A and B (private)
+and an unknown namespace. It is the only table of routes: a route
+added without a row, or a row whose route is gone, fails
+:func:`test_every_operation_is_classified` and
 :func:`test_every_classified_route_exists`. The catalog, the callers
 and the two apps are built once (:mod:`tests.routers.access_matrix.world`).
 
@@ -17,8 +18,9 @@ canary the caller may not see; a canary the request's own URL names may
 come back in its 404. Hidden records answer byte for byte like unknown
 ones, and only anonymous callers get the hint to sign in. With P
 private, anonymous callers and callers without a grant see nothing:
-the read routes refuse them, 401 and 403. Sign-in routes are exempt
-from the session rule: they are how a caller gets a session.
+the anonymous read routes refuse them, 401 and 403, while ``/me`` has
+no guard and answers 200. Sign-in routes are exempt from the session
+rule: they are how a caller gets a session.
 """
 
 import re
@@ -59,7 +61,6 @@ from tests.routers.access_matrix.routes import (
     CASES,
     DEV_ROLES,
     DIFF,
-    ME,
     RECORD,
     RECORDS,
     ROUTES,
@@ -319,11 +320,10 @@ def _blind_status(case: Case) -> int:
     Read the status of a caller who sees no namespace.
 
     :param case: A case of an anonymous caller or one without a grant.
-    :returns: The refusal on the read routes but ``/me``; on the other
+    :returns: The refusal on the anonymous read routes; on the other
         routes, the status of the table.
     """
-    route = case.route
-    if route.kind is RouteClass.ANONYMOUS_READ and route.template != ME:
+    if case.route.kind is RouteClass.ANONYMOUS_READ:
         return 401 if case.caller is Caller.ANONYMOUS else 403
     return case.expected
 
@@ -357,7 +357,7 @@ def _bare(route: Route) -> Request:
 NEED_SESSION = [
     route
     for route in ROUTES
-    if route.kind is not RouteClass.AUTH_HEALTH and route.template != ME
+    if route.kind not in (RouteClass.AUTH_HEALTH, RouteClass.WHO_AM_I)
 ]
 
 
