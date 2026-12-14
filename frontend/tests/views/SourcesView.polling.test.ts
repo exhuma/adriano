@@ -2,11 +2,13 @@
  * Ensure the Sources page requests poll jobs per namespace or per
  * registration, follows them to a result and refreshes, shows a failed
  * job with its error, disables Poll now while a request is on its way,
- * and shows the runner chips with the no-runner alert for a queued job.
+ * shows the runner chips with the no-runner alert for a queued job, and
+ * shows a refused request's detail and hint in the snackbar.
  */
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/api";
 import type { PollJob } from "@/types/sources";
 
 import { baseSource, clickButton, mountView } from "../support/mountSourcesView";
@@ -157,6 +159,26 @@ describe("SourcesView polling", () => {
       "No runner for Platform engineering is checked in; the poll waits " +
         "until one starts.",
     );
+  });
+
+  it("shows the server detail and hint for a 503 config_unavailable", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    const body = {
+      detail: "the catalog file is not loaded",
+      code: "config_unavailable",
+      hint: "fix the file and restart the backend",
+    };
+    requestPoll.mockRejectedValue(new ApiError(503, body));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(
+      "Fix the file and restart the backend",
+    );
+
+    await clickButton(wrapper, "Poll now");
+    expect(document.body.textContent).toContain(body.detail);
   });
 
   it("disables Poll now on a row while its request is on its way", async () => {

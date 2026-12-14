@@ -25,6 +25,8 @@ export type PollJobState = components["schemas"]["PollJobState"];
 export type JobRunnerState = components["schemas"]["JobRunnerState"];
 /** A poll job of a namespace's ingest runner. */
 export type PollJob = components["schemas"]["PollJobOut"];
+/** Why a poll job failed: a stable code and the server's message. */
+export type JobError = components["schemas"]["JobErrorOut"];
 /** What a namespace's ingest runner reported about itself. */
 export type RunnerOut = components["schemas"]["RunnerOut"];
 /** Liveness of a namespace's ingest runner. */

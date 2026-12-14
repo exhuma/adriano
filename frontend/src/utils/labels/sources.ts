@@ -8,6 +8,7 @@
  */
 import type {
   ConfigErrorCode,
+  JobError,
   PollJobState,
   PollStatus,
   RunnerState,
@@ -141,7 +142,7 @@ const JOB_ERROR_HEADLINES: Record<string, string> = {
  * :param error: The job's error: a stable code and the server's message.
  * :returns: The headline for a known code, else the server's message.
  */
-export function jobErrorLabel(error: { code: string; message: string }): string {
+export function jobErrorLabel(error: JobError): string {
   return JOB_ERROR_HEADLINES[error.code] ?? error.message;
 }
 
