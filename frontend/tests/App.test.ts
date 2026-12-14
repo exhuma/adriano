@@ -163,23 +163,7 @@ describe("App", () => {
   it("renders the app, not the sign-in screen, when startup restores a session", async () => {
     sessionCheckedRef.value = false;
     const { wrapper } = await mountApp();
-    meRef.value = {
-      signed_in: true,
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          public: false,
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     sessionCheckedRef.value = true;
     await flushPromises();
 
@@ -197,23 +181,7 @@ describe("App", () => {
   });
 
   it("shows the normal shell once signed in", async () => {
-    meRef.value = {
-      signed_in: true,
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          public: false,
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     // The display name/Sign-out pair now lives behind the `UserMenu`
     // activator (Task 2); attach to the document so its teleported
     // `v-menu` content can be found and opened.
@@ -232,23 +200,7 @@ describe("App", () => {
   });
 
   describe("backend health chip", () => {
-    const alice: MeOut = {
-      signed_in: true,
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          public: false,
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    const alice: MeOut = meGranted(["read", "operate"], "platform");
 
     it("hides the health chip while the backend is healthy (decision 1)", async () => {
       meRef.value = alice;
@@ -278,23 +230,7 @@ describe("App", () => {
   });
 
   it("puts the brand before the nav links, left-aligned after it", async () => {
-    meRef.value = {
-      signed_in: true,
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          public: false,
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     const { wrapper } = await mountApp();
 
     const text = wrapper.text();
@@ -432,23 +368,7 @@ describe("App", () => {
   });
 
   describe("small-screen app bar (xs/sm)", () => {
-    const alice: MeOut = {
-      signed_in: true,
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          public: false,
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    const alice: MeOut = meGranted(["read", "operate"], "platform");
 
     beforeEach(() => {
       mdAndUpRef.value = false;
