@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vuetify from "@/plugins/vuetify";
 import type { HealthPayload } from "@/types/health";
 import type { MeOut } from "@/types/auth";
+import { anonymousMe } from "./support/me";
 
 // `App.vue` reads the breakpoint via Vuetify's `useDisplay()`, which
 // under jsdom always resolves against a real `window` size rather
@@ -305,23 +306,7 @@ describe("App", () => {
   });
 
   describe("signed-out visitor on a catalog with a public namespace", () => {
-    const visitor: MeOut = {
-      signed_in: false,
-      issuer: null,
-      subject: null,
-      display: null,
-      email: null,
-      roles: [],
-      namespaces: [
-        {
-          id: "docs",
-          title: "Docs",
-          public: true,
-          permissions: [],
-          reviewer: { eligible: false, reason: "not signed in" },
-        },
-      ],
-    };
+    const visitor = anonymousMe("docs");
 
     beforeEach(() => {
       meRef.value = visitor;

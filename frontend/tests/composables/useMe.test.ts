@@ -13,6 +13,7 @@ vi.mock("@/api/auth", () => ({
 
 import { useMe } from "@/composables/useMe";
 import type { MeOut } from "@/types/auth";
+import { anonymousMe } from "../support/me";
 
 const ME: MeOut = {
   signed_in: true,
@@ -130,23 +131,7 @@ describe("useMe permissions", () => {
   });
 
   it("answers an anonymous caller from the public namespaces alone", async () => {
-    getMe.mockResolvedValue({
-      signed_in: false,
-      issuer: null,
-      subject: null,
-      display: null,
-      email: null,
-      roles: [],
-      namespaces: [
-        {
-          id: "docs",
-          title: "Docs",
-          public: true,
-          permissions: [],
-          reviewer: { eligible: false, reason: "not signed in" },
-        },
-      ],
-    });
+    getMe.mockResolvedValue(anonymousMe("docs"));
     const { load, signedIn, visibleNamespaces, can, canAnywhere } = useMe();
     await load();
 

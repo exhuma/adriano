@@ -5,6 +5,7 @@
  * IdP's end-session URL when there is one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { anonymousMe } from "../support/me";
 
 const apiGet = vi.fn();
 const apiPost = vi.fn();
@@ -67,24 +68,7 @@ const alice = {
   ],
 };
 
-/** What `/api/v1/me` answers a visitor without a session. */
-const anonymous = {
-  signed_in: false,
-  issuer: null,
-  subject: null,
-  display: null,
-  email: null,
-  roles: [],
-  namespaces: [
-    {
-      id: "docs",
-      title: "Docs",
-      public: true,
-      permissions: [],
-      reviewer: { eligible: false, reason: "not signed in" },
-    },
-  ],
-};
+const anonymous = anonymousMe("docs");
 
 /** Resolve `GET /auth/session` with the given authenticated flag. */
 function sessionIs(authenticated: boolean): void {

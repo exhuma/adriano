@@ -6,15 +6,13 @@
  * the diff for a visitor and nothing for a signed-in caller, and the
  * server's hint on a 404.
  */
-import { flushPromises, mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
-import vuetify from "@/plugins/vuetify";
 import { useMe } from "@/composables/useMe";
 import type { RecordDetail } from "@/types/records";
-import RecordView from "@/views/RecordView.vue";
+import { anonymousMe } from "../support/me";
+import { mountRecordView } from "../support/mountRecordView";
 import { baseDetail } from "../support/recordDetail";
 
 const getRecord = vi.fn();
@@ -33,23 +31,7 @@ vi.mock("@/config", async (importOriginal) => ({
   oidcEnabled: true,
 }));
 
-const visitor = {
-  signed_in: false,
-  issuer: null,
-  subject: null,
-  display: null,
-  email: null,
-  roles: [],
-  namespaces: [
-    {
-      id: "platform",
-      title: "Platform",
-      public: true,
-      permissions: [],
-      reviewer: { eligible: false, reason: "not signed in" },
-    },
-  ],
-};
+const visitor = anonymousMe("platform");
 
 /** The published level: an accepted decision with a redacted history,
  *  an earlier revision, no source state and no way to decide. */
@@ -88,25 +70,7 @@ function publishedDetail(): RecordDetail {
   };
 }
 
-async function mountPage() {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: RecordView, props: true },
-    ],
-  });
-  await router.push("/ns/platform/records/22222222-2222-2222-2222-222222222222");
-  await router.isReady();
-  const wrapper = mount(RecordView, {
-    props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
-    global: { plugins: [router, vuetify] },
-  });
-  await flushPromises();
-  return wrapper;
-}
-
-function buttons(wrapper: Awaited<ReturnType<typeof mountPage>>): string[] {
+function buttons(wrapper: Awaited<ReturnType<typeof mountRecordView>>): string[] {
   return wrapper.findAll("button").map((b) => b.text());
 }
 
@@ -124,7 +88,7 @@ describe("RecordView at the published level", () => {
   it("hides the reviewer, comment and provenance columns and says who sees them", async () => {
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
     const headers = wrapper.findAll("th").map((th) => th.text());
 
     expect(headers).toEqual(["Action", "When", "Content"]);
@@ -137,7 +101,7 @@ describe("RecordView at the published level", () => {
   it("offers a signed-out visitor Sign in beside the history note and in place of the diff", async () => {
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).toContain("Sign in to compare revisions.");
     expect(buttons(wrapper).filter((text) => text === "Sign in")).toHaveLength(2);
@@ -150,7 +114,7 @@ describe("RecordView at the published level", () => {
     await useMe().load();
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).not.toContain("Sign in to compare");
     expect(buttons(wrapper)).not.toContain("Sign in");
@@ -163,7 +127,7 @@ describe("RecordView at the published level", () => {
   it("shows no decide buttons and the sign-in reason", async () => {
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(buttons(wrapper)).not.toContain("Accept");
     expect(buttons(wrapper)).not.toContain("Reject");
@@ -173,7 +137,7 @@ describe("RecordView at the published level", () => {
   it("hides the freshness block and the stale banner without source state", async () => {
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).not.toContain("Freshness");
     expect(wrapper.text()).not.toContain("Last indexed");
@@ -183,7 +147,7 @@ describe("RecordView at the published level", () => {
   it("renders without competing candidates, siblings or divergence", async () => {
     getRecord.mockResolvedValue(publishedDetail());
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).not.toContain("Competing candidates");
     expect(wrapper.text()).not.toContain("Other revisions");
@@ -199,7 +163,7 @@ describe("RecordView at the published level", () => {
       }),
     );
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).toContain("Record not found");
     expect(wrapper.text()).toContain("sign in to see more");
@@ -209,7 +173,7 @@ describe("RecordView at the published level", () => {
   it("shows no hint when the 404 carries none", async () => {
     getRecord.mockRejectedValue(new ApiError(404, { detail: "record not found" }));
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(wrapper.text()).toContain("Record not found");
     expect(wrapper.text()).not.toContain("sign in to see more");
@@ -240,7 +204,7 @@ describe("RecordView with the diff available", () => {
       lines_removed: 0,
     });
 
-    const wrapper = await mountPage();
+    const wrapper = await mountRecordView();
 
     expect(getRecordDiff).toHaveBeenCalledOnce();
     expect(wrapper.text()).not.toContain("Sign in to compare");

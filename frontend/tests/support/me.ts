@@ -1,6 +1,25 @@
 /** Shared fixtures for tests that need the caller's `/me` answer. */
 import type { MeOut } from "@/types/auth";
 
+type NamespaceEntry = MeOut["namespaces"][number];
+
+/** One namespace entry; "platform" is titled "Platform engineering",
+ *  any other id "Payments". */
+function namespaceEntry(
+  id: string,
+  access: Pick<NamespaceEntry, "public" | "permissions"> & {
+    reason?: string;
+  },
+): NamespaceEntry {
+  return {
+    id,
+    title: id === "platform" ? "Platform engineering" : "Payments",
+    public: access.public,
+    permissions: access.permissions,
+    reviewer: { eligible: false, reason: access.reason ?? "n/a" },
+  };
+}
+
 /**
  * A caller who may read the namespaces *ids*.
  *
@@ -16,13 +35,9 @@ export function meWith(...ids: string[]): MeOut {
     display: "Alice",
     email: null,
     roles: [],
-    namespaces: ids.map((id) => ({
-      id,
-      title: id === "platform" ? "Platform engineering" : "Payments",
-      public: false,
-      permissions: ["read" as const],
-      reviewer: { eligible: false, reason: "n/a" },
-    })),
+    namespaces: ids.map((id) =>
+      namespaceEntry(id, { public: false, permissions: ["read"] }),
+    ),
   };
 }
 
@@ -40,13 +55,35 @@ export function meWithPublic(readable: string[], publicOnly: string[]): MeOut {
     ...me,
     namespaces: [
       ...me.namespaces,
-      ...publicOnly.map((id) => ({
-        id,
-        title: id === "platform" ? "Platform engineering" : "Payments",
+      ...publicOnly.map((id) =>
+        namespaceEntry(id, { public: true, permissions: [] }),
+      ),
+    ],
+  };
+}
+
+/**
+ * What `/api/v1/me` answers a visitor without a session: no
+ * identity, and the public namespaces *publicIds* without any
+ * permission.
+ *
+ * :param publicIds: Ids of the public namespaces.
+ * :returns: The `/me` answer of that visitor.
+ */
+export function anonymousMe(...publicIds: string[]): MeOut {
+  return {
+    signed_in: false,
+    issuer: null,
+    subject: null,
+    display: null,
+    email: null,
+    roles: [],
+    namespaces: publicIds.map((id) =>
+      namespaceEntry(id, {
         public: true,
         permissions: [],
-        reviewer: { eligible: false, reason: "n/a" },
-      })),
-    ],
+        reason: "not signed in",
+      }),
+    ),
   };
 }

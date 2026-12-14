@@ -1,13 +1,14 @@
 /** Shared fixture: the record detail of a candidate decision. */
-import type { FreshnessOut, RecordDetail } from "@/types/records";
+import type { RecordDetail } from "@/types/records";
 
 /**
  * A full-level record detail: a pending candidate the caller can
  * decide, with freshness and an empty history.
  *
+ * :param overrides: Top-level fields to replace.
  * :returns: A fresh object each call, safe to mutate.
  */
-export function baseDetail(): RecordDetail & { freshness: FreshnessOut } {
+export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
   return {
     metadata: {
       namespace: "platform",
@@ -79,5 +80,6 @@ export function baseDetail(): RecordDetail & { freshness: FreshnessOut } {
       competing_candidates: [],
       redacted: false,
     },
+    ...overrides,
   };
 }

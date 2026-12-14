@@ -5,13 +5,13 @@
  * disabled control.
  */
 import { flushPromises, mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordView from "@/views/RecordView.vue";
 import type { RecordDetail } from "@/types/records";
+import { makeRouter, mountRecordView } from "../support/mountRecordView";
 import { baseDetail } from "../support/recordDetail";
 import type { DecisionOutcome } from "@/composables/useDecision";
 import type { DecisionSummaryOut, RecordDiffOut } from "@/types/approval";
@@ -44,28 +44,6 @@ const noPriorDiff: RecordDiffOut = {
   lines_added: 0,
   lines_removed: 0,
 };
-
-function makeRouter(): Promise<Router> {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/ns/:ns/records/:uuid", name: "record", component: RecordView, props: true },
-    ],
-  });
-  return router.push("/ns/platform/records/11111111-1111-1111-1111-111111111111").then(() =>
-    router.isReady().then(() => router),
-  );
-}
-
-async function mountRecordView() {
-  const router = await makeRouter();
-  const wrapper = mount(RecordView, {
-    props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
-    global: { plugins: [router, vuetify] },
-  });
-  await flushPromises();
-  return wrapper;
-}
 
 describe("RecordView approval controls", () => {
   beforeEach(() => {
@@ -181,8 +159,8 @@ describe("RecordView freshness banner", () => {
 
   it("never shows a polling-freshness banner for a candidate", async () => {
     const detail = baseDetail();
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "failed";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "failed";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -194,9 +172,9 @@ describe("RecordView freshness banner", () => {
   it("describes a failed poll distinctly from merely old content for a published record", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "failed";
-    detail.freshness.last_attempt_at = "2026-03-01T12:00:00Z";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "failed";
+    detail.freshness!.last_attempt_at = "2026-03-01T12:00:00Z";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -212,8 +190,8 @@ describe("RecordView freshness banner", () => {
   it("describes stale-by-age content without claiming the poll failed", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "ok";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "ok";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -226,9 +204,9 @@ describe("RecordView freshness banner", () => {
   it("shows no polling-freshness banner for a push-only registration", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "ok";
-    detail.freshness.intake = ["push"];
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "ok";
+    detail.freshness!.intake = ["push"];
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
