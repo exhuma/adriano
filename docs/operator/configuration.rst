@@ -5,8 +5,8 @@ Adriano is configured in two places:
 
 - **Environment settings**, listed on this page.
 - **The catalog file**, which lists the namespaces, the sources, the
-  approval policies and the roles that may read and operate each
-  namespace (:doc:`catalog-file`).
+  approval policies, the roles that may read and operate each
+  namespace, and which namespaces are public (:doc:`catalog-file`).
 
 Settings take effect when the container starts.
 Change a value, then recreate the container
@@ -345,7 +345,9 @@ Adriano refuses to start with only some of them.
    path to a list of strings.
    The catalog file maps these role names to grants per namespace.
    If the path is missing from a token, that user has no roles and
-   therefore no access.
+   therefore no grant of their own; they still see the public
+   namespaces and those that grant ``adriano:signed-in``
+   (:ref:`catalog-public`, :ref:`catalog-signed-in`).
 
 .. envvar:: ADRIANO_DEV_AUTH_ENABLED
 

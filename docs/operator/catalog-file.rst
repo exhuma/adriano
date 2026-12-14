@@ -45,6 +45,7 @@ A deployment may use only one type, for example folders only.
        approval_policy: architecture-board
        access:
          read: [adr-reader, adr-reviewer]
+         public: true
      - id: payments
        title: Payments
        approval_policy: architecture-board
@@ -104,7 +105,8 @@ Instead:
   decision in it is refused until it is fixed (``/healthz`` reports
   ``policies: problems``).
 - A missing or invalid ``access`` block grants nothing.
-  A namespace that no role can read is visible to nobody.
+  A namespace that no role can read is visible to nobody, unless it
+  is public (see :ref:`catalog-public`).
 - A source entry without a known ``namespace`` is reported and
   skipped.
 - With no ``namespaces`` at all, no source can be registered.
@@ -216,8 +218,9 @@ At least one is required.
    every record as ``policy_missing`` and refuses decisions until it
    is fixed.
 ``access`` : optional
-   The roles that may ``read`` and ``operate`` this namespace
-   (see :ref:`catalog-access`).
+   The roles that may ``read`` and ``operate`` this namespace, and
+   whether it is public (see :ref:`catalog-access` and
+   :ref:`catalog-public`).
 
 Approval policies
 -----------------
@@ -299,3 +302,75 @@ Deny by default: a role that is not listed grants nothing, and a
 missing or invalid block grants nothing.
 Reviewing is not a permission; it comes from the ``reviewers`` of the
 namespace's approval policy, and deciding needs ``read`` as well.
+
+.. _catalog-public:
+
+Public namespaces
+~~~~~~~~~~~~~~~~~
+
+``public: true`` in a namespace's own ``access`` block makes the
+namespace public:
+
+.. code-block:: yaml
+
+   namespaces:
+     - id: platform
+       title: Platform engineering
+       approval_policy: architecture-board
+       access:
+         read: [adr-reviewer]
+         public: true
+
+Everybody who cannot read the namespace sees its *published* records:
+signed-out visitors and signed-in users without a grant alike.
+A public namespace shows:
+
+- its published ADRs and published errata, and the links between
+  them;
+- the outcome of each approval (accepted or rejected, and when);
+- the title and id of the namespace, in the namespace filter.
+
+It never shows to anyone without ``read``:
+
+- candidates, the Not indexed list, and the registrations with their
+  errors;
+- who decided a record and the comment they gave;
+- the comparison of two revisions (signed-out visitors are asked to
+  sign in; signed-in users without ``read`` are refused);
+- the sync state of the sources behind a record.
+
+Deciding needs ``read``.
+A public namespace that no role can read therefore has nobody who can
+review; ``check-config`` warns that it has no reader and says that
+only its published records are visible, to everyone.
+
+``public`` is valid only in a namespace's own ``access`` block.
+In the top-level ``access`` block it is an error, and it is ignored:
+one line there would otherwise open every namespace, including those
+added later.
+``check-config`` prints ``public=true`` or ``public=false`` for each
+namespace.
+Without a public namespace, signed-out visitors see the sign-in page
+only.
+
+.. _catalog-signed-in:
+
+Every signed-in user
+~~~~~~~~~~~~~~~~~~~~
+
+The pseudo-role ``adriano:signed-in`` in a ``read`` or ``operate``
+list grants that permission to every signed-in user, whatever roles
+their identity provider gives them:
+
+.. code-block:: yaml
+
+   access:
+     read: [adr-admin, "adriano:signed-in"]
+
+It never matches a signed-out visitor.
+Use it in ``read`` to open a namespace to everyone in the company.
+``check-config`` warns when it appears in ``operate``, since every
+signed-in user could then start polls and see the sources' error
+details.
+Adriano cannot tell an identity-provider role literally named
+``adriano:signed-in`` from the pseudo-role, so do not create one.

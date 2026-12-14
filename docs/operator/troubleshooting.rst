@@ -107,6 +107,32 @@ The catalog shows the sample records instead of yours
 Sign-in and access
 ------------------
 
+Signed-out visitors see the sign-in screen only
+   *Cause:* no namespace is public, so there is nothing for an
+   anonymous caller to read.
+   This is how Adriano behaves until you mark one
+   (:ref:`catalog-public`).
+
+   *Check:* ``adriano check-config`` prints ``public=true`` for the
+   namespaces that are public.
+
+A namespace does not show up for signed-out visitors
+   *Cause:* it is not public, or the visitor sees something else
+   than they expect: a signed-out visitor sees only the published ADRs
+   and errata, never candidates, the Not indexed list or sources.
+   ``public`` in the top-level ``access`` block is an error and opens
+   nothing.
+
+   *Check:* ``check-config`` for ``public=true`` on that namespace;
+   ``curl https://<your Adriano address>/api/v1/me`` lists the public
+   namespaces the server knows (``signed_in`` is ``false``).
+   If the namespace is there but its ADRs are not, no registration has
+   published records in it yet: look at the Sources page as an
+   operator.
+   If you changed the file, restart the container.
+   If a proxy or CDN sits in front, check it does not cache ``/api/``
+   (:doc:`authentication`).
+
 Nobody can sign in; the UI says no identity provider is configured
    *Cause:* ``/healthz`` reports ``auth: unconfigured``.
 
