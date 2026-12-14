@@ -229,6 +229,7 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.record_sync
    app.storage.postgres.records
    app.storage.postgres.registrations
+   app.storage.postgres.runner_lease
    app.storage.postgres.runners
    app.storage.postgres.search
    app.storage.postgres.sessions

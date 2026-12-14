@@ -9,14 +9,18 @@ one first takes the session-level advisory lock
 afterwards. A process that waits for the lock finds the schema already
 at head and upgrades nothing.
 
+Ingest runners do not migrate; they wait until :func:`schema_at_head`.
+
 Public API: :data:`MIGRATION_LOCK_KEY`, :func:`alembic_ini_path`,
-:func:`upgrade_to_head`.
+:func:`schema_at_head`, :func:`upgrade_to_head`.
 """
 
 import logging
 from pathlib import Path
 
 from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.pool import NullPool
 
@@ -57,6 +61,28 @@ def alembic_ini_path() -> Path:
         f"alembic.ini not found in {package_parent} or {Path.cwd()}: run "
         "the command from the backend directory (or /app in the image)"
     )
+
+
+def schema_at_head(database_url: str) -> bool:
+    """
+    Tell whether the database schema is at the head revision.
+
+    Ingest runners wait for it at startup instead of migrating.
+
+    :param database_url: Plain ``postgresql://`` DSN.
+    :returns: Whether ``alembic_version`` names the scripts' head.
+    :raises sqlalchemy.exc.SQLAlchemyError: If the database is
+        unreachable.
+    :raises ConfigurationError: If ``alembic.ini`` cannot be found.
+    """
+    scripts = ScriptDirectory.from_config(Config(str(alembic_ini_path())))
+    engine = create_engine(_make_engine_url(database_url), poolclass=NullPool)
+    try:
+        with engine.connect() as connection:
+            current = MigrationContext.configure(connection).get_current_heads()
+    finally:
+        engine.dispose()
+    return set(current) == set(scripts.get_heads())
 
 
 def upgrade_to_head(database_url: str) -> None:

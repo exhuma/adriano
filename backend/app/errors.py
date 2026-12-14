@@ -201,6 +201,16 @@ class RegistrationsNotSyncedError(AdrianoError):
     """
 
 
+class LeaseLostError(AdrianoError):
+    """
+    Raised when an ingest runner no longer holds its namespace's lease.
+
+    Its lease connection dropped, so the lock may already belong to
+    another runner. Never answered over HTTP: ``adriano runner`` exits
+    with code 1 and the orchestrator restarts it.
+    """
+
+
 _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
     ConfigurationError: 500,
     AuthenticationError: 401,

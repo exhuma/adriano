@@ -25,6 +25,7 @@ from app.config import Settings
 from app.storage.postgres.migrations import (
     MIGRATION_LOCK_KEY,
     alembic_ini_path,
+    schema_at_head,
     upgrade_to_head,
 )
 from tests.storage.conftest import (
@@ -104,6 +105,21 @@ def test_upgrade_to_head_releases_the_lock(base_engine: Engine) -> None:
         ).scalar()
         connection.execute(select(func.pg_advisory_unlock(MIGRATION_LOCK_KEY)))
     assert acquired is True
+
+
+def test_schema_at_head_tells_an_empty_database_from_a_migrated_one(
+    base_engine: Engine,
+) -> None:
+    """Ensure a runner waits until the schema is at head, not before."""
+    url = database_url_for_tests()
+    before = schema_at_head(url)
+    command.upgrade(alembic_config(), "0001_initial")
+    between = schema_at_head(url)
+
+    upgrade_to_head(url)
+
+    assert (before, between) == (False, False)
+    assert schema_at_head(url) is True
 
 
 def _waiting_on_lock(engine: Engine) -> int:
