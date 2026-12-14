@@ -32,10 +32,8 @@ workdir="$(mktemp -d)"
 cookie=""
 runner_stopped=0
 
-fail() {
-  echo "SMOKE FAIL: $*" >&2
-  exit 1
-}
+# shellcheck source=smoke_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/smoke_lib.sh"
 
 cleanup() {
   status=$?
@@ -48,25 +46,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# json_get FILE KEY... -> the value at that path, "" when absent.
-json_get() {
-  python3 -c '
-import json, sys
-
-value = json.load(open(sys.argv[1]))
-for key in sys.argv[2:]:
-    if isinstance(value, list):
-        value = next((v for v in value if v.get("namespace") == key), None)
-    elif isinstance(value, dict):
-        value = value.get(key)
-    else:
-        value = None
-    if value is None:
-        break
-print("" if value is None else value)
-' "$@"
-}
-
 # api METHOD PATH [BODY] -> sets $status and $body_file, $location.
 api() {
   local method="$1" path="$2" body="${3:-}"
@@ -76,10 +55,10 @@ api() {
   if [ -n "$body" ]; then
     args+=(-H 'Content-Type: application/json' -d "$body")
   fi
+  headers_file="$workdir/headers"
   body_file="$workdir/body"
   status="$(curl "${args[@]}" "$base_url$path")"
-  location="$(grep -i '^location:' "$workdir/headers" | head -n 1 |
-    cut -d: -f2- | tr -d '\r' | sed -E 's/^ +//' || true)"
+  location="$(header location || true)"
 }
 
 # sign_in: the __Host- session cookie is not kept by curl's cookie jar
@@ -93,24 +72,6 @@ sign_in() {
     sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-adriano-session=[^;]*\).*/\1/p' |
     head -n 1)"
   [ -n "$cookie" ] || fail "dev login returned no session cookie"
-}
-
-# healthz_runners -> the `runners` value of /healthz.
-healthz_runners() {
-  curl -fsS -o "$workdir/healthz" "$base_url/healthz" || return 1
-  json_get "$workdir/healthz" runners
-}
-
-# wait_until SECONDS DESCRIPTION COMMAND... -> fail after the deadline.
-wait_until() {
-  local seconds="$1" description="$2"
-  shift 2
-  local deadline=$((SECONDS + seconds))
-  until "$@"; do
-    [ "$SECONDS" -lt "$deadline" ] ||
-      fail "$description did not happen within ${seconds}s"
-    sleep 1
-  done
 }
 
 # enqueue NAMESPACE -> sets $job_path (the job's address).
@@ -136,10 +97,6 @@ job_is_done() {
   [ "$job_state" = done ]
 }
 
-runners_ok() {
-  [ "$(healthz_runners)" = ok ]
-}
-
 runner_not_live() {
   api GET /api/v1/sources/runners
   [ "$status" = 200 ] || fail "GET runners returned $status, want 200"
@@ -150,14 +107,14 @@ runner_not_live() {
 }
 
 echo "== sign in"
-wait_until 60 "the web service answering /healthz" \
+wait_until 60 "the web service did not answer /healthz" \
   curl -fsS -o /dev/null "$base_url/healthz"
 sign_in
 
 echo "== a platform job runs on its runner"
-wait_until 60 "both runners being live" runners_ok
+wait_until 60 "the runners did not both become live" runners_ok
 enqueue platform
-wait_until 60 "the platform job finishing" job_is_done
+wait_until 60 "the platform job did not finish" job_is_done
 
 echo "== the web holds no GitLab token"
 count="$("${compose[@]}" exec -T adriano sh -c 'env | grep -c GITLAB || true')"
@@ -174,14 +131,15 @@ while [ "$SECONDS" -lt "$hold" ]; do
     fail "the payments job left pending without a runner"
   sleep 1
 done
-wait_until 30 "the runners route showing the runner stopped" runner_not_live
+wait_until 30 "the runners route did not show the runner stopped" \
+  runner_not_live
 [ "$(healthz_runners)" = stale ] ||
   fail "/healthz runners is '$(healthz_runners)', want stale"
 
 echo "== the job finishes once the runner is back"
 "${compose[@]}" start runner-payments >/dev/null
 runner_stopped=0
-wait_until 90 "the payments job finishing" job_is_done
-wait_until 60 "both runners being live" runners_ok
+wait_until 90 "the payments job did not finish" job_is_done
+wait_until 60 "the runners did not both become live" runners_ok
 
 echo "SMOKE OK: poll jobs"

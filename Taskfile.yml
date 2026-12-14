@@ -386,18 +386,16 @@ tasks:
     dotenv: [".env.demo"]
     cmds:
       - |
-        port="${ADRIANO_PORT:-8180}"
-        for i in $(seq 1 60); do
-          if curl -fsS "http://localhost:${port}/healthz" 2>/dev/null \
-              | grep -q '"runners": *"ok"'; then
-            echo "demo runners are live."
-            exit 0
-          fi
-          sleep 2
-        done
-        echo "timed out waiting for the demo runners;" \
-          "see \`{{.DEMO_COMPOSE}} logs runner-platform runner-payments\`." >&2
-        exit 1
+        bash -euo pipefail -c '
+          source scripts/smoke_lib.sh
+          base_url="http://localhost:${ADRIANO_PORT:-8180}"
+          wait_until 120 "the demo runners did not check in" runners_ok
+        ' || {
+          echo "see \`{{.DEMO_COMPOSE}} logs runner-platform" \
+            "runner-payments\`." >&2
+          exit 1
+        }
+        echo "demo runners are live."
 
   demo:poll:
     desc: >-
@@ -407,7 +405,7 @@ tasks:
       the payments runner.
     dotenv: [".env.demo"]
     cmds:
-      - scripts/smoke_poll_jobs.sh
+      - DEMO_COMPOSE="{{.DEMO_COMPOSE}}" scripts/smoke_poll_jobs.sh
 
   demo:print-info:
     internal: true

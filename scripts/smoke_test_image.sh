@@ -41,10 +41,8 @@ app_name="adriano-smoke-app-$suffix"
 workdir="$(mktemp -d)"
 dsn="postgresql://adriano:adriano@$db_name:5432/adriano"
 
-fail() {
-  echo "SMOKE FAIL: $*" >&2
-  exit 1
-}
+# shellcheck source=smoke_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/smoke_lib.sh"
 
 cleanup() {
   status=$?
@@ -116,18 +114,21 @@ start_app() {
     "$image" >/dev/null
 }
 
+# healthy -> succeeds once /healthz answers; fails early when the
+# application container died.
+healthy() {
+  if curl -fsS -o /dev/null "$base_url/healthz" 2>/dev/null; then
+    return 0
+  fi
+  if [ "${SMOKE_ASSERT_ONLY:-0}" != "1" ] &&
+    [ "$(docker inspect -f '{{.State.Running}}' "$app_name")" != true ]; then
+    fail "the application container exited during startup"
+  fi
+  return 1
+}
+
 wait_healthy() {
-  for _ in $(seq 1 60); do
-    if curl -fsS -o /dev/null "$base_url/healthz" 2>/dev/null; then
-      return 0
-    fi
-    if [ "${SMOKE_ASSERT_ONLY:-0}" != "1" ] &&
-      [ "$(docker inspect -f '{{.State.Running}}' "$app_name")" != true ]; then
-      fail "the application container exited during startup"
-    fi
-    sleep 1
-  done
-  fail "/healthz did not answer 200 within 60s"
+  wait_until 60 "/healthz did not answer 200" healthy
 }
 
 # http_get PATH -> sets $status, $headers_file, $body_file
@@ -138,17 +139,8 @@ http_get() {
     -w '%{http_code}' "$base_url$1")"
 }
 
-# header NAME -> value of the response header (case-insensitive)
-header() {
-  grep -i "^$1:" "$headers_file" | head -n 1 | cut -d: -f2- |
-    tr -d '\r' | sed -E 's/^ +//'
-}
-
 json_field() {
-  python3 -c '
-import json, sys
-print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))
-' "$body_file" "$1"
+  json_get "$body_file" "$1"
 }
 
 check_endpoints() {
