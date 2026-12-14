@@ -12,7 +12,9 @@ store delegates each operation to a concern module
 :mod:`~app.storage.postgres.errata`,
 :mod:`~app.storage.postgres.search`,
 :mod:`~app.storage.postgres.events`,
-:mod:`~app.storage.postgres.queue`). All SQL uses bound parameters.
+:mod:`~app.storage.postgres.queue`); the poll-job and ingest-runner
+methods come from :class:`~app.storage.postgres.store_jobs.JobStoreMixin`.
+All SQL uses bound parameters.
 
 Registration locks use ``pg_advisory_xact_lock(LOCK_NAMESPACE,
 hashtext(source_id))``: the lock lives exactly as long as the
@@ -78,6 +80,7 @@ from app.storage.postgres import (
     search,
 )
 from app.storage.postgres import registrations as registration_sql
+from app.storage.postgres.store_jobs import JobStoreMixin
 
 #: First key of the two-key advisory lock; keeps registration locks
 #: apart from any other advisory lock users of the database.
@@ -95,7 +98,7 @@ PUBLISHED_LOCK_NAMESPACE = 0x4144_5202
 SYNC_LOCK_NAMESPACE = 0x4144_5203
 
 
-class PostgresCatalogStore:
+class PostgresCatalogStore(JobStoreMixin):
     """
     :class:`~app.storage.port.CatalogStore` bound to one session.
 

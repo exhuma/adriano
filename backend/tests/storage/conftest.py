@@ -42,7 +42,7 @@ from app.storage.postgres.store import PostgresStoreProvider
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "intake_run, decision_event, record, not_indexed, revision, "
-    "source_registration, auth_session, auth_login"
+    "source_registration, auth_session, auth_login, poll_job, ingest_runner"
 )
 SOURCES = ("central", "other")
 

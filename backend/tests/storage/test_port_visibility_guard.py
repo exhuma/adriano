@@ -35,20 +35,30 @@ from app.storage.postgres.store import PostgresCatalogStore
 WRITES = frozenset(
     {
         "append_decision",
+        "claim_next_poll_job",
+        "claim_poll_job",
         "clear_pushed_at",
         "create_candidate",
         "delete_not_indexed",
         "delete_published",
+        "enqueue_poll_job",
+        "fail_running_poll_jobs",
         "finish_intake_run",
+        "finish_poll_job",
+        "heartbeat_runner",
         "lock_published",
+        "prune_poll_jobs",
         "put_not_indexed",
         "put_revision",
         "set_change_token",
+        "set_next_poll",
         "start_intake_run",
+        "stop_runner",
         "sync_registrations",
         "update_poll_status",
         "upsert_candidate",
         "upsert_published",
+        "upsert_runner",
     }
 )
 

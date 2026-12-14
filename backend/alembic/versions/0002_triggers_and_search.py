@@ -254,6 +254,54 @@ _COMMENTS: dict[str, str] = {
         "Fernet token of the PKCE verifier, nonce, return path and redirect URI"
         " as JSON."
     ),
+    "TABLE poll_job": (
+        "Poll requests for a namespace's ingest runner; finished jobs are "
+        "pruned after 7 days."
+    ),
+    "COLUMN poll_job.namespace": "Namespace whose runner runs the job.",
+    "COLUMN poll_job.source_id": (
+        "Registration to poll; NULL polls the whole namespace. Not a foreign "
+        "key, like intake_run.source_id."
+    ),
+    "COLUMN poll_job.trigger": "Who asked: api, cli or schedule.",
+    "COLUMN poll_job.requested_by": (
+        'Requester as {"display": name}; no secrets, no email.'
+    ),
+    "COLUMN poll_job.state": "pending, running, done or failed.",
+    "COLUMN poll_job.runner_id": "Instance id of the runner that claimed it.",
+    "COLUMN poll_job.outcome": (
+        "Per polled registration: source_id, status and intake run id."
+    ),
+    "COLUMN poll_job.error": (
+        "Why the job failed as a whole: code and message; NULL otherwise."
+    ),
+    "INDEX uq_poll_job_pending": (
+        "One pending job per namespace and registration (NULL included); "
+        "the enqueue's ON CONFLICT arbiter."
+    ),
+    "INDEX ix_poll_job_claim": "Oldest pending job of a namespace first.",
+    "TABLE ingest_runner": (
+        "The ingest runner of each namespace, as it last reported itself."
+    ),
+    "COLUMN ingest_runner.instance_id": (
+        "Process of the runner: host, process id and a random suffix."
+    ),
+    "COLUMN ingest_runner.version": "Application version of the runner.",
+    "COLUMN ingest_runner.poll_interval_minutes": (
+        "ADRIANO_POLL_INTERVAL_MINUTES of the runner; 0 polls on request only."
+    ),
+    "COLUMN ingest_runner.heartbeat_at": (
+        "Written every 15 s while the runner's loop is healthy; older than "
+        "60 s means stale."
+    ),
+    "COLUMN ingest_runner.stopped_at": (
+        "When the runner stopped; NULL while it runs."
+    ),
+    "COLUMN ingest_runner.state": "Activity: idle, polling or stopped.",
+    "COLUMN ingest_runner.current_job_id": "The poll job being run, if any.",
+    "COLUMN ingest_runner.next_poll_at": (
+        "When the next scheduled poll is due; NULL without a schedule."
+    ),
 }
 
 

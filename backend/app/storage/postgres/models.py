@@ -8,7 +8,8 @@ and column comments live in the migration only.
 
 Public API: :class:`SourceRegistrationRow`, :class:`RevisionRow`,
 :class:`RecordRow`, :class:`DecisionEventRow`, :class:`NotIndexedRow`,
-:class:`IntakeRunRow`, :class:`AuthSessionRow`, :class:`AuthLoginRow`.
+:class:`IntakeRunRow`, :class:`PollJobRow`, :class:`IngestRunnerRow`,
+:class:`AuthSessionRow`, :class:`AuthLoginRow`.
 """
 
 import datetime
@@ -285,6 +286,109 @@ class IntakeRunRow(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     counts: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
     errors: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
+
+
+class PollJobRow(Base):
+    """A poll request for a namespace's ingest runner."""
+
+    __tablename__ = "poll_job"
+    __table_args__ = (
+        CheckConstraint(
+            "trigger IN ('api', 'cli', 'schedule')",
+            name="ck_poll_job_trigger",
+        ),
+        CheckConstraint(
+            "state IN ('pending', 'running', 'done', 'failed')",
+            name="ck_poll_job_state",
+        ),
+        CheckConstraint(
+            "(state = 'pending') = (started_at IS NULL)",
+            name="ck_poll_job_started",
+        ),
+        CheckConstraint(
+            "(state IN ('done', 'failed')) = (finished_at IS NOT NULL)",
+            name="ck_poll_job_finished",
+        ),
+        Index(
+            "uq_poll_job_pending",
+            "namespace",
+            "source_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("state = 'pending'"),
+        ),
+        Index(
+            "ix_poll_job_claim",
+            "namespace",
+            "requested_at",
+            postgresql_where=text("state = 'pending'"),
+        ),
+        Index(
+            "ix_poll_job_namespace_requested",
+            "namespace",
+            text("requested_at DESC"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
+    )
+    namespace: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str | None] = mapped_column(Text)
+    trigger: Mapped[str] = mapped_column(Text, nullable=False)
+    requested_by: Mapped[Any] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    state: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="pending"
+    )
+    requested_at: Mapped[datetime.datetime] = _now_column()
+    started_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    finished_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    runner_id: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[Any] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    error: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
+
+
+class IngestRunnerRow(Base):
+    """The ingest runner of one namespace, as it last reported itself."""
+
+    __tablename__ = "ingest_runner"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('idle', 'polling', 'stopped')",
+            name="ck_ingest_runner_state",
+        ),
+        CheckConstraint(
+            "poll_interval_minutes >= 0",
+            name="ck_ingest_runner_poll_interval_minutes",
+        ),
+    )
+
+    namespace: Mapped[str] = mapped_column(Text, primary_key=True)
+    instance_id: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[str] = mapped_column(Text, nullable=False)
+    poll_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    started_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    heartbeat_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    stopped_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    state: Mapped[str] = mapped_column(Text, nullable=False)
+    current_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    next_poll_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
 
 class AuthSessionRow(Base):

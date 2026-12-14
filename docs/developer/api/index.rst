@@ -205,8 +205,10 @@ The storage port and its PostgreSQL implementation.
    app.storage.approval_values
    app.storage.errata_values
    app.storage.intake_values
+   app.storage.job_values
    app.storage.port
    app.storage.port_approval
+   app.storage.port_jobs
    app.storage.port_queue
    app.storage.port_records
    app.storage.port_search
@@ -222,13 +224,16 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.events
    app.storage.postgres.migrations
    app.storage.postgres.models
+   app.storage.postgres.poll_jobs
    app.storage.postgres.record_listings
    app.storage.postgres.record_sync
    app.storage.postgres.records
    app.storage.postgres.registrations
+   app.storage.postgres.runners
    app.storage.postgres.search
    app.storage.postgres.sessions
    app.storage.postgres.store
+   app.storage.postgres.store_jobs
    app.storage.postgres.visibility_sql
    app.storage.values
 
