@@ -38,6 +38,7 @@ from app.auth.access import CallerAccess
 from app.catalog_config import CatalogConfig, ConfigFileStatus
 from app.domain.visibility import Visibility
 from app.errors import (
+    CONFIG_FILE_HINT,
     ConfigUnavailableError,
     ConflictError,
     ForbiddenError,
@@ -195,8 +196,7 @@ def _loaded(config: CatalogConfig | None) -> CatalogConfig:
         raise ConfigUnavailableError(
             "the catalog file is not loaded, so polls cannot be requested",
             code="config_unavailable",
-            hint="fix the catalog file (adriano check-config) and restart "
-            "Adriano",
+            hint=CONFIG_FILE_HINT,
         )
     return config
 

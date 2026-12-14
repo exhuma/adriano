@@ -108,6 +108,29 @@ def test_wait_wakes_on_a_notify_of_its_namespace(
     assert woken == [True]
 
 
+def test_wait_goes_on_past_another_namespace(
+    held: RunnerLease, provider: PostgresStoreProvider
+) -> None:
+    """Ensure a NOTIFY of another namespace does not end the wait."""
+    woken: list[bool] = []
+    waiter = threading.Thread(target=lambda: woken.append(held.wait(AN_HOUR)))
+    waiter.start()
+
+    for namespace in ("second", "test"):
+        with provider.unit_of_work() as store:
+            store.enqueue_poll_job(
+                PollJobRequest(
+                    namespace=namespace,
+                    source_id=None,
+                    trigger=PollTrigger.API,
+                )
+            )
+    waiter.join(DEADLINE_SECONDS)
+
+    assert not waiter.is_alive()
+    assert woken == [True]
+
+
 def test_wait_without_a_notify_returns_false(held: RunnerLease) -> None:
     """Ensure a zero wait only looks and finds nothing."""
     assert held.wait(0) is False

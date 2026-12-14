@@ -34,7 +34,6 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -46,9 +45,10 @@ from app.catalog_config import (
     load_catalog_config,
     log_config_problems,
 )
+from app.clock import MonotonicClock
 from app.config import Settings, get_settings
 from app.database import get_engine
-from app.errors import RegistrationsNotSyncedError
+from app.errors import CONFIG_FILE_HINT, RegistrationsNotSyncedError
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import CatalogStoreProvider
@@ -77,7 +77,7 @@ _NOT_SYNCED = {
     ),
     SyncStatus.SKIPPED: (
         "the catalog file could not be loaded at startup",
-        "fix the catalog file (adriano check-config) and restart Adriano",
+        CONFIG_FILE_HINT,
     ),
 }
 
@@ -125,9 +125,6 @@ class CatalogRuntime:
 #: sync; the startup sync counts as the first one.
 SYNC_RETRY_SECONDS = 30.0
 
-#: Monotonic time in seconds (:func:`time.monotonic`).
-type Clock = Callable[[], float]
-
 
 class CatalogState:
     """
@@ -155,7 +152,7 @@ class CatalogState:
     __slots__ = ("_clock", "_last_attempt", "_lock", "runtime")
 
     def __init__(
-        self, runtime: CatalogRuntime, clock: Clock = time.monotonic
+        self, runtime: CatalogRuntime, clock: MonotonicClock = time.monotonic
     ) -> None:
         """
         Hold *runtime*; the sync that built it is the latest attempt.

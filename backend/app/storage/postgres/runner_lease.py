@@ -24,15 +24,15 @@ which breaks both the session lock and ``LISTEN``.
 
 Notifications that arrive while the runner is busy are kept by the
 driver until the next :meth:`RunnerLease.wait`, which returns as soon
-as one carries the lease's namespace and ignores the others.
+as one carries the lease's namespace and ignores the others. A wait is
+one bounded receive; the runner cuts its long waits into short ones
+itself, to check its stop event and the lease in between.
 
-Public API: :data:`SLICE_SECONDS`, :func:`lease_key`,
-:class:`RunnerLease`.
+Public API: :func:`lease_key`, :class:`RunnerLease`.
 """
 
 import hashlib
 import logging
-import time
 from types import TracebackType
 from typing import Self, cast
 
@@ -46,9 +46,6 @@ from app.errors import LeaseLostError
 from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
 
 logger = logging.getLogger(__name__)
-
-#: Longest single wait on the connection inside :meth:`RunnerLease.wait`.
-SLICE_SECONDS = 1.0
 
 _KEY_PREFIX = b"adriano-runner\0"
 
@@ -174,41 +171,24 @@ class RunnerLease:
         """
         Wait for a NOTIFY carrying this lease's namespace.
 
-        Waits in slices of at most :data:`SLICE_SECONDS`; notifications
-        of other namespaces are consumed and ignored. ``0`` only looks
-        at what has arrived.
+        Returns as soon as one arrives; notifications of other
+        namespaces are consumed and ignored. ``0`` only looks at what
+        has arrived.
 
         :param seconds: Longest wait.
         :returns: Whether one arrived.
         :raises LeaseLostError: If the connection is lost.
         """
-        deadline = time.monotonic() + seconds
-        while True:
-            pause = min(SLICE_SECONDS, max(0.0, deadline - time.monotonic()))
-            if self._receive(pause):
-                return True
-            if time.monotonic() >= deadline:
-                return False
-
-    def _receive(self, timeout: float) -> bool:
-        """
-        Read the notifications that arrive within *timeout*.
-
-        :param timeout: Seconds; returns early after a notification.
-        :returns: Whether one carried this lease's namespace.
-        :raises LeaseLostError: If the connection is lost.
-        """
         driver = cast(
             psycopg.Connection, self._open().connection.driver_connection
         )
+        notifies = driver.notifies(timeout=seconds)
         try:
-            payloads = [
-                notify.payload
-                for notify in driver.notifies(timeout=timeout, stop_after=1)
-            ]
+            return any(n.payload == self.namespace for n in notifies)
         except psycopg.Error as exc:
             raise self._lost(exc) from exc
-        return self.namespace in payloads
+        finally:
+            notifies.close()
 
     def check(self) -> None:
         """

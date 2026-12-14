@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from app.clock import MonotonicClock
 from app.services.runner_status import HEARTBEAT_SECONDS, STALE_AFTER_SECONDS
 from app.storage.port import CatalogStore, RunnerActivity
 
@@ -51,9 +52,6 @@ LIVENESS_PATH = Path("/tmp/adriano-runner-alive")
 
 #: Seconds after which a running job counts as hung.
 HUNG_JOB_SECONDS = 30 * 60
-
-#: Monotonic time in seconds (:func:`time.monotonic`).
-type Clock = Callable[[], float]
 
 
 class BestEffort(Protocol):
@@ -85,7 +83,7 @@ class LoopHealth:
     :param clock: Monotonic time source.
     """
 
-    def __init__(self, clock: Clock) -> None:
+    def __init__(self, clock: MonotonicClock) -> None:
         """
         Start healthy: the loop made progress now.
 

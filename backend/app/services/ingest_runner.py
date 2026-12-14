@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.catalog_config import CatalogConfig, log_config_problems
+from app.clock import MonotonicClock
 from app.services.ingest_jobs import JobContext, claim_next, run_job
 from app.services.polling import PollingService
 from app.services.registrations import IngestScope, sync_namespace
@@ -104,9 +105,6 @@ _LOST = JobError(RUNNER_LOST, "the runner stopped while running the job")
 
 #: Longest wait on the lease between two checks of the stop event.
 _SLICE_SECONDS = 1.0
-
-#: Monotonic time in seconds (:func:`time.monotonic`).
-type Clock = Callable[[], float]
 
 
 class Lease(Protocol):
@@ -173,7 +171,7 @@ class RunnerParts:
     schema_ready: Callable[[], bool]
     polling: Callable[[IngestScope], PollingService]
     best_effort: BestEffort
-    clock: Clock = field(default=time.monotonic)
+    clock: MonotonicClock = field(default=time.monotonic)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

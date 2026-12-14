@@ -18,6 +18,7 @@ Everything that is not part of a package below lives here.
 
    app
    app.catalog_config
+   app.clock
    app.config_access
    app.composition
    app.config_namespaces
