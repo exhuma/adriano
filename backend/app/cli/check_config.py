@@ -14,15 +14,16 @@ without errors (warnings allowed), 1 otherwise.
 registrations, and for each whether every environment variable its
 source reads is set (names only, never values). Push-token warnings
 and the problems of other namespaces are left out. Exit code 1 when
-``X`` is not configured, a problem it prints has error severity, or an
-enabled pollable registration of ``X`` lacks a secret.
+the catalog file did not load or ``X`` is not configured (phrased by
+:func:`app.cli.common.resolve_namespace`), a problem it prints has
+error severity, or an enabled pollable registration of ``X`` lacks a
+secret.
 
 Public API: :func:`add_parser`, :func:`check_config`.
 """
 
 import argparse
 import os
-import sys
 from collections.abc import Mapping, Sequence
 from typing import TextIO
 
@@ -35,7 +36,7 @@ from app.catalog_config import (
     PolicyConfig,
     SourceRegistration,
 )
-from app.cli.common import EXIT_OK, EXIT_PROBLEMS
+from app.cli.common import EXIT_OK, EXIT_PROBLEMS, resolve_namespace
 from app.composition import load_catalog
 from app.config import Settings
 from app.domain.approval import Policy
@@ -263,19 +264,13 @@ def _check_namespace(
     :returns: Exit code.
     """
     config = load_catalog(settings)
-    known = {ns.id: ns for ns in config.namespaces}
-    if namespace not in known:
-        listed = ", ".join(sorted(known)) or "none"
-        print(
-            f"error: namespace {namespace} is not configured "
-            f"(configured: {listed})",
-            file=sys.stderr,
-        )
+    found = resolve_namespace(config, namespace)
+    if found is None:
         return EXIT_PROBLEMS
     sources = [s for s in config.sources if s.namespace == namespace]
     problems = config.ingest_problems(namespace)
     _print_file(config, out)
-    print(f"Namespace: {namespace} ({known[namespace].title})", file=out)
+    print(f"Namespace: {namespace} ({found.title})", file=out)
     _print_registrations(sources, out, env)
     _print_problems(problems, out)
     missing = [s for s in sources if s.pollable and _missing_env(s, env)]

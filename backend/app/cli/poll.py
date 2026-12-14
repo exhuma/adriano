@@ -6,9 +6,9 @@ registrations into the database and polls every pollable registration
 of the namespace (or one). Nothing outside the namespace is synced,
 polled or cleared. Exit code 0 when every polled registration is
 ``ok``, 1 when any is ``partial``, ``failed`` or ``disabled``, 2 for
-usage errors (a namespace that is not configured, a ``--source`` that
-is not a registration of the namespace) or when the registrations
-cannot be synced.
+usage errors (a catalog file that did not load, a namespace that is
+not configured, a ``--source`` that is not a registration of the
+namespace) or when the registrations cannot be synced.
 
 Scheduling is external (cron, Kubernetes CronJob); see
 ``docs/developer/decisions/0008-external-poll-job.rst``. This module
@@ -30,6 +30,7 @@ from app.cli.common import (
     EXIT_PROBLEMS,
     EXIT_USAGE,
     print_database_error,
+    resolve_namespace,
 )
 from app.composition import (
     build_polling_service,
@@ -122,14 +123,9 @@ def poll(
     :returns: Exit code.
     """
     config = load_catalog(settings)
-    log_problems(config, namespace)
-    if config.get_namespace(namespace) is None:
-        print(
-            f"error: namespace {namespace!r} is not configured; "
-            f"`adriano check-config` lists the namespaces",
-            file=sys.stderr,
-        )
+    if resolve_namespace(config, namespace) is None:
         return EXIT_USAGE
+    log_problems(config, namespace)
     try:
         outcomes = asyncio.run(
             _run_poll(settings, config, namespace, source_id)

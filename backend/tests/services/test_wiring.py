@@ -239,7 +239,8 @@ def test_bare_command_prints_help_and_exits_2(
     assert code == 2
     help_text = capsys.readouterr().err
     assert "usage: adriano" in help_text
-    assert "{check-config,poll,seed-synthetic,migrate,serve}" in help_text
+    commands = ("check-config", "poll", "seed-synthetic", "migrate", "serve")
+    assert all(command in help_text for command in commands)
 
 
 def test_poll_command_needs_a_namespace(test_settings: Settings) -> None:
@@ -261,7 +262,24 @@ def test_poll_command_refuses_an_unknown_namespace(
     code = main(["poll", "--namespace", "nowhere"], settings=settings)
 
     assert code == 2
-    assert "namespace 'nowhere' is not configured" in capsys.readouterr().err
+    assert (
+        "error: namespace 'nowhere' is not configured "
+        "(configured: payments, platform)"
+    ) in capsys.readouterr().err
+
+
+def test_poll_command_refuses_a_catalog_that_did_not_load(
+    tmp_path: Path, test_settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ensure poll tells a missing catalog file from an unknown namespace."""
+    settings = with_config(test_settings, tmp_path / "missing.yaml")
+
+    code = main(["poll", "--namespace", "platform"], settings=settings)
+
+    assert code == 2
+    error = capsys.readouterr().err
+    assert "error: the catalog file did not load (missing): " in error
+    assert "not configured" not in error
 
 
 def test_poll_command_refuses_a_source_of_another_namespace(

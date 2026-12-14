@@ -56,9 +56,9 @@ Exit codes
    At least one registration was ``partial``, ``failed`` or
    ``disabled``.
 ``2``
-   Usage error (``--namespace`` missing or not configured, or a
-   ``--source`` that is not a registration of the namespace) or the
-   database is unreachable.
+   Usage error (``--namespace`` missing or not configured, the catalog
+   file did not load, or a ``--source`` that is not a registration of
+   the namespace) or the database is unreachable.
 
 Alert on anything but ``0``.
 The output prints one line per registration with its counts and the

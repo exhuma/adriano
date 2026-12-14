@@ -112,9 +112,17 @@ upgrade.
           secrets: ADRIANO_GITLAB_TOKEN_PLATFORM (NOT SET)
       Problems (0):
 
-   Exit codes: ``1`` when the namespace is not configured, a problem it
-   prints has error severity, or an enabled registration that can be
-   polled lacks a secret; ``0`` otherwise.
+   Exit codes: ``1`` when the catalog file did not load, the namespace
+   is not configured, a problem it prints has error severity, or an
+   enabled registration that can be polled lacks a secret; ``0``
+   otherwise.
+   The first two print one of these lines (``adriano poll`` prints the
+   same):
+
+   .. code-block:: text
+
+      error: the catalog file did not load (missing): configuration file /app/catalog.yaml not found; copy catalog.example.yaml or set ADRIANO_CONFIG_FILE
+      error: namespace 'nope' is not configured (configured: payments, platform)
 
 ``adriano poll``
 ----------------
@@ -153,9 +161,9 @@ Exit codes:
 ``1``
    At least one is ``partial``, ``failed`` or ``disabled``.
 ``2``
-   ``--namespace`` is missing or names a namespace that is not
-   configured, ``--source`` is not a registration of the namespace, or
-   the database is unreachable.
+   ``--namespace`` is missing, the catalog file did not load, the
+   namespace is not configured, ``--source`` is not a registration of
+   the namespace, or the database is unreachable.
 
 See :doc:`polling` for scheduling and what the statuses mean.
 

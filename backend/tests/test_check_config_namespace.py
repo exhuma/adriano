@@ -86,7 +86,26 @@ def test_unknown_namespace_exits_1(
 
     assert code == 1
     assert out == ""
-    assert "namespace nope is not configured (configured: alpha, beta)" in err
+    assert (
+        "error: namespace 'nope' is not configured (configured: alpha, beta)"
+        in err
+    )
+
+
+def test_catalog_that_did_not_load_exits_1(
+    tmp_path: Path, test_settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ensure a missing file is reported as such, not as a namespace."""
+    missing = str(tmp_path / "missing.yaml")
+    settings = test_settings.model_copy(update={"config_file": missing})
+
+    code, out, err = run(settings, capsys, "alpha")
+
+    assert code == 1
+    assert out == ""
+    assert "error: the catalog file did not load (missing): " in err
+    assert f"configuration file {missing} not found" in err
+    assert "not configured" not in err
 
 
 def test_missing_secret_exits_1_and_names_only_the_variable(
