@@ -192,8 +192,9 @@ Published level
    At that level a caller sees the published rows of ADRs and errata,
    their links and their approval outcomes.
    It never sees candidates, Not indexed entries, registrations,
-   source state (``freshness`` is null) or what authors did not
-   publish: the actor, comment and provenance of a decision.
+   source state and location (``freshness`` and the provenance's
+   ``source_url`` are null) or what authors did not publish: the
+   actor, comment and provenance of a decision.
    What a published ADR's frontmatter names, such as ``signed-off-by``
    or an erratum's ``reported_by``, is published content and stays.
    Deciding and comparing revisions need ``read``

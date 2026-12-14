@@ -130,7 +130,7 @@ class LinkScope:
         """
         if namespace in self.configured:
             return False
-        return self.configured <= self.visibility.full
+        return all(map(self.visibility.reads_fully, self.configured))
 
     def admits(self, link: HiddenLink) -> bool:
         """
@@ -157,7 +157,7 @@ class LinkScope:
         :param namespace: Namespace of the viewed record.
         :returns: ``True`` if the reader sees *namespace* fully.
         """
-        return namespace in self.visibility.full
+        return self.visibility.reads_fully(namespace)
 
 
 @dataclass(frozen=True, slots=True)

@@ -87,6 +87,13 @@ Everybody sees its published records; nothing else of it.
   Nobody decides at the published level; deciding needs ``read``.
 * **The policy summary** of a record at the published level names no
   reviewer, neither a user nor a role.
+* **No source location at the published level.**
+  A record's source URL can name a path on the server
+  or a repository on an internal host,
+  so the record detail leaves it out
+  when the caller sees the namespace only at the published level.
+  Its registration id, project, path and ref stay:
+  they label the record in the catalog.
 * **No diff at the published level.**
   An anonymous caller gets 401 ``not_authenticated`` with a detail
   that says to sign in to compare.

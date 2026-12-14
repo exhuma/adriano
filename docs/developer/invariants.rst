@@ -356,7 +356,8 @@ An anonymous caller sees only the published level of public namespaces
    ``test_caller_who_sees_nothing``),
    ``routers/access/public/test_detail.py``
    (``test_siblings_and_errata_are_published_rows``,
-   ``test_freshness_is_internal_at_the_published_level``),
+   ``test_freshness_is_internal_at_the_published_level``,
+   ``test_source_location_is_internal_at_the_published_level``),
    ``test_config_access.py``
    (``test_public_in_top_level_block_is_an_error``).
 

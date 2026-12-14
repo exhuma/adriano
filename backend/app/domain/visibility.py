@@ -57,6 +57,16 @@ class Visibility:
         """
         return namespace in self.full or namespace in self.published
 
+    def reads_fully(self, namespace: str) -> bool:
+        """
+        Tell whether every row of a namespace is visible.
+
+        :param namespace: Namespace id.
+        :returns: ``True`` if the namespace is visible at the full
+            level, ``False`` at the published level or not at all.
+        """
+        return namespace in self.full
+
     @classmethod
     def internal(cls, namespaces: Iterable[str]) -> Visibility:
         """

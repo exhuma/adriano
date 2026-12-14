@@ -9,7 +9,7 @@ siblings and errata without candidates, no competing candidate, a
 divergence that names no candidate row, inbound links from published
 rows of P like any visible link, placeholders for linkers in A and B
 that name neither namespace, published drafts marked as drafts, and no
-freshness. A reader of P (``admin``) is the control.
+freshness or source location. A reader of P (``admin``) is the control.
 """
 
 import uuid
@@ -25,6 +25,7 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.public.support import (
     P_HIDDEN,
     P_PUB,
+    P_SOURCE_URL,
     P,
     private_leaks,
 )
@@ -434,3 +435,23 @@ def test_reader_sees_the_freshness(anonymous: TestClient) -> None:
         "failed",
         ["poll"],
     )
+
+
+@pytest.mark.parametrize("who", ["anonymous", "nobody"])
+def test_source_location_is_internal_at_the_published_level(
+    anonymous: TestClient, who: str
+) -> None:
+    """Ensure the provenance keeps its labels, but not the source URL."""
+    provenance = _detail(_as(anonymous, who), P_PUB)["provenance"]
+
+    assert provenance["source_url"] is None
+    assert [
+        provenance[key] for key in ("source_id", "project", "path", "ref")
+    ] == ["opensrc", "platform", "doc/decisions/2024-01-01-a.md", "local"]
+
+
+def test_reader_sees_the_source_location(anonymous: TestClient) -> None:
+    """Ensure a reader of P gets the source URL (control)."""
+    provenance = _detail(_as(anonymous, "admin"), P_PUB)["provenance"]
+
+    assert provenance["source_url"] == P_SOURCE_URL

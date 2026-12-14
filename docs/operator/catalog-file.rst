@@ -337,7 +337,8 @@ It never shows to anyone without ``read``:
 - who decided a record and the comment they gave;
 - the comparison of two revisions (signed-out visitors are asked to
   sign in; signed-in users without ``read`` are refused);
-- the sync state of the sources behind a record.
+- the sync state of the sources behind a record, and where on the
+  server or on which host a record's file lives.
 
 Deciding needs ``read``.
 A public namespace that no role can read therefore has nobody who can

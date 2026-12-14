@@ -23,8 +23,12 @@ not see.
 At the published level of a public namespace (ADR 0028) the reads
 return published rows only, so the siblings and errata are published
 rows, there are no competing candidates and divergence names no
-candidate row; the decisions come redacted, the freshness is ``None``
-(source state is internal) and no diff is available.
+candidate row; the decisions come redacted, the freshness and the
+provenance's ``source_url`` are ``None`` (source state and location
+are internal) and no diff is available. Whether the caller reads the
+record's namespace fully is asked once
+(:meth:`~app.domain.visibility.Visibility.reads_fully`) and drives all
+four.
 
 Public API: :class:`DetailContext`, :class:`RecordMetadata`,
 :class:`RecordProvenance`, :class:`RecordFreshness`,
@@ -98,9 +102,6 @@ class DetailContext:
     :param namespaces: Ids of the configured namespaces; a link into
         any other is reported as ``unknown_namespace`` to a reader of
         all of them.
-    :param diff_available: Whether the caller may compare revisions in
-        the addressed namespace, by the rule of the diff route
-        (:meth:`~app.auth.access.CallerAccess.can_compare`).
     """
 
     policy: PolicyConfig
@@ -109,7 +110,6 @@ class DetailContext:
     namespaces: frozenset[str]
     reviewer: Reviewer | None = None
     config_sources: Sequence[SourceRegistration] = ()
-    diff_available: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -154,7 +154,10 @@ class RecordProvenance:
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param source_url: Link to the content at the source, if any.
+    :param source_url: Link to the content at the source, if any;
+        ``None`` when the caller sees the namespace only at the
+        published level, since it can name a server path or an internal
+        host.
     :param updated_at: When this row's content digest last changed
         (for a candidate, effectively when it was last submitted).
     """
@@ -221,8 +224,7 @@ class RecordDetail:
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
     :param diff_available: Whether the caller may compare revisions:
-        only a reader of the namespace may (ADR 0028); taken from
-        :attr:`DetailContext.diff_available`.
+        only a caller who reads the namespace fully may (ADR 0028).
     """
 
     metadata: RecordMetadata
@@ -260,14 +262,24 @@ def _metadata(record: StoredRecord) -> RecordMetadata:
     )
 
 
-def _provenance(record: StoredRecord) -> RecordProvenance:
-    """Build :class:`RecordProvenance` from a stored row."""
+def _provenance(record: StoredRecord, *, full: bool) -> RecordProvenance:
+    """
+    Build :class:`RecordProvenance` from a stored row.
+
+    The registration id, project, path and ref are catalog labels; the
+    source URL is source configuration, internal at the published level
+    (ADR 0028).
+
+    :param record: The viewed row.
+    :param full: Whether the caller reads the row's namespace fully.
+    :returns: The provenance.
+    """
     return RecordProvenance(
         source_id=record.source_id,
         project=record.project,
         path=record.path,
         ref=record.ref,
-        source_url=record.source_url,
+        source_url=record.source_url if full else None,
         updated_at=record.updated_at,
     )
 
@@ -319,6 +331,7 @@ def _record_freshness(
     record: StoredRecord,
     context: DetailContext,
     visibility: Visibility,
+    full: bool,
 ) -> RecordFreshness | None:
     """
     Describe the freshness of the record's registration.
@@ -332,9 +345,10 @@ def _record_freshness(
     :param record: The viewed row.
     :param context: The current time, threshold and configuration.
     :param visibility: What the caller may see.
+    :param full: Whether the caller reads the row's namespace fully.
     :returns: The freshness; ``None`` at the published level.
     """
-    if record.namespace not in visibility.full:
+    if not full:
         return None
     registration = store.get_registration(
         record.source_id, visibility=visibility
@@ -372,7 +386,7 @@ def get_record_detail(
         :func:`~app.services.record_lookup.require_record`).
     """
     record = require_record(store, address, visibility=visibility)
-    full = record.namespace in visibility.full
+    full = visibility.reads_fully(record.namespace)
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(
@@ -386,8 +400,8 @@ def get_record_detail(
         metadata=_metadata(record),
         issues=tuple(record.issues) + relationships.issues,
         rendered_html=record.rendered_html,
-        provenance=_provenance(record),
-        freshness=_record_freshness(store, record, context, visibility),
+        provenance=_provenance(record, full=full),
+        freshness=_record_freshness(store, record, context, visibility, full),
         outbound_links=relationships.outbound_links,
         inbound_links=relationships.inbound_links,
         errata=errata.errata,
@@ -404,5 +418,5 @@ def get_record_detail(
             policy=context.policy,
             viewer=ApprovalViewer(reviewer=context.reviewer, full=full),
         ),
-        diff_available=context.diff_available,
+        diff_available=full,
     )

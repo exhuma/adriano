@@ -29,8 +29,9 @@ revisions needs ``read``: the diff route answers 401 to an anonymous
 caller and 403 to a signed-in one who sees the namespace only at the
 published level, before looking the record up, so neither answer tells
 whether it exists (:func:`~app.auth.deps.require_comparable`); the
-detail says whether a diff is available (``diff_available``), by the
-same rule (:meth:`~app.auth.access.CallerAccess.can_compare`). Search
+detail says whether a diff is available (``diff_available``): exactly
+when the caller reads the namespace fully, which is where
+:meth:`~app.auth.access.CallerAccess.can_compare` holds. Search
 (``GET /records``) spans every
 namespace the caller can see unless filtered with the repeatable
 ``namespace`` parameter; a hidden namespace in the filter matches
@@ -180,7 +181,6 @@ def _detail(
         namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
         reviewer=None if principal is None else reviewer_from(principal),
         config_sources=runtime.config.sources if runtime else (),
-        diff_available=caller.access.can_compare(namespace),
     )
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(

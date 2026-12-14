@@ -17,8 +17,10 @@ the one access choke point. Each property serves named uses only:
   and its decisions;
 - :attr:`~CallerAccess.compare_visibility`: reading the record to diff,
   its rows and its decisions. :meth:`~CallerAccess.can_compare` asks
-  the same rule for one namespace, for the diff route's guard and the
-  detail's ``diff_available``.
+  the same rule for one namespace, for the diff route's guard. It holds
+  exactly where :attr:`~CallerAccess.visibility` reads a namespace
+  fully, so the record detail derives its ``diff_available`` from that
+  level.
 
 Read services take one of these, never a :class:`CallerAccess`, and
 never build a visibility themselves; only system callers use
@@ -154,7 +156,7 @@ class CallerAccess:
         :returns: ``True`` when :attr:`compare_visibility` shows it
             fully.
         """
-        return namespace in self.compare_visibility.full
+        return self.compare_visibility.reads_fully(namespace)
 
     @property
     def namespaces(self) -> frozenset[str]:

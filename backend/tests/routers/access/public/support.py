@@ -7,7 +7,8 @@ Namespace ``open`` (P, registration ``opensrc``) is public; ``test``
 an accepted decision, a candidate of it, a candidate-only draft, a Not
 indexed entry and a poll error. Only the published record and the
 outcome of its decision are visible at the published level, so the
-rest of P carries the canary :data:`P_HIDDEN`, and the decision's
+rest of P carries the canary :data:`P_HIDDEN`, the record's source
+location is a canary (:data:`P_SOURCE_URL`), and the decision's
 reviewer, display name, comment and provenance carry canaries of their
 own (:data:`DECISION_CANARIES`). Every canary of A and B, and the
 reviewers the approval policy lists (:data:`REVIEWERS`), must stay
@@ -27,6 +28,11 @@ from httpx import Response
 from app.auth.dev import DEV_ISSUER
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
+from app.services.ingest import (
+    IncomingDocument,
+    ingest_document,
+    prepare_document,
+)
 from app.storage.port import (
     CatalogStore,
     NotIndexedKey,
@@ -60,6 +66,9 @@ P_TITLE = "Open decision"
 P_ENTRY = NotIndexedKey(
     "opensrc", "platform", f"doc/{P_HIDDEN}-dup.md", "local"
 )
+#: Where P's published record was read from: a server path, hidden at
+#: the published level.
+P_SOURCE_URL = "/srv/OPEN-SOURCE-ROOT/doc/decisions/2024-01-01-a.md"
 
 #: Who accepted P's record and why: hidden at the published level.
 P_ACTOR_ISSUER = "https://open-actor-issuer.example.com"
@@ -83,7 +92,13 @@ REVIEWERS = (f"{DEV_ISSUER}|carol", "carol", "adr-reviewer")
 
 #: The hidden rows and decision details of P, and the reviewers of its
 #: policy: what the published level of P never shows.
-PUBLISHED_LEVEL = (P_HIDDEN, str(P_DRAFT), *DECISION_CANARIES, *REVIEWERS)
+PUBLISHED_LEVEL = (
+    P_HIDDEN,
+    str(P_DRAFT),
+    P_SOURCE_URL,
+    *DECISION_CANARIES,
+    *REVIEWERS,
+)
 
 #: Strings of A, B and the hidden rows and decision details of P that
 #: must never reach a caller who sees P at the published level only.
@@ -171,6 +186,25 @@ def _accept_published(store: CatalogStore) -> None:
     )
 
 
+def _publish(store: CatalogStore) -> None:
+    """
+    Publish P's record, read from :data:`P_SOURCE_URL`.
+
+    :param store: Store of ``opensrc``'s locked unit of work.
+    """
+    document = IncomingDocument(
+        source_id="opensrc",
+        namespace=P,
+        project="platform",
+        path="doc/decisions/2024-01-01-a.md",
+        ref="local",
+        content=adr(P_PUB, title=P_TITLE),
+        change_token="1:1",
+        source_url=P_SOURCE_URL,
+    )
+    ingest_document(store, prepare_document(document), RecordState.PUBLISHED)
+
+
 def seed_open(provider: PostgresStoreProvider) -> None:
     """
     Store P's published record, its hidden rows, entry and poll error.
@@ -178,7 +212,7 @@ def seed_open(provider: PostgresStoreProvider) -> None:
     :param provider: Store provider.
     """
     with provider.lock_registration("opensrc") as store:
-        seed(store, source_id="opensrc", content=adr(P_PUB, title=P_TITLE))
+        _publish(store)
         _accept_published(store)
         seed(
             store,

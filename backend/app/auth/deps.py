@@ -473,7 +473,7 @@ def require_comparable(
         return caller
     if caller.principal is None:
         raise _not_authenticated("sign in to compare revisions")
-    if namespace in access.visibility.namespaces:
+    if access.visibility.can_read(namespace):
         raise _permission_required(
             Permission.READ,
             detail="the 'read' permission on this namespace is required "

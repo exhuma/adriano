@@ -77,7 +77,8 @@ Hidden is not found
    see more", the same for a hidden and an unknown object.
    At the published level a record's approval block is ``redacted``:
    decision events carry null for the actor, the comment and the
-   provenance, and ``freshness`` is null.
+   provenance, and ``freshness`` and ``provenance.source_url`` are
+   null.
    The diff refuses an anonymous caller with 401 (detail: sign in to
    compare) and a signed-in caller without ``read`` with 403, before
    it looks the record up; the record's ``diff_available`` says

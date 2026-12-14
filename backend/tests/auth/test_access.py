@@ -79,6 +79,19 @@ def test_comparing_needs_read() -> None:
     ]
 
 
+def test_comparing_follows_the_full_level() -> None:
+    """Ensure a caller compares exactly where it reads fully."""
+    access = CallerAccess(
+        read=frozenset({"a"}),
+        operate=frozenset({"b"}),
+        published=frozenset({"p"}),
+    )
+
+    assert [access.can_compare(ns) for ns in ("a", "b", "p", "x")] == [
+        access.visibility.reads_fully(ns) for ns in ("a", "b", "p", "x")
+    ]
+
+
 def _namespace(namespace: str, grants: Grants) -> NamespaceConfig:
     """
     Build a configured namespace without an approval policy.
