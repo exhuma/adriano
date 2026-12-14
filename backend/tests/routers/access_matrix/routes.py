@@ -263,19 +263,6 @@ ROUTES: tuple[Route, ...] = (
         "/api/v1/sources",
         expected=Statuses("401", "403", "200", "200"),
     ),
-    _single(
-        SESSION,
-        "POST",
-        "/api/v1/sources/poll",
-        expected=Statuses("401", "403", "403", "202"),
-    ),
-    Route(
-        "POST",
-        "/api/v1/sources/{source_id}/poll",
-        SESSION,
-        tuple(f"/api/v1/sources/{source_id}/poll" for source_id in SOURCE_IDS),
-        Statuses("401", "404", "404 403 404 404", "202 202 202 404"),
-    ),
     Route(
         "POST",
         JOBS,

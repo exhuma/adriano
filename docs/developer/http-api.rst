@@ -22,8 +22,7 @@ Authentication
      with 401 or 403, see below).
    * *Session only* routes need the ``__Host-adriano-session``
      cookie, set by the sign-in flow below: the sources list, poll
-     triggers, poll jobs and runners, Not indexed, and
-     ``POST .../decisions``.
+     jobs and runners, Not indexed, and ``POST .../decisions``.
      A request without a session answers 401 before anything else.
    * *Push* routes take a push token (see below).
 

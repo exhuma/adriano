@@ -28,6 +28,7 @@ from tests.routers.approval.support import (
 )
 from tests.routers.conftest import adr, get_detail, seed
 from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -258,9 +259,9 @@ def _write(root: Path, project: str, path: str, text: str) -> None:
 
 
 def _poll(client: TestClient, router_settings: Settings) -> None:
-    """Poll ``central`` through the operator route (runs inline)."""
+    """Poll ``central`` inline and sign the client in as an admin."""
+    poll_now(router_settings, "test", "central")
     sign_in(client, roles=["admin"])
-    assert client.post("/api/v1/sources/central/poll").status_code == 202
 
 
 def test_a_poll_keeps_push_entries_it_does_not_list(

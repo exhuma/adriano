@@ -3,8 +3,9 @@ The governance loop end to end: push -> accept -> publish -> edit.
 
 A candidate is pushed and accepted; the identical file (with CRLF line
 endings and a BOM) is then written into the polled filesystem tree and
-polled through the operator route; later the file is edited and polled
-again. Covers criteria 13, 16-20; diff behaviour per the approval domain docs.
+polled on the ingest runner's code path; later the file is edited and
+polled again. Covers criteria 13, 16-20; diff behaviour per the
+approval domain docs.
 """
 
 import uuid
@@ -24,6 +25,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import get_detail, record_path
+from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("5d2a7c61-0c4e-4f43-9a61-3c1d1f1e0a01")
 #: Ref of the pushed candidates (the :func:`candidate` default).
@@ -43,10 +45,9 @@ def _admin(client: TestClient, settings: Settings) -> None:
 
 
 def _poll(client: TestClient, settings: Settings) -> None:
-    """Poll ``central`` through the operator route (runs inline)."""
+    """Poll ``central`` inline, then check its status as an admin."""
+    poll_now(settings, "test", "central")
     _admin(client, settings)
-    response = client.post("/api/v1/sources/central/poll")
-    assert response.status_code == 202
     source = next(
         s for s in client.get("/api/v1/sources").json() if s["id"] == "central"
     )

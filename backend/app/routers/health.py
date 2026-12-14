@@ -7,7 +7,7 @@ configuration state loaded at startup: ``config`` (file ``ok``,
 namespaces), ``policies`` (``problems`` when some namespace has no
 configured approval policy, else ``ok``) and ``registrations`` (sync
 ``synced``, ``skipped`` or ``failed``; a failed startup sync turns
-``synced`` when a poll or push retries it). ``auth`` reports the
+``synced`` when a push retries it). ``auth`` reports the
 configured token validators (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``; with ``unconfigured`` every protected route answers
 503).

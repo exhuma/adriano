@@ -219,7 +219,7 @@ Route classes
      needs ``read`` or ``operate`` on some namespace (403
      ``permission_required``).
      An anonymous caller gets 401 before anything else.
-     Sources and both poll triggers, Not indexed, and recording a
+     Sources, poll jobs and runners, Not indexed, and recording a
      decision.
    * *Push*: the push-token check, no session.
 
@@ -337,15 +337,18 @@ Sources
    namespace; ``config_error``, ``last_error`` and poll problems are
    returned only for namespaces the caller operates, and are ``null``
    otherwise.
-   ``POST /api/v1/sources/poll`` polls the registrations of the
-   namespaces the caller operates; ``POST /api/v1/sources/{id}/poll``
-   answers 404 when the caller can neither read nor operate its
-   namespace, and 403 when they can only read it.
-   Polls and pushes act only on the configuration of a successful
-   registration sync, which keeps each registration in the namespace
-   it was stored with; until one has succeeded they answer 503
+   The web never polls: ``POST /api/v1/ns/{namespace}/sources/jobs``
+   only queues a poll job for the namespace's ingest runner.
+   It answers 404 when the caller can neither read nor operate the
+   namespace, the same as for an unknown one, and 403 when they can
+   only read it; a job of a namespace the caller can neither read nor
+   operate answers 404 like an unknown job.
+   The runner checks the job against its own registration sync.
+   Pushes act only on the configuration of a successful registration
+   sync, which keeps each registration in the namespace it was stored
+   with; until one has succeeded they answer 503
    ``registrations_not_synced``.
-   The next poll or push retries a failed sync
+   The next push retries a failed sync, and so does the next restart
    (:class:`~app.composition.CatalogState`).
 
 Reviewing

@@ -156,8 +156,8 @@ A registration stays in its namespace
    An id that another namespace stores between a sync's read and its
    upsert is disabled the same way, so the scope a namespace is polled
    with holds exactly its stored registrations.
-   Until a sync has succeeded nothing applied this rule, so polls and
-   pushes are refused (see the next rule).
+   Until a sync has succeeded nothing applied this rule, so pushes are
+   refused and no runner polls (see the next rule).
 
    *Tests:* ``services/test_registrations_namespace.py``
    (``test_storage_never_takes_over_a_registration_of_another_namespace``,
@@ -170,23 +170,26 @@ A registration stays in its namespace
 No poll or push while the registrations are not synced
    :meth:`CatalogRuntime.intake_config
    <app.composition.CatalogRuntime.intake_config>` hands the
-   configuration to polls and pushes only after a successful sync;
-   otherwise they answer 503 ``registrations_not_synced`` and change
-   nothing.
-   The next poll or push retries a failed sync
+   configuration to pushes only after a successful sync; otherwise
+   they answer 503 ``registrations_not_synced`` and change nothing.
+   The next push retries a failed sync
    (:class:`~app.composition.CatalogState`): one retry at a time,
    callers that find one running answer 503 without waiting, and at
-   least 30 seconds pass between attempts.
+   least 30 seconds pass between attempts; the next restart retries
+   it too.
    A successful retry replaces the runtime as a whole, so no request
    sees a mix of the raw and the effective configuration.
    A skipped sync (the catalog file was not loaded) is never retried.
-   The scheduled ``adriano poll`` syncs its namespace before it polls.
+   The web never polls: a poll request only queues a job, which needs
+   no sync.
+   The ingest runner and ``adriano poll`` sync their namespace before
+   they poll, and poll with the scope that sync returned.
 
    *Tests:* ``routers/access/test_unsynced.py``
-   (``test_polls_are_refused_while_not_synced``,
-   ``test_push_is_refused_while_not_synced``,
+   (``test_push_is_refused_while_not_synced``,
+   ``test_poll_requests_need_no_sync``,
    ``test_push_is_refused_when_the_catalog_was_not_loaded``,
-   ``test_poll_goes_through_once_a_retry_syncs``,
+   ``test_push_goes_through_once_a_retry_syncs``,
    ``test_retry_waits_30_seconds_after_each_attempt``,
    ``test_successful_retry_replaces_the_runtime``,
    ``test_skipped_sync_is_never_retried``,
@@ -373,7 +376,7 @@ An anonymous caller sees only the published level of public namespaces
    (``test_public_in_top_level_block_is_an_error``).
 
 Session-only routes refuse anonymous callers first
-   The sources list and both poll triggers, Not indexed (list and
+   The sources list, poll jobs and runners, Not indexed (list and
    entry) and ``POST .../decisions`` answer an anonymous caller 401
    before anything else, whatever the namespace in the path, and a
    caller with no grant on a public namespace cannot decide there.

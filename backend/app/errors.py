@@ -193,7 +193,7 @@ class AuthUnavailableError(AdrianoError):
 
 class RegistrationsNotSyncedError(AdrianoError):
     """
-    Raised when polls and pushes cannot run safely (HTTP 503).
+    Raised when pushes cannot run safely (HTTP 503).
 
     The source registrations are not synced with the database, so the
     configuration may disagree with the stored registrations (see

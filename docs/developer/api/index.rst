@@ -168,7 +168,6 @@ storage port.
    app.services.poll_collect
    app.services.poll_jobs
    app.services.poll_plan
-   app.services.poll_trigger
    app.services.polling
    app.services.record_detail
    app.services.record_lookup

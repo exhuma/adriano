@@ -93,8 +93,10 @@ def test_reader_cannot_poll(client: TestClient, as_roles: AsRoles) -> None:
     """Ensure read permission never allows a poll (403 naming operate)."""
     as_roles("adr-reader")
 
-    every = client.post("/api/v1/sources/poll")
-    one = client.post("/api/v1/sources/central/poll")
+    every = client.post("/api/v1/ns/test/sources/jobs", json={})
+    one = client.post(
+        "/api/v1/ns/test/sources/jobs", json={"source_id": "central"}
+    )
 
     assert every.status_code == 403
     assert one.status_code == 403

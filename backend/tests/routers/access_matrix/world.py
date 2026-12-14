@@ -29,9 +29,8 @@ scans.
 
 The callers sign in once; :meth:`World.send` sends their session
 cookie and remembers every answer, so each request of the matrix is
-sent once whatever the number of tests that check it. A poll started
-by the matrix never runs: it would rewrite the rows the other cases
-read, and the matrix checks who may start one, not the poll.
+sent once whatever the number of tests that check it. A poll job the
+matrix requests is only queued: the web never polls.
 """
 
 import contextlib
@@ -43,13 +42,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import Engine, insert
 
 from app.domain.identity import AdrId
-from app.routers import sources as sources_router
 from app.storage.port import RecordState, RunnerStart
 from app.storage.postgres.models import PollJobRow
 from app.storage.postgres.store import PostgresStoreProvider
@@ -321,14 +318,6 @@ def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
             )
 
 
-def _skip_poll(*args: object) -> None:
-    """
-    Stand in for the background poll of a poll request.
-
-    :param args: The arguments of the poll.
-    """
-
-
 @contextlib.contextmanager
 def open_world(engine: Engine, directory: Path) -> Iterator[World]:
     """
@@ -346,11 +335,7 @@ def open_world(engine: Engine, directory: Path) -> Iterator[World]:
     public.write_text(public_catalog(root), encoding="utf-8")
     private = directory / "private.yaml"
     private.write_text(public_catalog(root, public=False), encoding="utf-8")
-    with (
-        client_factory(build_test_settings(), public) as make_client,
-        pytest.MonkeyPatch.context() as patch,
-    ):
-        patch.setattr(sources_router, "run_polls", _skip_poll)
+    with client_factory(build_test_settings(), public) as make_client:
         clients = {
             Catalog.PUBLIC: make_client(),
             Catalog.PRIVATE: make_client(config_file=str(private)),

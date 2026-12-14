@@ -69,21 +69,23 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    the database address, user and password
    (:doc:`configuration`).
 
-Polls and pushes answer 503 ``registrations_not_synced``
+Pushes answer 503 ``registrations_not_synced``
    *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
    was unreachable when Adriano started) or ``registrations: skipped``
    (the catalog file could not be loaded).
-   Adriano refuses polls from the web UI and the API, and CI pushes,
-   until it has stored the sources of the catalog file.
-   After ``failed``, the next poll or push tries again, at most every
-   30 seconds, and goes through once the database is reachable.
-   After ``skipped``, only a restart reads the file again.
-   The scheduled ``adriano poll`` is not affected: it stores the
-   sources itself.
+   Adriano refuses CI pushes until it has stored the sources of the
+   catalog file.
+   After ``failed``, the next push tries again, at most every 30
+   seconds, and goes through once the database is reachable; a
+   restart tries again too.
+   After ``skipped``, only a restart reads the file again; until then
+   **Poll now** answers 503 ``config_unavailable`` as well.
+   The ingest runners and ``adriano poll`` are not affected: they
+   store the sources of their namespace themselves.
 
    *Check:* ``/healthz`` answers 200 (the database is reachable).
-   For ``failed``, start a poll from the **Sources** page; when it is
-   accepted, ``/healthz`` shows ``registrations: synced``.
+   For ``failed``, restart the container, or wait for the next CI
+   push; then ``/healthz`` shows ``registrations: synced``.
    For ``skipped``, fix the file until ``adriano check-config`` loads
    it, restart the container and check that ``/healthz`` shows
    ``registrations: synced``.

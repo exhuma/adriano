@@ -11,13 +11,13 @@ Both the FastAPI lifespan (:mod:`app.main`) and the CLI
 :class:`CatalogState` is kept on ``app.state`` and holds the current
 :class:`CatalogRuntime`, which routes read through
 :func:`get_catalog_runtime`. The registration sync runs at startup;
-until it succeeds, polls and pushes are refused
+until it succeeds, pushes are refused
 (:meth:`CatalogRuntime.intake_config`). A sync that failed is retried
-by the next poll or push (:meth:`CatalogState.intake_config`); one that
-was skipped because the catalog file could not be loaded waits for a
-restart. Read routes get their storage provider through the
-:func:`get_store_provider` dependency, which tests override with a
-provider bound to the test database, exactly like
+by the next push (:meth:`CatalogState.intake_config`) and otherwise at
+the next restart; one that was skipped because the catalog file could
+not be loaded waits for a restart. Read routes get their storage
+provider through the :func:`get_store_provider` dependency, which tests
+override with a provider bound to the test database, exactly like
 :func:`app.config.get_settings`.
 
 Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
@@ -66,12 +66,12 @@ class SyncStatus(StrEnum):
     FAILED = "failed"
 
 
-#: Why polls and pushes are refused, and the way out, per sync outcome.
+#: Why pushes are refused, and the way out, per sync outcome.
 _NOT_SYNCED = {
     SyncStatus.FAILED: (
         "the database was unreachable at startup",
-        "Adriano retries the sync on the next poll or push once the "
-        "database is reachable (at most every 30 seconds)",
+        "Adriano retries the sync on the next push once the database is "
+        "reachable (at most every 30 seconds), and at the next restart",
     ),
     SyncStatus.SKIPPED: (
         "the catalog file could not be loaded at startup",
@@ -96,13 +96,13 @@ class CatalogRuntime:
 
     def intake_config(self) -> CatalogConfig:
         """
-        Return the configuration that polls and pushes may act on.
+        Return the configuration that pushes may act on.
 
         Only a successful sync makes the configuration agree with the
         stored registrations: it keeps each registration in the
         namespace it was stored with. Without it, a registration the
-        file moved to another namespace would be polled or pushed to
-        under the new namespace's grants.
+        file moved to another namespace would be pushed to under the
+        new namespace's grants.
 
         :returns: The effective configuration.
         :raises RegistrationsNotSyncedError: If the sync failed or was
@@ -113,7 +113,7 @@ class CatalogRuntime:
         cause, remedy = _NOT_SYNCED[self.sync]
         raise RegistrationsNotSyncedError(
             f"source registrations are not synced because {cause}; "
-            "polls and pushes are refused",
+            "pushes are refused",
             code="registrations_not_synced",
             hint=remedy,
         )
@@ -131,7 +131,7 @@ class CatalogState:
     """
     The current :class:`CatalogRuntime` of the process.
 
-    The next poll or push after a failed sync retries it
+    The next push after a failed sync retries it
     (:meth:`intake_config`): one retry at a time, and at least
     :data:`SYNC_RETRY_SECONDS` after the previous attempt ended. A
     request that finds a retry running does not wait for it. A skipped
@@ -168,7 +168,7 @@ class CatalogState:
 
     def intake_config(self, provider: CatalogStoreProvider) -> CatalogConfig:
         """
-        Return the configuration polls and pushes may act on.
+        Return the configuration pushes may act on.
 
         Retries a failed sync first when one is due.
 
@@ -315,7 +315,7 @@ def get_catalog_state(request: Request) -> CatalogState | None:
     """
     FastAPI dependency: the catalog state, if the lifespan ran.
 
-    Only polls and pushes need it, to retry a failed sync; everything
+    Only pushes need it, to retry a failed sync; everything
     else reads :func:`get_catalog_runtime`.
 
     :param request: Current request.

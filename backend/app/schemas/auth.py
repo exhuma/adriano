@@ -1,5 +1,5 @@
 """
-Request and response models for identity, sessions and poll triggers.
+Request and response models for identity and sessions.
 
 - :class:`MeOut` / :class:`MeNamespaceOut` -- ``GET /api/v1/me``.
 - :class:`SessionOut` -- ``GET /auth/session``.
@@ -9,8 +9,6 @@ Request and response models for identity, sessions and poll triggers.
 - :class:`DevRoleOut` / :class:`DevRoleNamespaceOut` /
   :class:`DevNamespaceReviewersOut` / :class:`DevRolesOut` -- ``GET
   /auth/dev/roles`` (mounted only when dev auth is enabled).
-- :class:`PollAcceptedOut` -- ``POST /api/v1/sources/poll`` and
-  ``POST /api/v1/sources/{id}/poll``.
 """
 
 import datetime
@@ -136,10 +134,3 @@ class DevRolesOut(BaseModel):
 
     roles: list[DevRoleOut]
     namespaces: list[DevNamespaceReviewersOut]
-
-
-class PollAcceptedOut(BaseModel):
-    """An accepted background poll."""
-
-    accepted: list[str]
-    message: str

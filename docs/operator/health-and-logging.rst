@@ -48,13 +48,14 @@ bring the database back.
    ``synced``; ``skipped`` (the catalog file could not be loaded at
    start-up); or ``failed`` (the database was unreachable at
    start-up).
-   Until it reads ``synced``, polls from the web UI and the API, and
-   CI pushes, answer 503 ``registrations_not_synced``.
-   After ``failed``, the next poll or push stores the sources once the
-   database is back (at most one try every 30 seconds), and the value
-   changes to ``synced``.
+   Until it reads ``synced``, CI pushes answer 503
+   ``registrations_not_synced``.
+   After ``failed``, the next push stores the sources once the
+   database is back (at most one try every 30 seconds), and so does
+   the next restart; the value then changes to ``synced``.
    After ``skipped``, fix the file and restart the container.
-   The scheduled ``adriano poll`` is not affected.
+   The ingest runners and ``adriano poll`` are not affected: they
+   store the sources of their namespace themselves.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -110,9 +111,9 @@ Log lines worth alerting on:
    A problem in the catalog file, logged at start-up (as an error
    when something is disabled, else as a warning).
 ``source registrations not synced``
-   The database was unreachable at start-up, or when a poll or push
-   tried again.
-   Polls and pushes are refused until a try succeeds
+   The database was unreachable at start-up, or when a push tried
+   again.
+   Pushes are refused until a try succeeds
    (``source registrations synced on retry``).
 
 The scheduled ``adriano poll`` prints its results to standard output

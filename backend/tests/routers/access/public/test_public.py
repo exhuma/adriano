@@ -75,8 +75,9 @@ SESSION_ONLY = (
     ("GET", "/api/v1/sources"),
     ("GET", "/api/v1/not-indexed"),
     ("GET", entry_path(P_ENTRY)),
-    ("POST", "/api/v1/sources/poll"),
-    ("POST", "/api/v1/sources/opensrc/poll"),
+    ("POST", f"/api/v1/ns/{P}/sources/jobs"),
+    ("GET", f"/api/v1/ns/{P}/sources/jobs/{UNKNOWN}"),
+    ("GET", "/api/v1/sources/runners"),
     ("POST", f"{record_path(P_PUB, namespace=P)}/decisions"),
 )
 
@@ -182,7 +183,13 @@ def test_session_only_routes_refuse_anonymous(
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/v1/sources", "/api/v1/not-indexed", entry_path(P_ENTRY)]
+    "path",
+    [
+        "/api/v1/sources",
+        "/api/v1/sources/runners",
+        "/api/v1/not-indexed",
+        entry_path(P_ENTRY),
+    ],
 )
 def test_session_only_reads_refuse_caller_without_grant(
     nobody: TestClient, path: str
