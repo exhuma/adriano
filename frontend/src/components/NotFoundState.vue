@@ -7,6 +7,7 @@
  * button next to it; the button renders for signed-out visitors only.
  */
 import SignInButtons from "@/components/SignInButtons.vue";
+import { capitalizeHint } from "@/utils/hints";
 
 defineProps<{
   /** The `h1` text. */
@@ -33,7 +34,7 @@ defineProps<{
     </h1>
     <p class="text-body-medium text-medium-emphasis">{{ text }}</p>
     <div v-if="hint" class="d-flex flex-wrap align-center justify-center ga-2 mt-2">
-      <p class="text-body-medium">{{ hint }}</p>
+      <p class="text-body-medium">{{ capitalizeHint(hint) }}</p>
       <SignInButtons variant="tonal" />
     </div>
     <v-btn class="mt-4" color="primary" variant="tonal" to="/">

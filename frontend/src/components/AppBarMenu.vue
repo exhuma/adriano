@@ -27,6 +27,12 @@ defineProps<{
    *  alone (a signed-out visitor), or Catalog, Sources and Not
    *  indexed. */
   nav: "none" | "catalog" | "full";
+  /** With `nav` "full": list Sources (the caller may read or operate
+   *  on some namespace). */
+  showSources?: boolean;
+  /** With `nav` "full": list Not indexed (the caller may read some
+   *  namespace). */
+  showNotIndexed?: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -61,8 +67,12 @@ const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
       <template v-if="nav !== 'none'">
         <v-list-item to="/" title="Catalog" />
         <template v-if="nav === 'full'">
-          <v-list-item to="/sources" title="Sources" />
-          <v-list-item to="/not-indexed" title="Not indexed" />
+          <v-list-item v-if="showSources" to="/sources" title="Sources" />
+          <v-list-item
+            v-if="showNotIndexed"
+            to="/not-indexed"
+            title="Not indexed"
+          />
         </template>
         <v-divider class="my-1" />
       </template>

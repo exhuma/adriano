@@ -166,7 +166,7 @@ describe("RecordView at the published level", () => {
     const wrapper = await mountRecordView();
 
     expect(wrapper.text()).toContain("Record not found");
-    expect(wrapper.text()).toContain("sign in to see more");
+    expect(wrapper.text()).toContain("Sign in to see more");
     expect(buttons(wrapper)).toContain("Sign in");
   });
 
@@ -176,7 +176,7 @@ describe("RecordView at the published level", () => {
     const wrapper = await mountRecordView();
 
     expect(wrapper.text()).toContain("Record not found");
-    expect(wrapper.text()).not.toContain("sign in to see more");
+    expect(wrapper.text()).not.toContain("Sign in to see more");
   });
 });
 

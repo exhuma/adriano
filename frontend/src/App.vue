@@ -7,7 +7,8 @@
  * Who sees what: a signed-in user gets the whole app. A signed-out
  * visitor gets the catalog (search and record pages) when `/me`
  * lists at least one public namespace, with a Sign in button where
- * the user menu is, and no link to Sources or Not indexed; routes
+ * the user menu is, and no link to Sources or Not indexed; a signed-in
+ * user sees those links only with the permission their routes need; routes
  * marked `meta.requiresSession` show a sign-in prompt instead. When
  * no namespace is public, the sign-in screen is all there is.
  *
@@ -78,6 +79,7 @@ const {
   sessionChecked,
   initAuth,
   signedIn,
+  canAnywhere,
   devDialogOpen,
   signOut,
 } = useAuth();
@@ -111,10 +113,19 @@ const navLevel = computed(() => {
   return signedIn.value ? "full" : "catalog";
 });
 
+/** Sources needs `read` or `operate` on some namespace; a signed-in
+ *  caller with only public namespaces would land on "No access". */
+const showSources = computed(
+  () => canAnywhere("read") || canAnywhere("operate"),
+);
+
+/** Not indexed needs `read` on some namespace. */
+const showNotIndexed = computed(() => canAnywhere("read"));
+
 /** Whether the config-problem chip is worth showing: it links to
- *  Sources, which a signed-out visitor cannot open. */
+ *  Sources, so it follows the same rule as that link. */
 const showConfigProblem = computed(
-  () => signedIn.value && hasConfigProblem.value,
+  () => signedIn.value && showSources.value && hasConfigProblem.value,
 );
 
 const unconfiguredText = computed(() =>
@@ -199,8 +210,12 @@ async function handleSignOut(): Promise<void> {
         <template v-if="mdAndUp && navLevel !== 'none'">
           <v-btn to="/" variant="text">Catalog</v-btn>
           <template v-if="navLevel === 'full'">
-            <v-btn to="/sources" variant="text">Sources</v-btn>
-            <v-btn to="/not-indexed" variant="text">Not indexed</v-btn>
+            <v-btn v-if="showSources" to="/sources" variant="text">
+              Sources
+            </v-btn>
+            <v-btn v-if="showNotIndexed" to="/not-indexed" variant="text">
+              Not indexed
+            </v-btn>
           </template>
         </template>
 
@@ -283,6 +298,8 @@ async function handleSignOut(): Promise<void> {
         <AppBarMenu
           v-else
           :nav="navLevel"
+          :show-sources="showSources"
+          :show-not-indexed="showNotIndexed"
           :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"

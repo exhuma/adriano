@@ -32,6 +32,8 @@ vi.mock("@/composables/useAuth", () => ({
 
 async function openMenu(props: {
   nav: "none" | "catalog" | "full";
+  showSources?: boolean;
+  showNotIndexed?: boolean;
   hasConfigProblem: boolean;
   health: { icon: string; text: string; color?: string } | null;
   userDisplay: string | null;
@@ -57,6 +59,8 @@ describe("AppBarMenu", () => {
   it("lists Catalog before Sources when nav is shown", async () => {
     await openMenu({
       nav: "full",
+      showSources: true,
+      showNotIndexed: true,
       hasConfigProblem: false,
       health: null,
       userDisplay: null,

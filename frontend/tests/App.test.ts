@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vuetify from "@/plugins/vuetify";
 import type { HealthPayload } from "@/types/health";
 import type { MeOut } from "@/types/auth";
-import { anonymousMe } from "./support/me";
+import { anonymousMe, meGranted } from "./support/me";
 
 // `App.vue` reads the breakpoint via Vuetify's `useDisplay()`, which
 // under jsdom always resolves against a real `window` size rather
@@ -63,6 +63,10 @@ vi.mock("@/composables/useAuth", () => ({
   useAuth: () => ({
     me: meRef,
     signedIn: computed(() => meRef.value?.signed_in === true),
+    canAnywhere: (permission: string) =>
+      meRef.value?.namespaces.some((ns) =>
+        (ns.permissions as string[]).includes(permission),
+      ) ?? false,
     meError: meErrorRef,
     authMode: authModeRef,
     authError: authErrorRef,
@@ -303,6 +307,49 @@ describe("App", () => {
     expect(sourcesIndex).toBeGreaterThan(catalogIndex);
     // Visible to every signed-in user, not only operators.
     expect(text.indexOf("Not indexed")).toBeGreaterThan(sourcesIndex);
+  });
+
+  describe("navigation by permission (signed in)", () => {
+    const cases = [
+      { name: "no grant", me: meGranted([], "docs"), sources: false, notIndexed: false },
+      { name: "read only", me: meGranted(["read"], "docs"), sources: true, notIndexed: true },
+      { name: "operate only", me: meGranted(["operate"], "docs"), sources: true, notIndexed: false },
+      { name: "read and operate", me: meGranted(["read", "operate"], "docs"), sources: true, notIndexed: true },
+    ];
+
+    beforeEach(() => {
+      healthPayload.value = {
+        status: "degraded",
+        database: "ok",
+        auth: "dev",
+        config: "invalid",
+      };
+    });
+
+    it.each(cases)("app bar links for $name", async (c) => {
+      meRef.value = c.me;
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Catalog");
+      expect(wrapper.text().includes("Sources")).toBe(c.sources);
+      expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
+      expect(wrapper.text().includes("Configuration issue")).toBe(c.sources);
+    });
+
+    it.each(cases)("collapsed menu links for $name", async (c) => {
+      mdAndUpRef.value = false;
+      meRef.value = c.me;
+      await mountApp(document.body);
+
+      (document.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement).click();
+      await flushPromises();
+
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Catalog");
+      expect(text.includes("Sources")).toBe(c.sources);
+      expect(text.includes("Not indexed")).toBe(c.notIndexed);
+      expect(text.includes("Configuration issue")).toBe(c.sources);
+    });
   });
 
   describe("signed-out visitor on a catalog with a public namespace", () => {

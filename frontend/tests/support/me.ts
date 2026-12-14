@@ -1,5 +1,5 @@
 /** Shared fixtures for tests that need the caller's `/me` answer. */
-import type { MeOut } from "@/types/auth";
+import type { MeOut, Permission } from "@/types/auth";
 
 type NamespaceEntry = MeOut["namespaces"][number];
 
@@ -21,13 +21,14 @@ function namespaceEntry(
 }
 
 /**
- * A caller who may read the namespaces *ids*.
+ * A signed-in caller holding *permissions* on the namespaces *ids*.
  *
+ * :param permissions: Permissions granted on each of the namespaces.
  * :param ids: Namespace ids; "platform" is titled "Platform
  *     engineering", any other "Payments".
  * :returns: The `/me` answer of that caller.
  */
-export function meWith(...ids: string[]): MeOut {
+export function meGranted(permissions: Permission[], ...ids: string[]): MeOut {
   return {
     signed_in: true,
     issuer: "adriano-dev",
@@ -36,9 +37,20 @@ export function meWith(...ids: string[]): MeOut {
     email: null,
     roles: [],
     namespaces: ids.map((id) =>
-      namespaceEntry(id, { public: false, permissions: ["read"] }),
+      namespaceEntry(id, { public: false, permissions }),
     ),
   };
+}
+
+/**
+ * A caller who may read the namespaces *ids*.
+ *
+ * :param ids: Namespace ids; "platform" is titled "Platform
+ *     engineering", any other "Payments".
+ * :returns: The `/me` answer of that caller.
+ */
+export function meWith(...ids: string[]): MeOut {
+  return meGranted(["read"], ...ids);
 }
 
 /**
