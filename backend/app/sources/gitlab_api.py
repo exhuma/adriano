@@ -1,5 +1,5 @@
 """
-GitLab REST API v4 transport: client setup, retries, pagination, errors.
+GitLab REST API v4 transport and the response types the adapter reads.
 
 Used only by :mod:`app.sources.gitlab`. :func:`open_client` builds the
 ``httpx.AsyncClient`` (the shared outbound TLS context of
@@ -36,7 +36,8 @@ Public API: :data:`MAX_CONCURRENT_REQUESTS`, :data:`MAX_ATTEMPTS`,
 :data:`BACKOFF_BASE`, :data:`BACKOFF_CAP`, :data:`RETRY_AFTER_CAP`,
 :data:`PER_PAGE`, :data:`MAX_PAGES`, :data:`TIMEOUT`, :data:`Sleep`,
 :func:`api_root`, :func:`open_client`, :func:`parse_model`,
-:class:`GitLabApi`.
+:class:`GitLabApi`, :func:`quoted`, :class:`Project`, :class:`Commit`,
+:class:`Branch`, :class:`TreeEntry`, :class:`ChangeToken`.
 """
 
 import asyncio
@@ -45,6 +46,8 @@ import email.utils
 import logging
 import ssl
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -369,3 +372,81 @@ class GitLabApi:
                 "configured base_url; refusing to follow it"
             )
         return target
+
+
+class Project(BaseModel):
+    """The project fields the adapter reads."""
+
+    id: int
+    path_with_namespace: str
+    default_branch: str | None = None
+    web_url: str | None = None
+    archived: bool = False
+
+
+class Commit(BaseModel):
+    """A commit reference."""
+
+    id: str
+
+
+class Branch(BaseModel):
+    """The branch fields the adapter reads."""
+
+    commit: Commit
+
+
+class TreeEntry(BaseModel):
+    """One repository tree entry."""
+
+    id: str
+    path: str
+    type: str
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeToken:
+    """
+    Parsed change token (see the module documentation).
+
+    :param blob_id: Git blob id of the file.
+    :param head: Branch head the listing was made at.
+    :param count: ADR files in that listing.
+    :param path_tag: Tag of the configured ADR path.
+    """
+
+    blob_id: str
+    head: str
+    count: int
+    path_tag: str
+
+    def render(self) -> str:
+        """
+        Format the token.
+
+        :returns: ``<blob_id>:<head>:<count>:<path_tag>``.
+        """
+        return f"{self.blob_id}:{self.head}:{self.count}:{self.path_tag}"
+
+    @classmethod
+    def parse(cls, raw: str | None) -> ChangeToken | None:
+        """
+        Parse a stored token.
+
+        :param raw: Stored token.
+        :returns: The token, or ``None`` if it is not one of ours.
+        """
+        parts = (raw or "").split(":")
+        if len(parts) != 4 or not parts[2].isdigit() or not parts[0]:
+            return None
+        return cls(parts[0], parts[1], int(parts[2]), parts[3])
+
+
+def quoted(value: str) -> str:
+    """
+    URL-encode a path segment, including ``/``.
+
+    :param value: Raw value (project path, branch name).
+    :returns: The encoded segment.
+    """
+    return quote(value, safe="")
