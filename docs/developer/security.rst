@@ -471,6 +471,11 @@ Secrets
   ``push_tokens_env``), never values.
   Values are resolved once at startup by :mod:`app.composition` and held
   as ``pydantic.SecretStr``.
+* The web process loads the catalog without adapter openers
+  (:func:`app.composition.start_catalog`): it never opens a source and
+  never reads a source token.
+  Only the ingest runners and ``adriano poll`` do, each for its own
+  namespace.
 * Secrets never appear in log lines, error messages, stored
   ``config`` JSON or ``intake_run`` rows;
   secret-looking keys in ``config`` are redacted defensively.

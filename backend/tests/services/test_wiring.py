@@ -79,6 +79,35 @@ def test_startup_syncs_registrations_and_reports_health(
     assert rows["other"].enabled is False
 
 
+def test_web_has_no_openers(
+    test_settings: Settings, engine: Engine, provider: PostgresStoreProvider
+) -> None:
+    """Ensure the web starts with a GitLab source but opens no source."""
+    with engine.begin() as connection:
+        # The seeded registrations belong to another namespace.
+        connection.execute(text("DELETE FROM source_registration"))
+    app = create_app()
+    settings = with_config(test_settings, EXAMPLE)
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    with TestClient(app) as client:
+        response = client.get("/healthz")
+        config = app.state.catalog.runtime.config
+
+    assert response.status_code == 200
+    gitlab = next(s for s in config.sources if s.id == "gitlab-platform")
+    assert (gitlab.enabled, gitlab.pollable) == (True, True)
+    assert {s.binding.open_adapter for s in config.sources if s.binding} == {
+        None
+    }
+    with provider.unit_of_work() as store:
+        stored = store.get_registration(
+            "gitlab-platform", visibility=EXAMPLE_NAMESPACES
+        )
+    assert stored is not None
+    assert stored.enabled is True
+
+
 def test_startup_survives_a_broken_configuration(
     tmp_path: Path, test_settings: Settings
 ) -> None:

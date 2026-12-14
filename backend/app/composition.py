@@ -6,7 +6,9 @@ PostgreSQL store, the default source type registry) and the only place
 that hands the process environment to the configuration loader, which
 resolves secrets referenced by env var **name** in ``catalog.yaml``.
 Both the FastAPI lifespan (:mod:`app.main`) and the CLI
-(:mod:`app.cli`) build their object graph here.
+(:mod:`app.cli`) build their object graph here. The web loads the
+catalog without adapter openers (:func:`start_catalog`), so of the
+secrets in ``catalog.yaml`` it reads only the push tokens.
 
 :class:`CatalogState` is kept on ``app.state`` and holds the current
 :class:`CatalogRuntime`, which routes read through
@@ -303,10 +305,14 @@ def start_catalog(settings: Settings) -> CatalogState:
     """
     Load the configuration and sync registrations; never fails startup.
 
+    The web never polls, so it loads the catalog without adapter
+    openers: it opens no source and never reads a source secret. Its
+    registrations stay pollable, so poll requests are checked as usual.
+
     :param settings: Application settings.
     :returns: The state holding the startup runtime.
     """
-    config = load_catalog(settings)
+    config = load_catalog(settings, openers=False)
     log_problems(config)
     return CatalogState(_sync(build_store_provider(settings), config))
 
