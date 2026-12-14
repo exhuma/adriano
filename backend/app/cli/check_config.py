@@ -14,8 +14,8 @@ without errors (warnings allowed), 1 otherwise.
 registrations, and for each whether every environment variable its
 source reads is set (names only, never values). Push-token warnings
 and the problems of other namespaces are left out. Exit code 1 when
-``X`` is not configured, the file has errors, or an enabled pollable
-registration of ``X`` lacks a secret.
+``X`` is not configured, a problem it prints has error severity, or an
+enabled pollable registration of ``X`` lacks a secret.
 
 Public API: :func:`add_parser`, :func:`check_config`.
 """
@@ -40,6 +40,7 @@ from app.cli.common import EXIT_OK, EXIT_PROBLEMS
 from app.composition import load_catalog
 from app.config import Settings
 from app.domain.approval import Policy
+from app.domain.issues import Severity
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -295,8 +296,9 @@ def _check_namespace(
             f"  {problem.severity}: {problem.location}: {problem.message}",
             file=out,
         )
+    failed = any(p.severity is Severity.ERROR for p in problems)
     missing = [s for s in sources if s.pollable and _missing_env(s, env)]
-    return EXIT_PROBLEMS if config.has_errors or missing else EXIT_OK
+    return EXIT_PROBLEMS if failed or missing else EXIT_OK
 
 
 def check_config(

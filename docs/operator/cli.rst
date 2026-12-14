@@ -108,9 +108,9 @@ upgrade.
           secrets: ADRIANO_GITLAB_TOKEN_PLATFORM (NOT SET)
       Problems (0):
 
-   Exit codes: ``1`` when the namespace is not configured, the file has
-   errors, or an enabled registration that can be polled lacks a
-   secret; ``0`` otherwise.
+   Exit codes: ``1`` when the namespace is not configured, a problem it
+   prints has error severity, or an enabled registration that can be
+   polled lacks a secret; ``0`` otherwise.
 
 ``adriano poll``
 ----------------

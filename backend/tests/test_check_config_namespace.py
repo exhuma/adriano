@@ -111,3 +111,28 @@ def test_every_secret_set_exits_0_without_values_or_push_warnings(
     assert "gl-beta" not in out
     assert "TOKEN_BETA" not in out
     assert "Problems (0):" in out
+
+
+def test_error_in_another_namespace_does_not_fail_this_one(
+    tmp_path: Path,
+    test_settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure only the printed problems decide the exit code."""
+    monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
+    path = tmp_path / "catalog.yaml"
+    path.write_text(
+        CATALOG.replace("scope: {groups: [two]}", "scope: {}"),
+        encoding="utf-8",
+    )
+    settings = test_settings.model_copy(update={"config_file": str(path)})
+
+    code, out, _ = run(settings, capsys, "alpha")
+    other_code, other_out, _ = run(settings, capsys, "beta")
+
+    assert code == 0
+    assert "Problems (0):" in out
+    assert "gl-beta" not in out
+    assert other_code == 1
+    assert "error: sources[1] (gl-beta): disabled" in other_out
