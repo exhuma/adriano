@@ -100,6 +100,17 @@ one namespace at a time:
    task poll -- --namespace platform
    task poll -- --namespace payments
 
+"Poll now" in the dev UI queues a job that only a runner works off.
+Start one per namespace, each in its own terminal:
+
+.. code-block:: sh
+
+   task runner -- --namespace platform
+   task runner -- --namespace payments
+
+``task poll`` stays the one-shot way to index the samples; ``task dev``
+starts no runner.
+
 Open http://localhost:5173.
 The backend answers on http://localhost:8100; with it running,
 ``curl -fsS localhost:8100/healthz`` reports the state of each

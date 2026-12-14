@@ -147,6 +147,18 @@ tasks:
         {{.RESOLVE_CONFIG}}
         uv run --project backend adriano poll {{.CLI_ARGS}}
 
+  runner:
+    desc: >-
+      Run one namespace's ingest runner against the dev database:
+      `task runner -- --namespace ID`. It polls on a schedule and
+      serves "Poll now" of the dev UI; start one per namespace in its
+      own terminal. Reads ADRIANO_CONFIG_FILE (default ./catalog.yaml
+      in the repository root).
+    cmds:
+      - |
+        {{.RESOLVE_CONFIG}}
+        uv run --project backend adriano runner {{.CLI_ARGS}}
+
   check-config:
     desc: >-
       Validate the catalog configuration (ADRIANO_CONFIG_FILE, default
