@@ -24,6 +24,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -38,6 +39,7 @@ from app.composition import log_problems
 from app.config import Settings
 from app.errors import LeaseLostError
 from app.runner_composition import build_runner, load_runner_catalog, open_lease
+from app.services.runner_heartbeat import LIVENESS_PATH
 
 #: Signals that stop the runner after its current job.
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
@@ -76,12 +78,16 @@ def _stopping_on_signals(stop: threading.Event) -> Iterator[None]:
             signal.signal(number, handler)
 
 
-def runner(settings: Settings, namespace: str) -> int:
+def runner(
+    settings: Settings, namespace: str, liveness_path: Path = LIVENESS_PATH
+) -> int:
     """
     Run ``runner``.
 
     :param settings: Application settings.
     :param namespace: The namespace to run.
+    :param liveness_path: The file the heartbeat touches, which the
+        liveness probe checks.
     :returns: Exit code.
     """
     config = load_runner_catalog(settings, namespace)
@@ -94,7 +100,10 @@ def runner(settings: Settings, namespace: str) -> int:
             _stopping_on_signals(stop),
             open_lease(settings, namespace) as lease,
         ):
-            build_runner(settings, config, namespace, lease).run(stop)
+            ingest = build_runner(
+                settings, config, namespace, lease, liveness_path
+            )
+            ingest.run(stop)
     except LeaseLostError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_PROBLEMS

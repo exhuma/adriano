@@ -28,7 +28,7 @@ from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig, log_config_problems
+from app.catalog_config import CatalogConfig
 from app.cli.common import (
     EXIT_OK,
     EXIT_PROBLEMS,
@@ -39,10 +39,14 @@ from app.cli.common import (
 from app.composition import build_store_provider, log_problems
 from app.config import Settings
 from app.errors import ConflictError, NotFoundError
-from app.runner_composition import job_context, load_runner_catalog, open_lease
+from app.runner_composition import (
+    job_context,
+    load_runner_catalog,
+    new_instance_id,
+    open_lease,
+)
 from app.services.ingest_jobs import JobResult, poll_once
 from app.services.polling import PollOutcome
-from app.services.registrations import sync_namespace
 from app.storage.port import PollStatus
 
 
@@ -117,9 +121,8 @@ def _run(
     :raises ConflictError: If the registration cannot be polled.
     """
     provider = build_store_provider(settings)
-    scope = sync_namespace(provider, config, namespace)
-    log_config_problems(scope.problems)
-    return poll_once(job_context(provider, scope), source_id)
+    context = job_context(provider, config, namespace, new_instance_id())
+    return poll_once(context, source_id)
 
 
 def _report(result: JobResult, source_id: str | None, out: TextIO) -> int:

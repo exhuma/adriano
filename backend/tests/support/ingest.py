@@ -8,9 +8,12 @@ runner. Tests that need fresh content run one job here, the way
 
 from app.composition import build_store_provider
 from app.config import Settings
-from app.runner_composition import job_context, load_runner_catalog
+from app.runner_composition import (
+    job_context,
+    load_runner_catalog,
+    new_instance_id,
+)
 from app.services.ingest_jobs import JobResult, poll_once
-from app.services.registrations import sync_namespace
 
 
 def poll_now(
@@ -27,5 +30,5 @@ def poll_now(
     """
     provider = build_store_provider(settings)
     config = load_runner_catalog(settings, namespace)
-    scope = sync_namespace(provider, config, namespace)
-    return poll_once(job_context(provider, scope), source_id)
+    context = job_context(provider, config, namespace, new_instance_id())
+    return poll_once(context, source_id)

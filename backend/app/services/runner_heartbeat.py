@@ -151,12 +151,13 @@ class HeartbeatTarget:
 
     :param namespace: The runner's namespace (its row).
     :param instance_id: The runner's process.
-    :param liveness_path: The file to touch.
+    :param liveness_path: The file to touch (:data:`LIVENESS_PATH` in
+        production).
     """
 
     namespace: str
     instance_id: str
-    liveness_path: Path = LIVENESS_PATH
+    liveness_path: Path
 
 
 class RunnerHeartbeat:

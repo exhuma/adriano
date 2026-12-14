@@ -176,6 +176,7 @@ storage port.
    app.services.record_siblings
    app.services.registrations
    app.services.runner_heartbeat
+   app.services.runner_schedule
    app.services.runner_status
    app.services.search
    app.services.session_values

@@ -17,9 +17,8 @@ as a standby until the lease is free.
    liveness file at least every
    :data:`~app.services.runner_status.HEARTBEAT_SECONDS`, but writes
    no runner row);
-3. syncs the namespace's registrations
-   (:func:`~app.services.registrations.sync_namespace`) and logs what
-   the sync found;
+3. syncs the namespace's registrations, logs what the sync found and
+   builds the context of its jobs (:attr:`RunnerParts.context`);
 4. fails the namespace's ``running`` jobs with :data:`RUNNER_LOST` (a
    previous runner died while running them) and records itself in the
    runner row;
@@ -30,18 +29,15 @@ as a standby until the lease is free.
 7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`).
 
 Each :meth:`IngestRunner.step` enqueues a ``schedule`` job when one is
-due, prunes old jobs (at most every :data:`PRUNE_EVERY_SECONDS`, keeping
-:data:`RETENTION`), then claims the oldest pending job (``FOR UPDATE
-SKIP LOCKED``) and runs it (:mod:`app.services.ingest_jobs`). Without
-a job it waits for a NOTIFY carrying its namespace, at most the given
-time, in one-second slices between which it checks the stop event and
-the lease.
-
-**Schedule.** The next scheduled poll is due the poll interval after
-the last whole-namespace job finished (by the database clock for the
-runner row's ``next_poll_at``; the runner itself counts the interval on
-its monotonic clock from that finish). An interval of ``0`` means on
-request only (plus the startup job).
+due, prunes old jobs (keeping :data:`RETENTION`) when that is due, then
+claims the oldest pending job (``FOR UPDATE SKIP LOCKED``) and runs it
+(:mod:`app.services.ingest_jobs`). Without a job it waits for a NOTIFY
+carrying its namespace, at most the given time, in one-second slices
+between which it checks the stop event and the lease. When the
+scheduled poll and the prune are due, and when the next poll is due by
+the database clock, is paced by
+:class:`~app.services.runner_schedule.RunnerSchedule`; the startup job
+comes on top of the schedule.
 
 :meth:`IngestRunner.run` starts, steps until the stop event is set
 (the CLI sets it on SIGTERM), lets the current job finish, then
@@ -50,9 +46,9 @@ releases the lease. A lost lease connection raises
 :class:`~app.errors.LeaseLostError`.
 
 Public API: :data:`FALLBACK_SECONDS`, :data:`SCHEMA_RETRY_SECONDS`,
-:data:`STANDBY_RETRY_SECONDS`, :data:`PRUNE_EVERY_SECONDS`,
-:data:`RETENTION`, :data:`RUNNER_LOST`, :class:`Lease`,
-:class:`RunnerParts`, :class:`RunnerOptions`, :class:`IngestRunner`.
+:data:`STANDBY_RETRY_SECONDS`, :data:`RETENTION`, :data:`RUNNER_LOST`,
+:class:`Lease`, :data:`ContextFactory`, :class:`RunnerParts`,
+:class:`RunnerOptions`, :class:`IngestRunner`.
 """
 
 import datetime
@@ -64,18 +60,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from app.catalog_config import CatalogConfig, log_config_problems
 from app.clock import MonotonicClock
 from app.services.ingest_jobs import JobContext, claim_next, run_job
-from app.services.polling import PollingService
-from app.services.registrations import IngestScope, sync_namespace
 from app.services.runner_heartbeat import (
-    LIVENESS_PATH,
     BestEffort,
     HeartbeatTarget,
     LoopHealth,
     RunnerHeartbeat,
 )
+from app.services.runner_schedule import RunnerSchedule
 from app.services.runner_status import HEARTBEAT_SECONDS
 from app.storage.port import (
     CatalogStoreProvider,
@@ -94,8 +87,6 @@ FALLBACK_SECONDS = 30.0
 SCHEMA_RETRY_SECONDS = 5.0
 #: Seconds between two attempts of a standby to take the lease.
 STANDBY_RETRY_SECONDS = 30.0
-#: Seconds between two prunes of old jobs.
-PRUNE_EVERY_SECONDS = 3600.0
 #: How long finished jobs are kept.
 RETENTION = datetime.timedelta(days=7)
 #: Error code of jobs whose runner was lost while running them.
@@ -149,16 +140,22 @@ class Lease(Protocol):
         ...
 
 
+#: Syncs a namespace and builds the context of its jobs, given the
+#: namespace and the runner's instance id
+#: (:func:`app.runner_composition.job_context`).
+type ContextFactory = Callable[[str, str], JobContext]
+
+
 @dataclass(frozen=True, slots=True)
 class RunnerParts:
     """
     The collaborators of a runner.
 
     :param provider: Storage provider.
-    :param config: The runner's configuration (with adapter openers).
     :param lease: The namespace's lease, open.
     :param schema_ready: Whether the database schema is at head.
-    :param polling: Builds the namespace's polling service.
+    :param context: Syncs the namespace and builds the context of its
+        jobs, once the runner leads.
     :param best_effort: Runs the writes that may be skipped when the
         database cannot be used: the heartbeat and the record of the
         stop.
@@ -166,10 +163,9 @@ class RunnerParts:
     """
 
     provider: CatalogStoreProvider
-    config: CatalogConfig
     lease: Lease
     schema_ready: Callable[[], bool]
-    polling: Callable[[IngestScope], PollingService]
+    context: ContextFactory
     best_effort: BestEffort
     clock: MonotonicClock = field(default=time.monotonic)
 
@@ -194,10 +190,10 @@ class RunnerOptions:
     instance_id: str
     version: str
     poll_interval_minutes: int
+    liveness_path: Path
     fallback_seconds: float = FALLBACK_SECONDS
     schema_retry_seconds: float = SCHEMA_RETRY_SECONDS
     standby_retry_seconds: float = STANDBY_RETRY_SECONDS
-    liveness_path: Path = LIVENESS_PATH
 
 
 class IngestRunner:
@@ -226,9 +222,10 @@ class IngestRunner:
                 options.namespace, options.instance_id, options.liveness_path
             ),
         )
+        self._schedule = RunnerSchedule(
+            parts.clock, options.poll_interval_minutes
+        )
         self._context: JobContext | None = None
-        self._next_poll: float | None = None
-        self._next_prune = 0.0
 
     def start(self) -> bool:
         """
@@ -250,11 +247,12 @@ class IngestRunner:
             "standby: another runner holds the lease of this namespace",
         ):
             return False
-        self._context = self._job_context()
+        self._context = self._parts.context(
+            options.namespace, options.instance_id
+        )
         self._recover()
         self._parts.lease.listen()
         self._enqueue_schedule()
-        self._next_prune = self._parts.clock()
         self._health.progress()
         self._heartbeat.start()
         logger.info(
@@ -275,7 +273,8 @@ class IngestRunner:
         """
         context = self._started()
         self._parts.lease.check()
-        self._schedule_if_due()
+        if self._schedule.poll_due():
+            self._enqueue_schedule()
         self._prune_if_due()
         job = claim_next(context)
         if job is None:
@@ -390,26 +389,6 @@ class IngestRunner:
             if remaining > 0:
                 self._keep_alive()
 
-    def _job_context(self) -> JobContext:
-        """
-        Sync the namespace and build the context of its jobs.
-
-        The problems the sync found are logged like the configuration's.
-
-        :returns: The context.
-        """
-        parts = self._parts
-        scope = sync_namespace(
-            parts.provider, parts.config, self._options.namespace
-        )
-        log_config_problems(scope.problems)
-        return JobContext(
-            parts.provider,
-            scope,
-            parts.polling(scope),
-            self._options.instance_id,
-        )
-
     def _recover(self) -> None:
         """Fail the jobs a lost runner left running; record this one."""
         options = self._options
@@ -436,38 +415,24 @@ class IngestRunner:
         with self._parts.provider.unit_of_work() as store:
             store.enqueue_poll_job(request)
 
-    def _schedule_if_due(self) -> None:
-        """Enqueue a scheduled poll when the interval has passed."""
-        due = self._next_poll
-        if due is None or self._parts.clock() < due:
-            return
-        self._enqueue_schedule()
-        self._next_poll = None
-
     def _reschedule(self, finished: PollJob) -> None:
         """
         Count the interval from a finished whole-namespace job.
 
         :param finished: The job, ``done`` or ``failed``.
         """
-        minutes = self._options.poll_interval_minutes
-        due_at = None
-        if minutes > 0 and finished.finished_at is not None:
-            self._next_poll = self._parts.clock() + minutes * 60
-            due_at = finished.finished_at + datetime.timedelta(minutes=minutes)
+        due_at = self._schedule.namespace_polled(finished.finished_at)
         with self._parts.provider.unit_of_work() as store:
             store.set_next_poll(
                 self._options.namespace, self._options.instance_id, due_at
             )
 
     def _prune_if_due(self) -> None:
-        """Delete old finished jobs, at most once per prune interval."""
-        now = self._parts.clock()
-        if now < self._next_prune:
+        """Delete old finished jobs when a prune is due."""
+        if not self._schedule.prune_due():
             return
         with self._parts.provider.unit_of_work() as store:
             pruned = store.prune_poll_jobs(self._options.namespace, RETENTION)
-        self._next_prune = now + PRUNE_EVERY_SECONDS
         if pruned:
             logger.info("pruned %d old poll job(s)", pruned)
 

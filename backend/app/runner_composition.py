@@ -11,16 +11,15 @@ path (:mod:`app.services.ingest_jobs`). Kept apart from
 Both load the catalog (:func:`load_runner_catalog`) with the adapter
 openers of their namespace's registrations only, and without push
 tokens: they open the sources of their namespace, with that namespace's
-secrets, and never take a push. Both build the namespace's
-:class:`~app.services.polling.PollingService` through
-:func:`polling_service`.
+secrets, and never take a push. Both sync the namespace and build the
+context of its jobs with :func:`job_context`.
 
 The writes a runner may skip (:class:`BestEffortWrites`) catch the
 database errors here, so the services never see the database library.
 
-Public API: :data:`LIVENESS_PATH`, :func:`load_runner_catalog`,
-:func:`new_instance_id`, :func:`polling_service`, :func:`open_lease`,
-:func:`job_context`, :class:`BestEffortWrites`, :func:`build_runner`.
+Public API: :func:`load_runner_catalog`, :func:`new_instance_id`,
+:func:`open_lease`, :func:`job_context`, :class:`BestEffortWrites`,
+:func:`build_runner`.
 """
 
 import functools
@@ -30,10 +29,15 @@ import secrets
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig, SourceRegistration
+from app.catalog_config import (
+    CatalogConfig,
+    SourceRegistration,
+    log_config_problems,
+)
 from app.composition import build_store_provider, load_catalog
 from app.config import Settings
 from app.services.ingest_jobs import JobContext
@@ -44,8 +48,7 @@ from app.services.ingest_runner import (
     RunnerParts,
 )
 from app.services.polling import PollingService
-from app.services.registrations import IngestScope
-from app.services.runner_heartbeat import LIVENESS_PATH
+from app.services.registrations import sync_namespace
 from app.storage.port import CatalogStore, CatalogStoreProvider
 from app.storage.postgres.migrations import schema_at_head
 from app.storage.postgres.runner_lease import RunnerLease
@@ -102,20 +105,6 @@ def new_instance_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{secrets.token_hex(3)}"
 
 
-def polling_service(
-    provider: CatalogStoreProvider, scope: IngestScope
-) -> PollingService:
-    """
-    Build the polling service of one namespace.
-
-    :param provider: Storage provider.
-    :param scope: The namespace's registrations as synced
-        (:func:`~app.services.registrations.sync_namespace`).
-    :returns: The service.
-    """
-    return PollingService(provider, scope)
-
-
 def open_lease(settings: Settings, namespace: str) -> RunnerLease:
     """
     Prepare a namespace's runner lease (enter it to connect).
@@ -128,17 +117,30 @@ def open_lease(settings: Settings, namespace: str) -> RunnerLease:
 
 
 def job_context(
-    provider: CatalogStoreProvider, scope: IngestScope
+    provider: CatalogStoreProvider,
+    config: CatalogConfig,
+    namespace: str,
+    instance_id: str,
 ) -> JobContext:
     """
-    Build the context to run one namespace's jobs in this process.
+    Sync a namespace and build the context to run its jobs.
+
+    The problems the sync found (a registration frozen because it moved,
+    or because another namespace holds its id) are logged like the
+    configuration's.
 
     :param provider: Storage provider.
-    :param scope: The namespace's registrations as synced.
-    :returns: The context, with a fresh instance id.
+    :param config: The configuration from :func:`load_runner_catalog`.
+    :param namespace: A configured namespace.
+    :param instance_id: The process that claims the jobs
+        (:func:`new_instance_id`).
+    :returns: The context.
+    :raises ValueError: If *namespace* is not configured.
     """
+    scope = sync_namespace(provider, config, namespace)
+    log_config_problems(scope.problems)
     return JobContext(
-        provider, scope, polling_service(provider, scope), new_instance_id()
+        provider, scope, PollingService(provider, scope), instance_id
     )
 
 
@@ -175,7 +177,11 @@ class BestEffortWrites:
 
 
 def build_runner(
-    settings: Settings, config: CatalogConfig, namespace: str, lease: Lease
+    settings: Settings,
+    config: CatalogConfig,
+    namespace: str,
+    lease: Lease,
+    liveness_path: Path,
 ) -> IngestRunner:
     """
     Build the ingest runner of a namespace.
@@ -185,17 +191,17 @@ def build_runner(
     :param config: The configuration from :func:`load_runner_catalog`.
     :param namespace: A configured namespace.
     :param lease: The namespace's lease, entered.
+    :param liveness_path: The file the runner's heartbeat touches.
     :returns: The runner, not started.
     """
     provider = build_store_provider(settings)
     parts = RunnerParts(
         provider=provider,
-        config=config,
         lease=lease,
         schema_ready=functools.partial(
             schema_at_head, str(settings.database_url)
         ),
-        polling=functools.partial(polling_service, provider),
+        context=functools.partial(job_context, provider, config),
         best_effort=BestEffortWrites(provider),
     )
     options = RunnerOptions(
@@ -203,6 +209,6 @@ def build_runner(
         instance_id=new_instance_id(),
         version=settings.version,
         poll_interval_minutes=settings.poll_interval_minutes,
-        liveness_path=LIVENESS_PATH,
+        liveness_path=liveness_path,
     )
     return IngestRunner(parts, options)

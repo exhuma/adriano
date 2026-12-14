@@ -6,6 +6,7 @@ fake sources, ``clock`` is a fake monotonic clock and ``build`` builds
 runners of namespace ``test`` and closes them after the test.
 """
 
+import functools
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import fields
@@ -15,13 +16,12 @@ from typing import Any
 import pytest
 
 from app.catalog_config import CatalogConfig
-from app.runner_composition import BestEffortWrites
+from app.runner_composition import BestEffortWrites, job_context
 from app.services.ingest_runner import (
     IngestRunner,
     RunnerOptions,
     RunnerParts,
 )
-from app.services.polling import PollingService
 from app.sources.registry import default_registry
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
@@ -91,10 +91,9 @@ def build(
             )
             parts: dict[str, Any] = {
                 "provider": provider,
-                "config": config,
                 "lease": lease,
                 "schema_ready": lambda: True,
-                "polling": lambda scope: PollingService(provider, scope),
+                "context": functools.partial(job_context, provider, config),
                 "best_effort": BestEffortWrites(provider),
                 "clock": clock,
             }

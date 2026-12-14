@@ -21,6 +21,7 @@ import pytest
 from sqlalchemy import Engine
 
 from app.cli import main
+from app.cli import runner as runner_cli
 from app.config import Settings
 from app.storage.port import PollJobState, PollTrigger, RunnerActivity
 from app.storage.postgres.runner_lease import RunnerLease
@@ -52,17 +53,14 @@ def settings(tmp_path: Path, test_settings: Settings) -> Settings:
 
 
 @pytest.fixture
-def alive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def alive(tmp_path: Path) -> Path:
     """
-    Move the runner's liveness file into the test's directory.
+    Place the runner's liveness file in the test's directory.
 
     :param tmp_path: Temporary directory.
-    :param monkeypatch: Monkeypatch fixture.
     :returns: The liveness file, not yet created.
     """
-    path = tmp_path / "alive"
-    monkeypatch.setattr("app.runner_composition.LIVENESS_PATH", path)
-    return path
+    return tmp_path / "alive"
 
 
 @pytest.fixture
@@ -117,14 +115,14 @@ def once_started(
     return thread, started
 
 
-@pytest.mark.usefixtures("harmless_sigterm", "alive")
+@pytest.mark.usefixtures("harmless_sigterm")
 def test_runner_command_stops_cleanly_on_sigterm(
-    settings: Settings, provider: PostgresStoreProvider
+    settings: Settings, provider: PostgresStoreProvider, alive: Path
 ) -> None:
     """Ensure SIGTERM ends the runner with 0, recorded and unlocked."""
     operator, started = once_started(provider, sigterm)
 
-    code = main(["runner", "--namespace", "test"], settings=settings)
+    code = runner_cli.runner(settings, "test", alive)
     operator.join(DEADLINE_SECONDS)
 
     assert (started, code) == ([True], 0)
@@ -140,18 +138,19 @@ def test_runner_command_stops_cleanly_on_sigterm(
         assert lease.try_acquire() is True
 
 
-@pytest.mark.usefixtures("harmless_sigterm", "alive")
+@pytest.mark.usefixtures("harmless_sigterm")
 def test_runner_command_exits_1_when_the_lease_is_lost(
     settings: Settings,
     provider: PostgresStoreProvider,
     engine: Engine,
+    alive: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Ensure a killed lease connection ends the runner with 1."""
     lease = RunnerLease(database_url_for_tests(), "test")
     operator, started = once_started(provider, lambda: terminate(engine, lease))
 
-    code = main(["runner", "--namespace", "test"], settings=settings)
+    code = runner_cli.runner(settings, "test", alive)
     operator.join(DEADLINE_SECONDS)
 
     assert (started, code) == ([True], 1)

@@ -8,12 +8,16 @@ startup job, the stop event and a lost lease. The standby is in
 
 import logging
 import threading
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import Engine
 
+from app.catalog_config import CatalogConfig
 from app.domain.frontmatter import JsonValue
 from app.errors import LeaseLostError
+from app.runner_composition import job_context
+from app.services.ingest_jobs import JobContext
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import IngestScope
 from app.storage.port import (
@@ -179,11 +183,17 @@ class StoppingService(PollingService):
 
 
 def test_stop_event_lets_the_job_finish_and_stops_the_runner(
-    build: Build, provider: PostgresStoreProvider
+    build: Build, provider: PostgresStoreProvider, config: CatalogConfig
 ) -> None:
     """Ensure a stop mid-job finishes it, records the stop, frees the lease."""
     stop = threading.Event()
-    runner = build(polling=lambda scope: StoppingService(provider, scope, stop))
+
+    def stopping(namespace: str, instance_id: str) -> JobContext:
+        context = job_context(provider, config, namespace, instance_id)
+        polling = StoppingService(provider, context.scope, stop)
+        return replace(context, polling=polling)
+
+    runner = build(context=stopping)
 
     runner.run(stop)
 
