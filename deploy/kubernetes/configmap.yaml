@@ -1,6 +1,6 @@
 # Non-secret settings and the catalog file, in three ConfigMaps:
 #   adriano          shared by the web, the migration and every runner
-#   adriano-web      the web's own settings (sign-in, workers)
+#   adriano-web      the web's own settings (sign-in, workers, proxy)
 #   adriano-catalog  the catalog file
 # Adjust the OIDC values and the catalog for your deployment. Changing
 # a ConfigMap does not restart running pods: run
@@ -25,11 +25,6 @@ data:
   # Uncomment together with the `ca` volume and mounts in
   # deployment.yaml and runner-default.yaml.
   # ADRIANO_EXTRA_CA_CERTS: "/etc/adriano-ca"
-
-  # Trust X-Forwarded-* from the ingress controller. Pod addresses of
-  # the controller are not stable, so every peer is trusted: only
-  # allow the ingress controller to reach the Service (NetworkPolicy).
-  ADRIANO_FORWARDED_ALLOW_IPS: "*"
 ---
 # Settings of the web only. The migration and the runners must not
 # load them: a process that is given the OIDC authority also needs the
@@ -58,6 +53,11 @@ data:
   # Worker processes per pod. Memory use scales with it (see the
   # resources in deployment.yaml).
   ADRIANO_WORKERS: "2"
+
+  # Trust X-Forwarded-* from the ingress controller. Pod addresses of
+  # the controller are not stable, so every peer is trusted: only
+  # allow the ingress controller to reach the Service (NetworkPolicy).
+  ADRIANO_FORWARDED_ALLOW_IPS: "*"
 ---
 apiVersion: v1
 kind: ConfigMap

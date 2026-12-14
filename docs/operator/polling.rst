@@ -146,8 +146,9 @@ A request is a poll job with one of these states:
    Its ``error`` carries a ``code`` and a message:
    ``runner_lost`` when the runner stopped or died while running it,
    ``source_not_found`` when the registration is not in the runner's
-   catalog file, and ``not_pollable`` when it is disabled or has no
-   poll intake.
+   catalog file, ``not_pollable`` when it is disabled or has no
+   poll intake, and ``internal_error`` for an unexpected error (see
+   the runner's log).
 
 A job waits while no runner is checked in, and the Sources page says
 so; it runs as soon as a runner starts.
