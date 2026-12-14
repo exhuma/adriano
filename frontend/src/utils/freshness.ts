@@ -41,16 +41,15 @@ export function provenanceText(kind: RecordState, provenance: ProvenanceOut): st
  *
  * :param kind: Published or candidate.
  * :param provenance: Owning source id, for the failed-poll sentence.
- * :param freshness: The owning registration's freshness, or `null`
- *     when the caller may not see source state.
+ * :param freshness: The owning registration's freshness.
  * :returns: One sentence, or `null` when no banner applies.
  */
 export function freshnessBannerText(
   kind: RecordState,
   provenance: ProvenanceOut,
-  freshness: FreshnessOut | null,
+  freshness: FreshnessOut,
 ): string | null {
-  if (freshness === null || kind === "candidate" || !freshness.intake.includes("poll")) {
+  if (kind === "candidate" || !freshness.intake.includes("poll")) {
     return null;
   }
   if (!freshness.stale) {
