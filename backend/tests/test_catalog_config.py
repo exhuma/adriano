@@ -117,7 +117,7 @@ sources:
     assert good.enabled
     assert good.config_error_code is None
     assert config.has_errors
-    stored = {item.id: item for item in config.registration_configs()}
+    stored = {s.id: s.to_storage() for s in config.sources}
     assert stored["bad"].enabled is False
     assert stored["bad"].config_error == bad.config_error
 
@@ -305,13 +305,13 @@ sources:
     with caplog.at_level(logging.DEBUG):
         log_problems(config)
 
-    stored = {item.id: item for item in config.registration_configs()}
+    stored = {s.id: s.to_storage() for s in config.sources}
     assert stored["one"].config["push_tokens_env"] == [
         "PUSH_ONE",
         "PUSH_UNSET",
     ]
     assert stored["two"].config["token"] == "***redacted***"
-    dumped = repr(config) + repr(config.registration_configs())
+    dumped = repr(config) + repr([s.to_storage() for s in config.sources])
     assert SECRET not in dumped
     assert "inline-secret" not in dumped
     assert SECRET not in caplog.text
@@ -359,4 +359,4 @@ def test_example_configuration_gitlab_entry_scopes_and_hides_secrets() -> None:
     assert gitlab.binding.in_scope("shop/gateway")
     assert not gitlab.binding.in_scope("shop/ledger")
     assert payments.enabled
-    assert SECRET not in repr(config.registration_configs())
+    assert SECRET not in repr([s.to_storage() for s in config.sources])

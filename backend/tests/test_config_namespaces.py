@@ -118,7 +118,7 @@ def test_source_without_namespace_is_reported_and_not_stored(
         "`namespace` is missing"
         in problems(config, Severity.ERROR)["sources[0]"]
     )
-    assert config.registration_configs() == []
+    assert config.sources == ()
 
 
 def test_source_with_unknown_namespace_is_reported_and_not_stored(
@@ -151,7 +151,7 @@ def test_namespace_never_reaches_the_type_options_or_the_stored_config(
     (source,) = config.sources
     assert source.enabled and source.config_error is None
     assert "namespace" not in source.config
-    (stored,) = config.registration_configs()
+    (stored,) = [s.to_storage() for s in config.sources]
     assert stored.namespace == "a"
     assert set(problems(config, Severity.ERROR)) <= {
         "approval_policies",

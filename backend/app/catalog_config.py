@@ -75,7 +75,6 @@ from app.source_config import (
     parse_sources,
 )
 from app.sources.registry import SourceTypeRegistry
-from app.storage.values import RegistrationConfig
 
 __all__ = [
     "CatalogConfig",
@@ -142,14 +141,6 @@ class CatalogConfig:
         :returns: ``True`` if at least one error was found.
         """
         return any(p.severity is Severity.ERROR for p in self.problems)
-
-    def registration_configs(self) -> list[RegistrationConfig]:
-        """
-        Build the registration values to sync into storage.
-
-        :returns: One value per registration.
-        """
-        return [source.to_storage() for source in self.sources]
 
     def get_namespace(self, namespace_id: str) -> NamespaceConfig | None:
         """
