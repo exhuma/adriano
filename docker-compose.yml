@@ -13,6 +13,40 @@
 # deployment's volume.
 name: adriano
 
+# Shared by every `runner-<namespace>` service below. A service
+# merges it (`<<: *runner`) and sets only its command and env_file
+# (a merge replaces a list, so each service lists its own).
+x-runner: &runner
+  image: ghcr.io/exhuma/adriano:${ADRIANO_IMAGE_TAG:-edge}
+  restart: unless-stopped
+  volumes:
+    - ${ADRIANO_CATALOG_FILE_HOST:-./catalog.demo.yaml}:/app/catalog.yaml:ro
+    # Only catalog.demo.yaml reads this (its filesystem source root
+    # is samples/adr-root). A real deployment mounts its own
+    # filesystem source trees instead, e.g. in a
+    # docker-compose.override.yml (see docs/operator/sources.rst).
+    - ./samples:/app/samples:ro
+  depends_on:
+    db:
+      condition: service_healthy
+  # A runner finishes the poll it is running when it is stopped.
+  stop_grace_period: 2m
+  # The image's own HEALTHCHECK probes /healthz on port 8000, which a
+  # runner does not serve. The runner touches this file every 15
+  # seconds while its main loop makes progress.
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - >-
+        import os, sys, time;
+        sys.exit(time.time() - os.path.getmtime("/tmp/adriano-runner-alive") > 90)
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 90s
+
 services:
   db:
     # Drop this service (and the depends_on below) when you use an
@@ -76,9 +110,8 @@ services:
   # that namespace's source secrets. The services below match
   # catalog.demo.yaml (`platform`, `payments`); copy one per namespace
   # of your own catalog (see docs/operator/polling.rst).
-  runner-platform: &runner
-    image: ghcr.io/exhuma/adriano:${ADRIANO_IMAGE_TAG:-edge}
-    restart: unless-stopped
+  runner-platform:
+    <<: *runner
     command: ["adriano", "runner", "--namespace", "platform"]
     # The committed defaults first, then this runner's own optional
     # env file: the access tokens its sources name (token_env) and
@@ -89,33 +122,6 @@ services:
         required: true
       - path: ${ADRIANO_RUNNER_PLATFORM_ENV_FILE:-.env.runner-platform}
         required: false
-    volumes:
-      - ${ADRIANO_CATALOG_FILE_HOST:-./catalog.demo.yaml}:/app/catalog.yaml:ro
-      # Only catalog.demo.yaml reads this (its filesystem source root
-      # is samples/adr-root). A real deployment mounts its own
-      # filesystem source trees instead, e.g. in a
-      # docker-compose.override.yml (see docs/operator/sources.rst).
-      - ./samples:/app/samples:ro
-    depends_on:
-      db:
-        condition: service_healthy
-    # A runner finishes the poll it is running when it is stopped.
-    stop_grace_period: 2m
-    # The image's own HEALTHCHECK probes /healthz on port 8000, which a
-    # runner does not serve. The runner touches this file every 15
-    # seconds while its main loop makes progress.
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import os, sys, time;
-          sys.exit(time.time() - os.path.getmtime("/tmp/adriano-runner-alive") > 90)
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 90s
 
   runner-payments:
     <<: *runner

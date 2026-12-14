@@ -131,6 +131,9 @@ Replace the two example services of ``docker-compose.yml`` with one
 per namespace of your catalog: copy ``runner-payments``, and change
 the service name, the ``--namespace`` value in ``command`` and the env
 file variable.
+Keep the ``x-runner`` block above ``services``: every runner merges it
+(``<<: *runner``) for its image, volumes, health check and shutdown
+grace period.
 Each service reads ``deploy/compose.defaults.env`` and then its own
 optional file, ``.env.runner-<namespace>`` (or the path in
 ``ADRIANO_RUNNER_<NAMESPACE>_ENV_FILE``), next to
