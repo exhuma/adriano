@@ -25,12 +25,11 @@ from app.storage.port import (
     JobOutcome,
     PollStatus,
     PollTrigger,
-    RunnerStart,
 )
 from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client, sign_in
-from tests.support.jobs import DEADLINE_SECONDS, enqueue
+from tests.support.jobs import DEADLINE_SECONDS, enqueue, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
@@ -304,16 +303,9 @@ def test_job_tells_whether_a_runner_will_run_it(
     runner: str,
 ) -> None:
     """Ensure a job reads ``ok`` with a live runner, ``none`` once stopped."""
-    with provider.unit_of_work() as store:
-        store.upsert_runner(
-            RunnerStart(
-                namespace="test",
-                instance_id="host:1:abc",
-                version="dev",
-                poll_interval_minutes=15,
-            )
-        )
-        if stopped:
+    start_runner(provider, "test", "host:1:abc")
+    if stopped:
+        with provider.unit_of_work() as store:
             store.stop_runner("test", "host:1:abc")
     location = post_job(client).headers["location"]
 

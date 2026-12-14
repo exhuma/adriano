@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import Engine
 
 from app.domain.visibility import Visibility
+from app.services.runner_status import STALE_AFTER_SECONDS
 from app.storage.port import RunnerActivity
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.support.jobs import backdate_heartbeat, read_runners, start_runner
@@ -91,7 +92,7 @@ def test_old_heartbeat_is_not_alive(
 ) -> None:
     """Ensure liveness is computed by the database from the heartbeat."""
     start_runner(provider)
-    backdate_heartbeat(engine, "test", 61)
+    backdate_heartbeat(engine, "test", STALE_AFTER_SECONDS + 1)
 
     assert read_runners(provider)["test"].alive is False
 

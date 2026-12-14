@@ -13,11 +13,10 @@ import pytest
 from sqlalchemy import Engine, text
 
 from app.errors import LeaseLostError
-from app.storage.port import PollJobRequest, PollTrigger
 from app.storage.postgres.runner_lease import RunnerLease, lease_key
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import database_url_for_tests
-from tests.support.jobs import AN_HOUR, DEADLINE_SECONDS
+from tests.support.jobs import AN_HOUR, DEADLINE_SECONDS, enqueue
 
 
 def lease(namespace: str = "test") -> RunnerLease:
@@ -91,12 +90,7 @@ def test_wait_wakes_on_a_notify_of_its_namespace(
     waiter = threading.Thread(target=lambda: woken.append(held.wait(AN_HOUR)))
     waiter.start()
 
-    with provider.unit_of_work() as store:
-        store.enqueue_poll_job(
-            PollJobRequest(
-                namespace="test", source_id=None, trigger=PollTrigger.API
-            )
-        )
+    enqueue(provider, None, "test")
     waiter.join(DEADLINE_SECONDS)
 
     assert not waiter.is_alive()
@@ -112,14 +106,7 @@ def test_wait_goes_on_past_another_namespace(
     waiter.start()
 
     for namespace in ("second", "test"):
-        with provider.unit_of_work() as store:
-            store.enqueue_poll_job(
-                PollJobRequest(
-                    namespace=namespace,
-                    source_id=None,
-                    trigger=PollTrigger.API,
-                )
-            )
+        enqueue(provider, None, namespace)
     waiter.join(DEADLINE_SECONDS)
 
     assert not waiter.is_alive()

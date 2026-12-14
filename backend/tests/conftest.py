@@ -21,11 +21,6 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-import psycopg
-
-from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
-from tests.storage.conftest import database_url_for_tests
-
 os.environ.setdefault(
     "ADRIANO_DATABASE_URL",
     os.environ.get(
@@ -34,17 +29,20 @@ os.environ.setdefault(
     ),
 )
 
+import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import SecretStr  # noqa: E402
 
 from app.config import Settings, get_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL  # noqa: E402
 from tests.auth_helpers import (  # noqa: E402
     TEST_DEV_SECRET,
     TEST_SESSION_KEY,
     https_client,
 )
+from tests.storage.conftest import database_url_for_tests  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

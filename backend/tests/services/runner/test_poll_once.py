@@ -6,14 +6,16 @@ request runs instead of a new one; an unexpected poll error fails the
 job instead of escaping.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from app.catalog_config import CatalogConfig
 from app.domain.frontmatter import JsonValue
 from app.errors import ConflictError, NotFoundError
+from app.runner_composition import job_context
 from app.services.ingest_jobs import JobContext, poll_once
 from app.services.polling import PollingService, PollOutcome
-from app.services.registrations import sync_namespace
 from app.storage.port import PollJobState, PollStatus, PollTrigger
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.services.runner.support import jobs
@@ -49,8 +51,8 @@ def context(
     :param service: The polling service class.
     :returns: The context of process ``cli-test``.
     """
-    scope = sync_namespace(provider, config, "test")
-    return JobContext(provider, scope, service(provider, scope), "cli-test")
+    base = job_context(provider, config, "test", "cli-test")
+    return replace(base, polling=service(provider, base.scope))
 
 
 def test_poll_once_runs_a_cli_job_of_the_source(
