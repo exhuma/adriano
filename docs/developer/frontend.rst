@@ -183,8 +183,7 @@ Signed-out visitors
    The navigation lists only Catalog: there is no link to Sources or
    Not indexed, and no configuration-problem chip, since that links to
    Sources.
-   When ``/me`` lists no namespace, ``SignInScreen`` is shown, as
-   before.
+   When ``/me`` lists no namespace, ``SignInScreen`` is shown.
    Sign-in works as for the sign-in screen: OIDC through
    ``/auth/login?return_to=<path>``, and the dev sign-in dialog where
    the build allows it (``useAuth().openDevLogin``).

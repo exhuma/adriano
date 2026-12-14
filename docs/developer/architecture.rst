@@ -56,11 +56,13 @@ Namespaces
    its namespace and UUID; grants (``read``, ``operate``) and the
    approval policy are per namespace.
 
-Readers and reviewers
+Visitors, readers and reviewers
    Use the single-page app in a browser.
-   They sign in at the organisation's OIDC provider through the
-   backend, which keeps the tokens and gives the browser a session
-   cookie.
+   Visitors without a session read the published level of the public
+   namespaces.
+   Readers and reviewers sign in at the organisation's OIDC provider
+   through the backend, which keeps the tokens and gives the browser a
+   session cookie.
 
 Operators
    Deploy Adriano, write ``catalog.yaml``,
@@ -152,14 +154,17 @@ and calls flow only downward:
 
 :mod:`app.routers` and :mod:`app.schemas`
    The HTTP boundary: request parsing, Pydantic response models,
-   permission dependencies.
+   access dependencies.
+   Each route is an anonymous read, session-only or push route and
+   carries the matching guard (:doc:`security`).
    A route addressing an object checks the caller's access to the
    object's namespace; what the caller cannot read answers 404.
    Domain errors from :mod:`app.errors` are mapped to HTTP statuses with a
    flat ``{detail, code}`` body.
 
 :mod:`app.auth`
-   Session-cookie authentication (:mod:`app.auth.deps`,
+   Session-cookie authentication, with anonymous callers for safe
+   requests without a cookie (:mod:`app.auth.deps`,
    :mod:`app.auth.cookies`, :mod:`app.auth.csrf`), the OIDC client and
    token validation (:mod:`app.auth.idp`, :mod:`app.auth.oidc`),
    the configured-mechanism check (:mod:`app.auth.status`), claim
@@ -440,7 +445,8 @@ Routes
    erratum page), ``/ns/:ns/records/:uuid/candidates/:ref`` (a
    candidate of it),
    ``/sources`` (registration status), ``/not-indexed`` and
-   ``/not-indexed/entry`` (documents that cannot be indexed),
+   ``/not-indexed/entry`` (documents that cannot be indexed; these two
+   need a session),
    ``/auth/callback`` (OIDC redirect target) and a not-found route.
 
 State
@@ -458,8 +464,10 @@ API access
 
 Authentication
    The SPA holds no tokens.
-   It restores the session from ``GET /auth/session`` on load and
-   navigates to ``/auth/login`` to sign in; the backend is the OIDC
+   It restores the session from ``GET /auth/session`` on load,
+   browses the public namespaces while signed out
+   (``GET /api/v1/me`` answers anonymous callers),
+   and navigates to ``/auth/login`` to sign in; the backend is the OIDC
    client (see :doc:`security` and
    :doc:`decisions/0022-backend-for-frontend-session`).
 
