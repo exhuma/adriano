@@ -23,16 +23,16 @@ import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
 import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
-  /** Which of the primary nav to list: nothing, the Catalog link
-   *  alone (a signed-out visitor), or Catalog, Sources and Not
-   *  indexed. */
+  /** Which of the primary nav to list: nothing ("none"), the Catalog
+   *  link alone ("catalog", a signed-out visitor), or Catalog plus
+   *  the links the two flags below allow ("full"). */
   nav: "none" | "catalog" | "full";
   /** With `nav` "full": list Sources (the caller may read or operate
    *  on some namespace). */
-  showSources?: boolean;
+  showSources: boolean;
   /** With `nav` "full": list Not indexed (the caller may read some
    *  namespace). */
-  showNotIndexed?: boolean;
+  showNotIndexed: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or

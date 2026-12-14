@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vuetify from "@/plugins/vuetify";
 import type { HealthPayload } from "@/types/health";
 import type { MeOut } from "@/types/auth";
-import { anonymousMe, meGranted } from "./support/me";
+import { anonymousMe, meGranted, meWithPublic } from "./support/me";
 
 // `App.vue` reads the breakpoint via Vuetify's `useDisplay()`, which
 // under jsdom always resolves against a real `window` size rather
@@ -247,7 +247,7 @@ describe("App", () => {
 
   describe("navigation by permission (signed in)", () => {
     const cases = [
-      { name: "no grant", me: meGranted([], "docs"), sources: false, notIndexed: false },
+      { name: "no grant", me: meWithPublic([], ["docs"]), sources: false, notIndexed: false },
       { name: "read only", me: meGranted(["read"], "docs"), sources: true, notIndexed: true },
       { name: "operate only", me: meGranted(["operate"], "docs"), sources: true, notIndexed: false },
       { name: "read and operate", me: meGranted(["read", "operate"], "docs"), sources: true, notIndexed: true },
@@ -330,7 +330,7 @@ describe("App", () => {
     });
 
     it("shows the page on a route that needs a session once signed in", async () => {
-      meRef.value = { ...visitor, signed_in: true, display: "Alice" };
+      meRef.value = meWithPublic([], ["docs"]);
       const { wrapper } = await mountApp(undefined, "/sources");
 
       expect(wrapper.text()).toContain("sources page");
