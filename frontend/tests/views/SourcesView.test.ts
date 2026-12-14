@@ -313,7 +313,7 @@ describe("SourcesView", () => {
     ]);
     const wrapper = await mountView();
 
-    const activator = wrapper.find(".date-tooltip-activator");
+    const activator = wrapper.find(".tooltip-activator");
     expect(activator.exists()).toBe(true);
     expect(activator.attributes("tabindex")).toBe("0");
   });

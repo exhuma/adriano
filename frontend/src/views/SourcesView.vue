@@ -269,7 +269,7 @@ const columnCount = computed(
                   <span
                     v-if="row.lastAttempt"
                     tabindex="0"
-                    class="date-tooltip-activator d-inline-block py-1"
+                    class="tooltip-activator d-inline-block py-1"
                   >
                     {{ row.lastAttempt.relative }}
                     <span class="d-sr-only">
@@ -287,7 +287,7 @@ const columnCount = computed(
                   <span
                     v-if="row.lastSuccess"
                     tabindex="0"
-                    class="date-tooltip-activator d-inline-block py-1"
+                    class="tooltip-activator d-inline-block py-1"
                   >
                     {{ row.lastSuccess.relative }}
                     <span class="d-sr-only">

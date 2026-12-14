@@ -47,6 +47,14 @@ describe("RunnerStatus", () => {
     expect(wrapper.find('[data-testid="runner-payments"]').text()).toContain(text);
   });
 
+  it("makes the chip wrapper a keyboard-focusable tooltip activator", () => {
+    const wrapper = mountStatus([namespaceRunner("ok")]);
+
+    const activator = wrapper.find('[data-testid="runner-payments"]');
+    expect(activator.attributes("tabindex")).toBe("0");
+    expect(activator.classes()).toContain("tooltip-activator");
+  });
+
   it("shows nothing for a namespace that needs no runner", () => {
     const wrapper = mountStatus([namespaceRunner("none", [], { expected: false })]);
 

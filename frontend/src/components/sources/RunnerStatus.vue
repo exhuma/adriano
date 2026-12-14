@@ -76,6 +76,7 @@ const waiting = computed(() => chips.value.filter((chip) => chip.waiting));
       <span
         v-for="chip in chips"
         :key="chip.namespace"
+        class="tooltip-activator d-inline-block"
         tabindex="0"
         :data-testid="`runner-${chip.namespace}`"
       >
