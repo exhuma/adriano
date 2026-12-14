@@ -15,16 +15,23 @@ secrets, and never take a push. Both build the namespace's
 :class:`~app.services.polling.PollingService` through
 :func:`polling_service`.
 
+The writes a runner may skip (:class:`BestEffortWrites`) catch the
+database errors here, so the services never see the database library.
+
 Public API: :data:`LIVENESS_PATH`, :func:`load_runner_catalog`,
 :func:`new_instance_id`, :func:`polling_service`, :func:`open_lease`,
-:func:`job_context`, :func:`build_runner`.
+:func:`job_context`, :class:`BestEffortWrites`, :func:`build_runner`.
 """
 
 import functools
+import logging
 import os
 import secrets
 import socket
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.catalog_config import CatalogConfig, SourceRegistration
 from app.composition import build_store_provider, load_catalog
@@ -39,9 +46,11 @@ from app.services.ingest_runner import (
 from app.services.polling import PollingService
 from app.services.registrations import IngestScope
 from app.services.runner_heartbeat import LIVENESS_PATH
-from app.storage.port import CatalogStoreProvider
+from app.storage.port import CatalogStore, CatalogStoreProvider
 from app.storage.postgres.migrations import schema_at_head
 from app.storage.postgres.runner_lease import RunnerLease
+
+logger = logging.getLogger(__name__)
 
 
 def _for_runner(
@@ -133,6 +142,38 @@ def job_context(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class BestEffortWrites:
+    """
+    Runs the runner-row writes that may be skipped.
+
+    Implements :class:`app.services.runner_heartbeat.BestEffort`: a
+    database error is logged by its type and the write is skipped.
+
+    :param provider: Storage provider.
+    """
+
+    provider: CatalogStoreProvider
+
+    def __call__[T](
+        self, write: Callable[[CatalogStore], T], skipped: str
+    ) -> T | None:
+        """
+        Run *write* in a unit of work of its own.
+
+        :param write: The write.
+        :param skipped: Logged, with the error's type, when the
+            database could not be used.
+        :returns: What *write* returned; ``None`` if it was skipped.
+        """
+        try:
+            with self.provider.unit_of_work() as store:
+                return write(store)
+        except SQLAlchemyError as exc:
+            logger.warning("%s: %s", skipped, type(exc).__name__)
+            return None
+
+
 def build_runner(
     settings: Settings, config: CatalogConfig, namespace: str, lease: Lease
 ) -> IngestRunner:
@@ -155,6 +196,7 @@ def build_runner(
             schema_at_head, str(settings.database_url)
         ),
         polling=functools.partial(polling_service, provider),
+        best_effort=BestEffortWrites(provider),
     )
     options = RunnerOptions(
         namespace=namespace,

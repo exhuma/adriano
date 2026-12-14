@@ -23,8 +23,13 @@ schema or, as a standby, for the lease, it has no row of its own: its
 waiting loop keeps only the liveness file fresh
 (:meth:`RunnerHeartbeat.keep_alive`), on the same health rule.
 
+The heartbeat, like the record of a stop, is a write the runner may
+skip (:class:`BestEffort`): when the database cannot be used, the row
+goes stale, which is what it should say.
+
 Public API: :data:`LIVENESS_PATH`, :data:`HUNG_JOB_SECONDS`,
-:class:`LoopHealth`, :class:`HeartbeatTarget`, :class:`RunnerHeartbeat`.
+:class:`BestEffort`, :class:`LoopHealth`, :class:`HeartbeatTarget`,
+:class:`RunnerHeartbeat`.
 """
 
 import logging
@@ -33,11 +38,10 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-
-from sqlalchemy.exc import SQLAlchemyError
+from typing import Protocol
 
 from app.services.runner_status import HEARTBEAT_SECONDS, STALE_AFTER_SECONDS
-from app.storage.port import CatalogStoreProvider, RunnerActivity
+from app.storage.port import CatalogStore, RunnerActivity
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,28 @@ HUNG_JOB_SECONDS = 30 * 60
 
 #: Monotonic time in seconds (:func:`time.monotonic`).
 type Clock = Callable[[], float]
+
+
+class BestEffort(Protocol):
+    """
+    Runs a write of the runner row that may be skipped.
+
+    Implemented by :class:`app.runner_composition.BestEffortWrites`,
+    which keeps the database errors out of the services.
+    """
+
+    def __call__[T](
+        self, write: Callable[[CatalogStore], T], skipped: str
+    ) -> T | None:
+        """
+        Run *write* in a unit of work of its own.
+
+        :param write: The write.
+        :param skipped: Logged, with the error's type, when the
+            database could not be used.
+        :returns: What *write* returned; ``None`` if it was skipped.
+        """
+        ...
 
 
 class LoopHealth:
@@ -139,26 +165,26 @@ class RunnerHeartbeat:
     """
     Writes the heartbeat of a healthy runner from a daemon thread.
 
-    :param provider: Storage provider (its own connections, not the
-        lease's).
+    :param write: Runs the heartbeat's write (on the storage's own
+        connections, not the lease's).
     :param health: The loop's health.
     :param target: The runner row and the liveness file.
     """
 
     def __init__(
         self,
-        provider: CatalogStoreProvider,
+        write: BestEffort,
         health: LoopHealth,
         target: HeartbeatTarget,
     ) -> None:
         """
         Store the collaborators; the thread starts with :meth:`start`.
 
-        :param provider: Storage provider.
+        :param write: Runs the heartbeat's write.
         :param health: The loop's health.
         :param target: The runner row and the liveness file.
         """
-        self._provider = provider
+        self._write = write
         self._health = health
         self._target = target
         self._halt = threading.Event()
@@ -175,13 +201,13 @@ class RunnerHeartbeat:
             return False
         activity, job_id = self._health.activity()
         target = self._target
-        try:
-            with self._provider.unit_of_work() as store:
-                own = store.heartbeat_runner(
-                    target.namespace, target.instance_id, activity, job_id
-                )
-        except SQLAlchemyError as exc:
-            logger.warning("heartbeat not written: %s", type(exc).__name__)
+        own = self._write(
+            lambda store: store.heartbeat_runner(
+                target.namespace, target.instance_id, activity, job_id
+            ),
+            "heartbeat not written",
+        )
+        if own is None:
             return False
         if not own:
             logger.warning("runner row belongs to another instance")

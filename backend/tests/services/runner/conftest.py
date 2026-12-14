@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from app.catalog_config import CatalogConfig
+from app.runner_composition import BestEffortWrites
 from app.services.ingest_runner import (
     IngestRunner,
     RunnerOptions,
@@ -94,6 +95,7 @@ def build(
                 "lease": lease,
                 "schema_ready": lambda: True,
                 "polling": lambda scope: PollingService(provider, scope),
+                "best_effort": BestEffortWrites(provider),
                 "clock": clock,
             }
             options: dict[str, Any] = {

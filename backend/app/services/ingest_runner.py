@@ -64,14 +64,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from sqlalchemy.exc import SQLAlchemyError
-
 from app.catalog_config import CatalogConfig, log_config_problems
 from app.services.ingest_jobs import JobContext, claim_next, run_job
 from app.services.polling import PollingService
 from app.services.registrations import IngestScope, sync_namespace
 from app.services.runner_heartbeat import (
     LIVENESS_PATH,
+    BestEffort,
     HeartbeatTarget,
     LoopHealth,
     RunnerHeartbeat,
@@ -162,6 +161,9 @@ class RunnerParts:
     :param lease: The namespace's lease, open.
     :param schema_ready: Whether the database schema is at head.
     :param polling: Builds the namespace's polling service.
+    :param best_effort: Runs the writes that may be skipped when the
+        database cannot be used: the heartbeat and the record of the
+        stop.
     :param clock: Monotonic time source (tests inject one).
     """
 
@@ -170,6 +172,7 @@ class RunnerParts:
     lease: Lease
     schema_ready: Callable[[], bool]
     polling: Callable[[IngestScope], PollingService]
+    best_effort: BestEffort
     clock: Clock = field(default=time.monotonic)
 
 
@@ -219,7 +222,7 @@ class IngestRunner:
         self._stop = threading.Event()
         self._health = LoopHealth(parts.clock)
         self._heartbeat = RunnerHeartbeat(
-            parts.provider,
+            parts.best_effort,
             self._health,
             HeartbeatTarget(
                 options.namespace, options.instance_id, options.liveness_path
@@ -313,18 +316,18 @@ class IngestRunner:
         The stop is recorded best effort: a database that is gone
         cannot be told, and the row then goes stale.
         """
+        options = self._options
         self._heartbeat.stop()
         if self._context is not None:
-            try:
-                with self._parts.provider.unit_of_work() as store:
-                    store.stop_runner(
-                        self._options.namespace, self._options.instance_id
-                    )
-            except SQLAlchemyError as exc:
-                logger.warning("stop not recorded: %s", type(exc).__name__)
+            self._parts.best_effort(
+                lambda store: store.stop_runner(
+                    options.namespace, options.instance_id
+                ),
+                "stop not recorded",
+            )
             self._context = None
         self._parts.lease.release()
-        logger.info("runner of namespace %s stopped", self._options.namespace)
+        logger.info("runner of namespace %s stopped", options.namespace)
 
     def _started(self) -> JobContext:
         """

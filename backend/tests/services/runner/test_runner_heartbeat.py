@@ -8,11 +8,17 @@ Time is a fake monotonic clock; the thread test waits on a deadline,
 never a fixed sleep.
 """
 
+import logging
 import threading
 import time
 import uuid
 from pathlib import Path
 
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import NullPool
+
+from app.runner_composition import BestEffortWrites
 from app.services.runner_heartbeat import (
     HUNG_JOB_SECONDS,
     HeartbeatTarget,
@@ -70,7 +76,7 @@ def heartbeat(
     :returns: The heartbeat, thread not started.
     """
     target = HeartbeatTarget("test", "runner-test", tmp_path / "alive")
-    return RunnerHeartbeat(provider, health, target)
+    return RunnerHeartbeat(BestEffortWrites(provider), health, target)
 
 
 def test_beat_records_the_activity_and_touches_the_file(
@@ -151,6 +157,25 @@ def test_heartbeat_leaves_the_row_of_another_instance(
     assert beaten is False
     assert not (tmp_path / "alive").exists()
     assert row(provider).instance_id == "successor"
+
+
+def test_unreachable_database_skips_the_heartbeat(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Ensure a database error is logged and the file left alone."""
+    nowhere = create_engine(
+        "postgresql+psycopg://adriano@127.0.0.1:1/adriano", poolclass=NullPool
+    )
+    beating = heartbeat(
+        PostgresStoreProvider(nowhere), LoopHealth(FakeClock()), tmp_path
+    )
+
+    with caplog.at_level(logging.WARNING):
+        beaten = beating.beat()
+
+    assert beaten is False
+    assert not (tmp_path / "alive").exists()
+    assert "heartbeat not written: OperationalError" in caplog.text
 
 
 def test_thread_beats_at_once_and_stops(
