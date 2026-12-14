@@ -16,21 +16,16 @@ never part of a response.
 
 import datetime
 import uuid
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.services.runner_status import RunnerState
+from app.services.runner_status import JobRunnerState, RunnerState
 from app.storage.port import (
     PollJobState,
     PollStatus,
     PollTrigger,
     RunnerActivity,
 )
-
-#: Whether a runner will run a namespace's jobs: a stopped runner runs
-#: nothing, so it reads ``none``.
-type JobRunnerState = Literal["ok", "stale", "none"]
 
 
 class PollJobIn(BaseModel):

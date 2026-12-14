@@ -22,13 +22,14 @@ The pure functions here turn the runner rows into states:
   them has one; ``stale`` otherwise.
 
 Public API: :data:`HEARTBEAT_SECONDS`, :data:`STALE_AFTER_SECONDS`,
-:data:`STALE_AFTER`, :class:`RunnerState`, :func:`runner_state`,
-:func:`job_runner_state`, :func:`overall_state`.
+:data:`STALE_AFTER`, :class:`RunnerState`, :data:`JobRunnerState`,
+:func:`runner_state`, :func:`job_runner_state`, :func:`overall_state`.
 """
 
 import datetime
 from collections.abc import Collection, Iterable
 from enum import StrEnum
+from typing import Literal
 
 from app.storage.port import RunnerRecord
 
@@ -53,6 +54,11 @@ class RunnerState(StrEnum):
     STOPPED = "stopped"
 
 
+#: Whether a runner will run a namespace's jobs: a stopped runner runs
+#: nothing, so it reads ``none``.
+type JobRunnerState = Literal["ok", "stale", "none"]
+
+
 def runner_state(runner: RunnerRecord | None) -> RunnerState:
     """
     Describe one namespace's runner.
@@ -67,15 +73,16 @@ def runner_state(runner: RunnerRecord | None) -> RunnerState:
     return RunnerState.OK if runner.alive else RunnerState.STALE
 
 
-def job_runner_state(runner: RunnerRecord | None) -> RunnerState:
+def job_runner_state(runner: RunnerRecord | None) -> JobRunnerState:
     """
     Tell whether a runner will pick up a namespace's jobs.
 
     :param runner: The namespace's runner row, if any.
     :returns: ``ok``, ``stale`` or ``none`` (also for a stopped one).
     """
-    state = runner_state(runner)
-    return RunnerState.NONE if state is RunnerState.STOPPED else state
+    if runner is None or runner.stopped_at is not None:
+        return "none"
+    return "ok" if runner.alive else "stale"
 
 
 def overall_state(

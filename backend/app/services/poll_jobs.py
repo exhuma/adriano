@@ -52,6 +52,7 @@ from app.services.ingest_jobs import (
 from app.services.registrations import IngestScope
 from app.services.runner_status import (
     STALE_AFTER,
+    JobRunnerState,
     RunnerState,
     job_runner_state,
     overall_state,
@@ -134,7 +135,7 @@ class PollJobView:
     requested_by_display: str | None
     outcome: tuple[JobOutcome, ...]
     error: JobError | None
-    runner: RunnerState
+    runner: JobRunnerState
 
     @classmethod
     def of(cls, job: PollJob, runner: RunnerRecord | None) -> PollJobView:

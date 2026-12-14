@@ -60,17 +60,17 @@ def test_runner_state_names_each_case(
 @pytest.mark.parametrize(
     ("row", "state"),
     [
-        (None, RunnerState.NONE),
-        (runner(), RunnerState.OK),
-        (runner(alive=False), RunnerState.STALE),
-        (runner(stopped=True), RunnerState.NONE),
+        (None, "none"),
+        (runner(), "ok"),
+        (runner(alive=False), "stale"),
+        (runner(stopped=True), "none"),
     ],
 )
 def test_job_runner_state_counts_a_stopped_runner_as_none(
-    row: RunnerRecord | None, state: RunnerState
+    row: RunnerRecord | None, state: str
 ) -> None:
     """Ensure a job's runner is none when its runner stopped."""
-    assert job_runner_state(row) is state
+    assert job_runner_state(row) == state
 
 
 @pytest.mark.parametrize(
