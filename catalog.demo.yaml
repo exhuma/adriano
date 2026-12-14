@@ -26,6 +26,9 @@ approval_policies:
 # `adr-reviewer` role reads both (reviewers need `read` to decide),
 # while `reader` reads `platform` only, so signing in as the Reader of
 # the dev sign-in presets shows placeholders for payments.
+# `platform` is public: a signed-out visitor sees its published ADRs
+# and their outcomes, and a placeholder for the payments ADR that
+# updates one of them. `payments` stays private.
 access:
   read: [admin]
   operate: [admin]
@@ -36,6 +39,7 @@ namespaces:
     approval_policy: architecture-board
     access:
       read: [adr-reviewer, reader]
+      public: true
   - id: payments
     title: Payments
     approval_policy: architecture-board
