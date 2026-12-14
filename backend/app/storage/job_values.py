@@ -53,7 +53,6 @@ class RunnerActivity(StrEnum):
 
     IDLE = "idle"
     POLLING = "polling"
-    STOPPED = "stopped"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

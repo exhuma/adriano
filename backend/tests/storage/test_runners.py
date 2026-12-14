@@ -122,7 +122,7 @@ def test_stopped_runner_is_not_alive(provider: PostgresStoreProvider) -> None:
 
     row = runners(provider)["test"]
     assert row.stopped_at is not None
-    assert row.activity is RunnerActivity.STOPPED
+    assert row.activity is RunnerActivity.IDLE
     assert (row.alive, beat) == (False, False)
 
 

@@ -34,7 +34,7 @@ def runner(
         started_at=NOW,
         heartbeat_at=NOW,
         stopped_at=NOW if stopped else None,
-        activity=RunnerActivity.STOPPED if stopped else RunnerActivity.IDLE,
+        activity=RunnerActivity.IDLE,
         current_job_id=None,
         next_poll_at=None,
         alive=alive and not stopped,

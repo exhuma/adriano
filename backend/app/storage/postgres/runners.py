@@ -53,7 +53,7 @@ def _runner(row: RowMapping) -> RunnerRecord:
         started_at=row["started_at"],
         heartbeat_at=row["heartbeat_at"],
         stopped_at=row["stopped_at"],
-        activity=RunnerActivity(row["state"]),
+        activity=RunnerActivity(row["activity"]),
         current_job_id=row["current_job_id"],
         next_poll_at=row["next_poll_at"],
         alive=row["alive"],
@@ -75,7 +75,7 @@ def upsert_runner(session: Session, runner: RunnerStart) -> None:
         started_at=func.now(),
         heartbeat_at=func.now(),
         stopped_at=None,
-        state=RunnerActivity.IDLE.value,
+        activity=RunnerActivity.IDLE.value,
         current_job_id=None,
         next_poll_at=None,
     )
@@ -126,7 +126,7 @@ def heartbeat_runner(
         .where(_own_row(namespace, instance_id))
         .values(
             heartbeat_at=func.now(),
-            state=activity.value,
+            activity=activity.value,
             current_job_id=job_id,
         )
         .returning(RUNNER.c.namespace)
@@ -168,7 +168,7 @@ def stop_runner(session: Session, namespace: str, instance_id: str) -> None:
         .where(_own_row(namespace, instance_id))
         .values(
             stopped_at=func.now(),
-            state=RunnerActivity.STOPPED.value,
+            activity=RunnerActivity.IDLE.value,
             current_job_id=None,
             next_poll_at=None,
         )

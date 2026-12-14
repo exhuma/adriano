@@ -204,7 +204,7 @@ def test_stop_event_lets_the_job_finish_and_stops_the_runner(
         ["one"],
     )
     assert row.stopped_at is not None
-    assert (row.activity, row.alive) == (RunnerActivity.STOPPED, False)
+    assert (row.activity, row.alive) == (RunnerActivity.IDLE, False)
     with RunnerLease(database_url_for_tests(), "test") as lease:
         assert lease.try_acquire() is True
 

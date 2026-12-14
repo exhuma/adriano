@@ -297,7 +297,7 @@ _COMMENTS: dict[str, str] = {
     "COLUMN ingest_runner.stopped_at": (
         "When the runner stopped; NULL while it runs."
     ),
-    "COLUMN ingest_runner.state": "Activity: idle, polling or stopped.",
+    "COLUMN ingest_runner.activity": "Activity: idle or polling.",
     "COLUMN ingest_runner.current_job_id": "The poll job being run, if any.",
     "COLUMN ingest_runner.next_poll_at": (
         "When the next scheduled poll is due; NULL without a schedule."

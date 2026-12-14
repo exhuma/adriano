@@ -395,13 +395,13 @@ def _create_ingest_runner() -> None:
         _ts("started_at"),
         _ts("heartbeat_at"),
         _ts("stopped_at", nullable=True),
-        sa.Column("state", sa.Text, nullable=False),
+        sa.Column("activity", sa.Text, nullable=False),
         sa.Column("current_job_id", UUID(as_uuid=True)),
         _ts("next_poll_at", nullable=True),
         sa.PrimaryKeyConstraint("namespace", name="pk_ingest_runner"),
         sa.CheckConstraint(
-            "state IN ('idle', 'polling', 'stopped')",
-            name="ck_ingest_runner_state",
+            "activity IN ('idle', 'polling')",
+            name="ck_ingest_runner_activity",
         ),
         sa.CheckConstraint(
             "poll_interval_minutes >= 0",

@@ -362,8 +362,8 @@ class IngestRunnerRow(Base):
     __tablename__ = "ingest_runner"
     __table_args__ = (
         CheckConstraint(
-            "state IN ('idle', 'polling', 'stopped')",
-            name="ck_ingest_runner_state",
+            "activity IN ('idle', 'polling')",
+            name="ck_ingest_runner_activity",
         ),
         CheckConstraint(
             "poll_interval_minutes >= 0",
@@ -384,7 +384,7 @@ class IngestRunnerRow(Base):
     stopped_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
-    state: Mapped[str] = mapped_column(Text, nullable=False)
+    activity: Mapped[str] = mapped_column(Text, nullable=False)
     current_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     next_poll_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True)

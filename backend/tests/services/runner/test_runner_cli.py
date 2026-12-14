@@ -128,7 +128,7 @@ def test_runner_command_stops_cleanly_on_sigterm(
     assert (started, code) == ([True], 0)
     row = runner_rows(provider)["test"]
     assert row.stopped_at is not None
-    assert row.activity is RunnerActivity.STOPPED
+    assert row.activity is RunnerActivity.IDLE
     (startup,) = jobs(provider)
     assert (startup.trigger, startup.state) == (
         PollTrigger.SCHEDULE,
