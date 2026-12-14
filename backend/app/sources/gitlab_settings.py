@@ -4,14 +4,13 @@ Settings of the ``gitlab`` source type, validated without I/O.
 Parses the type-specific options (``base_url``, ``token_env``), the
 ``scope`` and the ``published_ref`` of a registration into a
 :class:`GitLabConfig`; see :mod:`app.sources.gitlab` for their meaning.
-The token is resolved from the injected environment and held as a
-:class:`pydantic.SecretStr`; messages name the env var only.
+The environment is not read here: the adapter resolves ``token_env``
+when it opens (see :func:`app.sources.gitlab.validate_settings`).
 
 Public API: :data:`PROJECT_DEFAULT`, :class:`GitLabScope`,
 :class:`GitLabConfig`, :func:`parse_settings`.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Self
 from urllib.parse import urlsplit
@@ -20,7 +19,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    SecretStr,
     StringConstraints,
     field_validator,
     model_validator,
@@ -151,8 +149,8 @@ class GitLabConfig:
     Validated settings of one ``gitlab`` registration.
 
     :param base_url: Instance URL without trailing slash.
-    :param token: Access token.
-    :param token_env: Env var name of the token (for messages).
+    :param token_env: Env var name of the token; the adapter reads it
+        when it opens (see :func:`app.sources.gitlab.validate_settings`).
     :param scope: Scope predicate.
     :param groups: Configured group paths, as written.
     :param projects: Configured project paths, as written.
@@ -161,7 +159,6 @@ class GitLabConfig:
     """
 
     base_url: str
-    token: SecretStr
     token_env: str
     scope: GitLabScope
     groups: tuple[str, ...]
@@ -170,17 +167,13 @@ class GitLabConfig:
     published_ref: str
 
 
-def parse_settings(
-    settings: SourceSettings, env: Mapping[str, str]
-) -> GitLabConfig:
+def parse_settings(settings: SourceSettings) -> GitLabConfig:
     """
-    Validate a ``gitlab`` registration (no I/O).
+    Validate a ``gitlab`` registration (no I/O, no environment access).
 
     :param settings: Common settings plus ``options`` and ``scope``.
-    :param env: Environment used to resolve ``token_env``.
     :returns: The configuration.
-    :raises SourceConfigError: If the settings are invalid or the token
-        env var is not set (the value is never echoed).
+    :raises SourceConfigError: If the settings are invalid.
     """
     options = parse_options(_Options, settings.options)
     scope = parse_options(_Scope, settings.scope, prefix="scope")
@@ -190,15 +183,8 @@ def parse_settings(
             f"published_ref: must be a branch name or {PROJECT_DEFAULT!r}",
             config_code=ConfigErrorCode.INVALID_PUBLISHED_REF,
         )
-    token = SecretStr(env.get(options.token_env, ""))
-    if not token.get_secret_value():
-        raise SourceConfigError(
-            f"token_env: GitLab token env var {options.token_env} is not set",
-            config_code=ConfigErrorCode.TOKEN_ENV_MISSING,
-        )
     return GitLabConfig(
         base_url=options.base_url,
-        token=token,
         token_env=options.token_env,
         scope=GitLabScope(
             groups=frozenset(g.casefold() for g in scope.groups),

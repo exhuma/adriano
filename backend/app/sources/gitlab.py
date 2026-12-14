@@ -5,9 +5,11 @@ Settings (``catalog.yaml``):
 
 - ``base_url`` -- instance URL (``https://`` only; no credentials,
   query or fragment; ``/api/v4`` is appended internally).
-- ``token_env`` -- env var **name** of the access token. A missing or
-  empty variable disables the registration; the value is sent only in
-  the ``PRIVATE-TOKEN`` header and never logged or echoed.
+- ``token_env`` -- env var **name** of the access token. The variable
+  is read when a poll opens the adapter; a missing or empty one fails
+  that poll (:class:`~app.sources.port.SourceSecretMissingError`) and
+  leaves the registration enabled. The value is sent only in the
+  ``PRIVATE-TOKEN`` header and never logged or echoed.
 - ``scope`` -- ``{groups, include_subgroups, projects}``; at least one
   group or project is required (the adapter never lists every visible
   project). ``include_subgroups`` defaults to ``false``.
@@ -105,6 +107,7 @@ from app.sources.port import (
     SourceError,
     SourceNotFoundError,
     SourceProject,
+    SourceSecretMissingError,
 )
 from app.sources.registry import SourceBinding, SourceSettings
 
@@ -135,22 +138,26 @@ def validate_settings(
 
     :param settings: Common settings plus ``options`` (``base_url``,
         ``token_env``) and ``scope``.
-    :param env: Environment used to resolve ``token_env``.
+    :param env: Environment ``open_adapter`` reads ``token_env`` from
+        when a poll opens the adapter.
     :param transport: HTTP transport override (tests).
     :param sleep: Async sleep for retry waits (tests).
     :param ssl_context: TLS context of the HTTP client (see
         :mod:`app.tls`); ``None`` uses the default outbound context.
     :returns: The binding.
     :raises app.sources.port.SourceConfigError: If the settings are
-        invalid or the token env var is not set.
+        invalid.
     """
-    config = parse_settings(settings, env)
+    config = parse_settings(settings)
 
     @asynccontextmanager
     async def open_adapter() -> AsyncIterator[GitLabAdapter]:
+        token = env.get(config.token_env, "")
+        if not token:
+            raise SourceSecretMissingError(config.token_env)
         client = open_client(
             config.base_url,
-            config.token.get_secret_value(),
+            token,
             transport=transport,
             ssl_context=ssl_context,
         )
@@ -159,7 +166,9 @@ def validate_settings(
             yield GitLabAdapter(api=api, config=config)
 
     return SourceBinding(
-        open_adapter=open_adapter, in_scope=config.scope.contains
+        open_adapter=open_adapter,
+        in_scope=config.scope.contains,
+        required_env=(config.token_env,),
     )
 
 

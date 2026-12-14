@@ -320,8 +320,8 @@ sources:
     assert any("PUSH_UNSET is not set" in p.message for p in warnings)
 
 
-def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
-    """Ensure catalog.example.yaml only fails on the unset GitLab token."""
+def test_example_configuration_loads_without_any_secret() -> None:
+    """Ensure catalog.example.yaml loads with no environment at all."""
     example = Path(__file__).resolve().parents[2] / "catalog.example.yaml"
 
     config = load_catalog_config(example, env={}, registry=default_registry())
@@ -341,13 +341,13 @@ def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
         ["ADRIANO_GITLAB_TOKEN_PLATFORM", "ADRIANO_GITLAB_TOKEN_PAYMENTS"],
         strict=True,
     ):
-        assert gitlab.config_error is not None
-        assert f"{variable} is not set" in gitlab.config_error
-        assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
+        assert gitlab.enabled and gitlab.config_error is None
+        assert gitlab.binding is not None
+        assert gitlab.binding.required_env == (variable,)
 
 
-def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
-    """Ensure an example gitlab entry validates with its own token only."""
+def test_example_configuration_gitlab_entry_scopes_and_hides_secrets() -> None:
+    """Ensure an example gitlab entry keeps its scope and no secret."""
     example = Path(__file__).resolve().parents[2] / "catalog.example.yaml"
     env = {"ADRIANO_GITLAB_TOKEN_PLATFORM": SECRET}
 
@@ -358,5 +358,5 @@ def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
     assert gitlab.binding is not None
     assert gitlab.binding.in_scope("shop/gateway")
     assert not gitlab.binding.in_scope("shop/ledger")
-    assert not payments.enabled
+    assert payments.enabled
     assert SECRET not in repr(config.registration_configs())

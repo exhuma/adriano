@@ -44,8 +44,13 @@ GitLab
 ``token_env`` : required
    Name of the environment variable that holds the access token
    (see :ref:`catalog-secrets`).
-   If the variable is not set, the registration is disabled and the
-   Sources page says which variable is missing.
+   Adriano reads the variable when a poll opens the source, not when
+   it loads the catalog file.
+   If the variable is not set or empty, the registration stays enabled
+   and push intake keeps working, but every poll of it fails with the
+   problem ``token_env_missing``, which names the variable.
+   ``adriano check-config --namespace <id>`` lists the variables a
+   namespace needs and which of them are set.
 ``scope`` : required
    Which projects belong to the registration.
    Name at least one group or project; Adriano never indexes

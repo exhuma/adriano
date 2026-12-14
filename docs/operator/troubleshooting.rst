@@ -252,18 +252,20 @@ Sources and polls
 -----------------
 
 A source shows "Disabled" with a configuration problem
-   *Cause:* its catalog entry is invalid, or its token variable is
-   not set.
+   *Cause:* its catalog entry is invalid.
 
    *Check:* ``check-config`` prints the exact problem.
    Fix it, then recreate the container.
 
-   .. figure:: /_static/screenshots/sources-operator-config-problem.png
-      :alt: The Sources table where a GitLab source is Disabled, with a
-            Configuration problem message and a hint to set the token
-            variable and restart.
+A poll ends ``failed`` with the problem ``token_env_missing``
+   *Cause:* the environment variable named by the source's
+   ``token_env`` is not set, or is empty, in the process that polls.
+   The source stays enabled and push intake keeps working.
 
-      A source disabled because its token variable is not set.
+   *Check:* ``adriano check-config --namespace <id>`` lists the
+   variables the namespace needs and marks each ``set`` or
+   ``NOT SET`` (names only, never values).
+   Set the variable, then poll again.
 
 A poll ends ``failed``
    *Cause:* the source could not be listed:

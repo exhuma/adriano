@@ -65,10 +65,9 @@ def test_startup_syncs_registrations_and_reports_health(
     assert rows["central"].enabled is True
     assert rows["central"].config_error is None
     assert rows["central"].last_status is PollStatus.NEVER
-    assert rows["gitlab-platform"].enabled is False
-    assert "ADRIANO_GITLAB_TOKEN_PLATFORM is not set" in (
-        rows["gitlab-platform"].config_error or ""
-    )
+    # A missing token is a poll problem, not a configuration error.
+    assert rows["gitlab-platform"].enabled is True
+    assert rows["gitlab-platform"].config_error is None
     assert rows["other"].enabled is False  # seeded, not in the file
 
 
@@ -97,10 +96,19 @@ def test_check_config_exit_codes(
     """Ensure check-config prints problems and exits non-zero on errors."""
     valid = tmp_path / "catalog.yaml"
     valid.write_text(POLICY_ONLY, encoding="utf-8")
+    broken = tmp_path / "broken.yaml"
+    broken.write_text(
+        POLICY_ONLY.replace(
+            "sources: []",
+            "sources: [{id: bad, namespace: ns, type: filesystem, "
+            "published_ref: local}]",
+        ),
+        encoding="utf-8",
+    )
     out = io.StringIO()
 
     failing = main(
-        ["check-config"], settings=with_config(test_settings, EXAMPLE), out=out
+        ["check-config"], settings=with_config(test_settings, broken), out=out
     )
     passing = main(
         ["check-config"],
@@ -109,12 +117,9 @@ def test_check_config_exit_codes(
     )
 
     assert failing == 1
-    assert (
-        "gitlab-platform [gitlab] (namespace: platform) DISABLED"
-        in out.getvalue()
-    )
+    assert "bad [filesystem] (namespace: ns) DISABLED" in out.getvalue()
     assert "Approval policies (1):" in out.getvalue()
-    assert "  architecture-board v1, required=true" in out.getvalue()
+    assert "  global v1, required=true" in out.getvalue()
     assert passing == 0
 
 
@@ -189,19 +194,20 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
         ["poll"], settings=with_config(test_settings, empty), out=out
     )
     unknown = main(["poll", "--source", "nope"], settings=settings)
-    # central ([filesystem]) is now a valid, enabled registration (the
-    # sample ADR tree arrives in phase 08); gitlab-platform is disabled
-    # because its token env var is unset, so it stays "not pollable".
+    # gitlab-platform is enabled, but its token env var is unset, so
+    # opening the adapter fails and the poll ends "failed".
+    failed_out = io.StringIO()
     disabled = main(
         ["poll", "--source", "gitlab-platform"],
         settings=settings,
-        out=io.StringIO(),
+        out=failed_out,
     )
 
     assert nothing == 0
     assert "nothing to poll" in out.getvalue()
     assert unknown == 2
     assert disabled == 1
+    assert "token_env_missing" in failed_out.getvalue()
     with provider.unit_of_work() as store:
         stored = Visibility.internal(store.stored_namespaces())
         row = store.get_registration("gitlab-platform", visibility=stored)

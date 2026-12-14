@@ -42,7 +42,8 @@ class PollProblem:
     """
     One finding of a poll run.
 
-    :param code: Stable code: ``source_error``, ``projects_incomplete``,
+    :param code: Stable code: ``source_error``, ``token_env_missing``,
+        ``projects_incomplete``,
         ``listing_failed``, ``listing_incomplete``, ``fetch_failed``,
         ``not_pollable``, ``internal_error``, or a project issue
         (``project_not_found``, ``project_unavailable``,

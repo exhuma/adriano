@@ -75,6 +75,7 @@ from app.services.poll_plan import (
 )
 from app.sources.port import (
     SourceError,
+    SourceSecretMissingError,
 )
 from app.storage.port import (
     CatalogStoreProvider,
@@ -261,9 +262,12 @@ class PollingService:
             await step
         except SourceError as exc:
             logger.warning("poll %s failed: %s", source_id, exc.message)
-            plan.problems.append(
-                PollProblem(code="source_error", message=exc.message)
+            code = (
+                "token_env_missing"
+                if isinstance(exc, SourceSecretMissingError)
+                else "source_error"
             )
+            plan.problems.append(PollProblem(code=code, message=exc.message))
             job.status = PollStatus.FAILED
         except Exception:
             logger.exception("poll %s failed unexpectedly", source_id)

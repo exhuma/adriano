@@ -39,7 +39,7 @@ Public API: :data:`SUPPORTED_TYPES`, :class:`SourceSettings`,
 import ssl
 from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import Protocol
@@ -103,14 +103,19 @@ class SourceBinding:
     """
     A validated registration, ready to open its adapter.
 
-    :param open_adapter: Opens the adapter for one poll.
+    :param open_adapter: Opens the adapter for one poll; ``None`` in a
+        process that holds no source openers (see
+        :func:`default_registry`).
     :param in_scope: Tells whether a project path is within the
         registration scope (used by push intake, which never calls the
         adapter).
+    :param required_env: Names of the environment variables the opener
+        reads (names only, never values), for ``check-config``.
     """
 
-    open_adapter: AdapterOpener
+    open_adapter: AdapterOpener | None
     in_scope: Callable[[str], bool] = _whole_scope
+    required_env: tuple[str, ...] = ()
 
 
 class SourceTypeValidator(Protocol):
@@ -224,7 +229,7 @@ def parse_options[M: BaseModel](
 
 
 def default_registry(
-    *, ssl_context: ssl.SSLContext | None = None
+    *, ssl_context: ssl.SSLContext | None = None, openers: bool = True
 ) -> SourceTypeRegistry:
     """
     Build the registry of the Phase 1 source types.
@@ -237,13 +242,44 @@ def default_registry(
 
     :param ssl_context: TLS context of network adapters (see
         :mod:`app.tls`); ``None`` uses the default outbound context.
+    :param openers: ``False`` strips the adapter opener from every
+        binding (``open_adapter`` is ``None``); ``in_scope`` and
+        ``required_env`` stay, so the registrations remain pollable.
     :returns: The registry.
     """
     from app.sources import filesystem, gitlab
 
     registry = SourceTypeRegistry(pending=SUPPORTED_TYPES)
-    registry.register("filesystem", filesystem.validate_settings)
     registry.register(
-        "gitlab", partial(gitlab.validate_settings, ssl_context=ssl_context)
+        "filesystem", _with_openers(filesystem.validate_settings, openers)
+    )
+    registry.register(
+        "gitlab",
+        _with_openers(
+            partial(gitlab.validate_settings, ssl_context=ssl_context),
+            openers,
+        ),
     )
     return registry
+
+
+def _with_openers(
+    validator: SourceTypeValidator, openers: bool
+) -> SourceTypeValidator:
+    """
+    Optionally strip the adapter opener from a validator's bindings.
+
+    :param validator: The validator of one source type.
+    :param openers: ``True`` returns the validator unchanged.
+    :returns: A validator whose bindings have no opener unless
+        ``openers`` is true.
+    """
+    if openers:
+        return validator
+
+    def validate(
+        settings: SourceSettings, env: Mapping[str, str]
+    ) -> SourceBinding:
+        return replace(validator(settings, env), open_adapter=None)
+
+    return validate

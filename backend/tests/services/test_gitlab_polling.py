@@ -67,6 +67,7 @@ def make_config(
     tmp_path: Path,
     fake: FakeGitLab,
     scope: str = "{groups: [platform], include_subgroups: true}",
+    env: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a one-registration ``gitlab`` configuration.
@@ -74,6 +75,7 @@ def make_config(
     :param tmp_path: Directory to write ``catalog.yaml`` into.
     :param fake: Fake GitLab.
     :param scope: The ``scope`` mapping, as YAML flow text.
+    :param env: Environment of the registry (default: the token set).
     :returns: The configuration.
     """
     path = tmp_path / "catalog.yaml"
@@ -90,7 +92,9 @@ def make_config(
         encoding="utf-8",
     )
     return load_catalog_config(
-        path, env={"GL_TOKEN": TOKEN}, registry=registry(fake)
+        path,
+        env={"GL_TOKEN": TOKEN} if env is None else env,
+        registry=registry(fake),
     )
 
 
@@ -341,6 +345,32 @@ async def test_token_never_appears_in_logs_or_problems(
         row = store.get_registration("gl", visibility=EVERYTHING)
     assert row is not None
     assert TOKEN not in repr(row)
+
+
+@pytest.mark.parametrize("env", [{}, {"GL_TOKEN": ""}])
+async def test_missing_token_fails_the_poll_and_keeps_the_source_enabled(
+    tmp_path: Path,
+    provider: PostgresStoreProvider,
+    fake: FakeGitLab,
+    env: dict[str, str],
+) -> None:
+    """Ensure a missing token is a poll problem, not a config error."""
+    config = make_config(tmp_path, fake, env=env)
+    polling = service(provider, config)
+
+    outcome = await polling.poll_source("gl")
+
+    assert config.sources[0].enabled
+    assert config.sources[0].pollable
+    assert outcome.status is PollStatus.FAILED
+    assert [p.code for p in outcome.problems] == ["token_env_missing"]
+    assert "GL_TOKEN" in outcome.problems[0].message
+    assert not fake.requests
+    with provider.unit_of_work() as store:
+        row = store.get_registration("gl", visibility=EVERYTHING)
+    assert row is not None
+    assert row.enabled
+    assert row.last_status is PollStatus.FAILED
 
 
 def first_seen(

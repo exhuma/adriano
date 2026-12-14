@@ -485,9 +485,11 @@ You choose those names; by convention they start with
   (``docker compose up -d adriano``, or
   ``kubectl rollout restart deployment/adriano``; a plain Compose
   restart keeps the old values).
-- A missing source token (``token_env``) disables only that source;
+- A missing source token (``token_env``) fails the polls of that
+  source with the problem ``token_env_missing`` and leaves it enabled;
   a missing push token makes that source refuse every push.
-  ``adriano check-config`` names the missing variable.
+  ``adriano check-config --namespace <id>`` names the missing
+  variables of one namespace.
 - Secret values are never logged or shown; messages only name the
   variable.
 
