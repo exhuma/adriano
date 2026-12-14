@@ -7,12 +7,6 @@ import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
 
 export type { NamespaceRunner, PollJob, SourceOut };
 
-/** Response of the removed poll routes; goes with their callers. */
-export interface PollAcceptedOut {
-  accepted: string[];
-  message: string;
-}
-
 /**
  * List every stored source registration with its freshness.
  *
@@ -68,16 +62,4 @@ export function getPollJob(namespace: string, jobId: string): Promise<PollJob> {
  */
 export function listRunners(): Promise<NamespaceRunner[]> {
   return api.get<NamespaceRunner[]>("/api/v1/sources/runners");
-}
-
-/** Removed route; goes with `SourcesView`'s switch to poll jobs. */
-export function pollAllSources(): Promise<PollAcceptedOut> {
-  return api.post<PollAcceptedOut>("/api/v1/sources/poll");
-}
-
-/** Removed route; goes with `SourcesView`'s switch to poll jobs. */
-export function pollSource(id: string): Promise<PollAcceptedOut> {
-  return api.post<PollAcceptedOut>(
-    `/api/v1/sources/${encodeURIComponent(id)}/poll`,
-  );
 }

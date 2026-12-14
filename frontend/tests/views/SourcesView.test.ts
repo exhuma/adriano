@@ -23,19 +23,21 @@ import { ApiError } from "@/api";
 import StatusChip from "@/components/StatusChip.vue";
 import vuetify from "@/plugins/vuetify";
 import SourcesView from "@/views/SourcesView.vue";
-import type { SourceOut } from "@/types/sources";
+import type { PollJob, SourceOut } from "@/types/sources";
 
 const listSources = vi.fn();
-const pollAllSources = vi.fn();
-const pollSource = vi.fn();
+const requestPoll = vi.fn();
+const getPollJob = vi.fn();
+const listRunners = vi.fn();
 let canOperate = true;
 /** Namespaces the caller reads but does not operate (`canOperate` true). */
 let readOnlyNamespaces: string[] = [];
 
 vi.mock("@/api/sources", () => ({
   listSources: (...args: unknown[]) => listSources(...args),
-  pollAllSources: (...args: unknown[]) => pollAllSources(...args),
-  pollSource: (...args: unknown[]) => pollSource(...args),
+  requestPoll: (...args: unknown[]) => requestPoll(...args),
+  getPollJob: (...args: unknown[]) => getPollJob(...args),
+  listRunners: (...args: unknown[]) => listRunners(...args),
 }));
 
 vi.mock("@/composables/useAuth", () => ({
@@ -79,6 +81,35 @@ const baseSource: SourceOut = {
   stale: true,
 };
 
+function job(overrides: Partial<PollJob> = {}): PollJob {
+  return {
+    id: "00000000-0000-0000-0000-000000000001",
+    namespace: "platform",
+    source_id: null,
+    trigger: "api",
+    state: "pending",
+    requested_at: "2026-01-01T00:00:00Z",
+    started_at: null,
+    finished_at: null,
+    requested_by_display: "Alice",
+    outcome: [],
+    error: null,
+    runner: "ok",
+    ...overrides,
+  };
+}
+
+async function clickButton(
+  wrapper: Awaited<ReturnType<typeof mountView>>,
+  label: string,
+) {
+  await wrapper
+    .findAll("button")
+    .find((btn) => btn.text().includes(label))!
+    .trigger("click");
+  await flushPromises();
+}
+
 async function mountView() {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -103,8 +134,10 @@ describe("SourcesView", () => {
     readOnlyNamespaces = [];
     smAndDownRef.value = false;
     listSources.mockReset();
-    pollAllSources.mockReset();
-    pollSource.mockReset();
+    requestPoll.mockReset();
+    getPollJob.mockReset();
+    listRunners.mockReset();
+    listRunners.mockResolvedValue([]);
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -133,92 +166,158 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("Only operators can trigger polling");
   });
 
-  it("shows a snackbar and refreshes status after a successful poll-all", async () => {
+  it("requests one whole-namespace job on poll-all, shows it queued, " +
+      "and refreshes once it is done", async () => {
     listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockResolvedValue({
-      accepted: ["central"],
-      message: "Poll started for 1 registration(s)",
-    });
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(job({ state: "done" }));
     const wrapper = await mountView();
 
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
+    expect(wrapper.text()).toContain("Queued");
+    expect(listSources).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1500);
     await flushPromises();
 
-    expect(document.body.textContent).toContain("Poll started for 1 registration(s)");
-    expect(listSources).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(10000);
-    await flushPromises();
-
-    expect(listSources.mock.calls.length).toBeGreaterThan(1);
+    expect(getPollJob).toHaveBeenCalledWith("platform", job().id);
+    expect(wrapper.text()).toContain("Done");
+    expect(listSources).toHaveBeenCalledTimes(3);
   });
 
-  it("shows an actionable message for a 409 (not pollable)", async () => {
+  it("requests the row's namespace id and registration on Poll now", async () => {
     listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockRejectedValue(
+    requestPoll.mockResolvedValue(job({ source_id: "central" }));
+    getPollJob.mockResolvedValue(job({ source_id: "central" }));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll now");
+
+    expect(requestPoll).toHaveBeenCalledTimes(1);
+    expect(requestPoll).toHaveBeenCalledWith("platform", "central");
+  });
+
+  it("sends one request per operated namespace with pollable rows", async () => {
+    readOnlyNamespaces = ["payments"];
+    listSources.mockResolvedValue([
+      baseSource,
+      { ...baseSource, id: "second" },
+      { ...baseSource, id: "ledger", namespace: "payments" },
+    ]);
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(job());
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll).toHaveBeenCalledTimes(1);
+    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
+  });
+
+  it("sends a request for each operated namespace on poll-all", async () => {
+    listSources.mockResolvedValue([
+      baseSource,
+      { ...baseSource, id: "ledger", namespace: "payments" },
+    ]);
+    requestPoll.mockImplementation((namespace: string) =>
+      Promise.resolve(job({ id: `job-${namespace}`, namespace })),
+    );
+    getPollJob.mockResolvedValue(job());
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll.mock.calls.map((call) => call[0]).sort()).toEqual([
+      "payments",
+      "platform",
+    ]);
+  });
+
+  it("shows a failed job with its error", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(
+      job({
+        state: "failed",
+        error: { code: "runner_lost", message: "The runner stopped mid-job." },
+      }),
+    );
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll now");
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Failed");
+    expect(wrapper.text()).toContain("The runner stopped mid-job.");
+  });
+
+  it("shows the runner chip and the no-runner alert for a queued job", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    listRunners.mockResolvedValue([
+      {
+        namespace: "platform",
+        expected: true,
+        state: "none",
+        runner: null,
+        jobs: [],
+      },
+    ]);
+    requestPoll.mockResolvedValue(job({ runner: "none" }));
+    getPollJob.mockResolvedValue(job({ runner: "none" }));
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain("Platform engineering: No runner");
+    expect(wrapper.text()).not.toContain("the poll waits");
+
+    listRunners.mockResolvedValue([
+      {
+        namespace: "platform",
+        expected: true,
+        state: "none",
+        runner: null,
+        jobs: [job({ runner: "none" })],
+      },
+    ]);
+    await clickButton(wrapper, "Poll now");
+
+    expect(wrapper.text()).toContain(
+      "No runner for Platform engineering is checked in; the poll waits " +
+        "until one starts.",
+    );
+  });
+
+  it("shows the server detail and hint for a 503 config_unavailable", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    const body = {
+      detail: "the catalog file is not loaded",
+      code: "config_unavailable",
+      hint: "fix the file and restart the backend",
+    };
+    requestPoll.mockRejectedValue(new ApiError(503, body));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(
+      "Fix the file and restart the backend",
+    );
+
+    await clickButton(wrapper, "Poll now");
+    expect(document.body.textContent).toContain(body.detail);
+  });
+
+  it("explains a 409 not_pollable with the server's words", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockRejectedValue(
       new ApiError(409, { detail: "nothing is pollable", code: "not_pollable" }),
     );
     const wrapper = await mountView();
 
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
+    await clickButton(wrapper, "Poll all");
 
     expect(document.body.textContent).toContain("nothing is pollable");
-  });
-
-  it("shows the server detail and hint for a 503 registrations_not_synced", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    // The body the backend sends while the startup sync has failed.
-    const body = {
-      detail:
-        "source registrations are not synced because the database was " +
-        "unreachable at startup; polls and pushes are refused",
-      code: "registrations_not_synced",
-      hint:
-        "Adriano retries the sync on the next poll or push once the " +
-        "database is reachable (at most every 30 seconds)",
-    };
-    pollAllSources.mockRejectedValue(new ApiError(503, body));
-    pollSource.mockRejectedValue(new ApiError(503, body));
-    const wrapper = await mountView();
-
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
-    expect(document.body.textContent).toContain(body.detail);
-    expect(document.body.textContent).toContain(body.hint);
-
-    const pollNowButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll now"));
-    await pollNowButton!.trigger("click");
-    await flushPromises();
-    expect(document.body.textContent).toContain(body.detail);
-    expect(document.body.textContent).toContain(body.hint);
-  });
-
-  it("explains the retry for a 503 without a body", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockRejectedValue(new ApiError(503, null));
-    const wrapper = await mountView();
-
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
-
-    expect(document.body.textContent).toContain(
-      "Adriano retries the sync when you poll again",
-    );
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
@@ -309,15 +408,16 @@ describe("SourcesView", () => {
     expect(wrapper.text()).not.toContain("weird");
   });
 
-  it("disables Poll now on a specific row while its poll is pending", async () => {
+  it("disables Poll now on a row while its request is on its way", async () => {
     listSources.mockResolvedValue([baseSource]);
-    let resolvePoll: (value: { accepted: string[]; message: string }) => void = () => {};
-    pollSource.mockImplementation(
+    let resolvePoll: (value: PollJob) => void = () => {};
+    requestPoll.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolvePoll = resolve;
         }),
     );
+    getPollJob.mockResolvedValue(job());
     const wrapper = await mountView();
 
     const pollNowButton = wrapper
@@ -328,7 +428,7 @@ describe("SourcesView", () => {
 
     expect(pollNowButton!.attributes("disabled")).not.toBeUndefined();
 
-    resolvePoll({ accepted: ["central"], message: "Poll started for central" });
+    resolvePoll(job({ source_id: "central" }));
     await flushPromises();
   });
 
