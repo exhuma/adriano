@@ -27,9 +27,10 @@ from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
-from tests.services.runner.support import CATALOG, Build, FakeClock
+from tests.services.runner.support import CATALOG, Build
 from tests.services.test_polling import A, adr
 from tests.storage.conftest import database_url_for_tests
+from tests.support.jobs import FakeClock
 
 
 @pytest.fixture

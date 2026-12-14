@@ -15,18 +15,15 @@ from sqlalchemy import Engine, text
 from app.storage.port import PollJob, PollJobState, PollStatus, PollTrigger
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import (
+from tests.services.runner.support import Build, WaitSpy, jobs, started
+from tests.storage.conftest import database_url_for_tests
+from tests.support.jobs import (
     AN_HOUR,
     DEADLINE_SECONDS,
-    Build,
     FakeClock,
-    WaitSpy,
     enqueue,
-    jobs,
-    runner_rows,
-    started,
+    read_runners,
 )
-from tests.storage.conftest import database_url_for_tests
 
 
 def test_step_polls_the_namespace(
@@ -110,7 +107,7 @@ def test_schedule_counts_from_the_last_namespace_poll(
     runner.start()
     first = runner.step(0)
     assert first is not None and first.finished_at is not None
-    next_poll_at = runner_rows(provider)["test"].next_poll_at
+    next_poll_at = read_runners(provider)["test"].next_poll_at
 
     clock.advance(14 * 60)
     early = runner.step(0)
@@ -148,7 +145,7 @@ def test_zero_interval_polls_on_request_only(
 
     assert runner.step(0) is None
     assert [job.state for job in jobs(provider)] == [PollJobState.DONE]
-    assert runner_rows(provider)["test"].next_poll_at is None
+    assert read_runners(provider)["test"].next_poll_at is None
 
 
 def finished_job(

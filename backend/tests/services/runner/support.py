@@ -11,22 +11,13 @@ from collections.abc import Callable
 from typing import Any
 
 from app.services.ingest_runner import IngestRunner
-from app.services.runner_status import STALE_AFTER
 from app.storage.port import (
     PollJob,
-    PollJobRequest,
     PollTrigger,
-    RunnerRecord,
 )
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING
-
-#: Upper bound for waiting on another thread; never a fixed sleep.
-DEADLINE_SECONDS = 30
-
-#: A wait long enough that only a NOTIFY can end it within the deadline.
-AN_HOUR = 3600.0
 
 #: Namespaces ``test`` and ``second`` and their registrations.
 CATALOG = """
@@ -42,30 +33,6 @@ sources:
   - {id: remote, namespace: second, type: fake, world: empty,
      published_ref: main}
 """
-
-
-class FakeClock:
-    """A monotonic clock that moves only when told."""
-
-    def __init__(self) -> None:
-        """Start at an arbitrary time."""
-        self.now = 1000.0
-
-    def __call__(self) -> float:
-        """
-        Read the time.
-
-        :returns: Seconds.
-        """
-        return self.now
-
-    def advance(self, seconds: float) -> None:
-        """
-        Move the clock forward.
-
-        :param seconds: How far.
-        """
-        self.now += seconds
 
 
 class WaitSpy:
@@ -130,41 +97,6 @@ def jobs(provider: PostgresStoreProvider) -> list[PollJob]:
     """
     with provider.unit_of_work() as store:
         return store.list_poll_jobs(100, visibility=EVERYTHING)
-
-
-def runner_rows(provider: PostgresStoreProvider) -> dict[str, RunnerRecord]:
-    """
-    Read the runner rows by namespace.
-
-    :param provider: Store provider.
-    :returns: The rows.
-    """
-    with provider.unit_of_work() as store:
-        rows = store.list_runners(STALE_AFTER, visibility=EVERYTHING)
-    return {row.namespace: row for row in rows}
-
-
-def enqueue(
-    provider: PostgresStoreProvider,
-    source_id: str | None,
-    namespace: str = "test",
-) -> PollJob:
-    """
-    Request an ``api`` job.
-
-    :param provider: Store provider.
-    :param source_id: Registration, ``None`` for the whole namespace.
-    :param namespace: Namespace id.
-    :returns: The pending job.
-    """
-    with provider.unit_of_work() as store:
-        return store.enqueue_poll_job(
-            PollJobRequest(
-                namespace=namespace,
-                source_id=source_id,
-                trigger=PollTrigger.API,
-            )
-        )
 
 
 def started(build: Build, **changes: Any) -> IngestRunner:

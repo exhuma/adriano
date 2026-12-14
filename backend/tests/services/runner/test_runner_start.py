@@ -29,16 +29,10 @@ from app.storage.port import (
 )
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import (
-    AN_HOUR,
-    Build,
-    enqueue,
-    jobs,
-    runner_rows,
-    started,
-)
+from tests.services.runner.support import Build, jobs, started
 from tests.storage.conftest import database_url_for_tests
 from tests.storage.test_runner_lease import terminate
+from tests.support.jobs import AN_HOUR, enqueue, read_runners
 
 
 def test_start_waits_for_the_schema_head(build: Build) -> None:
@@ -68,7 +62,7 @@ def test_stop_while_waiting_for_the_schema_starts_nothing(
 
     build(schema_ready=never_ready).run(stop)
 
-    assert (runner_rows(provider), jobs(provider)) == ({}, [])
+    assert (read_runners(provider), jobs(provider)) == ({}, [])
     with RunnerLease(database_url_for_tests(), "test") as lease:
         assert lease.try_acquire() is True
 
@@ -110,7 +104,7 @@ def test_start_records_the_runner_and_requests_a_startup_poll(
     """Ensure a started runner is alive and has a scheduled job pending."""
     build().start()
 
-    row = runner_rows(provider)["test"]
+    row = read_runners(provider)["test"]
     (job,) = jobs(provider)
     assert (row.instance_id, row.alive, row.activity) == (
         "runner-test",
@@ -198,7 +192,7 @@ def test_stop_event_lets_the_job_finish_and_stops_the_runner(
     runner.run(stop)
 
     (job,) = jobs(provider)
-    row = runner_rows(provider)["test"]
+    row = read_runners(provider)["test"]
     assert (job.state, [o.source_id for o in job.outcome]) == (
         PollJobState.DONE,
         ["one"],

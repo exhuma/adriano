@@ -8,7 +8,6 @@ claiming with ``SKIP LOCKED``, finishing, recovery and retention.
 
 import datetime
 import uuid
-from collections.abc import Iterator
 
 import psycopg
 import pytest
@@ -26,10 +25,8 @@ from app.storage.port import (
 )
 from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import EVERYTHING, database_url_for_tests
-
-#: Upper bound for waiting on a notification; never a fixed sleep.
-DEADLINE_SECONDS = 30
+from tests.storage.conftest import EVERYTHING
+from tests.support.jobs import DEADLINE_SECONDS, enqueue_request
 
 LOST = JobError("runner_lost", "the runner stopped while running the job")
 WEEK = datetime.timedelta(days=7)
@@ -54,20 +51,6 @@ def request(
         trigger=trigger,
         requested_by_display="Ada",
     )
-
-
-def enqueue(
-    provider: PostgresStoreProvider, job_request: PollJobRequest
-) -> PollJob:
-    """
-    Enqueue a job in a unit of work of its own.
-
-    :param provider: Store provider.
-    :param job_request: The request.
-    :returns: The job.
-    """
-    with provider.unit_of_work() as store:
-        return store.enqueue_poll_job(job_request)
 
 
 def claim(
@@ -98,7 +81,7 @@ def finish(provider: PostgresStoreProvider, job: PollJob) -> PollJob:
 
 def test_enqueue_stores_a_pending_job(provider: PostgresStoreProvider) -> None:
     """Ensure an enqueued job is pending with its requester's name only."""
-    job = enqueue(provider, request("central"))
+    job = enqueue_request(provider, request("central"))
 
     assert (job.namespace, job.source_id, job.trigger) == (
         "test",
@@ -116,9 +99,11 @@ def test_enqueue_reuses_the_pending_job_of_the_same_scope(
     provider: PostgresStoreProvider, source_id: str | None
 ) -> None:
     """Ensure a second request for a pending scope gets the same job."""
-    first = enqueue(provider, request(source_id))
+    first = enqueue_request(provider, request(source_id))
 
-    second = enqueue(provider, request(source_id, trigger=PollTrigger.CLI))
+    second = enqueue_request(
+        provider, request(source_id, trigger=PollTrigger.CLI)
+    )
 
     assert second.id == first.id
     assert second.trigger is PollTrigger.API
@@ -128,9 +113,9 @@ def test_pending_whole_namespace_job_absorbs_a_source_request(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a single-source request gets the pending namespace job."""
-    whole = enqueue(provider, request(None))
+    whole = enqueue_request(provider, request(None))
 
-    absorbed = enqueue(provider, request("central"))
+    absorbed = enqueue_request(provider, request("central"))
 
     assert absorbed.id == whole.id
     assert absorbed.source_id is None
@@ -140,9 +125,9 @@ def test_pending_source_job_does_not_absorb_a_namespace_request(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a whole-namespace request is not covered by one source."""
-    single = enqueue(provider, request("central"))
+    single = enqueue_request(provider, request("central"))
 
-    whole = enqueue(provider, request(None))
+    whole = enqueue_request(provider, request(None))
 
     assert whole.id != single.id
     assert whole.source_id is None
@@ -152,10 +137,10 @@ def test_enqueue_after_a_claim_creates_a_new_job(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a running job does not swallow the next request."""
-    first = enqueue(provider, request(None))
+    first = enqueue_request(provider, request(None))
     claim(provider)
 
-    second = enqueue(provider, request(None))
+    second = enqueue_request(provider, request(None))
 
     assert second.id != first.id
     assert second.state is PollJobState.PENDING
@@ -163,23 +148,11 @@ def test_enqueue_after_a_claim_creates_a_new_job(
 
 def test_enqueue_dedupes_per_namespace(provider: PostgresStoreProvider) -> None:
     """Ensure the same scope in two namespaces gives two jobs."""
-    here = enqueue(provider, request(None, namespace="test"))
+    here = enqueue_request(provider, request(None, namespace="test"))
 
-    there = enqueue(provider, request(None, namespace="second"))
+    there = enqueue_request(provider, request(None, namespace="second"))
 
     assert here.id != there.id
-
-
-@pytest.fixture
-def listener() -> Iterator[psycopg.Connection]:
-    """
-    Listen on the poll-job channel on a connection of its own.
-
-    :returns: The autocommit connection.
-    """
-    with psycopg.connect(database_url_for_tests(), autocommit=True) as conn:
-        conn.execute(f"LISTEN {POLL_JOB_CHANNEL}")
-        yield conn
 
 
 def test_enqueue_notifies_on_commit_only(
@@ -205,7 +178,7 @@ def test_rolled_back_enqueue_notifies_nobody(
     with pytest.raises(RuntimeError), provider.unit_of_work() as store:
         store.enqueue_poll_job(request(None))
         raise RuntimeError("roll back")
-    marker = enqueue(provider, request(None, namespace="second"))
+    marker = enqueue_request(provider, request(None, namespace="second"))
 
     delivered = list(listener.notifies(timeout=DEADLINE_SECONDS, stop_after=1))
 
@@ -216,8 +189,8 @@ def test_claim_takes_the_oldest_pending_job(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure jobs are claimed in request order and marked running."""
-    older = enqueue(provider, request("central"))
-    enqueue(provider, request("other"))
+    older = enqueue_request(provider, request("central"))
+    enqueue_request(provider, request("other"))
 
     claimed = claim(provider)
 
@@ -232,8 +205,8 @@ def test_two_claimers_never_get_the_same_job(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a job being claimed is skipped, not waited for."""
-    first = enqueue(provider, request("central"))
-    second = enqueue(provider, request("other"))
+    first = enqueue_request(provider, request("central"))
+    second = enqueue_request(provider, request("other"))
 
     with provider.unit_of_work() as one, provider.unit_of_work() as two:
         claimed_one = one.claim_next_poll_job("test", "runner-1")
@@ -249,7 +222,7 @@ def test_runner_never_claims_another_namespace_job(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure the claim only looks at the runner's own namespace."""
-    theirs = enqueue(provider, request(None, namespace="second"))
+    theirs = enqueue_request(provider, request(None, namespace="second"))
 
     mine = claim(provider, "test")
 
@@ -263,7 +236,7 @@ def test_claim_by_id_takes_only_a_pending_job(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a job can be claimed by id once."""
-    job = enqueue(provider, request(None))
+    job = enqueue_request(provider, request(None))
 
     with provider.unit_of_work() as store:
         claimed = store.claim_poll_job(job.id, "cli-1")
@@ -277,8 +250,8 @@ def test_finish_records_outcome_or_error(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a job ends done with its outcome, or failed with an error."""
-    enqueue(provider, request("central"))
-    enqueue(provider, request("other"))
+    enqueue_request(provider, request("central"))
+    enqueue_request(provider, request("other"))
     done_job, failed_job = claim(provider), claim(provider)
     assert done_job is not None and failed_job is not None
     run_id = uuid.uuid4()
@@ -301,7 +274,7 @@ def test_finish_refuses_a_job_that_is_not_running(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure only a running job can be finished."""
-    job = enqueue(provider, request(None))
+    job = enqueue_request(provider, request(None))
 
     with pytest.raises(LookupError), provider.unit_of_work() as store:
         store.finish_poll_job(job.id, (), None)
@@ -311,10 +284,10 @@ def test_fail_running_jobs_stays_in_its_namespace(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure recovery fails only the namespace's running jobs."""
-    enqueue(provider, request(None, namespace="test"))
-    enqueue(provider, request(None, namespace="second"))
+    enqueue_request(provider, request(None, namespace="test"))
+    enqueue_request(provider, request(None, namespace="second"))
     mine, theirs = claim(provider, "test"), claim(provider, "second")
-    waiting = enqueue(provider, request(None, namespace="test"))
+    waiting = enqueue_request(provider, request(None, namespace="test"))
     assert mine is not None and theirs is not None
 
     with provider.unit_of_work() as store:
@@ -359,11 +332,11 @@ def test_prune_deletes_only_old_finished_jobs(
         ("test", "recent"),
         ("second", "old"),
     ]:
-        enqueue(provider, request(source, namespace=namespace))
+        enqueue_request(provider, request(source, namespace=namespace))
         claimed = claim(provider, namespace)
         assert claimed is not None
         jobs.append(finish(provider, claimed))
-    pending = enqueue(provider, request(None))
+    pending = enqueue_request(provider, request(None))
     backdate(engine, jobs[0], 8)
     backdate(engine, jobs[1], 6)
     backdate(engine, jobs[2], 8)
@@ -383,8 +356,8 @@ def test_reads_hide_jobs_of_hidden_namespaces(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure get and list only return jobs the caller sees fully."""
-    hidden = enqueue(provider, request(None, namespace="second"))
-    visible = enqueue(provider, request(None, namespace="test"))
+    hidden = enqueue_request(provider, request(None, namespace="second"))
+    visible = enqueue_request(provider, request(None, namespace="test"))
     only_test = Visibility.internal(["test"])
     published_only = Visibility(published=frozenset({"second"}))
 
@@ -401,10 +374,10 @@ def test_list_returns_the_newest_jobs_of_each_namespace(
     engine: Engine, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the per-namespace limit keeps the newest jobs."""
-    test_jobs = [enqueue(provider, request(f"s{i}")) for i in range(3)]
+    test_jobs = [enqueue_request(provider, request(f"s{i}")) for i in range(3)]
     for age, job in zip((3, 2, 1), test_jobs, strict=True):
         backdate(engine, job, age)
-    other = enqueue(provider, request(None, namespace="second"))
+    other = enqueue_request(provider, request(None, namespace="second"))
 
     with provider.unit_of_work() as store:
         listed = store.list_poll_jobs(2, visibility=EVERYTHING)

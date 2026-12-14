@@ -12,8 +12,9 @@ from pathlib import Path
 from app.services.runner_status import HEARTBEAT_SECONDS, STALE_AFTER_SECONDS
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import Build, FakeClock, WaitSpy, runner_rows
+from tests.services.runner.support import Build, WaitSpy
 from tests.storage.conftest import database_url_for_tests
+from tests.support.jobs import FakeClock, read_runners
 
 
 class InstantStop(threading.Event):
@@ -58,7 +59,7 @@ def test_schema_wait_keeps_the_liveness_file_fresh(
     seen: list[tuple[bool, int]] = []
 
     def ready() -> bool:
-        seen.append((alive.exists(), len(runner_rows(provider))))
+        seen.append((alive.exists(), len(read_runners(provider))))
         alive.unlink(missing_ok=True)
         return next(answers)
 
@@ -116,7 +117,7 @@ def test_standby_waits_for_the_lease_and_keeps_its_file_fresh(
             def try_acquire(self) -> bool:
                 fresh = alive.exists()
                 alive.unlink(missing_ok=True)
-                owner = runner_rows(provider)["test"].instance_id
+                owner = read_runners(provider)["test"].instance_id
                 acquired = super().try_acquire()
                 seen.append((acquired, fresh, owner))
                 if not acquired and len(seen) == 2:

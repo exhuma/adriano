@@ -49,6 +49,7 @@ from app.storage.port import CatalogStoreProvider
 from tests.auth_helpers import https_client, sign_in
 from tests.routers.access.support import A
 from tests.routers.approval.support import candidate, push, set_push_tokens
+from tests.support.jobs import FakeClock
 
 REMOTE_TOKEN = "push-remote-" + "d4" * 16
 NEW = uuid.UUID("d4d4d4d4-0000-4000-8000-000000000001")
@@ -67,22 +68,6 @@ UNLOADED = CatalogConfig(
 NO_DATABASE = cast(CatalogStoreProvider, object())
 
 
-class Clock:
-    """A settable monotonic time source, starting at 0 seconds."""
-
-    def __init__(self) -> None:
-        """Start at 0."""
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        """
-        Read the time.
-
-        :returns: The current fake time.
-        """
-        return self.now
-
-
 class FakeSync:
     """
     Stand-in for ``sync_registrations`` that records when it ran.
@@ -95,7 +80,7 @@ class FakeSync:
 
     def __init__(
         self,
-        clock: Clock,
+        clock: FakeClock,
         result: CatalogConfig | None = None,
         during: Callable[[], None] | None = None,
     ) -> None:
@@ -270,7 +255,7 @@ def test_push_is_refused_when_the_catalog_was_not_loaded(
     )
 
 
-def _inject_clock(test_client: TestClient, clock: Clock) -> None:
+def _inject_clock(test_client: TestClient, clock: FakeClock) -> None:
     """
     Give the running instance a catalog state that reads *clock*.
 
@@ -285,7 +270,7 @@ def test_push_goes_through_once_a_retry_syncs(
     unsynced: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ensure a due retry syncs, keeps ``remote`` in B and shows healthy."""
-    clock = Clock()
+    clock = FakeClock(0.0)
     _inject_clock(unsynced, clock)
     monkeypatch.setattr(composition, "sync_registrations", sync_registrations)
     clock.now = SYNC_RETRY_SECONDS
@@ -300,7 +285,7 @@ def test_push_goes_through_once_a_retry_syncs(
     assert health["registrations"] == "synced"
 
 
-def _refused(state: CatalogState, clock: Clock, now: float) -> str:
+def _refused(state: CatalogState, clock: FakeClock, now: float) -> str:
     """
     Ask *state* for the intake configuration at *now*; expect a refusal.
 
@@ -319,7 +304,7 @@ def test_retry_waits_30_seconds_after_each_attempt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ensure calls inside the window answer 503 without a sync."""
-    clock = Clock()
+    clock = FakeClock(0.0)
     sync = FakeSync(clock)
     monkeypatch.setattr(composition, "sync_registrations", sync)
     state = CatalogState(CatalogRuntime(LOADED, SyncStatus.FAILED), clock)
@@ -334,7 +319,7 @@ def test_successful_retry_replaces_the_runtime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ensure later requests get the effective configuration."""
-    clock = Clock()
+    clock = FakeClock(0.0)
     monkeypatch.setattr(
         composition, "sync_registrations", FakeSync(clock, EFFECTIVE)
     )
@@ -353,7 +338,7 @@ def test_skipped_sync_is_never_retried(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ensure an unloaded catalog file waits for a restart."""
-    clock = Clock()
+    clock = FakeClock(0.0)
     sync = FakeSync(clock, EFFECTIVE)
     monkeypatch.setattr(composition, "sync_registrations", sync)
     state = CatalogState(CatalogRuntime(UNLOADED, SyncStatus.SKIPPED), clock)
@@ -370,7 +355,7 @@ def test_request_does_not_wait_for_a_running_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ensure a second request answers 503 while the first one retries."""
-    clock = Clock()
+    clock = FakeClock(0.0)
     started, finish = threading.Event(), threading.Event()
 
     def hold() -> None:

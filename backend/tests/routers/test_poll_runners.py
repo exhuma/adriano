@@ -12,17 +12,17 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine
 
 from app.storage.port import (
     JobOutcome,
     PollJobRequest,
     PollStatus,
     PollTrigger,
-    RunnerStart,
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import sign_in
+from tests.support.jobs import backdate_heartbeat, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
@@ -61,24 +61,6 @@ def catalog_file(tmp_path: Path) -> Path:
     return path
 
 
-def start_runner(provider: PostgresStoreProvider, namespace: str) -> None:
-    """
-    Record a runner start of a namespace.
-
-    :param provider: Store provider.
-    :param namespace: Its namespace.
-    """
-    with provider.unit_of_work() as store:
-        store.upsert_runner(
-            RunnerStart(
-                namespace=namespace,
-                instance_id=INSTANCE,
-                version="dev",
-                poll_interval_minutes=15,
-            )
-        )
-
-
 @pytest.fixture
 def runners(provider: PostgresStoreProvider, clean_engine: Engine) -> None:
     """
@@ -90,16 +72,10 @@ def runners(provider: PostgresStoreProvider, clean_engine: Engine) -> None:
     :param clean_engine: Engine of the same database.
     """
     for namespace in ("test", "second", "quiet"):
-        start_runner(provider, namespace)
+        start_runner(provider, namespace, INSTANCE)
     with provider.unit_of_work() as store:
         store.stop_runner("quiet", INSTANCE)
-    with clean_engine.begin() as connection:
-        connection.execute(
-            text(
-                "UPDATE ingest_runner SET heartbeat_at = "
-                "now() - interval '5 minutes' WHERE namespace = 'second'"
-            )
-        )
+    backdate_heartbeat(clean_engine, "second")
 
 
 @pytest.mark.usefixtures("runners")

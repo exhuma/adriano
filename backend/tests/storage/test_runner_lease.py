@@ -17,12 +17,7 @@ from app.storage.port import PollJobRequest, PollTrigger
 from app.storage.postgres.runner_lease import RunnerLease, lease_key
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import database_url_for_tests
-
-#: Upper bound for waiting on another session; never a fixed sleep.
-DEADLINE_SECONDS = 30
-
-#: A wait long enough that only a NOTIFY can end it within the deadline.
-AN_HOUR = 3600.0
+from tests.support.jobs import AN_HOUR, DEADLINE_SECONDS
 
 
 def lease(namespace: str = "test") -> RunnerLease:

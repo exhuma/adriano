@@ -10,7 +10,6 @@ web only enqueues: no test here polls.
 
 import datetime
 import uuid
-from collections.abc import Iterator
 from pathlib import Path
 
 import psycopg
@@ -24,7 +23,6 @@ from app.main import create_app
 from app.storage.port import (
     JobError,
     JobOutcome,
-    PollJobRequest,
     PollStatus,
     PollTrigger,
     RunnerStart,
@@ -32,10 +30,7 @@ from app.storage.port import (
 from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client, sign_in
-from tests.storage.conftest import database_url_for_tests
-
-#: Upper bound for waiting on a notification; never a fixed sleep.
-DEADLINE_SECONDS = 30
+from tests.support.jobs import DEADLINE_SECONDS, enqueue
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
@@ -248,18 +243,6 @@ def test_unloaded_catalog_is_503(
     assert refusal(response) == (503, "config_unavailable")
 
 
-@pytest.fixture
-def listener() -> Iterator[psycopg.Connection]:
-    """
-    Listen on the poll-job channel on a connection of its own.
-
-    :returns: The autocommit connection.
-    """
-    with psycopg.connect(database_url_for_tests(), autocommit=True) as conn:
-        conn.execute(f"LISTEN {POLL_JOB_CHANNEL}")
-        yield conn
-
-
 @pytest.mark.parametrize("repeat", [1, 2], ids=["new", "reused"])
 def test_every_request_wakes_the_runner(
     client: TestClient, listener: psycopg.Connection, repeat: int
@@ -277,26 +260,11 @@ def test_every_request_wakes_the_runner(
     ] * repeat
 
 
-def seed_job(provider: PostgresStoreProvider, namespace: str) -> uuid.UUID:
-    """
-    Enqueue a whole-namespace job directly.
-
-    :param provider: Store provider.
-    :param namespace: Its namespace.
-    :returns: The job id.
-    """
-    request = PollJobRequest(
-        namespace=namespace, source_id=None, trigger=PollTrigger.SCHEDULE
-    )
-    with provider.unit_of_work() as store:
-        return store.enqueue_poll_job(request).id
-
-
 def test_hidden_job_answers_like_an_unknown_one(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a job of a hidden namespace is not found, byte for byte."""
-    hidden = seed_job(provider, "second")
+    hidden = enqueue(provider, None, "second", PollTrigger.SCHEDULE).id
     sign_in(client, sub="reader", roles=["reader-a"])
 
     answers = {
@@ -317,7 +285,7 @@ def test_job_of_another_namespace_is_not_found(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a job is found only under its own namespace."""
-    job_id = seed_job(provider, "second")
+    job_id = enqueue(provider, None, "second", PollTrigger.SCHEDULE).id
 
     other = client.get(f"/api/v1/ns/test/sources/jobs/{job_id}")
     unknown = client.get(f"/api/v1/ns/test/sources/jobs/{uuid.uuid4()}")
@@ -359,7 +327,7 @@ def test_finished_job_shows_outcome_and_error(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a finished job carries its outcome and error."""
-    job_id = seed_job(provider, "test")
+    job_id = enqueue(provider, None, "test", PollTrigger.SCHEDULE).id
     with provider.unit_of_work() as store:
         store.claim_poll_job(job_id, "host:1:abc")
         store.finish_poll_job(

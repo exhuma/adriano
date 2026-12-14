@@ -34,9 +34,7 @@ from tests.storage.conftest import (
     database_url_for_tests,
     make_engine,
 )
-
-#: Upper bound for waiting on database state; never a fixed sleep.
-DEADLINE_SECONDS = 30
+from tests.support.jobs import DEADLINE_SECONDS
 
 
 def _head() -> str:

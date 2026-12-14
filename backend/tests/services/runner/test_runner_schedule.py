@@ -9,7 +9,7 @@ through the runner.
 import datetime
 
 from app.services.runner_schedule import PRUNE_EVERY_SECONDS, RunnerSchedule
-from tests.services.runner.support import FakeClock
+from tests.support.jobs import FakeClock
 
 FINISHED = datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC)
 

@@ -21,6 +21,11 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
+import psycopg
+
+from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL
+from tests.storage.conftest import database_url_for_tests
+
 os.environ.setdefault(
     "ADRIANO_DATABASE_URL",
     os.environ.get(
@@ -108,3 +113,15 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
     with https_client(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def listener() -> Iterator[psycopg.Connection]:
+    """
+    Listen on the poll-job channel on a connection of its own.
+
+    :returns: The autocommit connection.
+    """
+    with psycopg.connect(database_url_for_tests(), autocommit=True) as conn:
+        conn.execute(f"LISTEN {POLL_JOB_CHANNEL}")
+        yield conn

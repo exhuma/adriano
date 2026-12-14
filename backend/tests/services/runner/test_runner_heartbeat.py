@@ -28,8 +28,8 @@ from app.services.runner_heartbeat import (
 from app.services.runner_status import STALE_AFTER, STALE_AFTER_SECONDS
 from app.storage.port import RunnerActivity, RunnerRecord, RunnerStart
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import DEADLINE_SECONDS, FakeClock
 from tests.storage.conftest import EVERYTHING
+from tests.support.jobs import DEADLINE_SECONDS, FakeClock
 
 
 def record_start(

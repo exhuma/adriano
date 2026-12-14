@@ -16,7 +16,8 @@ from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import sync_namespace
 from app.storage.port import PollJobState, PollStatus, PollTrigger
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import enqueue, jobs
+from tests.services.runner.support import jobs
+from tests.support.jobs import enqueue
 
 
 class BrokenService(PollingService):

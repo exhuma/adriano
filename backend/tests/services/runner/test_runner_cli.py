@@ -26,10 +26,11 @@ from app.config import Settings
 from app.storage.port import PollJobState, PollTrigger, RunnerActivity
 from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.services.runner.support import DEADLINE_SECONDS, jobs, runner_rows
+from tests.services.runner.support import jobs
 from tests.services.test_wiring import EXAMPLE, POLICY_ONLY, with_config
 from tests.storage.conftest import database_url_for_tests
 from tests.storage.test_runner_lease import terminate
+from tests.support.jobs import DEADLINE_SECONDS, read_runners
 
 
 @pytest.fixture
@@ -126,7 +127,7 @@ def test_runner_command_stops_cleanly_on_sigterm(
     operator.join(DEADLINE_SECONDS)
 
     assert (started, code) == ([True], 0)
-    row = runner_rows(provider)["test"]
+    row = read_runners(provider)["test"]
     assert row.stopped_at is not None
     assert row.activity is RunnerActivity.IDLE
     (startup,) = jobs(provider)

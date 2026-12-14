@@ -14,16 +14,17 @@ from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
 from app.catalog_config import CatalogConfig
 from app.config import Settings, get_settings
 from app.main import create_app
 from app.services import poll_jobs
-from app.storage.port import CatalogStoreProvider, RunnerStart
+from app.storage.port import CatalogStoreProvider
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client
+from tests.support.jobs import backdate_heartbeat, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
@@ -69,42 +70,6 @@ def catalog_file(tmp_path: Path) -> Path:
     return path
 
 
-def start_runners(provider: PostgresStoreProvider, *namespaces: str) -> None:
-    """
-    Record a live runner of each namespace.
-
-    :param provider: Store provider.
-    :param namespaces: The namespaces.
-    """
-    with provider.unit_of_work() as store:
-        for namespace in namespaces:
-            store.upsert_runner(
-                RunnerStart(
-                    namespace=namespace,
-                    instance_id=INSTANCE,
-                    version="dev",
-                    poll_interval_minutes=15,
-                )
-            )
-
-
-def make_stale(engine: Engine, namespace: str) -> None:
-    """
-    Set a runner's heartbeat five minutes back.
-
-    :param engine: Engine of the test database.
-    :param namespace: The runner's namespace.
-    """
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                "UPDATE ingest_runner SET heartbeat_at = "
-                "now() - interval '5 minutes' WHERE namespace = :ns"
-            ),
-            {"ns": namespace},
-        )
-
-
 def stop(provider: PostgresStoreProvider, namespace: str) -> None:
     """
     Record that a namespace's runner stopped.
@@ -120,7 +85,8 @@ def test_every_expected_namespace_live_is_ok(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure live runners of every expected namespace read ``ok``."""
-    start_runners(provider, *EXPECTED)
+    for namespace in EXPECTED:
+        start_runner(provider, namespace, INSTANCE)
 
     response = client.get("/healthz")
 
@@ -131,8 +97,9 @@ def test_some_expected_namespaces_live_is_stale(
     client: TestClient, provider: PostgresStoreProvider, clean_engine: Engine
 ) -> None:
     """Ensure one live runner beside stale and stopped ones is ``stale``."""
-    start_runners(provider, *EXPECTED)
-    make_stale(clean_engine, "secret-beta")
+    for namespace in EXPECTED:
+        start_runner(provider, namespace, INSTANCE)
+    backdate_heartbeat(clean_engine, "secret-beta")
     stop(provider, "secret-gamma")
 
     response = client.get("/healthz")
@@ -149,8 +116,9 @@ def test_no_expected_namespace_live_is_none(
     client: TestClient, provider: PostgresStoreProvider, clean_engine: Engine
 ) -> None:
     """Ensure stale or stopped runners only read ``none``."""
-    start_runners(provider, "secret-alpha", "secret-beta")
-    make_stale(clean_engine, "secret-alpha")
+    for namespace in ("secret-alpha", "secret-beta"):
+        start_runner(provider, namespace, INSTANCE)
+    backdate_heartbeat(clean_engine, "secret-alpha")
     stop(provider, "secret-beta")
 
     response = client.get("/healthz")
