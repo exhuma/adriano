@@ -129,7 +129,10 @@ describe("SourcesView polling", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("Failed");
-    expect(wrapper.text()).toContain("The runner stopped mid-job.");
+    expect(wrapper.text()).toContain(
+      "The runner stopped before this poll finished",
+    );
+    expect(wrapper.text()).not.toContain("The runner stopped mid-job.");
   });
 
   it("shows the runner chip and the no-runner alert for a queued job", async () => {

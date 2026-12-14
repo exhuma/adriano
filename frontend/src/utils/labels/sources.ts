@@ -123,6 +123,28 @@ export function pollProblemLabel(code: string | undefined): string | null {
   return POLL_PROBLEM_HEADLINES[code] ?? null;
 }
 
+/** Why a job failed as a whole (`PollJobOut.error`), by the stable
+ *  codes of `backend/app/services/ingest_jobs.py` and
+ *  `ingest_runner.py`. A code a poll problem already has keeps its
+ *  headline. */
+const JOB_ERROR_HEADLINES: Record<string, string> = {
+  runner_lost: "The runner stopped before this poll finished",
+  source_not_found:
+    "The runner's configuration doesn't have this registration",
+  not_pollable: POLL_PROBLEM_HEADLINES.not_pollable,
+  internal_error: POLL_PROBLEM_HEADLINES.internal_error,
+};
+
+/**
+ * Plain-language text for a failed job's error.
+ *
+ * :param error: The job's error: a stable code and the server's message.
+ * :returns: The headline for a known code, else the server's message.
+ */
+export function jobErrorLabel(error: { code: string; message: string }): string {
+  return JOB_ERROR_HEADLINES[error.code] ?? error.message;
+}
+
 /**
  * Plain-language headline for every stable source configuration
  * error code (`SourceOut.config_error_code`).

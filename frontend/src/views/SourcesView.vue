@@ -31,7 +31,7 @@ import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
 import { forbiddenText, isForbidden } from "@/utils/apiErrors";
-import { jobStateLabel } from "@/utils/labels";
+import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -327,7 +327,7 @@ const columnCount = computed(
                         v-if="jobByRow[row.id]!.error"
                         class="text-body-small text-medium-emphasis mt-1"
                       >
-                        {{ jobByRow[row.id]!.error!.message }}
+                        {{ jobErrorLabel(jobByRow[row.id]!.error!) }}
                       </div>
                     </div>
                   </template>

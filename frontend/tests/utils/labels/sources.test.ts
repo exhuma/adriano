@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   configErrorLabel,
+  jobErrorLabel,
   jobStateLabel,
   pollProblemLabel,
   pollStatusLabel,
@@ -259,5 +260,22 @@ describe("runnerStateLabel", () => {
     for (const state of ["stale", "none", "stopped"] as RunnerState[]) {
       expect(runnerIsLive(state)).toBe(false);
     }
+  });
+});
+
+describe("jobErrorLabel", () => {
+  it.each([
+    ["runner_lost", "The runner stopped before this poll finished"],
+    ["source_not_found", "The runner's configuration doesn't have this registration"],
+    ["not_pollable", "This registration can't be polled"],
+    ["internal_error", "An unexpected error interrupted the poll"],
+  ])("explains %s in plain words", (code, text) => {
+    expect(jobErrorLabel({ code, message: "server words" })).toBe(text);
+  });
+
+  it("falls back to the server's message for an unknown code", () => {
+    expect(jobErrorLabel({ code: "future_code", message: "server words" })).toBe(
+      "server words",
+    );
   });
 });

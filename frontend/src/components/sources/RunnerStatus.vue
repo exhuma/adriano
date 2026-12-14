@@ -11,7 +11,8 @@ import { computed } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import type { NamespaceRunner } from "@/types/sources";
 import { formatDateTime, formatRelativeTime } from "@/utils/dates";
-import { runnerIsLive, runnerStateLabel } from "@/utils/labels";
+import StatusChip from "@/components/StatusChip.vue";
+import { runnerIsLive, runnerStateLabel, type StatusLabel } from "@/utils/labels";
 
 const props = defineProps<{
   /** `GET /api/v1/sources/runners`, one entry per visible namespace. */
@@ -20,12 +21,9 @@ const props = defineProps<{
 
 const { namespaceTitle } = useAuth();
 
-interface RunnerChip {
+interface RunnerChip extends StatusLabel {
   namespace: string;
   title: string;
-  icon: string;
-  text: string;
-  color?: string;
   /** Heartbeat and next poll, one line each. */
   details: string[];
   waiting: boolean;
@@ -73,19 +71,23 @@ const waiting = computed(() => chips.value.filter((chip) => chip.waiting));
   <div v-if="chips.length > 0" class="mb-4">
     <div class="d-flex flex-wrap align-center ga-2">
       <span class="text-label-large text-medium-emphasis">Runners</span>
-      <v-chip
+      <!-- StatusChip takes no tooltip, so a wrapper carries the
+           focus stop and the tooltip. -->
+      <span
         v-for="chip in chips"
         :key="chip.namespace"
-        :color="chip.color"
-        :prepend-icon="chip.icon"
         tabindex="0"
         :data-testid="`runner-${chip.namespace}`"
       >
-        {{ chip.title }}: {{ chip.text }}
+        <StatusChip
+          :icon="chip.icon"
+          :color="chip.color"
+          :text="`${chip.title}: ${chip.text}`"
+        />
         <v-tooltip activator="parent" location="bottom">
           <div v-for="line in chip.details" :key="line">{{ line }}</div>
         </v-tooltip>
-      </v-chip>
+      </span>
     </div>
     <v-alert
       v-for="chip in waiting"
