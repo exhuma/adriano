@@ -376,8 +376,8 @@ describe("SourcesView", () => {
         type: "gitlab",
         enabled: false,
         last_status: "disabled",
-        config_error: "token_env: GitLab token env var GL_TOKEN is not set",
-        config_error_code: "token_env_missing",
+        config_error: "published_ref: GL_REF is not a branch",
+        config_error_code: "invalid_published_ref",
       },
     ]);
     const wrapper = await mountView();
@@ -385,9 +385,9 @@ describe("SourcesView", () => {
     const rows = wrapper.findAll("tbody > tr");
     expect(rows).toHaveLength(2);
     expect(rows[1].text()).toContain(
-      "The access token's environment variable is not set",
+      "The published ref setting is not valid",
     );
-    expect(rows[1].text()).toContain("Details: token_env: GitLab token");
+    expect(rows[1].text()).toContain("Details: published_ref: GL_REF");
   });
 
   it("hides a config error from a reader", async () => {
@@ -397,14 +397,14 @@ describe("SourcesView", () => {
         ...baseSource,
         enabled: false,
         last_status: "disabled",
-        config_error: "token_env: GitLab token env var GL_TOKEN is not set",
-        config_error_code: "token_env_missing",
+        config_error: "published_ref: GL_REF is not a branch",
+        config_error_code: "invalid_published_ref",
       },
     ]);
     const wrapper = await mountView();
 
-    expect(wrapper.text()).not.toContain("GL_TOKEN");
-    expect(wrapper.text()).not.toContain("access token");
+    expect(wrapper.text()).not.toContain("GL_REF");
+    expect(wrapper.text()).not.toContain("published ref");
   });
 
   it("does not add a problem sub-row for a healthy source", async () => {

@@ -26,6 +26,10 @@ export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown
  *  sign in at all. */
 export type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
 
+/** Liveness of the ingest runners, summed over the namespaces that
+ *  need one; `null` when it cannot be computed. */
+export type RunnersStatus = "ok" | "stale" | "none";
+
 /** Response body of `GET /healthz`. */
 export interface HealthPayload {
   /** `"ok"` when the app and its dependencies are healthy. */
@@ -41,6 +45,8 @@ export interface HealthPayload {
   policies?: PolicyConfigStatus;
   /** Outcome of syncing source registrations at startup. */
   registrations?: RegistrationsSyncStatus;
+  /** Liveness of the namespaces' ingest runners. */
+  runners?: RunnersStatus | null;
   /** Which token validators are configured. `"unconfigured"` means
    *  no one can authenticate; the app shell shows a blocking
    *  explanation rather than a sign-in screen in that case. */

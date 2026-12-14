@@ -9,12 +9,20 @@ import { describe, expect, it } from "vitest";
 
 import {
   configErrorLabel,
+  jobStateLabel,
   pollProblemLabel,
   pollStatusLabel,
   recoveryHint,
+  runnerIsLive,
+  runnerStateLabel,
   staleStatusText,
 } from "@/utils/labels";
-import type { ConfigErrorCode, PollStatus } from "@/types/sources";
+import type {
+  ConfigErrorCode,
+  PollJobState,
+  PollStatus,
+  RunnerState,
+} from "@/types/sources";
 import type { SourceProblemDisplay } from "@/utils/sourceErrors";
 
 describe("pollStatusLabel", () => {
@@ -72,6 +80,7 @@ describe("pollProblemLabel", () => {
     "listing_incomplete",
     "fetch_failed",
     "not_pollable",
+    "token_env_missing",
     "project_not_found",
     "project_unavailable",
     "project_renamed",
@@ -99,7 +108,6 @@ describe("configErrorLabel", () => {
     "unknown_type",
     "type_unavailable",
     "invalid_published_ref",
-    "token_env_missing",
     "removed_from_config",
     "other",
   ];
@@ -125,7 +133,6 @@ describe("recoveryHint", () => {
     "unknown_type",
     "type_unavailable",
     "invalid_published_ref",
-    "token_env_missing",
     "removed_from_config",
     "other",
   ];
@@ -150,15 +157,15 @@ describe("recoveryHint", () => {
     expect(hint).toContain("catalog.yaml");
   });
 
-  it("mentions the token env var only for token_env_missing", () => {
+  it("treats token_env_missing as a poll problem, not a config error", () => {
     const problem: SourceProblemDisplay = {
-      kind: "config",
-      code: "token_env_missing",
-      text: "x",
+      kind: "list",
+      items: [{ code: "token_env_missing", message: "x" }],
     };
     expect(recoveryHint(problem, "gitlab")).toContain(
       "access token's environment variable",
     );
+    expect(pollProblemLabel("token_env_missing")).toContain("environment variable");
   });
 
   it("falls back to a source-type hint for an unrecognised config " +
@@ -180,6 +187,7 @@ describe("recoveryHint", () => {
       "listing_failed",
       "listing_incomplete",
       "fetch_failed",
+      "token_env_missing",
       "project_not_found",
       "project_unavailable",
       "project_renamed",
@@ -218,5 +226,38 @@ describe("recoveryHint", () => {
   it("recommends nothing for a healthy row", () => {
     const problem: SourceProblemDisplay = { kind: "none" };
     expect(recoveryHint(problem, "gitlab")).toBeNull();
+  });
+});
+
+describe("jobStateLabel", () => {
+  it.each([
+    ["pending", "Queued"],
+    ["running", "Running"],
+    ["done", "Done"],
+    ["failed", "Failed"],
+  ] as [PollJobState, string][])("labels %s as %s with an icon", (state, text) => {
+    const label = jobStateLabel(state);
+    expect(label.text).toBe(text);
+    expect(label.icon).toMatch(/^mdi-/);
+  });
+});
+
+describe("runnerStateLabel", () => {
+  it.each([
+    ["ok", "Runner OK"],
+    ["stale", "Runner not responding"],
+    ["none", "No runner"],
+    ["stopped", "Runner stopped"],
+  ] as [RunnerState, string][])("labels %s as %s with an icon", (state, text) => {
+    const label = runnerStateLabel(state);
+    expect(label.text).toBe(text);
+    expect(label.icon).toMatch(/^mdi-/);
+  });
+
+  it("counts only an ok runner as live", () => {
+    expect(runnerIsLive("ok")).toBe(true);
+    for (const state of ["stale", "none", "stopped"] as RunnerState[]) {
+      expect(runnerIsLive(state)).toBe(false);
+    }
   });
 });

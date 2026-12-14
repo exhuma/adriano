@@ -1,12 +1,17 @@
 /**
- * Typed calls to the source registration status and poll-trigger
- * API.
+ * Typed calls to the source registration status, poll-job and
+ * ingest-runner API.
  */
 import { api } from "@/api";
-import type { SourceOut } from "@/types/sources";
-import type { PollAcceptedOut } from "@/types/auth";
+import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
 
-export type { SourceOut, PollAcceptedOut };
+export type { NamespaceRunner, PollJob, SourceOut };
+
+/** Response of the removed poll routes; goes with their callers. */
+export interface PollAcceptedOut {
+  accepted: string[];
+  message: string;
+}
 
 /**
  * List every stored source registration with its freshness.
@@ -18,27 +23,59 @@ export function listSources(): Promise<SourceOut[]> {
 }
 
 /**
- * Trigger a background poll of every pollable registration.
- * Requires the `operate` permission.
+ * Request a poll job of a namespace's ingest runner. Requires the
+ * `operate` permission on the namespace.
  *
- * :returns: The accepted registration ids (HTTP 202); the outcome is
- *     visible shortly after on `GET /api/v1/sources`.
- * :throws ApiError: `403` without `operate`; `409` if nothing is
- *     pollable.
+ * :param namespace: Namespace id.
+ * :param sourceId: The registration to poll; omitted: every
+ *     registration of the namespace.
+ * :returns: The pending job (HTTP 202); a pending job that already
+ *     covers the request is returned instead of a new one.
+ * :throws ApiError: `403` without `operate`; `404` for an unknown
+ *     namespace or registration; `409` if nothing is pollable; `503`
+ *     while the catalog file is not loaded.
  */
+export function requestPoll(
+  namespace: string,
+  sourceId?: string,
+): Promise<PollJob> {
+  return api.post<PollJob>(
+    `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs`,
+    { source_id: sourceId ?? null },
+  );
+}
+
+/**
+ * Read a poll job.
+ *
+ * :param namespace: Namespace id of the job.
+ * :param jobId: Job id.
+ * :returns: The job with its state, outcome and error.
+ * :throws ApiError: `404` for an unknown or hidden job.
+ */
+export function getPollJob(namespace: string, jobId: string): Promise<PollJob> {
+  return api.get<PollJob>(
+    `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs/` +
+      encodeURIComponent(jobId),
+  );
+}
+
+/**
+ * Describe the ingest runner and newest jobs of each namespace the
+ * caller can read or operate.
+ *
+ * :returns: One entry per such namespace.
+ */
+export function listRunners(): Promise<NamespaceRunner[]> {
+  return api.get<NamespaceRunner[]>("/api/v1/sources/runners");
+}
+
+/** Removed route; goes with `SourcesView`'s switch to poll jobs. */
 export function pollAllSources(): Promise<PollAcceptedOut> {
   return api.post<PollAcceptedOut>("/api/v1/sources/poll");
 }
 
-/**
- * Trigger a background poll of one registration. Requires the
- * `operate` permission.
- *
- * :param id: Registration id.
- * :returns: The accepted id (HTTP 202).
- * :throws ApiError: `403` without `operate`; `404` for an unknown
- *     id; `409` if it cannot be polled (disabled or push-only).
- */
+/** Removed route; goes with `SourcesView`'s switch to poll jobs. */
 export function pollSource(id: string): Promise<PollAcceptedOut> {
   return api.post<PollAcceptedOut>(
     `/api/v1/sources/${encodeURIComponent(id)}/poll`,

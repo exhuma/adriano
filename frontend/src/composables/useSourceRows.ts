@@ -22,6 +22,8 @@ export interface SourceRow {
   id: string;
   /** Title of the registration's namespace. */
   namespace: string;
+  /** Id of the registration's namespace, for the poll routes. */
+  namespaceId: string;
   /** Whether the caller operates this registration's namespace. */
   canOperate: boolean;
   type: string;
@@ -88,6 +90,7 @@ function toRow(
   return {
     id: source.id,
     namespace: namespaceTitle(source.namespace),
+    namespaceId: source.namespace,
     canOperate,
     type: source.type,
     intake: source.intake.join(", "),

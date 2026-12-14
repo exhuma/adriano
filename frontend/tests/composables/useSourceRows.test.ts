@@ -42,6 +42,7 @@ describe("useSourceRows", () => {
   it("resolves the namespace title, intake and pollability", () => {
     const [row] = rowsFor(healthy);
     expect(row.namespace).toBe("Title of platform");
+    expect(row.namespaceId).toBe("platform");
     expect(row.intake).toBe("poll, push");
     expect(row.pollable).toBe(true);
     expect(row.canOperate).toBe(true);
@@ -53,8 +54,8 @@ describe("useSourceRows", () => {
     const [row] = rowsFor({
       ...healthy,
       last_status: "failed",
-      config_error: "token missing",
-      config_error_code: "token_env_missing",
+      config_error: "bad ref",
+      config_error_code: "invalid_published_ref",
     });
     expect(row.problem.kind).toBe("config");
     expect(row.hint).not.toBeNull();

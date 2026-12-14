@@ -24,5 +24,3 @@ export type DevLoginIn = components["schemas"]["DevLoginIn"];
 export type DevRoleOut = components["schemas"]["DevRoleOut"];
 /** `GET /auth/dev/roles`: roles and namespaces for dev sign-in presets. */
 export type DevRolesOut = components["schemas"]["DevRolesOut"];
-/** `POST /api/v1/sources/poll` and `/sources/{id}/poll` response. */
-export type PollAcceptedOut = components["schemas"]["PollAcceptedOut"];
