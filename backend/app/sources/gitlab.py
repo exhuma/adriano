@@ -89,6 +89,7 @@ from app.sources.gitlab_api import (
     open_client,
     parse_model,
     quoted,
+    unchanged_listing,
 )
 from app.sources.gitlab_settings import (
     PROJECT_DEFAULT,
@@ -379,7 +380,9 @@ class GitLabAdapter:
         :raises SourceError: If GitLab cannot be read.
         """
         head = await self._branch_head(project)
-        skipped = self._unchanged(project, previous_tokens, head)
+        skipped = unchanged_listing(
+            project, previous_tokens, head, self._path_tag
+        )
         if skipped is not None:
             return skipped
         entries = await self._tree(project, head)
@@ -414,43 +417,6 @@ class GitLabAdapter:
                 f"published ref {project.ref!r} of {project.path} not found"
             ) from exc
         return parse_model(Branch, data, url).commit.id
-
-    def _unchanged(
-        self,
-        project: SourceProject,
-        previous_tokens: Mapping[str, str | None],
-        head: str,
-    ) -> DocumentListing | None:
-        """
-        Build the listing of an unchanged branch from stored tokens.
-
-        :param project: The project.
-        :param previous_tokens: Stored tokens by path.
-        :param head: Current branch head.
-        :returns: All stored documents as unchanged, or ``None`` if the
-            tokens do not prove that the last listing was fully stored
-            at this head and path.
-        """
-        if not previous_tokens:
-            return None
-        for raw in previous_tokens.values():
-            token = ChangeToken.parse(raw)
-            if (
-                token is None
-                or token.head != head
-                or token.path_tag != self._path_tag
-                or token.count != len(previous_tokens)
-            ):
-                return None
-        logger.debug("%s: branch head unchanged; tree skipped", project.path)
-        return DocumentListing(
-            documents=tuple(
-                SourceDocument(
-                    project=project, path=path, change_token=raw, changed=False
-                )
-                for path, raw in previous_tokens.items()
-            )
-        )
 
     async def _tree(self, project: SourceProject, head: str) -> list[TreeEntry]:
         """

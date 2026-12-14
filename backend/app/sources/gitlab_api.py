@@ -37,7 +37,8 @@ Public API: :data:`MAX_CONCURRENT_REQUESTS`, :data:`MAX_ATTEMPTS`,
 :data:`PER_PAGE`, :data:`MAX_PAGES`, :data:`TIMEOUT`, :data:`Sleep`,
 :func:`api_root`, :func:`open_client`, :func:`parse_model`,
 :class:`GitLabApi`, :func:`quoted`, :class:`Project`, :class:`Commit`,
-:class:`Branch`, :class:`TreeEntry`, :class:`ChangeToken`.
+:class:`Branch`, :class:`TreeEntry`, :class:`ChangeToken`,
+:func:`unchanged_listing`.
 """
 
 import asyncio
@@ -53,9 +54,12 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.sources.port import (
+    DocumentListing,
     SourceAccessError,
+    SourceDocument,
     SourceError,
     SourceNotFoundError,
+    SourceProject,
     SourceUnavailableError,
 )
 from app.tls import outbound_ssl_context
@@ -450,3 +454,42 @@ def quoted(value: str) -> str:
     :returns: The encoded segment.
     """
     return quote(value, safe="")
+
+
+def unchanged_listing(
+    project: SourceProject,
+    previous_tokens: Mapping[str, str | None],
+    head: str,
+    path_tag: str,
+) -> DocumentListing | None:
+    """
+    Build the listing of an unchanged branch from stored tokens.
+
+    :param project: The project.
+    :param previous_tokens: Stored tokens by path.
+    :param head: Current branch head.
+    :param path_tag: Tag of the configured ADR path.
+    :returns: All stored documents as unchanged, or ``None`` if the
+        tokens do not prove that the last listing was fully stored at
+        this head and path.
+    """
+    if not previous_tokens:
+        return None
+    for raw in previous_tokens.values():
+        token = ChangeToken.parse(raw)
+        if (
+            token is None
+            or token.head != head
+            or token.path_tag != path_tag
+            or token.count != len(previous_tokens)
+        ):
+            return None
+    logger.debug("%s: branch head unchanged; tree skipped", project.path)
+    return DocumentListing(
+        documents=tuple(
+            SourceDocument(
+                project=project, path=path, change_token=raw, changed=False
+            )
+            for path, raw in previous_tokens.items()
+        )
+    )
