@@ -23,7 +23,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.approval.test_errata import TARGET, erratum_text
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, seed
 
 _DRAFT = "draft: true\n"
 
@@ -44,7 +44,7 @@ def _push_draft(client: TestClient) -> str:
 
 def _approval(client: TestClient, record_id: str) -> dict[str, object]:
     """Read the approval block of a record's detail."""
-    return client.get(f"/api/v1/records/{record_id}").json()["approval"]
+    return get_detail(client, record_id)["approval"]
 
 
 def test_draft_candidate_cannot_be_accepted(
@@ -173,7 +173,7 @@ def test_draft_errata_have_their_own_count(
     body = candidate(proposal, content=text, path="errata/proposal.md")
     assert push(client, body).status_code == 201
 
-    detail = client.get(f"/api/v1/records/{target}").json()
+    detail = get_detail(client, target)
 
     summary = detail["errata_summary"]
     assert (summary["total"], summary["reported"]) == (1, 1)
@@ -201,8 +201,8 @@ def test_draft_obsoletes_is_listed_without_effect(
             content=adr(replacement, extra=f"obsoletes: [{target}]\n{_DRAFT}"),
         )
 
-    detail = client.get(f"/api/v1/records/{target}").json()
-    draft = client.get(f"/api/v1/records/{replacement}").json()
+    detail = get_detail(client, target)
+    draft = get_detail(client, replacement)
 
     assert detail["status"] == "active"
     assert [
@@ -225,7 +225,7 @@ def test_removing_the_flag_gives_the_link_its_effect(
         seed(store, path=path, content=adr(replacement, extra=links + _DRAFT))
         seed(store, path=path, content=adr(replacement, extra=links))
 
-    detail = client.get(f"/api/v1/records/{target}").json()
+    detail = get_detail(client, target)
 
     assert detail["status"] == "obsoleted"
     assert detail["inbound_links"][0]["draft"] is False

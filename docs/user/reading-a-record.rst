@@ -17,7 +17,8 @@ Page layout
 -----------
 
 Header
-   The title, the source and project, and where the text came from.
+   The title, a chip with the namespace the decision belongs to, the
+   source and project, and where the text came from.
    If errata exist, a link such as "1 erratum · View errata" jumps to
    them.
    A "2 warnings" or "1 error" chip appears here when the file has
@@ -43,6 +44,9 @@ Banners
 "This decision is obsolete, see ..."
    A newer decision replaced this one.
    Follow the link and read that one instead.
+   If that decision is in a namespace you cannot read, the banner
+   shows "ADR in namespace ... (no access)" instead of a
+   link; see `Decisions in other namespaces`_.
 
 "This decision was updated, see ..."
    A newer decision changed part of this one.
@@ -100,6 +104,9 @@ Approval
 Metadata
    The decision's identifier (UUID), its decision date, and its kind
    (decision or erratum).
+   The namespace and the UUID together are the decision's address:
+   ``/ns/<namespace>/records/<uuid>``.
+   A candidate lives at ``/ns/<namespace>/records/<uuid>/candidates/<ref>``.
    Select the copy button to copy the identifier.
    If the author did not write a date, the page says "Not recorded".
    When it can guess a date from the file name, it labels the date
@@ -115,6 +122,8 @@ Provenance
 Related decisions
    Links to decisions this one updates or obsoletes.
    Select a title to open it.
+   A decision in another namespace you can read names its namespace
+   after the title.
    A link to an identifier the catalog does not know shows the
    identifier itself, with a warning under **Validation issues**.
 
@@ -128,6 +137,30 @@ Other revisions
 
 Legacy sign-off (unverified)
    See `Legacy sign-off`_.
+
+Decisions in other namespaces
+-----------------------------
+
+A decision can link to one in another namespace.
+If you may read that namespace, the link works like any other and
+names the namespace.
+If you may not, the page shows a placeholder instead: a lock and
+"ADR in namespace ... (no access)".
+It names the namespace and nothing else, no title and no status, and
+it is not a link.
+The placeholder looks the same when no namespace of that name exists,
+for example after a typo in the namespace id.
+Only someone who can read every namespace sees a warning about an
+unknown namespace under **Validation issues**.
+
+This also holds in the other direction.
+A decision you cannot read may update or obsolete the one you are
+reading.
+The page still shows the older decision as updated or obsolete,
+because it would otherwise look current, and lists the newer one as a
+placeholder under **Referenced by**.
+You cannot open it.
+Ask someone with access to that namespace if you need to know why.
 
 Published, candidate and which is current
 -----------------------------------------

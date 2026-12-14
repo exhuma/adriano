@@ -1,5 +1,7 @@
 """
-Unified diff between stored snapshots (``GET /api/v1/records/{id}/diff``).
+Unified diff between stored snapshots.
+
+Served at ``GET /api/v1/ns/{namespace}/records/{adr_uuid}/diff``.
 
 The diff compares the exact canonical snapshots in the ``revision``
 store (never Git history). Defaults:
@@ -12,10 +14,12 @@ store (never Git history). Defaults:
 - ``to``: the record's current digest.
 
 Only digests related to the record may be requested: its current and
-previous digest, digests decided for its UUID, and the current
-digests of the other rows of its ADR. Any other digest is answered with
-404 ``unknown_revision``, so the endpoint cannot be used to read
-arbitrary snapshots.
+previous digest, digests decided for its ADR (namespace and UUID),
+and the current digests of the other rows of its ADR. Any other digest
+is answered with 404 ``unknown_revision``, so the endpoint cannot be
+used to read arbitrary snapshots. The record, its rows and its
+decisions are read with the caller's visibility: a hidden record
+answers 404 ``record_not_found`` like an unknown one.
 
 Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 :func:`diff_record`, :func:`short_digest`.
@@ -23,12 +27,14 @@ Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
 
 import datetime
 import difflib
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.domain.approval import DecisionAction, last_decided
+from app.domain.visibility import Visibility
 from app.errors import NotFoundError
-from app.services.record_lookup import RecordAddress, find_record
+from app.services.record_lookup import RecordAddress, require_record
 from app.storage.port import CatalogStore, DecisionEvent, StoredRecord
 
 __all__ = ["DiffEndpoint", "RecordDiff", "diff_record", "short_digest"]
@@ -57,6 +63,8 @@ class RecordDiff:
     """
     A unified diff between two snapshots of one ADR.
 
+    :param namespace: Namespace of the ADR.
+    :param adr_uuid: UUID of the ADR.
     :param base: The ``from`` side, ``None`` without a prior revision.
     :param target: The ``to`` side.
     :param reason: ``no_prior_revision`` when there is no base.
@@ -67,6 +75,8 @@ class RecordDiff:
     :param lines_removed: Number of removed lines.
     """
 
+    namespace: str
+    adr_uuid: uuid.UUID
     base: DiffEndpoint | None
     target: DiffEndpoint
     reason: str | None
@@ -190,43 +200,44 @@ def _unified(
     return text, added, removed
 
 
-def diff_record(
-    store: CatalogStore,
-    address: RecordAddress,
-    *,
-    from_digest: str | None = None,
-    to_digest: str | None = None,
-) -> RecordDiff:
+def _require_related(allowed: set[str], *digests: str | None) -> None:
     """
-    Diff two snapshots of an ADR.
+    Refuse requested digests unrelated to the record.
 
-    :param store: Store of the caller's unit of work.
-    :param address: The record row: ADR UUID and optional candidate ref.
-    :param from_digest: Base digest; default per the module docstring.
-    :param to_digest: Target digest; default the current digest.
-    :returns: The diff.
-    :raises NotFoundError: ``record_not_found`` or ``unknown_revision``.
+    :param allowed: Digests the record's diff may reference.
+    :param digests: Requested digests (``None`` = default).
+    :raises NotFoundError: ``unknown_revision``.
     """
-    record = find_record(store, address)
-    if record is None:
-        raise NotFoundError(
-            f"record {address.adr_uuid} not found", code="record_not_found"
-        )
-    events = store.list_decisions(record.adr_uuid)
-    siblings = store.list_records(record.adr_uuid)
-    allowed = _allowed(record, events, siblings)
-    for digest in (from_digest, to_digest):
+    for digest in digests:
         if digest is not None and digest not in allowed:
             raise NotFoundError(
                 "this revision is not related to the record",
                 code="unknown_revision",
                 hint="use a digest from the record's history",
             )
-    target = _endpoint(record, events, to_digest or record.digest)
-    base_digest = from_digest or _default_base(record, events)
-    new = _content(store, target.digest)
-    if base_digest is None:
+
+
+def _diff(
+    record: StoredRecord,
+    base: DiffEndpoint | None,
+    target: DiffEndpoint,
+    old: str | None,
+    new: str,
+) -> RecordDiff:
+    """
+    Build the diff of the record's two snapshots.
+
+    :param record: The viewed record.
+    :param base: The ``from`` side, ``None`` without a prior revision.
+    :param target: The ``to`` side.
+    :param old: Base snapshot text, ``None`` without a base.
+    :param new: Target snapshot text.
+    :returns: The diff.
+    """
+    if base is None or old is None:
         return RecordDiff(
+            namespace=record.namespace,
+            adr_uuid=record.adr_uuid,
             base=None,
             target=target,
             reason="no_prior_revision",
@@ -235,10 +246,10 @@ def diff_record(
             lines_added=0,
             lines_removed=0,
         )
-    base = _endpoint(record, events, base_digest)
-    old = _content(store, base.digest)
     text, added, removed = _unified(base, target, old, new)
     return RecordDiff(
+        namespace=record.namespace,
+        adr_uuid=record.adr_uuid,
         base=base,
         target=target,
         reason=None,
@@ -247,3 +258,41 @@ def diff_record(
         lines_added=added,
         lines_removed=removed,
     )
+
+
+def diff_record(
+    store: CatalogStore,
+    address: RecordAddress,
+    *,
+    from_digest: str | None = None,
+    to_digest: str | None = None,
+    visibility: Visibility,
+) -> RecordDiff:
+    """
+    Diff two snapshots of an ADR.
+
+    Snapshots are read by digest, but only digests of rows and
+    decisions the caller can see are accepted.
+
+    :param store: Store of the caller's unit of work.
+    :param address: The record row: ADR (namespace and UUID) and
+        optional candidate ref.
+    :param from_digest: Base digest; default per the module docstring.
+    :param to_digest: Target digest; default the current digest.
+    :param visibility: What the caller may see.
+    :returns: The diff.
+    :raises NotFoundError: ``record_not_found`` (also for an unknown
+        namespace or a record the caller may not see) or
+        ``unknown_revision``.
+    """
+    record = require_record(store, address, visibility=visibility)
+    events = store.list_decisions(record.id, visibility=visibility)
+    siblings = store.list_records(record.id, visibility=visibility)
+    _require_related(_allowed(record, events, siblings), from_digest, to_digest)
+    target = _endpoint(record, events, to_digest or record.digest)
+    base_digest = from_digest or _default_base(record, events)
+    new = _content(store, target.digest)
+    if base_digest is None:
+        return _diff(record, None, target, None, new)
+    base = _endpoint(record, events, base_digest)
+    return _diff(record, base, target, _content(store, base.digest), new)

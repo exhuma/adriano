@@ -2,7 +2,7 @@
  * Ensure "Poll all"/"Poll now" render only for callers with the
  * `operate` permission (otherwise a short explanation), that a
  * successful poll shows a snackbar and refreshes the status a few
- * times, and that poll/list errors (403/404/409) are shown with
+ * times, and that poll/list errors (403/404/409/503) are shown with
  * actionable text. Also covers: one status chip per row with staleness as
  * secondary text, a
  * default-size "Poll now", the problem/recovery sub-row, the
@@ -29,6 +29,8 @@ const listSources = vi.fn();
 const pollAllSources = vi.fn();
 const pollSource = vi.fn();
 let canOperate = true;
+/** Namespaces the caller reads but does not operate (`canOperate` true). */
+let readOnlyNamespaces: string[] = [];
 
 vi.mock("@/api/sources", () => ({
   listSources: (...args: unknown[]) => listSources(...args),
@@ -37,7 +39,14 @@ vi.mock("@/api/sources", () => ({
 }));
 
 vi.mock("@/composables/useAuth", () => ({
-  useAuth: () => ({ can: (permission: string) => permission === "operate" && canOperate }),
+  useAuth: () => ({
+    can: (permission: string, namespace: string) =>
+      permission === "operate" && canOperate && !readOnlyNamespaces.includes(namespace),
+    canAnywhere: (permission: string) => permission === "operate" && canOperate,
+    namespaceTitle: (namespace: string) =>
+      ({ platform: "Platform engineering", payments: "Payments" })[namespace] ??
+      namespace,
+  }),
 }));
 
 // `SourcesView.vue` reads the breakpoint via Vuetify's `useDisplay()`,
@@ -55,6 +64,7 @@ vi.mock("vuetify", async (importOriginal) => {
 
 const baseSource: SourceOut = {
   id: "central",
+  namespace: "platform",
   not_indexed_count: 0,
   type: "filesystem",
   intake: ["poll"],
@@ -90,6 +100,7 @@ async function mountView() {
 describe("SourcesView", () => {
   beforeEach(() => {
     canOperate = true;
+    readOnlyNamespaces = [];
     smAndDownRef.value = false;
     listSources.mockReset();
     pollAllSources.mockReset();
@@ -159,6 +170,55 @@ describe("SourcesView", () => {
     await flushPromises();
 
     expect(document.body.textContent).toContain("nothing is pollable");
+  });
+
+  it("shows the server detail and hint for a 503 registrations_not_synced", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    // The body the backend sends while the startup sync has failed.
+    const body = {
+      detail:
+        "source registrations are not synced because the database was " +
+        "unreachable at startup; polls and pushes are refused",
+      code: "registrations_not_synced",
+      hint:
+        "Adriano retries the sync on the next poll or push once the " +
+        "database is reachable (at most every 30 seconds)",
+    };
+    pollAllSources.mockRejectedValue(new ApiError(503, body));
+    pollSource.mockRejectedValue(new ApiError(503, body));
+    const wrapper = await mountView();
+
+    const pollAllButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll all"));
+    await pollAllButton!.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(body.hint);
+
+    const pollNowButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll now"));
+    await pollNowButton!.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain(body.detail);
+    expect(document.body.textContent).toContain(body.hint);
+  });
+
+  it("explains the retry for a 503 without a body", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    pollAllSources.mockRejectedValue(new ApiError(503, null));
+    const wrapper = await mountView();
+
+    const pollAllButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll all"));
+    await pollAllButton!.trigger("click");
+    await flushPromises();
+
+    expect(document.body.textContent).toContain(
+      "Adriano retries the sync when you poll again",
+    );
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
@@ -305,7 +365,7 @@ describe("SourcesView", () => {
     expect(rows[0].text()).not.toContain("fake source is down");
     expect(rows[1].text()).toContain("fake source is down");
     const subRowCell = rows[1].find("td");
-    expect(subRowCell.attributes("colspan")).toBe("9");
+    expect(subRowCell.attributes("colspan")).toBe("10");
   });
 
   it("labels a config error by its stable code for an operator, " +
@@ -492,5 +552,93 @@ describe("SourcesView", () => {
     expect(link.text()).toBe("3 not indexed");
     expect(wrapper.findAll("a[href^='/not-indexed']").length).toBe(1);
     expect(wrapper.text()).toContain("None");
+  });
+
+  describe("namespaces", () => {
+    const payments: SourceOut = {
+      ...baseSource,
+      id: "ledger",
+      namespace: "payments",
+    };
+
+    it("shows each registration's namespace by title in its own column", async () => {
+      listSources.mockResolvedValue([baseSource, payments]);
+      const wrapper = await mountView();
+
+      const headers = wrapper.findAll("thead th").map((th) => th.text());
+      expect(headers).toContain("Namespace");
+      const rows = wrapper.findAll("tbody tr");
+      expect(rows[0].text()).toContain("Platform engineering");
+      expect(rows[1].text()).toContain("Payments");
+    });
+
+    it("folds the namespace into the registration cell on a narrow screen", async () => {
+      smAndDownRef.value = true;
+      listSources.mockResolvedValue([payments]);
+      const wrapper = await mountView();
+
+      expect(wrapper.findAll("thead th").map((th) => th.text())).not.toContain(
+        "Namespace",
+      );
+      expect(wrapper.find("tbody th").text()).toContain("Payments");
+    });
+
+    it("offers Poll now only on rows of a namespace the caller operates", async () => {
+      readOnlyNamespaces = ["payments"];
+      listSources.mockResolvedValue([baseSource, payments]);
+      const wrapper = await mountView();
+
+      expect(wrapper.text()).toContain("Poll all");
+      const rows = wrapper.findAll("tbody tr");
+      expect(rows[0].text()).toContain("Poll now");
+      expect(rows[1].text()).not.toContain("Poll now");
+    });
+
+    it("says the details are withheld for a failed row the caller does not operate", async () => {
+      readOnlyNamespaces = ["payments"];
+      listSources.mockResolvedValue([
+        {
+          ...payments,
+          last_status: "failed",
+          last_attempt_at: "2026-01-01T00:00:00Z",
+          config_error: null,
+          last_error: null,
+        },
+      ]);
+      const wrapper = await mountView();
+
+      expect(wrapper.text()).toContain("Failed");
+      expect(wrapper.text()).toContain(
+        "Problem details are shown to operators of this namespace.",
+      );
+      expect(wrapper.find("li").exists()).toBe(false);
+    });
+
+    it("adds no note for a healthy row the caller does not operate", async () => {
+      readOnlyNamespaces = ["payments"];
+      listSources.mockResolvedValue([
+        { ...payments, last_status: "success", stale: false },
+      ]);
+      const wrapper = await mountView();
+
+      expect(wrapper.text()).not.toContain("Problem details");
+      expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+    });
+
+    it("still shows an operated row's problem next to a withheld one", async () => {
+      readOnlyNamespaces = ["payments"];
+      listSources.mockResolvedValue([
+        {
+          ...baseSource,
+          last_status: "failed",
+          last_error: { source_error: "connection refused" },
+        },
+        { ...payments, last_status: "failed" },
+      ]);
+      const wrapper = await mountView();
+
+      expect(wrapper.text()).toContain("connection refused");
+      expect(wrapper.text()).toContain("Problem details are shown to operators");
+    });
   });
 });

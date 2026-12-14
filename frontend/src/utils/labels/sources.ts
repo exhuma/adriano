@@ -134,6 +134,8 @@ const CONFIG_ERROR_HEADLINES: Record<ConfigErrorCode, string> = {
   invalid_published_ref: "The published ref setting is not valid",
   token_env_missing: "The access token's environment variable is not set",
   removed_from_config: "This registration was removed from catalog.yaml",
+  namespace_changed:
+    "This registration was moved to another namespace in catalog.yaml",
   other: "This registration's configuration has a problem",
 };
 
@@ -179,6 +181,10 @@ const CONFIG_ERROR_HINTS: Record<ConfigErrorCode, string> = {
   removed_from_config:
     "This registration is no longer in catalog.yaml. Restore it " +
     "there if it should keep polling; otherwise, no action is needed.",
+  namespace_changed:
+    "Give the registration a new id in catalog.yaml to move it to the " +
+    "other namespace, or put it back in its original namespace, then " +
+    "restart the backend.",
   other:
     "Check this registration's settings in catalog.yaml, then restart " +
     "the backend.",

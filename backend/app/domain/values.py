@@ -5,11 +5,12 @@ Public API: :class:`RecordKind`, :class:`TitleSource`, :class:`LinkType`,
 :class:`Links` (``to_dict`` / ``from_dict`` for the stored JSON shape).
 """
 
-import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import cast
+
+from app.domain.identity import AdrId
 
 
 class RecordKind(StrEnum):
@@ -38,7 +39,10 @@ class LinkType(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Links:
     """
-    Outbound UUID relationships of one record.
+    Outbound relationships of one record, by target identity.
+
+    Targets are :class:`~app.domain.identity.AdrId` values: a link
+    authored as a bare UUID targets the linking record's own namespace.
 
     :param updates: Earlier decisions this record updates.
     :param obsoletes: Decisions this record replaces (includes the
@@ -46,15 +50,15 @@ class Links:
     :param corrects: The decision this erratum corrects, if any.
     """
 
-    updates: tuple[uuid.UUID, ...] = ()
-    obsoletes: tuple[uuid.UUID, ...] = ()
-    corrects: uuid.UUID | None = None
+    updates: tuple[AdrId, ...] = ()
+    obsoletes: tuple[AdrId, ...] = ()
+    corrects: AdrId | None = None
 
-    def pairs(self) -> tuple[tuple[LinkType, uuid.UUID], ...]:
+    def pairs(self) -> tuple[tuple[LinkType, AdrId], ...]:
         """
         List every outbound link with its type, in a stable order.
 
-        :returns: ``(link type, target UUID)`` pairs.
+        :returns: ``(link type, target)`` pairs.
         """
         result = [(LinkType.UPDATES, target) for target in self.updates]
         result += [(LinkType.OBSOLETES, target) for target in self.obsoletes]
@@ -67,7 +71,8 @@ class Links:
         Convert to the JSON-serialisable shape stored in ``record.links``.
 
         :returns: ``{"updates": [...], "obsoletes": [...],
-            "corrects": uuid-or-None}`` with UUIDs as strings.
+            "corrects": target-or-None}`` with every target qualified as
+            ``<namespace>:<uuid>``.
         """
         return {
             "updates": [str(target) for target in self.updates],
@@ -82,13 +87,18 @@ class Links:
 
         :param data: Stored mapping; missing keys mean no links.
         :returns: The links.
-        :raises ValueError: If a stored UUID is malformed.
+        :raises ValueError: If a stored target is not a qualified
+            ``<namespace>:<uuid>``.
         """
         updates = cast(Iterable[object], data.get("updates") or [])
         obsoletes = cast(Iterable[object], data.get("obsoletes") or [])
         corrects = data.get("corrects")
+
+        def parse(item: object) -> AdrId:
+            return AdrId.parse(str(item))
+
         return cls(
-            updates=tuple(uuid.UUID(str(item)) for item in updates),
-            obsoletes=tuple(uuid.UUID(str(item)) for item in obsoletes),
-            corrects=None if corrects is None else uuid.UUID(str(corrects)),
+            updates=tuple(parse(item) for item in updates),
+            obsoletes=tuple(parse(item) for item in obsoletes),
+            corrects=None if corrects is None else parse(corrects),
         )

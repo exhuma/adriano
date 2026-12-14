@@ -5,12 +5,16 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`NotIndexedStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
+Every read takes the caller's :class:`~app.domain.visibility.Visibility`;
+entries are visible only where it is ``full``.
+
 Public API: :class:`NotIndexedStore`.
 """
 
 from collections.abc import Collection
 from typing import Protocol
 
+from app.domain.visibility import Visibility
 from app.storage.queue_values import (
     NotIndexedEntry,
     NotIndexedFilters,
@@ -36,47 +40,64 @@ class NotIndexedStore(Protocol):
         ...
 
     def list_not_indexed(
-        self, source_id: str | None = None, origin: IntakeKind | None = None
+        self,
+        source_id: str | None = None,
+        origin: IntakeKind | None = None,
+        *,
+        visibility: Visibility,
     ) -> list[NotIndexedEntry]:
         """
         List not-indexed entries.
 
         :param source_id: Restrict to one registration; ``None`` = all.
         :param origin: Restrict to one intake; ``None`` = both.
-        :returns: Entries ordered by key.
+        :param visibility: What the caller may see (``full`` only).
+        :returns: The visible entries, ordered by key.
         """
         ...
 
     def page_not_indexed(
-        self, filters: NotIndexedFilters, page: int, page_size: int
+        self,
+        filters: NotIndexedFilters,
+        page: int,
+        page_size: int,
+        *,
+        visibility: Visibility,
     ) -> NotIndexedPage:
         """
         List one page of not-indexed entries, newest first.
 
-        :param filters: Filters.
+        A namespace filter naming a hidden namespace matches nothing.
+
+        :param filters: Filters, including the namespace filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
+        :param visibility: What the caller may see (``full`` only).
         :returns: The page, ordered by ``last_seen_at`` descending, then
             by key.
         :raises ValueError: If *page* or *page_size* is out of bounds.
         """
         ...
 
-    def get_not_indexed(self, key: NotIndexedKey) -> NotIndexedEntry | None:
+    def get_not_indexed(
+        self, key: NotIndexedKey, *, visibility: Visibility
+    ) -> NotIndexedEntry | None:
         """
         Fetch one not-indexed entry.
 
         :param key: Its location.
-        :returns: The entry, or ``None``.
+        :param visibility: What the caller may see (``full`` only).
+        :returns: The entry, or ``None`` (also when it is hidden).
         """
         ...
 
-    def count_not_indexed(self) -> dict[str, int]:
+    def count_not_indexed(self, *, visibility: Visibility) -> dict[str, int]:
         """
         Count not-indexed entries per registration.
 
+        :param visibility: What the caller may see (``full`` only).
         :returns: Count by registration id; registrations without
-            entries are absent.
+            visible entries are absent.
         """
         ...
 

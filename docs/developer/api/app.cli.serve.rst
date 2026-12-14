@@ -1,7 +1,7 @@
-``app.auth.rbac``
+``app.cli.serve``
 =================
 
-.. automodule:: app.auth.rbac
+.. automodule:: app.cli.serve
    :members:
    :undoc-members:
    :show-inheritance:

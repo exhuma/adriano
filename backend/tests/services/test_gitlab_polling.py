@@ -17,6 +17,7 @@ from app.sources.registry import SourceTypeRegistry, default_registry
 from app.storage.port import ChangeTokenEntry, PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.gitlab_fake import BASE_URL, TOKEN, FakeGitLab, FakeRepo
+from tests.storage.conftest import EVERYTHING
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
@@ -77,8 +78,10 @@ def make_config(
     """
     path = tmp_path / "catalog.yaml"
     path.write_text(
+        "namespaces:\n  - id: test\n    title: Test\n"
         "sources:\n"
         "  - id: gl\n"
+        "    namespace: test\n"
         "    type: gitlab\n"
         f"    base_url: {BASE_URL}\n"
         "    token_env: GL_TOKEN\n"
@@ -335,7 +338,7 @@ async def test_token_never_appears_in_logs_or_problems(
     assert TOKEN not in caplog.text
     assert TOKEN not in repr(outcome)
     with provider.unit_of_work() as store:
-        row = store.get_registration("gl")
+        row = store.get_registration("gl", visibility=EVERYTHING)
     assert row is not None
     assert TOKEN not in repr(row)
 
@@ -353,7 +356,7 @@ def first_seen(
     """
     entry = tokens(provider)[(project, path)]
     with provider.unit_of_work() as store:
-        record = store.get_published(entry.adr_uuid)
+        record = store.get_published(entry.id, visibility=EVERYTHING)
     assert record is not None
     return record.first_seen_at
 

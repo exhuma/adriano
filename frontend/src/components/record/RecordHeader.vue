@@ -25,6 +25,9 @@ import type { RecordKind } from "@/types/records";
 import type { StatusLabel } from "@/utils/labels";
 
 defineProps<{
+  /** Title of the record's namespace (its id when the caller's
+   *  identity does not name it), shown as a chip. */
+  namespaceTitle: string;
   /** Record title, shown as the page's `h1`. For a resolved erratum
    *  this is "Erratum for <target title>", computed by the caller
    *  (`useRecordDetailView`), not the erratum's own stored title. */
@@ -65,6 +68,15 @@ defineProps<{
       {{ title }}
     </h1>
     <div class="d-flex flex-wrap align-center ga-2">
+      <v-chip
+        prepend-icon="mdi-shape-outline"
+        size="small"
+        variant="outlined"
+        label
+        :aria-label="`Namespace: ${namespaceTitle}`"
+      >
+        {{ namespaceTitle }}
+      </v-chip>
       <StatusChip v-if="recordKindLabel" v-bind="recordKindLabel" />
       <StatusChip v-if="recordTypeLabel" v-bind="recordTypeLabel" />
       <StatusChip v-if="issueIndicator" v-bind="issueIndicator" />

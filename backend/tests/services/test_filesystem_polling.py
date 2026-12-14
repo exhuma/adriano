@@ -58,8 +58,10 @@ def make_config(
     scope = f"\n    scope: {{projects: {projects}}}" if projects else ""
     path = tmp_path / "catalog.yaml"
     path.write_text(
+        "namespaces:\n  - id: test\n    title: Test\n"
         "sources:\n"
         "  - id: fs\n"
+        "    namespace: test\n"
         "    type: filesystem\n"
         f"    root: {root}\n"
         f"    published_ref: local{scope}\n",

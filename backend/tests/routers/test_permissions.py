@@ -1,9 +1,12 @@
 """
 Tests for authorization (``read`` / ``operate``) and ``GET /api/v1/me``.
 
-Roles from the router tests' ``catalog.yaml``: ``admin`` (read,
-operate), ``adr-reader`` (read), ``poller`` (operate only); the policy
-lists the ``adr-reviewer`` role as reviewer.
+Roles from the router tests' ``catalog.yaml``, granted on every
+namespace by its top-level ``access`` block: ``admin`` (read, operate),
+``adr-reader`` (read), ``poller`` (operate only). The policy of the
+only namespace, ``test``, lists the ``adr-reviewer`` role as reviewer,
+which has no grant of its own. Per-namespace grants are covered by
+``test_namespace_access.py``.
 """
 
 from collections.abc import Callable
@@ -54,7 +57,6 @@ def test_reader_can_browse(
     "path",
     [
         "/api/v1/records",
-        "/api/v1/sources",
         "/api/v1/facets",
         "/api/v1/not-indexed",
     ],
@@ -70,6 +72,21 @@ def test_roles_without_read_are_forbidden(
     assert response.status_code == 403
     assert response.json()["code"] == "permission_required"
     assert "'read'" in response.json()["detail"]
+
+
+def test_sources_need_read_or_operate(
+    client: TestClient, as_roles: AsRoles
+) -> None:
+    """Ensure operators may list sources, roles without grants may not."""
+    as_roles("poller")
+    operator = client.get("/api/v1/sources")
+    as_roles("unknown-role")
+    nobody = client.get("/api/v1/sources")
+
+    assert operator.status_code == 200
+    assert nobody.status_code == 403
+    assert nobody.json()["code"] == "permission_required"
+    assert "'read' or 'operate'" in nobody.json()["detail"]
 
 
 def test_reader_cannot_poll(client: TestClient, as_roles: AsRoles) -> None:
@@ -90,31 +107,50 @@ def test_me_describes_the_caller(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
+    reason = body["namespaces"][0]["reviewer"]["reason"]
     assert body == {
         "issuer": DEV_ISSUER,
         "subject": "tester",
         "display": "Test User",
         "email": "tester@example.com",
         "roles": ["admin"],
-        "permissions": ["operate", "read"],
-        "reviewer": {
-            "eligible": False,
-            "reason": body["reviewer"]["reason"],
-        },
+        "namespaces": [
+            {
+                "id": "test",
+                "title": "Test",
+                "permissions": ["operate", "read"],
+                "reviewer": {"eligible": False, "reason": reason},
+            }
+        ],
     }
-    assert "not a reviewer" in body["reviewer"]["reason"]
+    assert "not a reviewer" in reason
 
 
 def test_me_reports_reviewer_eligibility(
     client: TestClient, as_roles: AsRoles
 ) -> None:
-    """Ensure a policy reviewer role makes /me report eligibility."""
-    as_roles("adr-reviewer")
+    """Ensure a policy reviewer role with read makes /me report it."""
+    as_roles("adr-reviewer", "adr-reader")
 
     body = client.get("/api/v1/me").json()
 
-    assert body["reviewer"]["eligible"] is True
-    assert body["permissions"] == []
+    assert body["namespaces"][0]["permissions"] == ["read"]
+    assert body["namespaces"][0]["reviewer"]["eligible"] is True
+
+
+def test_me_reviewer_without_read_is_not_eligible(
+    client: TestClient, as_roles: AsRoles
+) -> None:
+    """Ensure a policy reviewer who cannot read may not decide."""
+    as_roles("adr-reviewer", "poller")
+
+    (namespace,) = client.get("/api/v1/me").json()["namespaces"]
+
+    assert namespace["permissions"] == ["operate"]
+    assert namespace["reviewer"] == {
+        "eligible": False,
+        "reason": "no read access to this namespace; deciding needs read",
+    }
 
 
 def test_me_needs_no_permission(client: TestClient, as_roles: AsRoles) -> None:
@@ -125,4 +161,4 @@ def test_me_needs_no_permission(client: TestClient, as_roles: AsRoles) -> None:
 
     assert response.status_code == 200
     assert response.json()["roles"] == []
-    assert response.json()["permissions"] == []
+    assert response.json()["namespaces"] == []

@@ -4,7 +4,8 @@ Fixtures for the push intake, decision, diff and lifecycle tests.
 Overrides the router tests' ``catalog_file`` with
 :func:`tests.routers.approval.support.catalog_yaml` (a real filesystem
 root in ``tmp_path``), exports the push tokens for every test, and
-offers ``make_client`` for extra app instances with another policy.
+offers ``make_client`` for extra app instances with other approval
+policies.
 """
 
 from collections.abc import Iterator
@@ -65,7 +66,7 @@ def make_client(
     tmp_path: Path, root: Path, router_settings: Settings
 ) -> Iterator[ClientFactory]:
     """
-    Build extra clients with another ``approval_policy`` section.
+    Build extra clients with another ``approval_policies`` section.
 
     :param tmp_path: Pytest temporary directory.
     :param root: Filesystem root.

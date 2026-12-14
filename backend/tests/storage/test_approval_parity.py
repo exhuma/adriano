@@ -2,21 +2,31 @@
 Parity between the SQL approval state and ``domain.approval.evaluate``.
 
 Every scenario (``tests/storage/parity_scenarios.py``) gets its own ADR
-UUID. For each policy variant the state computed by the store (search
-items and the ``needs_approval`` filter) must equal the domain
-evaluation over the UUID's stored events. The browse path (state joined
+UUID; some are copied, with other decisions, into a second namespace
+under the same UUIDs and digests. Each policy mapping puts the two
+namespaces under a policy each: the same or different, required, not
+required, missing or absent from the mapping. For each mapping the
+state computed by the store (search items and the ``needs_approval``
+filter) must equal the domain evaluation of every row under the policy
+of its own namespace, over its ADR's own stored events, and no copy may
+take a decision of the other namespace. The browse path (state joined
 after paging) and the filtered path (state joined before paging) are
 both checked, with and without a text query and across page
 boundaries. Erratum rows check that the ``record_kind`` filter combines
 with both paths, and draft rows that ``draft`` comes before every other
 state.
+
+The tests only read, so the scenarios are stored once for the module.
 """
 
 import uuid
+from collections import defaultdict
+from collections.abc import Mapping
 
 import pytest
+from sqlalchemy import Engine
 
-from app.domain.approval import Policy, evaluate
+from app.domain.approval import ApprovalStateCode, Policy, evaluate
 from app.domain.values import RecordKind
 from app.storage.port import (
     MAX_PAGE_SIZE,
@@ -24,48 +34,70 @@ from app.storage.port import (
     RecordState,
     SearchFilters,
     SearchItem,
+    SearchQuery,
 )
+from app.storage.postgres.approval_sql import approval_join
+from app.storage.postgres.records import RECORD
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import (
+    EVERYTHING,
+    SOURCES,
+    sync_test_registrations,
+    truncate_all,
+)
 from tests.storage.parity_scenarios import (
     DRAFTS,
     ERRATA,
     EXPECTED_TOTAL,
+    MIRROR_NAMESPACE,
+    MIRROR_SOURCE,
+    MIRRORED,
     MULTI_ROW,
+    NAMESPACE,
     POLICIES,
+    REQUIRED,
     SCENARIOS,
+    scenario_id,
     scenario_uuid,
     store_scenarios,
 )
 
+type Policies = Mapping[str, Policy | None]
 
-@pytest.fixture
-def scenarios(provider: PostgresStoreProvider) -> PostgresStoreProvider:
-    """
-    Store every single-row and multi-row scenario.
 
-    :param provider: Clean provider.
-    :returns: The provider.
+@pytest.fixture(scope="module")
+def scenarios(migrated_engine: Engine) -> PostgresStoreProvider:
     """
+    Store every scenario and the copies in the second namespace, once.
+
+    :param migrated_engine: Session-wide migrated engine; its tables are
+        emptied first, like the ``engine`` fixture does per test.
+    :returns: A provider over the stored scenarios.
+    """
+    with migrated_engine.begin() as connection:
+        truncate_all(connection)
+    sync_test_registrations(migrated_engine, (*SOURCES, MIRROR_SOURCE))
+    provider = PostgresStoreProvider(migrated_engine)
     with provider.unit_of_work() as store:
         store_scenarios(store)
     return provider
 
 
-def _key(item: SearchItem) -> tuple[uuid.UUID, str, str]:
+def _key(item: SearchItem) -> tuple[str, uuid.UUID, str, str]:
     """
     Build the row key of a search hit.
 
     :param item: The hit.
-    :returns: ``(adr_uuid, kind, ref)``.
+    :returns: ``(namespace, adr_uuid, kind, ref)``.
     """
-    return (item.adr_uuid, item.kind.value, item.ref)
+    return (item.namespace, item.adr_uuid, item.kind.value, item.ref)
 
 
 def _all_pages(
     store: CatalogStore,
     query: str | None,
     filters: SearchFilters,
-    policy: Policy | None,
+    policies: Policies,
     page_size: int,
 ) -> list[SearchItem]:
     """
@@ -74,14 +106,20 @@ def _all_pages(
     :param store: Store.
     :param query: Text query.
     :param filters: Filters.
-    :param policy: Policy.
+    :param policies: Policy per namespace.
     :param page_size: Page size.
     :returns: The items of all pages, in order.
     """
     items: list[SearchItem] = []
     page = 1
     while True:
-        result = store.search(query, filters, page, page_size, policy=policy)
+        result = store.search(
+            SearchQuery(
+                text=query, filters=filters, page=page, page_size=page_size
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
+        )
         items += result.items
         if page * page_size >= result.total:
             assert len(items) == result.total
@@ -98,24 +136,34 @@ def test_sql_state_matches_domain(
     query: str | None,
     kind: RecordState | None,
 ) -> None:
-    """Ensure every row's SQL state equals the domain evaluation."""
-    policy = POLICIES[policy_name]
+    """Ensure each row's SQL state equals its namespace's domain state."""
+    policies = POLICIES[policy_name]
     with scenarios.unit_of_work() as store:
         page = store.search(
-            query, SearchFilters(kind=kind), 1, MAX_PAGE_SIZE, policy=policy
+            SearchQuery(
+                text=query,
+                filters=SearchFilters(kind=kind),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
         )
         needs = store.search(
-            query,
-            SearchFilters(needs_approval=True, kind=kind),
-            1,
-            MAX_PAGE_SIZE,
-            policy=policy,
+            SearchQuery(
+                text=query,
+                filters=SearchFilters(needs_approval=True, kind=kind),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
         )
         expected = {}
         for item in page.items:
-            events = store.list_decisions(item.adr_uuid)
+            events = store.list_decisions(item.id, visibility=EVERYTHING)
             expected[_key(item)] = evaluate(
-                policy,
+                policies.get(item.namespace),
                 [event.as_view() for event in events],
                 item.digest,
                 approvable=True,
@@ -144,11 +192,17 @@ def test_small_pages_match_one_large_page(
     scenarios: PostgresStoreProvider, policy_name: str, needs_approval: bool
 ) -> None:
     """Ensure paging yields the same rows, order and states."""
-    policy = POLICIES[policy_name]
+    policies = POLICIES[policy_name]
     filters = SearchFilters(needs_approval=needs_approval)
     with scenarios.unit_of_work() as store:
-        whole = store.search(None, filters, 1, MAX_PAGE_SIZE, policy=policy)
-        paged = _all_pages(store, None, filters, policy, page_size=4)
+        whole = store.search(
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
+        )
+        paged = _all_pages(store, None, filters, policies, page_size=4)
     assert paged == list(whole.items)
 
 
@@ -161,11 +215,14 @@ def test_fixture_covers_every_required_state(
             item
             for kind in (RecordState.PUBLISHED, RecordState.CANDIDATE)
             for item in store.search(
-                None,
-                SearchFilters(kind=kind),
-                1,
-                MAX_PAGE_SIZE,
-                policy=POLICIES["required"],
+                SearchQuery(
+                    text=None,
+                    filters=SearchFilters(kind=kind),
+                    page=1,
+                    page_size=MAX_PAGE_SIZE,
+                ),
+                policies=REQUIRED,
+                visibility=EVERYTHING,
             ).items
         ]
     by_location = {
@@ -174,17 +231,42 @@ def test_fixture_covers_every_required_state(
     }
     for name, (_, state) in SCENARIOS.items():
         assert by_location["central", "platform", name] == state, name
-    by_ref = {(item.adr_uuid, item.ref): item.approval_state for item in items}
+    by_ref = {(item.id, item.ref): item.approval_state for item in items}
     for name, (_, _, states) in MULTI_ROW.items():
         for ref, state in states.items():
-            key = (scenario_uuid(name), ref)
+            key = (scenario_id(name), ref)
             if key in by_ref:  # a search hit is one row per ADR
                 assert by_ref[key] == state, (name, ref)
     for name, (_, _, states) in DRAFTS.items():
         for ref, state in states.items():
-            assert by_ref[scenario_uuid(name), ref] == state, (name, ref)
+            assert by_ref[scenario_id(name), ref] == state, (name, ref)
     # Of competing candidates only the newest is a hit.
-    assert (scenario_uuid("competing_candidates"), "feature-b") in by_ref
+    assert (scenario_id("competing_candidates"), "feature-b") in by_ref
+
+
+def test_decisions_stay_in_their_namespace(
+    scenarios: PostgresStoreProvider,
+) -> None:
+    """Ensure copies under the same UUIDs keep their own decisions."""
+    filters = SearchFilters(namespaces=frozenset({MIRROR_NAMESPACE}))
+    with scenarios.unit_of_work() as store:
+        copies = store.search(
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=REQUIRED,
+            visibility=EVERYTHING,
+        ).items
+        original = store.list_decisions(
+            scenario_id("none"), visibility=EVERYTHING
+        )
+    assert {item.adr_uuid for item in copies} == {
+        scenario_uuid(name) for name in MIRRORED
+    }
+    assert {item.approval_state for item in copies} == {
+        ApprovalStateCode.ACCEPTED
+    }
+    assert original == []
 
 
 @pytest.mark.parametrize("query", [None, "divergent"])
@@ -201,14 +283,14 @@ def test_record_kind_filter_matches_unfiltered_rows(
     query: str | None,
 ) -> None:
     """Ensure the kind filter keeps exactly the matching rows and states."""
-    policy = POLICIES[policy_name]
+    policies = POLICIES[policy_name]
     unfiltered = SearchFilters(needs_approval=needs_approval)
     filtered = SearchFilters(
         needs_approval=needs_approval, record_kind=record_kind
     )
     with scenarios.unit_of_work() as store:
-        whole = _all_pages(store, query, unfiltered, policy, MAX_PAGE_SIZE)
-        paged = _all_pages(store, query, filtered, policy, page_size=4)
+        whole = _all_pages(store, query, unfiltered, policies, MAX_PAGE_SIZE)
+        paged = _all_pages(store, query, filtered, policies, page_size=4)
     expected = [
         item
         for item in whole
@@ -226,11 +308,16 @@ def test_fixture_covers_every_erratum_state(
     filters = SearchFilters(record_kind=RecordKind.ERRATUM)
     with scenarios.unit_of_work() as store:
         page = store.search(
-            None, filters, 1, MAX_PAGE_SIZE, policy=POLICIES["required"]
+            SearchQuery(
+                text=None, filters=filters, page=1, page_size=MAX_PAGE_SIZE
+            ),
+            policies=REQUIRED,
+            visibility=EVERYTHING,
         )
     states = {item.title: item.approval_state.value for item in page.items}
     assert states == {name: state for name, (_, state) in ERRATA.items()}
-    assert {item.corrects for item in page.items} == {scenario_uuid("none")}
+    assert {item.corrects for item in page.items} == {scenario_id("none")}
+    assert {item.namespace for item in page.items} == {NAMESPACE}
 
 
 @pytest.mark.parametrize("needs_approval", [False, True])
@@ -243,11 +330,75 @@ def test_draft_filter_matches_unfiltered_rows(
     needs_approval: bool,
 ) -> None:
     """Ensure the draft filter keeps exactly the matching rows."""
-    policy = POLICIES[policy_name]
+    policies = POLICIES[policy_name]
     unfiltered = SearchFilters(needs_approval=needs_approval)
     filtered = SearchFilters(needs_approval=needs_approval, draft=draft)
     with scenarios.unit_of_work() as store:
-        whole = _all_pages(store, None, unfiltered, policy, MAX_PAGE_SIZE)
-        paged = _all_pages(store, None, filtered, policy, page_size=4)
+        whole = _all_pages(store, None, unfiltered, policies, MAX_PAGE_SIZE)
+        paged = _all_pages(store, None, filtered, policies, page_size=4)
     assert paged == [item for item in whole if item.draft is draft]
     assert paged or needs_approval
+
+
+def _states_by_namespace(
+    items: list[SearchItem],
+) -> dict[str, set[ApprovalStateCode]]:
+    """
+    Collect the approval states of the non-draft hits per namespace.
+
+    :param items: Search hits.
+    :returns: Namespace to the set of states.
+    """
+    states: dict[str, set[ApprovalStateCode]] = defaultdict(set)
+    for item in items:
+        if not item.draft:
+            states[item.namespace].add(item.approval_state)
+    return states
+
+
+@pytest.mark.parametrize("policy_name", list(POLICIES))
+def test_each_namespace_follows_its_own_policy(
+    scenarios: PostgresStoreProvider, policy_name: str
+) -> None:
+    """Ensure missing and not-required policies apply per namespace."""
+    policies = POLICIES[policy_name]
+    with scenarios.unit_of_work() as store:
+        items = store.search(
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies=policies,
+            visibility=EVERYTHING,
+        ).items
+
+    states = _states_by_namespace(list(items))
+
+    for namespace in (NAMESPACE, MIRROR_NAMESPACE):
+        policy = policies.get(namespace)
+        if policy is None:
+            assert states[namespace] == {ApprovalStateCode.POLICY_MISSING}
+        elif not policy.required:
+            assert states[namespace] == {ApprovalStateCode.NOT_REQUIRED}
+        else:
+            assert states[namespace].isdisjoint(
+                {
+                    ApprovalStateCode.POLICY_MISSING,
+                    ApprovalStateCode.NOT_REQUIRED,
+                }
+            )
+
+
+@pytest.mark.parametrize(
+    ("policy_name", "joined"),
+    [(name, "required" in name.split("/")) for name in POLICIES],
+)
+def test_decisions_are_joined_only_when_a_namespace_requires_approval(
+    policy_name: str, joined: bool
+) -> None:
+    """Ensure the state comes from the row alone without required policy."""
+    source, _state = approval_join(RECORD, POLICIES[policy_name])
+
+    assert (source is not RECORD) is joined

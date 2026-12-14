@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.config import Settings
+from app.domain.identity import AdrId
 from app.sources import filesystem
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
@@ -26,7 +27,8 @@ from tests.routers.approval.support import (
     decide,
     push,
 )
-from tests.routers.conftest import seed
+from tests.routers.conftest import get_detail, record_path, seed
+from tests.storage.conftest import EVERYTHING
 
 ADR = uuid.UUID("0b0c2f4e-1111-4a4a-9a9a-000000000001")
 
@@ -53,14 +55,14 @@ def test_put_creates_then_is_idempotent(
     assert body["updated"] is False
     assert body["deduplicated"] is False
     assert body["digest"].startswith("sha256-v1:")
-    assert body["adr_uuid"] == str(ADR)
+    assert (body["namespace"], body["adr_uuid"]) == ("test", str(ADR))
     assert body["catalog_path"] == (
-        f"/records/{ADR}/candidates/feature/catalog"
+        f"/ns/test/records/{ADR}/candidates/feature/catalog"
     )
     assert second.status_code == 200
     assert second.json() == {**body, "created": False}
     assert _revision_count(clean_engine) == revisions
-    detail = client.get(f"/api/v1/records/{body['adr_uuid']}").json()
+    detail = get_detail(client, body["adr_uuid"])
     assert detail["metadata"]["kind"] == "candidate"
     assert detail["metadata"]["digest"] == body["digest"]
     assert detail["metadata"]["previous_digest"] is None
@@ -80,7 +82,7 @@ def test_put_replace_updates_digest_and_keeps_previous(
     assert changed.json()["updated"] is True
     assert changed.json()["adr_uuid"] == first["adr_uuid"]
     assert changed.json()["digest"] != first["digest"]
-    detail = client.get(f"/api/v1/records/{first['adr_uuid']}").json()
+    detail = get_detail(client, first["adr_uuid"])
     assert detail["metadata"]["previous_digest"] == first["digest"]
 
 
@@ -283,9 +285,11 @@ def test_candidate_never_overwrites_published(
     assert response.status_code == 201
     assert response.json()["adr_uuid"] == str(published_id)
     with provider.unit_of_work() as store:
-        published = store.get_published(published_id)
+        published = store.get_published(
+            AdrId("test", published_id), visibility=EVERYTHING
+        )
         assert published is not None
-        siblings = store.list_records(published.adr_uuid)
+        siblings = store.list_records(published.id, visibility=EVERYTHING)
     assert published.kind is RecordState.PUBLISHED
     assert "Published text." in published.rendered_html
     assert {s.kind for s in siblings} == {
@@ -305,7 +309,7 @@ def test_delivery_id_is_deduplicated(client: TestClient) -> None:
     assert again.status_code == 200
     assert again.json()["deduplicated"] is True
     assert again.json()["digest"] == first.json()["digest"]
-    record = client.get(f"/api/v1/records/{first.json()['adr_uuid']}")
+    record = client.get(record_path(first.json()["adr_uuid"]))
     assert record.json()["metadata"]["digest"] == first.json()["digest"]
 
 
@@ -355,7 +359,7 @@ def test_intake_decisions_and_diff_never_open_an_adapter(
     pushed = push(client, candidate(ADR)).json()
     as_user(client)
     decided = decide(client, pushed["adr_uuid"])
-    diff = client.get(f"/api/v1/records/{pushed['adr_uuid']}/diff")
+    diff = client.get(f"{record_path(pushed['adr_uuid'])}/diff")
     listed = client.get("/api/v1/records", params={"needs_approval": "true"})
 
     assert decided.status_code == 201

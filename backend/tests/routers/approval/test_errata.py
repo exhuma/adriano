@@ -3,9 +3,9 @@ Errata on the record detail page and in search, end to end.
 
 Errata are seeded through the shared ingest path (published) or pushed
 through the real intake route (candidates), and verified or rejected
-through ``POST /api/v1/records/{id}/decisions`` on the **erratum**
-record. The corrected decision's digest, approval and history never
-change.
+through ``POST /api/v1/ns/{namespace}/records/{id}/decisions`` on the
+**erratum** record. The corrected decision's digest, approval and
+history never change.
 """
 
 import uuid
@@ -19,7 +19,7 @@ from sqlalchemy import Engine, event
 from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import as_user, candidate, decide, push
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, seed
 
 TARGET = uuid.UUID("7a1e0000-0000-4000-8000-000000000001")
 ERRATUM_A = uuid.UUID("7a1e0000-0000-4000-8000-0000000000a1")
@@ -85,13 +85,6 @@ def _seed_target(
     return str(target), ids
 
 
-def _detail(client: TestClient, record_id: str) -> dict[str, Any]:
-    """Read a record detail."""
-    response = client.get(f"/api/v1/records/{record_id}")
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 def _snapshot(detail: dict[str, Any]) -> tuple[Any, ...]:
     """Pick the target's own digest, approval state and history."""
     approval = detail["approval"]
@@ -109,7 +102,7 @@ def test_published_erratum_is_reported_then_verified_then_rejected(
 ) -> None:
     """Ensure erratum decisions show on the target, never touching it."""
     target, [first, second] = _seed_target(provider, errata=2)
-    before = _detail(client, target)
+    before = get_detail(client, target)
     [entry, _] = before["errata"]
     assert entry["adr_uuid"] == first
     assert entry["kind"] == "published"
@@ -136,7 +129,7 @@ def test_published_erratum_is_reported_then_verified_then_rejected(
     assert decide(client, first, "accepted").status_code == 201
     assert decide(client, second, "rejected").status_code == 201
 
-    after = _detail(client, target)
+    after = get_detail(client, target)
     states = {e["adr_uuid"]: e["approval_state"] for e in after["errata"]}
     assert states == {first: "accepted", second: "rejected"}
     summary = after["errata_summary"]
@@ -160,7 +153,7 @@ def test_pushed_candidate_erratum_is_proposed(
     response = push(client, body)
     assert response.status_code == 201, response.text
 
-    detail = _detail(client, target)
+    detail = get_detail(client, target)
 
     [entry] = detail["errata"]
     assert entry["adr_uuid"] == response.json()["adr_uuid"]
@@ -177,12 +170,13 @@ def test_erratum_page_has_content_and_resolved_target(
     """Ensure an erratum page shows its content and its target."""
     target, [erratum] = _seed_target(provider)
 
-    detail = _detail(client, erratum)
+    detail = get_detail(client, erratum)
 
     assert detail["metadata"]["record_kind"] == "erratum"
     assert detail["erratum"]["type"] == "technical"
     assert "New words." in detail["erratum"]["corrected_html"]
     assert detail["erratum_for"] == {
+        "namespace": "test",
         "uuid": str(TARGET),
         "title": "Use a queue",
         "resolved": True,
@@ -199,7 +193,7 @@ def test_decision_page_has_no_erratum_fields(
     """Ensure a decision has no erratum content or target."""
     target, _ = _seed_target(provider, errata=0)
 
-    detail = _detail(client, target)
+    detail = get_detail(client, target)
 
     assert detail["erratum"] is None
     assert detail["erratum_for"] is None
@@ -219,9 +213,10 @@ def test_unresolved_erratum_target(
             content=erratum_text(ERRATUM_A, missing).encode(),
         )
 
-    detail = _detail(client, str(erratum))
+    detail = get_detail(client, str(erratum))
 
     assert detail["erratum_for"] == {
+        "namespace": "test",
         "uuid": str(missing),
         "title": None,
         "resolved": False,
@@ -242,10 +237,10 @@ def test_erratum_belongs_to_its_target_wherever_it_lives(
             content=erratum_text(own).encode(),
         )
 
-    assert [e["adr_uuid"] for e in _detail(client, target)["errata"]] == [
+    assert [e["adr_uuid"] for e in get_detail(client, target)["errata"]] == [
         str(own)
     ]
-    erratum_for = _detail(client, str(own))["erratum_for"]
+    erratum_for = get_detail(client, str(own))["erratum_for"]
     assert erratum_for["uuid"] == target and erratum_for["resolved"] is True
 
 
@@ -313,7 +308,7 @@ def _count_statements() -> Iterator[list[str]]:
 def _detail_statements(client: TestClient, record_id: str) -> int:
     """Count the statements of one detail request."""
     with _count_statements() as statements:
-        _detail(client, record_id)
+        get_detail(client, record_id)
     return len(statements)
 
 
@@ -345,7 +340,7 @@ def test_detail_query_count_does_not_grow_with_errata(
             content=adr(ERRATUM_C, title="No errata"),
         )
 
-    assert len(_detail(client, str(many))["errata"]) == 5
+    assert len(get_detail(client, str(many))["errata"]) == 5
     counts = [
         _detail_statements(client, record_id)
         for record_id in (str(none), one, str(many))

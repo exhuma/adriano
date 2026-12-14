@@ -4,18 +4,21 @@ import io
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
 from app.cli import main
 from app.config import Settings, get_settings
+from app.domain.visibility import Visibility
 from app.main import create_app
-from app.storage.port import PollStatus
+from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
 POLICY_ONLY = """
+approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
+namespaces: [{id: ns, title: Namespace, approval_policy: global}]
 sources: []
-approval_policy: {id: global, version: 1, reviewers: {roles: [r]}}
-rbac: {roles: {admin: [read, operate]}}
+access: {read: [admin], operate: [admin]}
 """
 
 
@@ -31,9 +34,20 @@ def with_config(settings: Settings, path: Path) -> Settings:
 
 
 def test_startup_syncs_registrations_and_reports_health(
-    test_settings: Settings, provider: PostgresStoreProvider
+    test_settings: Settings, engine: Engine, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the lifespan syncs registrations and /healthz reports it."""
+    with engine.begin() as connection:
+        # The seeded registrations belong to another namespace.
+        connection.execute(text("DELETE FROM source_registration"))
+    with provider.unit_of_work() as store:
+        store.sync_registrations(
+            [
+                RegistrationConfig(
+                    id="other", namespace="test", type="filesystem", config={}
+                )
+            ]
+        )
     app = create_app()
     settings = with_config(test_settings, EXAMPLE)
     app.dependency_overrides[get_settings] = lambda: settings
@@ -43,10 +57,11 @@ def test_startup_syncs_registrations_and_reports_health(
 
     assert body["status"] == "ok"
     assert body["config"] == "ok"
-    assert body["policy"] == "configured"
+    assert (body["namespaces"], body["policies"]) == (2, "ok")
     assert body["registrations"] == "synced"
     with provider.unit_of_work() as store:
-        rows = {r.id: r for r in store.list_registrations()}
+        stored = Visibility.internal(store.stored_namespaces())
+        rows = {r.id: r for r in store.list_registrations(visibility=stored)}
     assert rows["central"].enabled is True
     assert rows["central"].config_error is None
     assert rows["central"].last_status is PollStatus.NEVER
@@ -72,7 +87,7 @@ def test_startup_survives_a_broken_configuration(
 
     assert response.status_code == 200
     assert response.json()["config"] == "invalid"
-    assert response.json()["policy"] == "invalid"
+    assert response.json()["namespaces"] == 0
     assert response.json()["registrations"] == "skipped"
 
 
@@ -94,9 +109,37 @@ def test_check_config_exit_codes(
     )
 
     assert failing == 1
-    assert "gitlab-platform [gitlab] DISABLED" in out.getvalue()
-    assert "Approval policy: configured" in out.getvalue()
+    assert (
+        "gitlab-platform [gitlab] (namespace: platform) DISABLED"
+        in out.getvalue()
+    )
+    assert "Approval policies (1):" in out.getvalue()
+    assert "  architecture-board v1, required=true" in out.getvalue()
     assert passing == 0
+
+
+def test_check_config_lists_namespaces_and_source_namespaces(
+    test_settings: Settings,
+) -> None:
+    """Ensure check-config shows each namespace's sources and policy."""
+    out = io.StringIO()
+
+    main(
+        ["check-config"], settings=with_config(test_settings, EXAMPLE), out=out
+    )
+
+    text = out.getvalue()
+    assert "Namespaces (2):" in text
+    assert (
+        "  platform: Platform engineering "
+        "(2 sources; policy: architecture-board v1)"
+    ) in text
+    assert (
+        "  payments: Payments (1 sources; policy: architecture-board v1)"
+    ) in text
+    assert "central [filesystem] (namespace: platform)" in text
+    assert "gitlab-platform [gitlab] (namespace: platform)" in text
+    assert "gitlab-payments [gitlab] (namespace: payments)" in text
 
 
 def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
@@ -126,4 +169,6 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     assert unknown == 2
     assert disabled == 1
     with provider.unit_of_work() as store:
-        assert store.get_registration("gitlab-platform") is not None
+        stored = Visibility.internal(store.stored_namespaces())
+        row = store.get_registration("gitlab-platform", visibility=stored)
+    assert row is not None

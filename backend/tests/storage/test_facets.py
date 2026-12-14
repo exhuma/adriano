@@ -4,7 +4,7 @@ import dataclasses
 
 from app.domain.values import RecordKind
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import put_record
+from tests.storage.conftest import EVERYTHING, put_record
 
 
 def test_list_facets_counts_adrs_per_source_and_project(
@@ -28,7 +28,7 @@ def test_list_facets_counts_adrs_per_source_and_project(
         )
         store.upsert_published(d)
 
-        entries = store.list_facets()
+        entries = store.list_facets(visibility=EVERYTHING)
 
     by_pair = {(e.source_id, e.project): e.count for e in entries}
     assert by_pair == {
@@ -52,7 +52,7 @@ def test_list_facets_counts_an_adr_with_candidates_once(
                 )
             )
 
-        entries = store.list_facets()
+        entries = store.list_facets(visibility=EVERYTHING)
 
     assert [(e.source_id, e.project, e.count) for e in entries] == [
         ("central", "platform", 1)
@@ -64,7 +64,7 @@ def test_list_facets_is_empty_for_an_empty_catalog(
 ) -> None:
     """Ensure no rows yields no facets."""
     with provider.unit_of_work() as store:
-        entries = store.list_facets()
+        entries = store.list_facets(visibility=EVERYTHING)
 
     assert entries == []
 
@@ -87,7 +87,7 @@ def test_list_facets_does_not_count_errata(
         )
         store.upsert_published(only_errata)
 
-        entries = store.list_facets()
+        entries = store.list_facets(visibility=EVERYTHING)
 
     by_pair = {(e.source_id, e.project): e.count for e in entries}
     assert by_pair == {("central", "platform"): 1}

@@ -1,7 +1,8 @@
 0001: Keep the first release governance-first
 =============================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0027-namespaces`.
+   Each namespace has its own approval policy; there is no global one.
 :Date: 2026-10-19
 
 Context

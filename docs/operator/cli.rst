@@ -49,16 +49,26 @@ or a migration fails.
 .. program:: adriano check-config
 
 Validates the catalog file and the sign-in settings.
+It prints the namespaces with their sources count, approval policy and
+the roles granted each permission (top-level grants included), the
+roles granted on every namespace, the approval policies and the
+registrations with their namespace.
 Needs no database, so it works before the first start.
 
 .. code-block:: text
 
    Configuration file: /app/catalog.yaml (ok)
+   Namespaces (2):
+     platform: Platform engineering (1 sources; policy: architecture-board v1)
+       access: read: adr-admin, adr-reader; operate: adr-admin
+     payments: Payments (1 sources; policy: architecture-board v1)
+       access: read: adr-admin, adr-reader; operate: adr-admin
+   Access on every namespace: read: adr-admin; operate: adr-admin
+   Approval policies (1):
+     architecture-board v1, required=true
    Registrations (2):
-     gitlab-platform [gitlab] enabled (intake: poll, push; ref: @project-default)
-     central [filesystem] DISABLED: root: Field required
-   Approval policy: configured (global v1, required=true)
-   RBAC roles: adr-admin, adr-reader
+     gitlab-platform [gitlab] (namespace: platform) enabled (intake: poll, push; ref: @project-default)
+     central [filesystem] (namespace: payments) DISABLED: root: Field required
    Problems (3):
      warning: sources[0] (gitlab-platform): push token env var ADRIANO_PUSH_TOKEN_PLATFORM is not set
      warning: sources[0] (gitlab-platform): push intake is enabled but no push token is set; every push is refused
@@ -68,6 +78,9 @@ Needs no database, so it works before the first start.
 Each problem is an ``error`` (something is disabled or blocked) or a
 ``warning`` (works, but probably not as intended, such as an unset
 push token).
+Warnings also cover an approval policy that no namespace uses, a
+namespace without sources, a namespace that no role can read, and a
+reviewer role that cannot read a namespace its policy covers.
 
 Exit codes: ``0`` without errors (warnings allowed), ``1`` with at
 least one error.

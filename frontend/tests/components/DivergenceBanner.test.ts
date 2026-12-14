@@ -15,6 +15,7 @@ function candidate(
   overrides: Partial<CompetingCandidateOut> = {},
 ): CompetingCandidateOut {
   return {
+    namespace: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     ref: "feature-x",
     path: "doc/decisions/2025-05-01-fix.md",
@@ -33,9 +34,9 @@ async function mountBanner(
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -91,7 +92,7 @@ describe("DivergenceBanner", () => {
       routes: [
         { path: "/", component: { template: "<div />" } },
         {
-          path: "/records/:uuid/candidates/:ref(.*)",
+          path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
           component: { template: "<div />" },
         },
       ],
@@ -103,7 +104,11 @@ describe("DivergenceBanner", () => {
           kind: "published_differs",
           other_digest: "sha256-v1:abc",
           other_rows: [
-            { adr_uuid: "11111111-1111-1111-1111-111111111111", ref: "feature/x" },
+            {
+              namespace: "platform",
+              adr_uuid: "11111111-1111-1111-1111-111111111111",
+              ref: "feature/x",
+            },
           ],
           other_accepted: false,
           message: "The published row differs.",
@@ -116,12 +121,12 @@ describe("DivergenceBanner", () => {
 
     expect(
       wrapper
-        .find("a[href='/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
+        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
         .exists(),
     ).toBe(true);
     expect(
       wrapper
-        .find("a[href='/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
+        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
         .exists(),
     ).toBe(true);
   });

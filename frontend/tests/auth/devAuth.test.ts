@@ -58,13 +58,21 @@ describe("devAuth", () => {
     expect(setDevSession).not.toHaveBeenCalled();
   });
 
-  it("derives presets from the catalog's role names", async () => {
+  it("derives presets from the catalog's roles and namespaces", async () => {
     listDevRoles.mockResolvedValue({
       roles: [
-        { name: "admin", permissions: ["operate", "read"] },
-        { name: "adr-reader", permissions: ["read"] },
+        {
+          name: "admin",
+          permissions: ["operate", "read"],
+          namespaces: [{ id: "platform", permissions: ["operate", "read"] }],
+        },
+        {
+          name: "adr-reader",
+          permissions: ["read"],
+          namespaces: [{ id: "platform", permissions: ["read"] }],
+        },
       ],
-      reviewer_roles: ["adr-reviewer"],
+      namespaces: [{ id: "platform", reviewer_roles: ["adr-reviewer"] }],
     });
     const { loadDevPresets } = await import("@/auth/devAuth");
 

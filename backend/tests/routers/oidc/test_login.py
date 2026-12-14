@@ -99,7 +99,9 @@ def test_signed_in_user_reaches_the_api(
     assert me.status_code == 200
     assert me.json()["issuer"] == IDP_ISSUER
     assert me.json()["subject"] == "alice-123"
-    assert me.json()["permissions"] == ["operate", "read"]
+    assert [ns["permissions"] for ns in me.json()["namespaces"]] == [
+        ["operate", "read"]
+    ]
     assert session["authenticated"] is True
 
 

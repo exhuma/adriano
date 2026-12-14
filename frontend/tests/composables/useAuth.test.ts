@@ -54,8 +54,14 @@ const alice = {
   display: "Alice",
   email: null,
   roles: ["admin"],
-  permissions: ["read", "operate"],
-  reviewer: { eligible: false, reason: "n/a" },
+  namespaces: [
+    {
+      id: "platform",
+      title: "Platform",
+      permissions: ["read", "operate"],
+      reviewer: { eligible: false, reason: "n/a" },
+    },
+  ],
 };
 
 /** Resolve `GET /auth/session` with the given authenticated flag. */

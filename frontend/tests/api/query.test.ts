@@ -14,6 +14,13 @@ describe("toQueryString", () => {
     expect(toQueryString({ a: true, b: 0, c: 2 })).toBe("?a=true&b=0&c=2");
   });
 
+  it("Ensure an array becomes a repeated parameter and an empty one is dropped", () => {
+    expect(toQueryString({ namespace: ["a", "b"], q: "x" })).toBe(
+      "?namespace=a&namespace=b&q=x",
+    );
+    expect(toQueryString({ namespace: [] })).toBe("");
+  });
+
   it("Ensure no params give an empty string", () => {
     expect(toQueryString({})).toBe("");
   });

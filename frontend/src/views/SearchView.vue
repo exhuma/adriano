@@ -3,7 +3,8 @@
  * Catalog search landing page.
  *
  * The free-text search field is the primary control. All filters
- * (`q`, `source`, `project`, `state`, `needs_approval`, `record_type`,
+ * (`q`, the repeatable `namespace`, `source`, `project`, `state`,
+ * `needs_approval`, `record_type`,
  * `draft`),
  * the sort order (`sort`; not itself a filter), and pagination live
  * in the URL query string via `useSearchQuery`, so a search is
@@ -30,6 +31,7 @@ import SearchResultRow from "@/components/search/SearchResultRow.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import { readOptionalList } from "@/composables/urlQuery";
 import {
   DEFAULT_DRAFT_FILTER,
   DEFAULT_RECORD_TYPE,
@@ -40,6 +42,7 @@ import {
   readSort,
   useSearchQuery,
 } from "@/composables/useSearchQuery";
+import { useMe } from "@/composables/useMe";
 import { useSearchFacets } from "@/composables/useSearchFacets";
 import { withLoading } from "@/composables/useLoading";
 import type {
@@ -59,6 +62,7 @@ const PAGE_SIZE = 20;
 const route = useRoute();
 const {
   q,
+  namespaces,
   source,
   project,
   state,
@@ -92,10 +96,21 @@ const sortItems = computed<{ title: string; value: SearchSort }[]>(() => {
   return items;
 });
 
-const { facetsFailed, sourceOptions, projectOptions } = useSearchFacets(
+const {
+  facetsFailed,
+  namespaceOptions,
+  sourceOptions,
+  projectOptions,
+} = useSearchFacets(
   source,
   project,
 );
+
+const { readableNamespaces, namespaceTitle } = useMe();
+
+/** A hit's namespace is only worth a line when the caller can see
+ *  more than one namespace; otherwise it would repeat on every row. */
+const showNamespaces = computed(() => readableNamespaces().length > 1);
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -122,6 +137,7 @@ const committedParams = computed<SearchParams>(() => {
   const pageRaw = typeof query.page === "string" ? Number.parseInt(query.page, 10) : 1;
   return {
     q: rawQ,
+    namespace: readOptionalList(query.namespace),
     source: typeof query.source === "string" ? query.source : undefined,
     project: typeof query.project === "string" ? query.project : undefined,
     state: (rawState as RecordState | undefined) ?? undefined,
@@ -141,6 +157,7 @@ const committedParams = computed<SearchParams>(() => {
 const hasActiveFilters = computed(
   () =>
     Boolean(committedParams.value.q) ||
+    (committedParams.value.namespace?.length ?? 0) > 0 ||
     Boolean(committedParams.value.source) ||
     Boolean(committedParams.value.project) ||
     Boolean(committedParams.value.state) ||
@@ -161,6 +178,7 @@ const hasActiveFilters = computed(
 const activeChips = computed<ActiveFilterChip[]>(() =>
   activeFilterChips({
     needsApproval: needsApproval.value,
+    namespaces: namespaces.value.map(namespaceTitle),
     source: source.value,
     project: project.value,
     state: state.value,
@@ -174,6 +192,9 @@ function clearFilter(key: FilterKey): void {
   switch (key) {
     case "needsApproval":
       needsApproval.value = false;
+      break;
+    case "namespace":
+      namespaces.value = [];
       break;
     case "source":
       source.value = "";
@@ -201,6 +222,7 @@ function clearFilter(key: FilterKey): void {
  *  `q`. */
 function clearActiveFilters(): void {
   needsApproval.value = false;
+  namespaces.value = [];
   source.value = "";
   project.value = "";
   state.value = "";
@@ -314,6 +336,7 @@ const clearActionLabel = computed(() =>
     />
 
     <SearchFilterBar
+      v-model:namespaces="namespaces"
       v-model:source="source"
       v-model:project="project"
       v-model:state="state"
@@ -321,6 +344,7 @@ const clearActionLabel = computed(() =>
       v-model:draft="draft"
       v-model:sort="sort"
       v-model:needs-approval="needsApproval"
+      :namespace-options="namespaceOptions"
       :source-options="sourceOptions"
       :project-options="projectOptions"
       :sort-items="sortItems"
@@ -396,8 +420,9 @@ const clearActionLabel = computed(() =>
         <ul class="results-list ma-0 mt-2 pa-0">
           <SearchResultRow
             v-for="(item, index) in results.items"
-            :key="item.adr_uuid"
+            :key="`${item.namespace}:${item.adr_uuid}`"
             :item="item"
+            :namespace-title="showNamespaces ? namespaceTitle(item.namespace) : null"
             :divided="index > 0"
           />
         </ul>

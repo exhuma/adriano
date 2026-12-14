@@ -55,7 +55,8 @@ Scenarios
    ``free_text``: ``GET /api/v1/records?q=<random term>``.
    ``filtered``: source, project and ``state=published``.
    ``needs_approval``: ``needs_approval=true``.
-   ``detail``: ``GET /api/v1/records/{uuid}`` for a random record.
+   ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for a
+   random record.
    ``sources``: ``GET /api/v1/sources``.
 
 Method
@@ -112,8 +113,8 @@ Detail: fetch only the rows that matter
    published row: about 780 ms per request, of which about 630 ms was
    Python row conversion, not the database.
    ``CatalogStore.list_relationship_candidates`` now fetches only rows
-   that can affect one record's view: those sharing its UUID,
-   those it links to, and those linking back to it.
+   that can affect one record's view: those sharing its namespace and
+   UUID, those it links to, and those linking back to it.
    That cut the cost by about 40 times.
    ``test_relationship_candidates_match_the_full_index_view``
    (``storage/test_records.py``) proves the targeted fetch yields the
@@ -127,7 +128,7 @@ Needs approval: set-based joins
    compilation per statement (P95 1.85 s at concurrency 1,
    4.16 s at concurrency 8).
    :py:obj:`app.storage.postgres.approval_sql.approval_join` now uses one
-   ``LEFT JOIN`` on UUID and digest
+   ``LEFT JOIN`` on namespace, UUID and digest
    (the unique constraint guarantees at most one match)
    and one ``EXISTS`` for "accepted elsewhere".
    With the filter, the join runs before ``LIMIT``;
@@ -137,6 +138,18 @@ Needs approval: set-based joins
    20 times this catalog size.
    ``storage/test_approval_parity.py`` keeps the SQL equal to the
    Python rule.
+
+Access control costs no join
+   Every read adds the caller's visibility to its ``WHERE`` clause
+   (:mod:`app.storage.postgres.visibility_sql`): an ``IN`` list of
+   namespace ids on the ``namespace`` column of the table being read,
+   or an always-false condition for an empty visibility.
+   No access check joins another table or runs per row in Python.
+   Hidden linkers are redacted in the same relationship query
+   (:mod:`app.storage.postgres.record_listings`), so the detail
+   request keeps its one targeted fetch.
+   The approval join of each namespace's policy is a ``CASE`` on the
+   row's namespace, resolved in Python before the query runs.
 
 Measured and deliberately not done
 ----------------------------------

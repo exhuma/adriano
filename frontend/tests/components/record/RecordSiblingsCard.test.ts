@@ -13,6 +13,7 @@ import type { SiblingOut } from "@/types/records";
 
 function sibling(overrides: Partial<SiblingOut> = {}): SiblingOut {
   return {
+    namespace: "platform",
     adr_uuid: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
     kind: "candidate",
     source_id: "central",
@@ -34,9 +35,9 @@ async function mountCard(siblings: SiblingOut[]) {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -81,7 +82,7 @@ describe("RecordSiblingsCard", () => {
 
     expect(
       wrapper
-        .find("a[href='/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
+        .find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
         .exists(),
     ).toBe(true);
   });
@@ -90,7 +91,7 @@ describe("RecordSiblingsCard", () => {
     const wrapper = await mountCard([sibling({ kind: "published", ref: "main" })]);
 
     expect(
-      wrapper.find("a[href='/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
+      wrapper.find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
     ).toBe(true);
   });
 });

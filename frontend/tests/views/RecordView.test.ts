@@ -33,6 +33,8 @@ vi.mock("@/composables/useDecision", () => ({
 }));
 
 const noPriorDiff: RecordDiffOut = {
+  namespace: "platform",
+  adr_uuid: "11111111-1111-1111-1111-111111111111",
   base: null,
   target: { digest: "sha256-v1:abc", label: "current revision", decided_at: null },
   reason: "no_prior_revision",
@@ -45,6 +47,7 @@ const noPriorDiff: RecordDiffOut = {
 function baseDetail(): RecordDetail {
   return {
     metadata: {
+      namespace: "platform",
       adr_uuid: "22222222-2222-2222-2222-222222222222",
       decision_date: "2024-12-24",
       decision_date_inferred: false,
@@ -118,10 +121,10 @@ function makeRouter(): Promise<Router> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: "/records/:uuid", name: "record", component: RecordView, props: true },
+      { path: "/ns/:ns/records/:uuid", name: "record", component: RecordView, props: true },
     ],
   });
-  return router.push("/records/11111111-1111-1111-1111-111111111111").then(() =>
+  return router.push("/ns/platform/records/11111111-1111-1111-1111-111111111111").then(() =>
     router.isReady().then(() => router),
   );
 }
@@ -129,7 +132,7 @@ function makeRouter(): Promise<Router> {
 async function mountRecordView() {
   const router = await makeRouter();
   const wrapper = mount(RecordView, {
-    props: { uuid: "22222222-2222-2222-2222-222222222222" },
+    props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
     global: { plugins: [router, vuetify] },
   });
   await flushPromises();
@@ -156,23 +159,31 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer");
   });
 
+  it("names the record's namespace in the header, by id when /me does not name it", async () => {
+    getRecord.mockResolvedValue(baseDetail());
+
+    const wrapper = await mountRecordView();
+
+    expect(wrapper.find("[aria-label='Namespace: platform']").exists()).toBe(true);
+  });
+
   it("loads the ADR page by UUID, and a candidate by UUID and slashed ref", async () => {
     getRecord.mockResolvedValue(baseDetail());
     const router = await makeRouter();
     const uuid = "22222222-2222-2222-2222-222222222222";
 
     mount(RecordView, {
-      props: { uuid },
+      props: { namespace: "platform", uuid },
       global: { plugins: [router, vuetify] },
     });
     mount(RecordView, {
-      props: { uuid, candidateRef: "feature/x" },
+      props: { namespace: "platform", uuid, candidateRef: "feature/x" },
       global: { plugins: [router, vuetify] },
     });
     await flushPromises();
 
-    expect(getRecord).toHaveBeenNthCalledWith(1, uuid, undefined);
-    expect(getRecord).toHaveBeenNthCalledWith(2, uuid, "feature/x");
+    expect(getRecord).toHaveBeenNthCalledWith(1, "platform", uuid, undefined);
+    expect(getRecord).toHaveBeenNthCalledWith(2, "platform", uuid, "feature/x");
   });
 
   it("shows the blocked reason as visible text, never a disabled control, when the caller cannot decide", async () => {
@@ -348,7 +359,7 @@ describe("RecordView status banners and layout", () => {
     const detail = baseDetail();
     detail.status = "obsoleted";
     detail.inbound_links = [
-      { link_type: "obsoleted_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC", draft: false },
+      { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC", draft: false },
     ];
     getRecord.mockResolvedValue(detail);
 
@@ -365,12 +376,16 @@ describe("RecordView status banners and layout", () => {
     detail.inbound_links = [
       {
         link_type: "obsoleted_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Use gRPC",
         draft: false,
       },
       {
         link_type: "updated_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "44444444-4444-4444-4444-444444444444",
         source_title: "Use PostgreSQL v2",
         draft: false,
@@ -396,7 +411,7 @@ describe("RecordView status banners and layout", () => {
     const detail = baseDetail();
     detail.status = "updated";
     detail.inbound_links = [
-      { link_type: "updated_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2", draft: false },
+      { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2", draft: false },
     ];
     getRecord.mockResolvedValue(detail);
 
@@ -419,6 +434,7 @@ describe("RecordView status banners and layout", () => {
     };
     detail.errata = [
       {
+        namespace: "platform",
         adr_uuid: "44444444-4444-4444-4444-444444444444",
         kind: "published",
         ref: "main",
@@ -460,6 +476,7 @@ describe("RecordView status banners and layout", () => {
     detail.metadata.record_kind = "erratum";
     detail.approval.state = "accepted";
     detail.erratum_for = {
+      namespace: "platform",
       uuid: "55555555-5555-5555-5555-555555555555",
       title: "Use PostgreSQL",
       resolved: true,
@@ -481,6 +498,7 @@ describe("RecordView status banners and layout", () => {
     detail.metadata.record_kind = "erratum";
     detail.metadata.title = "Erratum: Consequences";
     detail.erratum_for = {
+      namespace: "platform",
       uuid: "55555555-5555-5555-5555-555555555555",
       title: "Use PostgreSQL",
       resolved: true,
@@ -497,6 +515,7 @@ describe("RecordView status banners and layout", () => {
     detail.metadata.record_kind = "erratum";
     detail.metadata.title = "Erratum: orphaned";
     detail.erratum_for = {
+      namespace: "platform",
       uuid: "55555555-5555-5555-5555-555555555555",
       title: null,
       resolved: false,
@@ -636,7 +655,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
   async function mountAttached() {
     const router = await makeRouter();
     const wrapper = mount(RecordView, {
-      props: { uuid: "22222222-2222-2222-2222-222222222222" },
+      props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
       global: { plugins: [router, vuetify] },
       attachTo: document.body,
     });
@@ -669,6 +688,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
     expect(getRecord).toHaveBeenCalledTimes(2);
     // The decision addresses the ADR by UUID and the candidate's ref.
     expect(decide).toHaveBeenCalledWith(
+      "platform",
       "22222222-2222-2222-2222-222222222222",
       "feature/x",
       "accepted",

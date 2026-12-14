@@ -61,22 +61,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# A minimal valid catalog: no sources, a policy, two roles.
+# A minimal catalog: a policy, one namespace using it and granting
+# read to two roles, no sources.
 write_catalog() {
   cat >"$workdir/catalog.yaml" <<'YAML'
+approval_policies:
+  - id: smoke
+    version: 1
+    required: true
+    reviewers:
+      users: []
+      roles: [reviewer]
+    allow_self_approval: false
+namespaces:
+  - id: smoke
+    title: Smoke test
+    approval_policy: smoke
+    access:
+      read: [reader, reviewer]
 sources: []
-approval_policy:
-  id: smoke
-  version: 1
-  required: true
-  reviewers:
-    users: []
-    roles: [reviewer]
-  allow_self_approval: false
-rbac:
-  roles:
-    reader: [read]
-    reviewer: [read]
 YAML
   # The container user (uid 10001) must be able to read the mount.
   chmod 0644 "$workdir/catalog.yaml"

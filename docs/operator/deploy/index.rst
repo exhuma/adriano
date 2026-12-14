@@ -28,8 +28,9 @@ An OIDC identity provider
    People sign in there.
    See `Registering the client at your identity provider`_.
 A catalog file
-   ``catalog.yaml`` lists the sources to index, the approval policy
-   and the role permissions (:doc:`/operator/catalog-file`).
+   ``catalog.yaml`` lists the namespaces, the sources to index, the
+   approval policies and the roles that may read and operate each
+   namespace (:doc:`/operator/catalog-file`).
    You mount it read-only into the container.
 
 The container speaks plain HTTP.

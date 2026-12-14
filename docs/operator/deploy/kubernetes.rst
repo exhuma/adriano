@@ -281,15 +281,15 @@ Verification
    .. code-block:: json
 
       {"status": "ok", "database": "ok", "config": "ok",
-       "policy": "configured", "registrations": "synced",
-       "rbac": "configured", "auth": "oidc", "version": "2026.10.1"}
+       "namespaces": 2, "policies": "ok", "registrations": "synced",
+       "auth": "oidc", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
    ``auth`` must be ``oidc``; a value containing ``dev`` means the
    development sign-in is active and must be fixed
    (:doc:`../authentication`).
-#. Open the web UI and sign in with a user that has the ``read``
-   permission.
+#. Open the web UI and sign in with a user whose role has
+   ``read`` on a namespace.
 #. Check the catalog file inside a running pod:
 
    .. code-block:: sh

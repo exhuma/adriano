@@ -34,6 +34,7 @@ from app.schemas.records import (
     SiblingOut,
 )
 from app.schemas.sources import (
+    FacetNamespaceOut,
     FacetProjectOut,
     FacetSourceOut,
     FacetsOut,
@@ -44,6 +45,7 @@ __all__ = [
     "ApprovalOut",
     "DecisionSummaryOut",
     "ErratumOut",
+    "FacetNamespaceOut",
     "FacetProjectOut",
     "FacetSourceOut",
     "FacetsOut",

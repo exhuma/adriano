@@ -8,6 +8,7 @@ from app.domain.records import RecordKind
 from tests.domain.test_errata import (
     BODY,
     ERRATUM_UUID,
+    NS,
     TARGET_UUID,
     codes,
     only,
@@ -65,7 +66,7 @@ def test_erratum_decision_relationships_are_dropped(
     assert issue.message.startswith(shown + " on an erratum")
     assert record.links.updates == ()
     assert record.links.obsoletes == ()
-    assert str(record.links.corrects) == TARGET_UUID
+    assert str(record.links.corrects) == f"{NS}:{TARGET_UUID}"
 
 
 def test_self_target_with_updates_has_no_links() -> None:
@@ -86,7 +87,7 @@ def test_decision_keeps_its_relationships() -> None:
 
     record = parse(raw, filename="doc/decisions/2024-01-01-a.md")
 
-    assert [str(t) for t in record.links.updates] == [OTHER_UUID]
+    assert [str(t.uuid) for t in record.links.updates] == [OTHER_UUID]
     assert IssueCode.ERRATUM_RELATIONSHIP_IGNORED not in codes(record.issues)
 
 

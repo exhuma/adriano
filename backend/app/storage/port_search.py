@@ -5,59 +5,60 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`SearchStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
+Both reads take the caller's :class:`~app.domain.visibility.Visibility`
+(see :mod:`app.storage.port`).
+
 Public API: :class:`SearchStore`.
 """
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from app.domain.approval import Policy
-from app.storage.search_values import FacetEntry, SearchFilters, SearchPage
-from app.storage.values import SearchSort
+from app.domain.visibility import Visibility
+from app.storage.search_values import FacetEntry, SearchPage, SearchQuery
 
 
 class SearchStore(Protocol):
     """Catalog search and its facets."""
 
-    def list_facets(self) -> list[FacetEntry]:
+    def list_facets(self, *, visibility: Visibility) -> list[FacetEntry]:
         """
-        Count decision ADRs per ``(source_id, project)``, for filter UIs.
+        Count decision ADRs per namespace, source and project.
 
-        Counts distinct UUIDs (an ADR with candidates counts once), from
-        published and candidate rows, but not errata (matching the
-        default ``record_type=decision`` search).
+        Counts distinct ADRs (an ADR with candidates counts once), from
+        the visible published and candidate rows, but not errata
+        (matching the default ``record_type=decision`` search).
 
-        :returns: One entry per non-empty ``(source_id, project)``
-            pair, ordered by source id then project.
+        :param visibility: What the caller may see.
+        :returns: One entry per non-empty ``(namespace, source_id,
+            project)``, ordered by namespace, source id and project.
         """
         ...
 
     def search(
         self,
-        query: str | None,
-        filters: SearchFilters,
-        page: int,
-        page_size: int,
+        query: SearchQuery,
         *,
-        policy: Policy | None,
-        sort: SearchSort = SearchSort.RELEVANCE,
+        policies: Mapping[str, Policy | None],
+        visibility: Visibility,
     ) -> SearchPage:
         """
         Full-text search with filters and bounded pagination.
 
-        Hits are ordered by *sort* (see :class:`SearchSort`); the
-        default ranks by relevance when *query* is given, else orders
-        by title.
+        Hits are ordered by the query's sort (see
+        :class:`~app.storage.port.SearchSort`); ``relevance`` ranks by
+        relevance when there is a text, else orders by title. Only
+        visible rows are hits; a namespace filter naming a hidden
+        namespace matches nothing.
 
-        :param query: Free text (titles, bodies, UUIDs, paths); blank or
-            ``None`` matches everything.
-        :param filters: Filters.
-        :param page: 1-based page number.
-        :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
-        :param policy: The configured policy (``None`` when missing or
-            invalid), used for approval states.
-        :param sort: Result order; ``relevance`` without a query
-            falls back to ``title``.
+        :param query: Text, filters, order and page.
+        :param policies: The approval policy of each namespace
+            (``None`` when missing or invalid), used for approval
+            states; hits of a namespace not in the mapping are
+            ``policy_missing``.
+        :param visibility: What the caller may see.
         :returns: The page.
-        :raises ValueError: If *page* or *page_size* is out of bounds.
+        :raises ValueError: If the page or page size is out of bounds.
         """
         ...

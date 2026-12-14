@@ -2,9 +2,12 @@
 Not-indexed list queries of the PostgreSQL store.
 
 Entries are keyed by location (``pk_not_indexed``: source, project,
-path, ref). An upsert keeps ``first_seen_at`` and moves
+path, ref) and carry the namespace of their registration, which the
+list filter uses. An upsert keeps ``first_seen_at`` and moves
 ``last_seen_at``. Deciding when an entry is written or cleared is up
-to intake (:mod:`app.services.poll_apply`).
+to intake (:mod:`app.services.poll_apply`). Reads return only entries
+of namespaces the caller sees fully
+(:func:`~app.storage.postgres.visibility_sql.fully_visible`).
 
 Public API: :func:`put_not_indexed`, :func:`list_not_indexed`,
 :func:`clear_pushed_at`,
@@ -18,6 +21,7 @@ from sqlalchemy import ColumnElement, Table, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.domain.visibility import Visibility
 from app.storage.port import (
     MAX_PAGE_SIZE,
     IntakeKind,
@@ -30,6 +34,7 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import NotIndexedRow
+from app.storage.postgres.visibility_sql import fully_visible
 
 QUEUE: Table = NotIndexedRow.__table__  # type: ignore[assignment]
 
@@ -53,17 +58,21 @@ def put_not_indexed(session: Session, entry: NotIndexedWrite) -> None:
 
 
 def list_not_indexed(
-    session: Session, source_id: str | None, origin: IntakeKind | None
+    session: Session,
+    source_id: str | None,
+    origin: IntakeKind | None,
+    visibility: Visibility,
 ) -> list[NotIndexedEntry]:
     """
-    List entries, optionally of one registration and origin.
+    List visible entries, optionally of one registration and origin.
 
     :param session: Unit-of-work session.
     :param source_id: Registration id, or ``None`` for all.
     :param origin: Poll or push, or ``None`` for both.
+    :param visibility: What the caller may see.
     :returns: Entries ordered by key.
     """
-    stmt = select(QUEUE)
+    stmt = select(QUEUE).where(fully_visible(QUEUE.c.namespace, visibility))
     if source_id is not None:
         stmt = stmt.where(QUEUE.c.source_id == source_id)
     if origin is not None:
@@ -74,14 +83,19 @@ def list_not_indexed(
     ]
 
 
-def _where(filters: NotIndexedFilters) -> list[ColumnElement[bool]]:
+def _where(
+    filters: NotIndexedFilters, visibility: Visibility
+) -> list[ColumnElement[bool]]:
     """
-    Translate list filters into WHERE conditions.
+    Translate list filters and the visibility into WHERE conditions.
 
     :param filters: The filters.
+    :param visibility: What the caller may see.
     :returns: Conditions to AND together.
     """
-    result: list[ColumnElement[bool]] = []
+    result = [fully_visible(QUEUE.c.namespace, visibility)]
+    if filters.namespaces is not None:
+        result.append(QUEUE.c.namespace.in_(sorted(filters.namespaces)))
     if filters.source_id is not None:
         result.append(QUEUE.c.source_id == filters.source_id)
     if filters.project is not None:
@@ -96,15 +110,22 @@ def _where(filters: NotIndexedFilters) -> list[ColumnElement[bool]]:
 
 
 def page_not_indexed(
-    session: Session, filters: NotIndexedFilters, page: int, page_size: int
+    session: Session,
+    filters: NotIndexedFilters,
+    page: int,
+    page_size: int,
+    visibility: Visibility,
 ) -> NotIndexedPage:
     """
-    List one filtered page, newest ``last_seen_at`` first.
+    List one filtered page of visible entries, newest first.
+
+    Ordered by ``last_seen_at`` descending, then by key.
 
     :param session: Unit-of-work session.
     :param filters: Filters.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
+    :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If *page* or *page_size* is out of bounds.
     """
@@ -114,7 +135,7 @@ def page_not_indexed(
         raise ValueError(
             f"page_size must be between 1 and {MAX_PAGE_SIZE}, got {page_size}"
         )
-    where = _where(filters)
+    where = _where(filters, visibility)
     total = session.execute(
         select(func.count()).select_from(QUEUE).where(*where)
     ).scalar_one()
@@ -136,33 +157,42 @@ def page_not_indexed(
 
 
 def get_not_indexed(
-    session: Session, key: NotIndexedKey
+    session: Session, key: NotIndexedKey, visibility: Visibility
 ) -> NotIndexedEntry | None:
     """
-    Fetch one entry by key.
+    Fetch one visible entry by key.
 
     :param session: Unit-of-work session.
     :param key: The location.
-    :returns: The entry, or ``None``.
+    :param visibility: What the caller may see.
+    :returns: The entry, or ``None`` (also when it is hidden).
     """
     stmt = select(QUEUE).where(
         QUEUE.c.source_id == key.source_id,
         QUEUE.c.project == key.project,
         QUEUE.c.path == key.path,
         QUEUE.c.ref == key.ref,
+        fully_visible(QUEUE.c.namespace, visibility),
     )
     row = session.execute(stmt).mappings().first()
     return None if row is None else convert.not_indexed(row)
 
 
-def count_not_indexed(session: Session) -> dict[str, int]:
+def count_not_indexed(
+    session: Session, visibility: Visibility
+) -> dict[str, int]:
     """
-    Count entries per registration.
+    Count visible entries per registration.
 
     :param session: Unit-of-work session.
+    :param visibility: What the caller may see.
     :returns: Count by registration id.
     """
-    stmt = select(QUEUE.c.source_id, func.count()).group_by(QUEUE.c.source_id)
+    stmt = (
+        select(QUEUE.c.source_id, func.count())
+        .where(fully_visible(QUEUE.c.namespace, visibility))
+        .group_by(QUEUE.c.source_id)
+    )
     return {source_id: count for source_id, count in session.execute(stmt)}
 
 

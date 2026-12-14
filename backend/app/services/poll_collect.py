@@ -7,8 +7,9 @@ transaction or lock: it reads the registration's stored state (its
 published rows and not-indexed poll entries, by location), lists
 projects and documents with the stored change tokens, fetches only
 changed documents (bounded concurrency) and prepares them with the
-shared ingest path (:func:`app.services.ingest.prepare_document`).
-Applying the plan is :mod:`app.services.poll_apply`.
+shared ingest path (:func:`app.services.ingest.prepare_document`),
+in the registration's namespace. Applying the plan is
+:mod:`app.services.poll_apply`.
 
 Public API: :class:`PollCollector`.
 """
@@ -17,6 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 
 from app.catalog_config import SourceRegistration
 from app.domain.issues import IssueCode, error
+from app.domain.visibility import Visibility
 from app.services.ingest import (
     IncomingDocument,
     PreparedDocument,
@@ -101,10 +103,14 @@ class PollCollector:
         """
         own: dict[str, dict[str, ChangeTokenEntry]] = {}
         queued: dict[str, dict[str, list[NotIndexedEntry]]] = {}
+        visibility = Visibility.internal([source.namespace])
         with self._provider.unit_of_work() as store:
             for entry in store.list_change_tokens(source.id):
                 own.setdefault(entry.project, {})[entry.path] = entry
-            for item in store.list_not_indexed(source.id, IntakeKind.POLL):
+            entries = store.list_not_indexed(
+                source.id, IntakeKind.POLL, visibility=visibility
+            )
+            for item in entries:
                 key = item.key
                 paths = queued.setdefault(key.project, {})
                 paths.setdefault(key.path, []).append(item)
@@ -218,7 +224,7 @@ class PollCollector:
         def job(
             document: SourceDocument,
         ) -> Callable[[], Awaitable[PreparedDocument | PollProblem]]:
-            return lambda: self._fetch_one(source.id, adapter, document)
+            return lambda: self._fetch_one(source, adapter, document)
 
         results = await bounded(
             self._concurrency, [job(document) for document in documents]
@@ -226,19 +232,21 @@ class PollCollector:
         for document, result in zip(documents, results, strict=True):
             if isinstance(result, PollProblem):
                 plan.fail(result)
-                plan.unreadable.append(_unreadable(source.id, document, result))
+                plan.unreadable.append(_unreadable(source, document, result))
             else:
                 plan.counts.fetched += 1
                 plan.prepared.append(result)
 
     @staticmethod
     async def _fetch_one(
-        source_id: str, adapter: SourceAdapter, document: SourceDocument
+        source: SourceRegistration,
+        adapter: SourceAdapter,
+        document: SourceDocument,
     ) -> PreparedDocument | PollProblem:
         """
         Fetch and prepare one document.
 
-        :param source_id: Registration id.
+        :param source: The registration (id and namespace).
         :param adapter: Open adapter.
         :param document: The document.
         :returns: The prepared document, or the problem.
@@ -254,7 +262,8 @@ class PollCollector:
             )
         return prepare_document(
             IncomingDocument(
-                source_id=source_id,
+                source_id=source.id,
+                namespace=source.namespace,
                 project=document.project.path,
                 path=document.path,
                 ref=document.project.ref,
@@ -267,25 +276,26 @@ class PollCollector:
 
 
 def _unreadable(
-    source_id: str, document: SourceDocument, problem: PollProblem
+    source: SourceRegistration, document: SourceDocument, problem: PollProblem
 ) -> NotIndexedWrite:
     """
     Describe a document that could not be read for the not-indexed list.
 
     No change token is kept, so the next poll tries again.
 
-    :param source_id: Registration id.
+    :param source: The registration (id and namespace).
     :param document: The listed document.
     :param problem: The fetch problem.
     :returns: The entry.
     """
     return NotIndexedWrite(
         key=NotIndexedKey(
-            source_id,
+            source.id,
             document.project.path,
             document.path,
             document.project.ref,
         ),
+        namespace=source.namespace,
         origin=IntakeKind.POLL,
         reasons=(error(IssueCode.FETCH_FAILED, problem.message),),
     )

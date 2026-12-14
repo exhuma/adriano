@@ -5,8 +5,11 @@ The not-indexed list (a dead-letter queue) holds every document intake
 found but could not index: no valid UUID, unparseable frontmatter, a
 losing duplicate UUID, or content that could not be read. Such a
 document has no identity, so an entry is keyed by where it was found:
-``(source_id, project, path, ref)``. Entries are never dismissed by
-hand; intake clears them (see :mod:`app.services.poll_apply`).
+``(source_id, project, path, ref)``. Each entry also records the
+namespace of its registration, so the list can be filtered and access
+checked per namespace; a holder UUID is always in that namespace.
+Entries are never dismissed by hand; intake clears them (see
+:mod:`app.services.poll_apply`).
 
 Plain frozen dataclasses, independent of any ORM; kept apart from
 :mod:`app.storage.values` only to keep modules small. Import them
@@ -60,18 +63,20 @@ class NotIndexedWrite:
     first (:meth:`app.storage.port.CatalogStore.put_revision`).
 
     :param key: Where the document was found.
+    :param namespace: Namespace of the registration in :attr:`key`.
     :param origin: The intake that found it (poll or push).
     :param reasons: Why it is not indexed (error issues).
     :param digest: Digest of the content as found; ``None`` when it
         could not be read.
     :param holder_uuid: For a losing duplicate, the UUID it claims
-        (held by another file).
+        (held by another file of the same namespace).
     :param change_token: Source change token; ``None`` makes the next
         poll read the file again.
     :param source_url: Link to the file at the source, if any.
     """
 
     key: NotIndexedKey
+    namespace: str
     origin: IntakeKind
     reasons: tuple[Issue, ...]
     digest: str | None = None
@@ -98,12 +103,14 @@ class NotIndexedFilters:
     """
     Filters of the not-indexed list; ``None`` means no restriction.
 
+    :param namespaces: Entries of these namespaces.
     :param source_id: Registration id.
     :param project: Project path.
     :param reason: Entries carrying this reason code.
     :param origin: Entries found by this intake.
     """
 
+    namespaces: frozenset[str] | None = None
     source_id: str | None = None
     project: str | None = None
     reason: IssueCode | None = None

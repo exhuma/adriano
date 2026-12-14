@@ -20,7 +20,7 @@ from tests.routers.approval.support import (
     candidate,
     push,
 )
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, record_path, seed
 
 ADR = uuid.UUID("0b0c2f4e-2222-4a4a-9a9a-000000000001")
 PATH = "doc/decisions/2024-03-01-routes.md"
@@ -39,9 +39,7 @@ def test_candidate_with_a_slash_ref_has_its_own_route(
     """Ensure refs containing slashes are addressed after /candidates/."""
     push(client, candidate(ADR, ref="feature/deep/branch"))
 
-    response = client.get(
-        f"/api/v1/records/{ADR}/candidates/feature/deep/branch"
-    )
+    response = client.get(record_path(ADR, "feature/deep/branch"))
 
     assert response.status_code == 200
     body = response.json()
@@ -55,11 +53,35 @@ def test_an_unknown_ref_is_404(client: TestClient) -> None:
     """Ensure a ref without a row is a 404 naming the ref."""
     push(client, candidate(ADR, ref="feature/a"))
 
-    response = client.get(f"/api/v1/records/{ADR}/candidates/feature/zzz")
+    response = client.get(record_path(ADR, "feature/zzz"))
 
     assert response.status_code == 404
     assert response.json()["code"] == "record_not_found"
     assert "feature/zzz" in response.json()["detail"]
+
+
+def test_every_record_route_answers_one_not_found(client: TestClient) -> None:
+    """Ensure detail, diff and decision answer an unknown row alike."""
+    push(client, candidate(ADR, ref="feature/a"))
+    query = {"ref": "feature/zzz"}
+
+    responses = [
+        client.get(record_path(ADR, "feature/zzz")),
+        client.get(f"{record_path(ADR)}/diff", params=query),
+        client.post(
+            f"{record_path(ADR)}/decisions",
+            params=query,
+            json={"action": "accepted"},
+        ),
+    ]
+
+    assert [response.status_code for response in responses] == [404] * 3
+    assert [response.json() for response in responses] == [
+        {
+            "detail": f"record test:{ADR} at ref 'feature/zzz' not found",
+            "code": "record_not_found",
+        }
+    ] * 3
 
 
 def test_the_plain_route_prefers_the_published_row(
@@ -70,8 +92,8 @@ def test_the_plain_route_prefers_the_published_row(
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, content=adr_text(ADR, title="Proposed")))
 
-    plain = client.get(f"/api/v1/records/{ADR}").json()
-    proposed = client.get(f"/api/v1/records/{ADR}/candidates/feature/catalog")
+    plain = get_detail(client, ADR)
+    proposed = client.get(record_path(ADR, "feature/catalog"))
 
     assert plain["metadata"]["kind"] == "published"
     assert plain["metadata"]["title"] == "Published"
@@ -95,7 +117,7 @@ def test_the_plain_route_shows_the_newest_candidate_without_a_row(
         ),
     )
 
-    body = client.get(f"/api/v1/records/{ADR}").json()
+    body = get_detail(client, ADR)
 
     assert body["provenance"]["ref"] == "feature/new"
 
@@ -106,11 +128,9 @@ def test_diff_takes_the_ref_as_a_query_parameter(
     """Ensure a slash ref reaches the diff route."""
     push(client, candidate(ADR, ref="feature/x/y"))
 
-    diff = client.get(
-        f"/api/v1/records/{ADR}/diff", params={"ref": "feature/x/y"}
-    )
+    diff = client.get(f"{record_path(ADR)}/diff", params={"ref": "feature/x/y"})
     missing = client.get(
-        f"/api/v1/records/{ADR}/diff", params={"ref": "feature/none"}
+        f"{record_path(ADR)}/diff", params={"ref": "feature/none"}
     )
 
     assert diff.status_code == 200
@@ -125,7 +145,7 @@ def test_a_decision_on_a_candidate_ref_is_recorded(
     as_user(client)
 
     response = client.post(
-        f"/api/v1/records/{ADR}/decisions",
+        f"{record_path(ADR)}/decisions",
         params={"ref": "feature/x/y"},
         json={"action": "accepted"},
     )
@@ -137,7 +157,7 @@ def test_a_decision_on_a_candidate_ref_is_recorded(
 def test_cross_references_identify_rows_by_uuid_and_ref(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure siblings, competing candidates and divergence use UUID+ref."""
+    """Ensure siblings, competing rows and divergence use ns, UUID, ref."""
     with provider.lock_registration("central") as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
@@ -148,15 +168,16 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
         ),
     )
 
-    body = client.get(f"/api/v1/records/{ADR}/candidates/feature/a").json()
+    body = client.get(record_path(ADR, "feature/a")).json()
 
     for sibling in body["siblings"]:
-        assert set(sibling) >= {"adr_uuid", "ref", "kind"}
+        assert set(sibling) >= {"namespace", "adr_uuid", "ref", "kind"}
         assert "id" not in sibling
     [competing] = body["approval"]["competing_candidates"]
     assert (competing["adr_uuid"], competing["ref"]) == (str(ADR), "feature/b")
+    assert competing["namespace"] == "test"
     assert body["approval"]["divergence"]["other_rows"] == [
-        {"adr_uuid": str(ADR), "ref": "local"}
+        {"namespace": "test", "adr_uuid": str(ADR), "ref": "local"}
     ]
 
 

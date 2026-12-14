@@ -71,6 +71,9 @@ class ConfigErrorCode(StrEnum):
       not set.
     - ``removed_from_config`` -- the registration is stored but no
       longer in ``catalog.yaml``.
+    - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
+      registration another namespace; it keeps the stored one and is
+      disabled until it gets a new id.
     - ``other`` -- any other configuration error.
     """
 
@@ -80,6 +83,7 @@ class ConfigErrorCode(StrEnum):
     INVALID_PUBLISHED_REF = "invalid_published_ref"
     TOKEN_ENV_MISSING = "token_env_missing"
     REMOVED_FROM_CONFIG = "removed_from_config"
+    NAMESPACE_CHANGED = "namespace_changed"
     OTHER = "other"
 
 

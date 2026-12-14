@@ -62,18 +62,24 @@ Rendering
 Identity
 --------
 
-The ``uuid`` authored in the frontmatter is the only identity of an
-ADR (:doc:`/developer/decisions/0023-uuid-is-the-only-identity`).
-It is unique across all registrations and projects, written in lower
-case, and never invented.
+An ADR is identified by its namespace and the ``uuid`` authored in
+the frontmatter (:doc:`/developer/decisions/0023-uuid-is-the-only-identity`,
+:doc:`/developer/decisions/0027-namespaces`).
+The namespace is the one of the registration that read the file.
+The ``uuid`` is unique across all registrations and projects of a
+namespace, written in lower case, and never invented.
+The same UUID in two namespaces is two ADRs, and nothing compares
+UUIDs across namespaces.
+:class:`app.domain.identity.AdrId` is the identity in code; its
+string form is ``<namespace>:<uuid>``.
 Source, project, path and ref are attributes of a row:
 they say where the content was read from, not which ADR it is.
 
-The primary key of ``record`` is ``(adr_uuid, kind, ref)``.
-URLs and the API address an ADR as ``/records/{uuid}`` and a
-candidate as ``/records/{uuid}/candidates/{ref}``.
-Approval evidence is keyed by the UUID and a content digest
-(:doc:`approval`).
+The primary key of ``record`` is ``(namespace, adr_uuid, kind, ref)``.
+URLs and the API address an ADR as ``/ns/{namespace}/records/{uuid}``
+and a candidate as ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
+Approval evidence is keyed by the namespace, the UUID and a content
+digest (:doc:`approval`).
 
 Because the location is an attribute, a file that moves or is renamed
 keeps its row, its URL, its history and its approvals.
@@ -87,27 +93,29 @@ The ``kind`` column separates two states:
 
 published
    Written only by polling, from the registration's ``published_ref``.
-   There is at most one published row per UUID
+   There is at most one published row per namespace and UUID
    (``uq_record_published_uuid``).
    A complete poll deletes the published row of a file that is gone.
 
 candidate
    Written only by CI push intake, from any other ref.
-   Unique per ``(adr_uuid, ref)``,
+   Unique per ``(namespace, adr_uuid, ref)``,
    so several candidates of one ADR can exist on different refs
    ("competing candidates").
    Polling never deletes candidates.
 
-All rows of one UUID are *siblings*:
+All rows of one namespace and UUID are *siblings*:
 revisions of one decision, never duplicates of each other.
 The detail page lists them as other revisions.
 
 The holder rule
 ~~~~~~~~~~~~~~~
 
-The file already indexed under a UUID, the *holder*, keeps it.
+The file already indexed under a UUID in a namespace, the *holder*,
+keeps it.
 :mod:`app.services.poll_apply` applies the rule to every fetched
-document that carries a UUID *U* at a location *L*:
+document that carries a UUID *U* at a location *L*, in the namespace
+of its registration:
 
 * nobody holds *U*: the document becomes the published row of *U*;
 * the row of *U* is at *L*: the row is updated;
@@ -125,16 +133,21 @@ or it was read in this poll and carries another UUID or none.
 A holder whose registration was not polled, or whose file could not
 be read, keeps the UUID.
 
-When several new files claim one UUID in the same poll, they are
-applied in configuration order of their registration, then by project,
-then by path, so the first one wins.
+When several new files of one namespace claim one UUID in the same
+poll, they are applied in configuration order of their registration,
+then by project, then by path, so the first one wins.
 Registrations polled in one run are considered together,
-so a file that moves from one registration to another in that run is a
-move, not a delete and an insert.
+so a file that moves from one registration to another of the same
+namespace in that run is a move, not a delete and an insert.
+Each apply holds the published-rows lock of its namespace
+(``CatalogStore.lock_published``).
+A file that moves to a registration of another namespace is a new ADR
+there; its row and approvals stay in the old namespace.
 
 A push follows a narrower rule: it is accepted for a UUID that
-nobody holds or whose published holder is in the same registration and
-project, and refused with ``409 duplicate_uuid`` otherwise
+nobody in the registration's namespace holds or whose published
+holder is in the same registration and project, and refused with
+``409 duplicate_uuid`` otherwise
 (see :doc:`/operator/ci-push`).
 The candidate of the pushed ref counts as a holder too,
 so a push never replaces another project's candidate.
@@ -145,7 +158,8 @@ Documents that are not indexed
 A document that cannot be indexed is not a record
 (:doc:`/developer/decisions/0024-not-indexed-list`).
 Intake writes it to the ``not_indexed`` table, keyed by
-``(source_id, project, path, ref)``, with its origin (``poll`` or
+``(source_id, project, path, ref)`` (its namespace is the
+registration's), with its origin (``poll`` or
 ``push``), its reasons (error issues), the digest of the rejected
 content when it could be stored, the ``holder_uuid`` for a duplicate,
 the source URL and the first and last time it was seen.
@@ -157,7 +171,7 @@ The reasons are issue codes:
    The codes explain why.
 
 ``duplicate_uuid``
-   Another file holds the UUID.
+   Another file of the same namespace holds the UUID.
 
 ``fetch_failed``
    The file could not be read at its source.
@@ -181,7 +195,8 @@ A poll never clears a push entry for not listing it,
 because a pushed branch is not in the listing.
 There is no manual dismiss.
 ``GET /api/v1/not-indexed`` and ``GET /api/v1/not-indexed/entry``
-read the list; both need only ``read``.
+read the list; both need ``read`` on the namespace of the entries,
+and an entry of another namespace answers like a missing one.
 
 Revisions and change tracking
 -----------------------------
@@ -221,8 +236,12 @@ On each row:
 Relationships
 -------------
 
-Links are authored by UUID and stored as ``record.links`` JSON
-(``app.domain.values.Links``):
+Links are authored as a UUID, which targets the ADR's own namespace,
+or as ``<namespace>:<uuid>``.
+They are resolved when the file is ingested and stored fully
+qualified (``"<namespace>:<uuid>"``) in ``record.links`` JSON
+(``app.domain.values.Links``), so a link never matches the same UUID
+in another namespace:
 
 ``updates``
    From the newer decision to the earlier decision it updates.
@@ -235,13 +254,17 @@ Links are authored by UUID and stored as ``record.links`` JSON
 ``corrects``
    From an erratum to the decision it corrects,
    authored as ``erratum-for``.
+   It always stays in the erratum's own namespace; see :doc:`errata`.
 
-``app.domain.relationships.RelationshipIndex`` resolves a link to UUID
-*U* when an ADR with that UUID is indexed.
+``app.domain.relationships.RelationshipIndex`` resolves a link to
+``(namespace, uuid)`` when an ADR with that identity is indexed.
 An ADR is represented by its published row, else by its newest
 candidate.
-A UUID identifies exactly one ADR, so a link either resolves or does
+An identity names exactly one ADR, so a link either resolves or does
 not; there is nothing to choose between.
+A link into a namespace the reader cannot read is *restricted*: it is
+not resolved and not reported missing, and the view reveals nothing
+about the target.
 
 From resolved links the index derives the inbound links
 (*updated by*, *obsoleted by*), the errata of a decision,
@@ -258,6 +281,12 @@ They are listed on both ends (``InboundLinkOut.draft`` marks them)
 but do not count for the display status.
 Whether a linking ADR is a draft is read from its published row,
 like its links.
+
+A hidden ADR that updates or obsoletes the record still changes its
+display status.
+The store returns that linker redacted in SQL (its namespace, the
+link type and the draft flag only), and the page lists it as a
+placeholder; see :doc:`/developer/security`.
 
 Relationships are resolved on the detail request only, from the
 published rows that can affect that record plus its own siblings
@@ -329,7 +358,15 @@ Computed when read
 ~~~~~~~~~~~~~~~~~~
 
 ``missing_target`` : warning
-   A link's UUID matches no record.
+   A link's namespace and UUID match no record.
+   It is reported only for links into namespaces the reader can read.
+
+``unknown_namespace`` : warning
+   A link names a namespace that is not configured.
+   It is reported only to readers of every configured namespace.
+   For anyone else the link is a placeholder, like a link into a
+   namespace they cannot read, so a link never reveals which
+   namespace ids exist.
 
 ``erratum_target_is_erratum`` : warning
    An erratum's ``erratum-for`` resolves to another erratum.

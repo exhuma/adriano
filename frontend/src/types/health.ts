@@ -13,8 +13,10 @@ export type DatabaseStatus = "ok" | "unavailable";
 /** Catalog configuration file status, as loaded at startup. */
 export type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
 
-/** Approval policy configuration status, as loaded at startup. */
-export type PolicyConfigStatus = "configured" | "missing" | "invalid" | "unknown";
+/** Approval policy status across namespaces, as loaded at startup:
+ *  `"problems"` when some namespace has no usable policy;
+ *  `"unknown"` before start-up has finished. */
+export type PolicyConfigStatus = "ok" | "problems" | "unknown";
 
 /** Source registration sync status, as performed at startup. */
 export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
@@ -24,10 +26,6 @@ export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown
  *  sign in at all. */
 export type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
 
-/** Whether the `rbac` section of `catalog.yaml` grants any
- *  permission. */
-export type RbacStatus = "configured" | "empty" | "unknown";
-
 /** Response body of `GET /healthz`. */
 export interface HealthPayload {
   /** `"ok"` when the app and its dependencies are healthy. */
@@ -36,16 +34,17 @@ export interface HealthPayload {
   database: DatabaseStatus;
   /** Status of the `catalog.yaml` file loaded at startup. */
   config?: ConfigFileStatus;
-  /** Status of the configured global approval policy. */
-  policy?: PolicyConfigStatus;
+  /** Number of namespaces configured (never their ids); `"unknown"`
+   *  before start-up has finished. */
+  namespaces?: number | "unknown";
+  /** Whether every namespace has a usable approval policy. */
+  policies?: PolicyConfigStatus;
   /** Outcome of syncing source registrations at startup. */
   registrations?: RegistrationsSyncStatus;
   /** Which token validators are configured. `"unconfigured"` means
    *  no one can authenticate; the app shell shows a blocking
    *  explanation rather than a sign-in screen in that case. */
   auth?: AuthStatus;
-  /** Whether any role grants a permission. */
-  rbac?: RbacStatus;
   /** Running application version (`ADRIANO_VERSION`; `"dev"` when
    *  not set by the image build). */
   version?: string;

@@ -283,7 +283,7 @@ class PollingService:
         :param run_state: Knowledge of the whole run.
         """
         with self._provider.lock_registration(job.source.id) as store:
-            apply_plan(store, job.plan, run_state, job.source.position)
+            apply_plan(store, job.plan, run_state, job.source)
 
     def _finish(self, job: _Job) -> PollOutcome:
         """

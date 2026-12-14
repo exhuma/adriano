@@ -3,8 +3,8 @@ Errata part of the record detail page (read-only).
 
 Converts the erratum rows that belong to a record (resolved by
 :mod:`app.services.record_relationships`) into :class:`ErratumInfo`
-values, each with the approval state of the erratum's **own** UUID
-and digest, and counts them in :class:`ErrataSummary` for
+values, each with the approval state of the erratum's **own** ADR
+(namespace and UUID) and digest, and counts them in :class:`ErrataSummary` for
 the page's top notice. The corrected record's own digest, approval
 state and history are never involved: an erratum is a separate record
 with its own accept/reject workflow.
@@ -55,6 +55,8 @@ from app.domain.approval import (
     evaluate,
 )
 from app.domain.errata import ErratumType
+from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.services.approval_view import is_approvable
 from app.storage.port import (
     CatalogStore,
@@ -104,8 +106,9 @@ class ErratumInfo:
     Content fields are ``None`` (and ``corrected_html`` empty) when the
     row was stored before erratum content was (``has_content`` false).
 
-    :param adr_uuid: The erratum's UUID (with :attr:`ref` and
-        :attr:`kind`, its row key).
+    :param namespace: The erratum's namespace (the viewed record's).
+    :param adr_uuid: The erratum's UUID (with :attr:`namespace`,
+        :attr:`ref` and :attr:`kind`, its row key).
     :param kind: ``published`` or ``candidate`` (a proposal).
     :param ref: Branch/ref of the erratum content.
     :param source_id: Registration id of the erratum.
@@ -126,6 +129,7 @@ class ErratumInfo:
     :param has_content: Whether structured content is stored.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
@@ -227,8 +231,8 @@ def _info(
     Build one :class:`ErratumInfo` with its own approval state.
 
     :param row: The erratum row.
-    :param policy: The configured policy, or ``None``.
-    :param events: Decision events of the erratum's UUID.
+    :param policy: The policy of the erratum's namespace, or ``None``.
+    :param events: Decision events of the erratum's ADR.
     :returns: The value.
     """
     approvable = is_approvable(row)
@@ -237,6 +241,7 @@ def _info(
     ).state
     content = row.erratum
     return ErratumInfo(
+        namespace=row.namespace,
         adr_uuid=row.adr_uuid,
         kind=row.kind,
         ref=row.ref,
@@ -294,18 +299,22 @@ def build_errata(
     store: CatalogStore,
     rows: Sequence[ErratumRow],
     policy: Policy | None,
+    *,
+    visibility: Visibility,
 ) -> ErrataView:
     """
     Evaluate the approval state of each erratum and count them.
 
     :param store: Store of the caller's unit of work.
     :param rows: Erratum rows that belong to the viewed record.
-    :param policy: The configured policy, or ``None``.
+    :param policy: The policy of the viewed record's namespace (errata
+        never leave it), or ``None``.
+    :param visibility: What the caller may see (for the decisions).
     :returns: The errata and their summary.
     """
-    uuids = {row.adr_uuid for row in rows}
-    events: dict[uuid.UUID, list[DecisionEventView]] = defaultdict(list)
-    for event in store.list_decisions_for(uuids):
-        events[event.adr_uuid].append(event.as_view())
-    errata = tuple(_info(row, policy, events[row.adr_uuid]) for row in rows)
+    ids = {row.id for row in rows}
+    events: dict[AdrId, list[DecisionEventView]] = defaultdict(list)
+    for event in store.list_decisions_for(ids, visibility=visibility):
+        events[event.adr_id].append(event.as_view())
+    errata = tuple(_info(row, policy, events[row.id]) for row in rows)
     return ErrataView(errata=errata, summary=_summary(errata))

@@ -11,7 +11,7 @@ The fixtures live in ``tests/routers/approval/conftest.py``.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ from httpx import Response
 
 from app.auth.dev import DEV_ISSUER
 from tests.auth_helpers import sign_in
+from tests.routers.conftest import record_path
 
 type ClientFactory = Callable[[str | None], TestClient]
 
@@ -28,38 +29,53 @@ CENTRAL_TOKEN = "push-central-" + "a1" * 16
 OTHER_TOKEN = "push-other-" + "b2" * 16
 POLLONLY_TOKEN = "push-pollonly-" + "c3" * 16
 
-#: The approval policy used by default (``None`` omits the section).
+#: The ``approval_policies`` section used by default. Namespace
+#: ``test`` names the policy ``global``; ``None`` omits the section, so
+#: the reference is unknown and the policy missing.
 POLICY = f"""
-approval_policy:
-  id: global
-  version: 3
-  required: true
-  reviewers:
-    users: ["{DEV_ISSUER}|carol"]
-    roles: [adr-reviewer]
-  allow_self_approval: false
+approval_policies:
+  - id: global
+    version: 3
+    required: true
+    reviewers:
+      users: ["{DEV_ISSUER}|carol"]
+      roles: [adr-reviewer]
+    allow_self_approval: false
 """
 
-RBAC = """
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
-    adr-reviewer: [read]
+#: Grants on every namespace: ``admin`` reads and operates,
+#: ``adr-reader`` and ``adr-reviewer`` read.
+ACCESS = """
+access:
+  read: [admin, adr-reader, adr-reviewer]
+  operate: [admin]
 """
 
 
-def catalog_yaml(root: Path, policy: str | None = POLICY) -> str:
-    """
-    Render the test catalog.
+#: Namespace ``second`` and its pollable, pushable registration ``remote``.
+SECOND_NAMESPACE = "  - id: second\n    title: Second\n"
+REMOTE = """  - id: remote
+    namespace: second
+    type: filesystem
+    root: {root}
+    published_ref: local
+    intake: [poll, push]
+    push_tokens_env: [ADRIANO_PUSH_TOKEN_REMOTE]
+"""
 
-    :param root: Filesystem root shared by the registrations.
-    :param policy: ``approval_policy`` section text, or ``None``.
-    :returns: The YAML text.
-    """
-    sources = f"""
+
+#: Namespace ``test`` and its registrations ``central`` (poll and
+#: push), ``other`` (push only) and ``pollonly``; ``{second}`` adds
+#: namespace ``second``.
+SOURCES = """
+namespaces:
+  - id: test
+    title: Test
+    approval_policy: global
+{test_access}{second}
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local
@@ -67,18 +83,56 @@ sources:
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
   - id: other
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local
     intake: [push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_OTHER]
   - id: pollonly
+    namespace: test
     type: filesystem
     root: {root}
     published_ref: local
     push_tokens_env: [ADRIANO_PUSH_TOKEN_POLLONLY]
 """
-    return sources + (policy or "") + RBAC
+
+
+def catalog_yaml(
+    root: Path,
+    policy: str | None = POLICY,
+    *,
+    second: str | None = None,
+    access: str = ACCESS,
+    namespace_access: Mapping[str, str] | None = None,
+) -> str:
+    """
+    Render the test catalog.
+
+    :param root: Filesystem root shared by the registrations.
+    :param policy: ``approval_policies`` section text, or ``None``.
+    :param second: Add namespace ``second`` and the registration
+        ``remote`` in it; the value is the ``approval_policy`` line
+        reference of the namespace (``""`` for none).
+    :param access: The top-level ``access`` section text.
+    :param namespace_access: Flow-style ``access`` block per namespace
+        id, e.g. ``{"test": "{read: [r]}"}``.
+    :returns: The YAML text.
+    """
+    blocks = {
+        namespace: f"    access: {block}\n"
+        for namespace, block in (namespace_access or {}).items()
+    }
+    extra_namespace = remote = ""
+    if second is not None:
+        extra_namespace = SECOND_NAMESPACE + blocks.get("second", "")
+        if second:
+            extra_namespace += f"    approval_policy: {second}\n"
+        remote = REMOTE.format(root=root)
+    sources = SOURCES.format(
+        root=root, test_access=blocks.get("test", ""), second=extra_namespace
+    )
+    return sources + remote + (policy or "") + access
 
 
 def set_push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,6 +249,6 @@ def decide(
     :returns: The response.
     """
     return client.post(
-        f"/api/v1/records/{record_id}/decisions",
+        f"{record_path(record_id)}/decisions",
         json={"action": action, **extra},
     )

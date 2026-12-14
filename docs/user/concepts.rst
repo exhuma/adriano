@@ -18,14 +18,39 @@ Adriano reads them from there and shows them in one searchable
 place.
 It never changes the originals.
 
-Each decision is identified by the **UUID** in its header, a unique
-identifier that never changes.
+Decisions are grouped into **namespaces**: for example one per team
+or department.
+A namespace has its own readers and its own reviewers, and each
+decision belongs to exactly one.
+Each decision is identified by its namespace and the **UUID** in its
+header, a unique identifier that never changes.
+The same UUID in two namespaces is two different decisions.
 It also has a **source** (where it was read from) and a **project**
 (the team or system it is about); you can filter by both when you
 search.
 These say where the file lives now, not which decision it is, so a
 decision that moves to another folder or project keeps its address
 and its approvals.
+
+Namespaces
+----------
+
+You see the decisions of the namespaces your role may read, and
+nothing else.
+A decision in a namespace you cannot read does not exist for you:
+it is not in search results, and its address answers "not found",
+exactly like an address that was never used.
+
+A decision may link to one in a namespace you cannot read.
+The page then shows a placeholder, a lock and the words "ADR in
+namespace ... (no access)", that names the namespace and nothing
+else: no title, no status.
+See :doc:`reading-a-record`.
+
+Each namespace has its own approval policy, so its own reviewers.
+A reviewer decides only in namespaces they may read and where the
+policy names them.
+See :doc:`reviewing`.
 
 A file the catalog cannot identify, for example because it has no
 valid UUID, is not a decision in the catalog.
@@ -86,7 +111,7 @@ Blocked
    it cannot be decided until the author fixes it.
 
 Approval not required
-   Your administrators turned approval off for this catalog.
+   Your administrators turned approval off for this namespace.
 
 .. md-mermaid::
 
@@ -131,8 +156,8 @@ In search results the chips are shortened: "Accepted",
 On the decision page you see the full wording.
 
 The filter **Needs approval** shows every decision that is not
-accepted: pending, rejected, changed since acceptance, and, if your
-administrators have not set up approval yet, all of them.
+accepted: pending, rejected, changed since acceptance, and, in a namespace
+whose approval is not set up yet, all of them.
 Drafts are not in it, because nobody can decide them yet.
 See :doc:`searching`.
 
@@ -142,6 +167,7 @@ Relationships and lifecycle
 Decisions refer to each other.
 A newer decision can **update** an earlier one, or **obsolete** it
 (replace it entirely).
+The two may be in different namespaces.
 The catalog works out the consequences for you:
 
 Active
@@ -154,6 +180,12 @@ Updated
 Obsoleted
    A newer decision replaces it.
    Read the replacement instead.
+
+A decision you cannot read can still mark one you can read as updated
+or obsoleted, because showing the older one as current would mislead
+you.
+The page then names the other namespace, as a placeholder, instead of
+the decision.
 
 The links of a draft have no effect yet.
 They are listed on both decisions, marked "Draft — no effect yet",
@@ -207,6 +239,7 @@ It then shows "Draft", and nobody can verify or reject it yet.
 An erratum can also be **Technical** (it changes the meaning) or
 **Editorial** (wording only, such as a typo).
 
+An erratum corrects a decision of its own namespace only.
 Reviewing or rejecting an erratum never changes the approval of the
 decision it corrects.
 See :doc:`errata`.

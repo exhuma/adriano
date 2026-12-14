@@ -225,6 +225,8 @@ export function useAuth() {
     meLoading: meState.loading,
     meError: meState.error,
     can: meState.can,
+    canAnywhere: meState.canAnywhere,
+    namespaceTitle: meState.namespaceTitle,
     authMode,
     authError: readonly(authError),
     sessionChecked: readonly(sessionChecked),

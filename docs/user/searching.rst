@@ -26,7 +26,8 @@ When you search for words, the results are sorted by how well they
 match.
 Without words, they are sorted alphabetically by title.
 
-Each result shows its title, source and project, and a few chips:
+Each result shows its title, source and project, and a few chips.
+A search only finds decisions in the namespaces you may read.
 
 * **Candidate** with its ref, if it is a proposal rather than
   the published version.
@@ -47,6 +48,14 @@ Filtering
 
 The row of controls under the search field narrows the list.
 All filters combine: a result must match every one.
+
+Namespace
+   Show only decisions of one or more namespaces.
+   The filter appears when you may read more than one namespace, and
+   offers each of them; a count after a name tells how many decisions
+   it holds.
+   Search spans all of them until you choose, and each result names
+   its namespace.
 
 Source and Project
    Show only decisions from one source or one project.

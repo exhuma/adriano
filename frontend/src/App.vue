@@ -103,7 +103,7 @@ const hasConfigProblem = computed(() => {
   }
   const configProblem = payload.config !== undefined && payload.config !== "ok";
   const policyProblem =
-    payload.policy !== undefined && payload.policy !== "configured";
+    payload.policies !== undefined && payload.policies !== "ok";
   return configProblem || policyProblem;
 });
 

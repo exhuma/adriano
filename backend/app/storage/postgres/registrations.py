@@ -1,8 +1,14 @@
 """
 Source-registration queries of the PostgreSQL store.
 
+Reads return only registrations of namespaces the caller sees fully
+(:func:`~app.storage.postgres.visibility_sql.fully_visible`), except
+:func:`stored_namespaces`, which returns namespace ids only, for system
+callers.
+
 Public API: :func:`sync_registrations`, :func:`get_registration`,
-:func:`list_registrations`, :func:`update_poll_status`.
+:func:`list_registrations`, :func:`stored_namespaces`,
+:func:`update_poll_status`.
 """
 
 import datetime
@@ -14,9 +20,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.storage.port import PollStatus, Registration, RegistrationConfig
 from app.storage.postgres import convert
 from app.storage.postgres.models import SourceRegistrationRow
+from app.storage.postgres.visibility_sql import fully_visible
 
 REGISTRATION: Table = SourceRegistrationRow.__table__  # type: ignore[assignment]
 
@@ -49,12 +57,15 @@ def sync_registrations(
     """
     Make stored registrations match the configuration.
 
+    The namespace of a stored registration is never updated.
+
     :param session: Unit-of-work session.
     :param registrations: All configured registrations.
     """
     for item in registrations:
         stmt = insert(REGISTRATION).values(
             id=item.id,
+            namespace=item.namespace,
             type=item.type,
             config=dict(item.config),
             enabled=item.enabled,
@@ -87,35 +98,53 @@ def sync_registrations(
     )
 
 
-def get_registration(session: Session, source_id: str) -> Registration | None:
+def get_registration(
+    session: Session, source_id: str, visibility: Visibility
+) -> Registration | None:
     """
-    Fetch one registration.
+    Fetch one visible registration.
 
     :param session: Unit-of-work session.
     :param source_id: Registration id.
-    :returns: The registration, or ``None``.
+    :param visibility: What the caller may see.
+    :returns: The registration, or ``None`` (also when it is hidden).
     """
-    row = (
-        session.execute(
-            select(REGISTRATION).where(REGISTRATION.c.id == source_id)
-        )
-        .mappings()
-        .first()
+    stmt = select(REGISTRATION).where(
+        REGISTRATION.c.id == source_id,
+        fully_visible(REGISTRATION.c.namespace, visibility),
     )
+    row = session.execute(stmt).mappings().first()
     return None if row is None else convert.registration(row)
 
 
-def list_registrations(session: Session) -> list[Registration]:
+def list_registrations(
+    session: Session, visibility: Visibility
+) -> list[Registration]:
     """
-    List all registrations ordered by id.
+    List the visible registrations ordered by id.
 
     :param session: Unit-of-work session.
+    :param visibility: What the caller may see.
     :returns: The registrations.
     """
-    rows = session.execute(
-        select(REGISTRATION).order_by(REGISTRATION.c.id)
-    ).mappings()
+    stmt = (
+        select(REGISTRATION)
+        .where(fully_visible(REGISTRATION.c.namespace, visibility))
+        .order_by(REGISTRATION.c.id)
+    )
+    rows = session.execute(stmt).mappings()
     return [convert.registration(row) for row in rows]
+
+
+def stored_namespaces(session: Session) -> frozenset[str]:
+    """
+    List the namespaces of every stored registration.
+
+    :param session: Unit-of-work session.
+    :returns: The namespace ids.
+    """
+    stmt = select(REGISTRATION.c.namespace).distinct()
+    return frozenset(session.execute(stmt).scalars())
 
 
 def update_poll_status(

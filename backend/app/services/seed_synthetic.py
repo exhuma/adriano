@@ -12,8 +12,9 @@ same shared path poll and push use
 batches -- never raw SQL. Decision events are appended directly
 through the store port
 (:meth:`~app.storage.port.CatalogStore.append_decision`) for a share
-of identities, using a synthetic reviewer identity and the configured
-(or a documented fallback) policy id/version.
+of identities, using a synthetic reviewer identity and the id/version
+of the policy of the target registration's namespace (or a documented
+fallback).
 
 The target registration must already be configured in ``catalog.yaml``
 (see ``bench/catalog.bench.yaml``: a ``filesystem`` registration whose
@@ -39,7 +40,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from app.catalog_config import CatalogConfig, PolicyConfig, SourceRegistration
+from app.catalog_config import CatalogConfig, SourceRegistration
+from app.domain.approval import Policy
 from app.errors import DecisionExistsError
 from app.services.ingest import (
     IncomingDocument,
@@ -85,10 +87,10 @@ DEFAULT_BATCH_SIZE = 500
 SYNTHETIC_REVIEWER_ISSUER = "adriano-synthetic"
 SYNTHETIC_REVIEWER_SUBJECT = "synthetic-reviewer"
 
-#: Fallback policy used only when ``catalog.yaml`` has no valid policy.
-#: A deviation of convenience -- prefer configuring one, as
-#: ``bench/catalog.bench.yaml`` does, so decisions reflect a real
-#: policy id/version.
+#: Fallback policy used only when the target registration's namespace
+#: has no valid policy in ``catalog.yaml``. A deviation of convenience
+#: -- prefer configuring one, as ``bench/catalog.bench.yaml`` does, so
+#: decisions reflect a real policy id/version.
 FALLBACK_POLICY_ID = "bench"
 FALLBACK_POLICY_VERSION = 1
 
@@ -101,6 +103,11 @@ _SAFE_DB_HINTS = ("dev", "test", "bench", "synthetic")
 _SAFE_DB_NAMES = frozenset({"adriano"})
 
 type _Progress = Callable[[str], None]
+type _Corpus = tuple[
+    list[GeneratedPublished],
+    list[GeneratedCandidate],
+    list[GeneratedDecision],
+]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -185,16 +192,16 @@ def resolve_source(config: CatalogConfig, source_id: str) -> SourceRegistration:
     return source
 
 
-def _policy_ids(policy_config: PolicyConfig) -> tuple[str, int]:
+def _policy_ids(policy: Policy | None) -> tuple[str, int]:
     """
     Resolve the policy id/version decisions are recorded against.
 
-    :param policy_config: The loaded policy status.
-    :returns: The configured policy's id/version, or the documented
-        fallback when none is configured.
+    :param policy: The policy of the target registration's namespace,
+        or ``None`` when it is missing or invalid.
+    :returns: The policy's id/version, or the documented fallback.
     """
-    if policy_config.policy is not None:
-        return policy_config.policy.id, policy_config.policy.version
+    if policy is not None:
+        return policy.id, policy.version
     return FALLBACK_POLICY_ID, FALLBACK_POLICY_VERSION
 
 
@@ -236,6 +243,7 @@ def _ingest_published(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
+                        namespace=source.namespace,
                         project=doc.project,
                         path=doc.path,
                         ref=source.published_ref,
@@ -276,6 +284,7 @@ def _ingest_candidates(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
+                        namespace=source.namespace,
                         project=doc.project,
                         path=doc.path,
                         ref=doc.ref,
@@ -300,9 +309,9 @@ def _append_decisions(
     """
     Append decision events in batches, each its own unit of work.
 
-    Re-running with the same seed is safe: a decision that already
-    exists for its (UUID, digest) is skipped rather than failing
-    the batch.
+    Decisions are recorded in the registration's namespace. Re-running
+    with the same seed is safe: a decision that already exists for its
+    (namespace, UUID, digest) is skipped rather than failing the batch.
 
     :param provider: Storage provider.
     :param source: Target registration.
@@ -318,6 +327,7 @@ def _append_decisions(
         with provider.unit_of_work() as store:
             for item in batch:
                 decision = NewDecision(
+                    namespace=source.namespace,
                     adr_uuid=item.adr_uuid,
                     digest=item.digest,
                     action=item.action,
@@ -335,10 +345,44 @@ def _append_decisions(
                 except DecisionExistsError:
                     logger.debug(
                         "decision for %s already exists; skipping",
-                        decision.adr_uuid,
+                        decision.adr_id,
                     )
         report(f"decisions {count}/{len(decisions)}")
     return count
+
+
+def _generate(
+    source: SourceRegistration, seed_config: SeedConfig, report: _Progress
+) -> _Corpus:
+    """
+    Generate the corpus of one seed run.
+
+    :param source: Target registration.
+    :param seed_config: Generation parameters.
+    :param report: Progress callback.
+    :returns: Published records, candidates and decisions.
+    """
+    published = generate_published(
+        records=seed_config.records,
+        projects=seed_config.projects,
+        seed=seed_config.seed,
+        path_prefix=source.path,
+    )
+    candidates = generate_candidates(
+        published,
+        ratio=seed_config.candidates_ratio,
+        seed=seed_config.seed,
+    )
+    decisions = generate_decisions(
+        published,
+        ratio=seed_config.decisions_ratio,
+        seed=seed_config.seed,
+    )
+    report(
+        f"generated {len(published)} published, {len(candidates)} "
+        f"candidates, {len(decisions)} decisions"
+    )
+    return published, candidates, decisions
 
 
 def seed_catalog(
@@ -361,29 +405,10 @@ def seed_catalog(
     :raises ValueError: If the source is not configured or disabled.
     """
     report = progress or (lambda _message: None)
+    config = sync_registrations(provider, config) or config
     source = resolve_source(config, seed_config.source_id)
-    sync_registrations(provider, config)
-    policy_id, policy_version = _policy_ids(config.policy)
-    published = generate_published(
-        records=seed_config.records,
-        projects=seed_config.projects,
-        seed=seed_config.seed,
-        path_prefix=source.path,
-    )
-    candidates = generate_candidates(
-        published,
-        ratio=seed_config.candidates_ratio,
-        seed=seed_config.seed,
-    )
-    decisions = generate_decisions(
-        published,
-        ratio=seed_config.decisions_ratio,
-        seed=seed_config.seed,
-    )
-    report(
-        f"generated {len(published)} published, {len(candidates)} "
-        f"candidates, {len(decisions)} decisions"
-    )
+    policy_id, policy_version = _policy_ids(config.policy_for(source.namespace))
+    published, candidates, decisions = _generate(source, seed_config, report)
     published_count = _ingest_published(
         provider, source, published, seed_config.batch_size, report
     )

@@ -1,6 +1,7 @@
 /**
  * Singleton composable for `GET /api/v1/me`: the authenticated
- * caller's identity, permissions, and reviewer eligibility.
+ * caller's identity and, per namespace, their permissions and
+ * reviewer eligibility.
  *
  * Module-level state (no Pinia; `module-vue-vuetify` "State
  * management") so every component sees the same identity without
@@ -84,14 +85,43 @@ export function useMe() {
   }
 
   /**
-   * Whether the signed-in caller holds *permission*.
+   * Whether the signed-in caller holds *permission* on *namespace*.
    *
    * :param permission: Permission to check (`"read"` or
    *     `"operate"`).
-   * :returns: `true` if granted.
+   * :param namespace: The namespace id the object belongs to.
+   * :returns: `true` if granted there.
    */
-  function can(permission: Permission): boolean {
-    return me.value?.permissions.includes(permission) ?? false;
+  function can(permission: Permission, namespace: string): boolean {
+    return (
+      me.value?.namespaces.some(
+        (ns) => ns.id === namespace && ns.permissions.includes(permission),
+      ) ?? false
+    );
+  }
+
+  /**
+   * Whether the caller holds *permission* on at least one namespace
+   * (for page-level controls, such as "Poll all").
+   */
+  function canAnywhere(permission: Permission): boolean {
+    return (
+      me.value?.namespaces.some((ns) => ns.permissions.includes(permission)) ??
+      false
+    );
+  }
+
+  /** The namespaces the caller can read, in the order `/me` lists
+   *  them: the ones whose records and entries they can see. */
+  function readableNamespaces(): { id: string; title: string }[] {
+    return (me.value?.namespaces ?? [])
+      .filter((ns) => ns.permissions.includes("read"))
+      .map(({ id, title }) => ({ id, title }));
+  }
+
+  /** Title of a namespace the caller has a grant on, else its id. */
+  function namespaceTitle(namespace: string): string {
+    return me.value?.namespaces.find((ns) => ns.id === namespace)?.title ?? namespace;
   }
 
   return {
@@ -101,5 +131,8 @@ export function useMe() {
     load,
     clear,
     can,
+    canAnywhere,
+    readableNamespaces,
+    namespaceTitle,
   };
 }

@@ -34,7 +34,7 @@ What you must take care of
 - Every replica reads the catalog file at start-up.
   Give all replicas the same file and the same secrets, and restart
   all of them after a change; otherwise replicas disagree about
-  sources and permissions.
+  sources, namespaces and grants.
 - Each replica runs :envvar:`ADRIANO_WORKERS` worker processes
   (and needs memory for each),
   and each worker keeps its own database connections.

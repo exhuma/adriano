@@ -2,9 +2,9 @@
 
 import pytest
 
+from app.auth.access import policy_eligibility
 from app.auth.deps import principal_from_claims
 from app.auth.dev import DEV_ISSUER, DevIdentity, dev_claims
-from app.auth.rbac import reviewer_eligibility
 from app.catalog_config import PolicyConfig
 from app.config import Settings
 from app.domain.approval import Policy, PolicyStatus
@@ -58,14 +58,14 @@ def test_principal_requires_string_iss_and_sub() -> None:
         (POLICY, "carol", ["admin"], False),
     ],
 )
-def test_reviewer_eligibility(
+def test_policy_eligibility(
     policy: PolicyConfig | None,
     subject: str,
     roles: list[str],
     eligible: bool,
 ) -> None:
     """Ensure eligibility follows the policy users and roles only."""
-    result = reviewer_eligibility(
+    result = policy_eligibility(
         policy, issuer="https://idp", subject=subject, roles=roles
     )
 

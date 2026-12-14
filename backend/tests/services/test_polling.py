@@ -6,14 +6,16 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, text
 
-from app.catalog_config import CatalogConfig, load_catalog_config
+from app.catalog_config import CatalogConfig
 from app.errors import NotFoundError
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import ChangeTokenEntry, PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
+from tests.storage.conftest import EVERYTHING
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
@@ -32,7 +34,10 @@ def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
 
 
 def make_config(
-    tmp_path: Path, worlds: dict[str, FakeSource], ids: list[str]
+    tmp_path: Path,
+    worlds: dict[str, FakeSource],
+    ids: list[str],
+    namespaces: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a configuration with one fake registration per id.
@@ -42,17 +47,24 @@ def make_config(
     :param tmp_path: Temporary directory.
     :param worlds: Fake sources by registration id.
     :param ids: Registration ids in configuration order.
+    :param namespaces: Namespace by registration id; default ``test``.
     :returns: The configuration.
     """
+    of = {i: (namespaces or {}).get(i, "test") for i in ids}
+    names = dict.fromkeys(["test", *of.values()])
+    declared = ", ".join(f"{{id: {n}, title: {n.title()}}}" for n in names)
     entries = "".join(
-        f"  - {{id: {i}, type: fake, world: {i}, published_ref: main}}\n"
+        f"  - {{id: {i}, namespace: {of[i]}, type: fake, world: {i}, "
+        f"published_ref: main}}\n"
         for i in ids
     )
-    path = tmp_path / "catalog.yaml"
-    path.write_text(f"sources:\n{entries}", encoding="utf-8")
     registry = default_registry()
     registry.register("fake", FakeSourceType(worlds))
-    return load_catalog_config(path, env={}, registry=registry)
+    return load(
+        tmp_path,
+        f"namespaces: [{declared}]\nsources:\n{entries}",
+        reg=registry,
+    )
 
 
 @pytest.fixture
@@ -144,7 +156,7 @@ async def test_first_poll_ingests_and_logs_the_run(
     assert row["status"] == "ok" and row["kind"] == "poll"
     assert row["finished_at"] is not None
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None
     assert registration.last_status is PollStatus.OK
     assert registration.last_success_at is not None
@@ -257,7 +269,7 @@ async def test_failed_poll_preserves_content_and_reports(
     polling = service(provider, make_config(tmp_path, {"one": world}, ["one"]))
     await polling.poll_all()
     with provider.unit_of_work() as store:
-        ok = store.get_registration("one")
+        ok = store.get_registration("one", visibility=EVERYTHING)
     world.fail_projects = True
 
     (outcome,) = await polling.poll_all()
@@ -267,7 +279,7 @@ async def test_failed_poll_preserves_content_and_reports(
     assert len(tokens(provider)) == 3
     assert run_row(engine, outcome)["status"] == "failed"
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None and ok is not None
     assert registration.last_status is PollStatus.FAILED
     assert registration.last_success_at == ok.last_success_at

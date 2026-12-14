@@ -18,8 +18,9 @@ Realism, kept deliberately small:
 - bodies are "Context" / "Decision" / "Consequences" sections built
   from sentence templates, stretched or trimmed to 300-3000 characters;
 - a share of records link ``updates``/``obsoletes`` to an earlier
-  record (by UUID, catalog-wide, matching how
-  :mod:`app.services.record_relationships` resolves links); a smaller
+  record (by bare UUID, so within the seeded registration's namespace,
+  matching how :mod:`app.services.record_relationships` resolves
+  links); a smaller
   share are errata (``erratum-for``), small RFC-style reports against
   an earlier decision -- not a full ADR body (see
   :mod:`app.services.seed_synthetic_errata`, which owns their

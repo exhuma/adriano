@@ -13,7 +13,8 @@ from pathlib import Path
 import certifi
 import pytest
 
-from app.cli import EXIT_USAGE, main
+from app.cli import main
+from app.cli.common import EXIT_USAGE
 from app.config import Settings
 from app.errors import ConfigurationError
 from app.main import create_app

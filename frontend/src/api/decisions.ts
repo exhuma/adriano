@@ -5,6 +5,7 @@
  * the path and body.
  */
 import { api } from "@/api";
+import { recordBase } from "@/utils/recordPaths";
 import type { DecisionIn, DecisionSummaryOut } from "@/types/approval";
 
 export type { DecisionIn, DecisionSummaryOut };
@@ -16,6 +17,7 @@ export type { DecisionIn, DecisionSummaryOut };
  * the server answers 409 `digest_changed` when the content moved on
  * since, instead of silently deciding content nobody reviewed.
  *
+ * :param namespace: The ADR's namespace id.
  * :param adrUuid: The ADR's UUID.
  * :param body: The action, optional comment, and expected digest.
  * :param ref: A candidate's ref; omitted to decide the published
@@ -27,13 +29,14 @@ export type { DecisionIn, DecisionSummaryOut };
  *     (`record_not_found`).
  */
 export function postDecision(
+  namespace: string,
   adrUuid: string,
   body: DecisionIn,
   ref?: string,
 ): Promise<DecisionSummaryOut> {
   const query = ref === undefined ? "" : `?ref=${encodeURIComponent(ref)}`;
   return api.post<DecisionSummaryOut>(
-    `/api/v1/records/${encodeURIComponent(adrUuid)}/decisions${query}`,
+    `/api/v1${recordBase(namespace, adrUuid)}/decisions${query}`,
     body,
   );
 }

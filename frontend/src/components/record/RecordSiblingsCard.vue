@@ -32,7 +32,7 @@ defineProps<{
     <v-list tabindex="-1">
       <v-list-item v-for="sibling in siblings" :key="`${sibling.adr_uuid}@${sibling.ref}`">
         <router-link
-          :to="recordPath(sibling.adr_uuid, sibling)"
+          :to="recordPath(sibling.namespace, sibling.adr_uuid, sibling)"
           class="d-inline-block py-1 text-primary"
         >
           {{ sibling.title }}

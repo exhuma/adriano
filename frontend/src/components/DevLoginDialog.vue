@@ -207,7 +207,8 @@ async function submit(): Promise<void> {
           label="Roles (comma-separated)"
           :hint="
             `Must match role names in this catalog's ` +
-              `rbac/approval_policy configuration.`
+              `access/approval_policies configuration ` +
+              `(and namespaces[].access).`
           "
           persistent-hint
           variant="outlined"

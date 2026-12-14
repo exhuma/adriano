@@ -16,58 +16,45 @@ from app.domain.issues import Severity
 from app.sources.port import ConfigErrorCode
 from app.sources.registry import SourceTypeRegistry, default_registry
 from app.storage.values import IntakeKind
-from tests.fakes import FakeSource, FakeSourceType
+from tests.config_helpers import load, problems, registry
 
 SECRET = "s3cr3t-token-value"
 
+NAMESPACES = """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
+"""
+
 POLICY = """
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    users: ["https://idp.example.com|subject-123"]
-    roles: [adr-reviewer]
-  allow_self_approval: false
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
+approval_policies:
+  - id: global
+    version: 1
+    required: true
+    reviewers:
+      users: ["https://idp.example.com|subject-123"]
+      roles: [adr-reviewer]
+    allow_self_approval: false
+access:
+  read: [admin, adr-reviewer]
+  operate: [admin]
 """
 
 
-def registry() -> SourceTypeRegistry:
-    """
-    Build a registry with the fake type plus the pending Phase 1 types.
-
-    :returns: The registry.
-    """
-    result = default_registry()
-    result.register("fake", FakeSourceType({"w": FakeSource()}))
-    return result
-
-
-def load(tmp_path: Path, text: str, env: dict[str, str] | None = None):
-    """
-    Write and load a configuration file.
-
-    :param tmp_path: Temporary directory.
-    :param text: YAML text.
-    :param env: Environment mapping.
-    :returns: The configuration.
-    """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(text, encoding="utf-8")
-    return load_catalog_config(path, env=env or {}, registry=registry())
-
-
 def test_valid_configuration_loads_everything(tmp_path: Path) -> None:
-    """Ensure a valid file yields enabled registrations, policy and RBAC."""
+    """Ensure a valid file yields registrations, policy and grants."""
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
+    access: {read: [adr-reader]}
 sources:
   - id: one
+    namespace: ns
     type: fake
     world: w
     published_ref: main
@@ -86,10 +73,15 @@ sources:
     assert source.path == "doc/decisions"
     assert source.intake == {IntakeKind.POLL, IntakeKind.PUSH}
     assert [t.get_secret_value() for t in source.push_tokens] == [SECRET]
-    assert config.policy.status is PolicyStatus.CONFIGURED
-    assert config.policy.policy is not None
-    assert config.policy.policy.reviewer_roles == {"adr-reviewer"}
-    assert config.rbac.permissions_for(["adr-reader", "x"]) == {Permission.READ}
+    assert config.policy_config_for("ns").status is PolicyStatus.CONFIGURED
+    policy = config.policy_for("ns")
+    assert policy is not None
+    assert policy.reviewer_roles == {"adr-reviewer"}
+    (namespace,) = config.namespaces
+    assert namespace.grants.permissions_for(["adr-reader", "x"]) == {
+        Permission.READ
+    }
+    assert namespace.grants.permissions_for(["admin"]) == set(Permission)
 
 
 def test_invalid_entry_is_disabled_and_others_keep_working(
@@ -99,11 +91,17 @@ def test_invalid_entry_is_disabled_and_others_keep_working(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
 sources:
   - id: bad
+    namespace: ns
     type: fake
     world: w
   - id: good
+    namespace: ns
     type: fake
     world: w
     published_ref: main
@@ -131,11 +129,15 @@ def test_type_specific_settings_are_validated_by_the_registry(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
 sources:
-  - {id: a, type: svn, published_ref: main}
-  - {id: b, type: gitlab, published_ref: main}
-  - {id: c, type: fake, published_ref: main, world: nowhere}
-  - {id: d, type: fake, published_ref: main, world: w, extra: 1}
+  - {id: a, namespace: ns, type: svn, published_ref: main}
+  - {id: b, namespace: ns, type: gitlab, published_ref: main}
+  - {id: c, namespace: ns, type: fake, published_ref: main, world: nowhere}
+  - {id: d, namespace: ns, type: fake, published_ref: main, world: w, extra: 1}
 """
         + POLICY,
     )
@@ -161,7 +163,10 @@ def test_pending_source_type_is_reported_as_not_available(
     """Ensure a known type without an adapter disables readably."""
     path = tmp_path / "catalog.yaml"
     path.write_text(
-        "sources:\n  - {id: a, type: gitlab, published_ref: main}\n" + POLICY,
+        "sources:\n"
+        "  - {id: a, namespace: ns, type: gitlab, published_ref: main}\n"
+        + NAMESPACES
+        + POLICY,
         encoding="utf-8",
     )
 
@@ -182,10 +187,14 @@ def test_entries_without_usable_id_are_reported_not_stored(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
 sources:
-  - {type: fake, world: w, published_ref: main}
-  - {id: x, type: fake, world: w, published_ref: main}
-  - {id: x, type: fake, world: w, published_ref: dev}
+  - {namespace: ns, type: fake, world: w, published_ref: main}
+  - {id: x, namespace: ns, type: fake, world: w, published_ref: main}
+  - {id: x, namespace: ns, type: fake, world: w, published_ref: dev}
   - just-a-string
 """
         + POLICY,
@@ -196,13 +205,26 @@ sources:
     assert locations == ["sources[0]", "sources[2]", "sources[3]"]
 
 
-def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
-    """Ensure an absent approval_policy yields the missing status."""
-    config = load(tmp_path, "sources: []\nrbac: {roles: {}}\n")
+def test_disabled_entry_keeps_the_id_the_duplicate_check_uses(
+    tmp_path: Path,
+) -> None:
+    """Ensure an invalid padded id is stored stripped and blocks a repeat."""
+    entry = '  - {id: " s1", namespace: ns, type: filesystem}\n'
+    config = load(tmp_path, NAMESPACES + "sources:\n" + entry * 2 + POLICY)
 
-    assert config.policy.status is PolicyStatus.MISSING
-    assert config.policy.policy is None
-    assert config.policy.message
+    assert [(s.id, s.enabled) for s in config.sources] == [("s1", False)]
+    errors = problems(config, Severity.ERROR)
+    assert errors["sources[1]"] == "duplicate id 's1'; it is ignored"
+
+
+def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
+    """Ensure no approval_policies yields the missing status."""
+    config = load(tmp_path, "sources: []\n" + NAMESPACES)
+
+    policy = config.policy_config_for("ns")
+    assert policy.status is PolicyStatus.MISSING
+    assert policy.policy is None
+    assert policy.message
     assert config.has_errors
 
 
@@ -213,24 +235,17 @@ def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
         "{id: global, version: 1, required: 'no'}",
         "{id: global, version: 1, reviewers: {users: [nobar]}}",
         "{id: global, version: 1, surprise: true}",
-        "[not, a, mapping]",
     ],
 )
 def test_invalid_policy_is_invalid(tmp_path: Path, policy: str) -> None:
     """Ensure malformed policies are invalid with a message."""
-    config = load(tmp_path, f"approval_policy: {policy}\n")
+    config = load(tmp_path, f"approval_policies: [{policy}]\n" + NAMESPACES)
 
-    assert config.policy.status is PolicyStatus.INVALID
-    assert config.policy.policy is None
-    assert config.policy.message
-
-
-def test_invalid_rbac_grants_nothing(tmp_path: Path) -> None:
-    """Ensure an unknown permission invalidates the RBAC section."""
-    config = load(tmp_path, POLICY.replace("[read]", "[read, delete]"))
-
-    assert config.rbac.roles == {}
-    assert any(p.location == "rbac" for p in config.problems)
+    status = config.policy_config_for("ns")
+    assert status.status is PolicyStatus.INVALID
+    assert status.policy is None
+    assert status.message
+    assert config.approval_policies == ()
 
 
 @pytest.mark.parametrize(
@@ -253,7 +268,8 @@ def test_unloadable_files_yield_an_empty_configuration(
 
     assert config.file_status is status
     assert config.sources == ()
-    assert config.policy.status is not PolicyStatus.CONFIGURED
+    assert config.policies() == {}
+    assert config.policy_for("ns") is None
     assert config.has_errors
 
 
@@ -264,14 +280,20 @@ def test_secrets_never_reach_storage_messages_or_logs(
     config = load(
         tmp_path,
         """
+namespaces:
+  - id: ns
+    title: Namespace
+    approval_policy: global
 sources:
   - id: one
+    namespace: ns
     type: fake
     world: w
     published_ref: main
     intake: [push]
     push_tokens_env: [PUSH_ONE, PUSH_UNSET]
   - id: two
+    namespace: ns
     type: fake
     world: w
     published_ref: main
@@ -305,24 +327,36 @@ def test_example_configuration_is_valid_apart_from_unset_secrets() -> None:
     config = load_catalog_config(example, env={}, registry=default_registry())
 
     assert config.file_status is ConfigFileStatus.OK
-    assert config.policy.status is PolicyStatus.CONFIGURED
-    assert [s.id for s in config.sources] == ["central", "gitlab-platform"]
-    central, gitlab = config.sources
+    (policy,) = config.approval_policies
+    assert config.policies() == {"platform": policy, "payments": policy}
+    assert [(s.id, s.namespace) for s in config.sources] == [
+        ("central", "platform"),
+        ("gitlab-platform", "platform"),
+        ("gitlab-payments", "payments"),
+    ]
+    central, *gitlab_sources = config.sources
     assert central.enabled and central.config_error is None
-    assert gitlab.config_error is not None
-    assert "ADRIANO_GITLAB_TOKEN_PLATFORM is not set" in gitlab.config_error
-    assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
+    for gitlab, variable in zip(
+        gitlab_sources,
+        ["ADRIANO_GITLAB_TOKEN_PLATFORM", "ADRIANO_GITLAB_TOKEN_PAYMENTS"],
+        strict=True,
+    ):
+        assert gitlab.config_error is not None
+        assert f"{variable} is not set" in gitlab.config_error
+        assert gitlab.config_error_code is ConfigErrorCode.TOKEN_ENV_MISSING
 
 
 def test_example_configuration_gitlab_entry_is_valid_with_a_token() -> None:
-    """Ensure the example gitlab entry validates once its token is set."""
+    """Ensure an example gitlab entry validates with its own token only."""
     example = Path(__file__).resolve().parents[2] / "catalog.example.yaml"
     env = {"ADRIANO_GITLAB_TOKEN_PLATFORM": SECRET}
 
     config = load_catalog_config(example, env=env, registry=default_registry())
 
-    gitlab = config.sources[1]
+    gitlab, payments = config.sources[1:]
     assert gitlab.enabled and gitlab.config_error is None
     assert gitlab.binding is not None
-    assert gitlab.binding.in_scope("platform/sub/api")
+    assert gitlab.binding.in_scope("shop/gateway")
+    assert not gitlab.binding.in_scope("shop/ledger")
+    assert not payments.enabled
     assert SECRET not in repr(config.registration_configs())

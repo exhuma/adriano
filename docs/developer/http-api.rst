@@ -25,11 +25,36 @@ Authentication
    Without any configured sign-in mechanism (:mod:`app.auth.status`),
    every ``/api/v1`` route answers 503.
 
+Namespaces
+   An ADR is addressed by its namespace and UUID:
+   ``/api/v1/ns/{namespace}/records/{adr_uuid}``, and for a candidate
+   ``/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}``;
+   the diff and decision routes sit below the record path.
+   ``GET /api/v1/records`` (search) and ``GET /api/v1/facets`` span
+   every namespace the caller can read; ``namespace`` (repeatable) is
+   a filter of search and of ``GET /api/v1/not-indexed``.
+   Every object that points at a record carries its ``namespace``.
+   ``GET /api/v1/me`` lists, per namespace the caller has a grant on,
+   the caller's permissions and reviewer eligibility there.
+   See :doc:`security` for the access model.
+
+Hidden is not found
+   A record, candidate, diff, Not indexed entry or registration in a
+   namespace the caller cannot read, and any unknown namespace, answer
+   404 with the same code and body as an object that does not exist.
+   A caller who holds the needed permission on no namespace at all
+   gets 403 ``permission_required``.
+   Registration errors (``config_error``, ``last_error``) are
+   returned only for namespaces the caller operates and are ``null``
+   otherwise.
+
 Push tokens
    Candidate intake (``/api/v1/candidates``) is the exception.
    It accepts only the per-registration CI push token
    (``Authorization: Bearer``), never a session, and a push token
    grants no read access.
+   The body names no namespace: the candidate lands in the namespace of
+   the token's registration.
    See :mod:`app.auth.push`.
 
 Errors

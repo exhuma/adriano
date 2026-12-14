@@ -5,7 +5,7 @@ Sometimes a decision file is in your team's source but you cannot
 find it in the catalog.
 The **Not indexed** page lists these files and says why each one is
 missing.
-Everybody who is signed in can open it.
+It lists the files of the namespaces you may read.
 
 Select **Not indexed** in the top bar (on a phone, in the menu).
 
@@ -26,7 +26,7 @@ The decision has no UUID, or it is not valid
    The header has no ``uuid``, or the value is not a UUID.
 
 Another file already holds this UUID
-   Two files use the same ``uuid``.
+   Two files of the same namespace use the same ``uuid``.
    The file the catalog indexed first keeps it, and the later file is
    listed here.
    The entry has a **View the ADR that holds this UUID** button.
@@ -40,21 +40,23 @@ The file could not be read from its repository
 A pushed file was refused
    A pipeline sent the file as a candidate and the catalog refused it
    for a reason that concerns the file: for example its UUID differs
-   from the one the pipeline named, it is held by another project, it
-   is too large, or it was sent for the published branch.
+   from the one the pipeline named, it is held by another project of the
+   namespace, it is too large, or it was sent for the published
+   branch.
 
 Read an entry
 -------------
 
 The list shows the newest entries first, a page at a time.
-Use **Source**, **Project**, **Reason** and **Found by** to narrow it
+Use **Namespace** (shown when you may read more than one),
+**Source**, **Project**, **Reason** and **Found by** to narrow it
 down.
 The filters are kept in the address of the page, so you can share the
 link.
 
 Each entry shows:
 
-* the file's path, with its source, project and ref;
+* the file's path, with its namespace, source, project and ref;
 * **Polled** if the catalog found it by reading the source, or
   **Pushed** if a pipeline sent it;
 * the reasons, in plain words;
@@ -67,8 +69,9 @@ read-only and exactly as it was received.
 For a file that could not be read, the page says the content was not
 stored.
 
-Anyone who is signed in sees this content, so do not put anything in
-a decision file that should not be seen in the catalog.
+Everyone who may read the namespace sees this content, so do not put
+anything in a decision file that should not be seen in the catalog.
+A file in a namespace you may not read is not listed for you.
 
 How an entry goes away
 ----------------------

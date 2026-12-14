@@ -5,8 +5,12 @@ A *source registration* tells Adriano where decision records live.
 Adriano supports these source types:
 ``gitlab`` (projects on a GitLab instance) and
 ``filesystem`` (a folder tree mounted into the container).
-The fields every registration shares are in :doc:`catalog-file`;
+The fields every registration shares, including the ``namespace`` it
+belongs to, are in :doc:`catalog-file`;
 this page covers what is specific to each type.
+A registration belongs to exactly one namespace, so a GitLab group
+that holds the projects of several namespaces needs one registration
+per namespace, each with its own ``scope``.
 
 In every type, Adriano indexes the Markdown files below the
 registration's ``path`` whose names look like
@@ -19,6 +23,7 @@ GitLab
 .. code-block:: yaml
 
    - id: gitlab-platform
+     namespace: platform
      type: gitlab
      base_url: https://gitlab.example.com
      token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
@@ -112,8 +117,8 @@ What Adriano does with the projects
   if you want its records gone.
 - When a project is renamed or moved within the scope, its ADRs keep
   their records and approvals:
-  Adriano recognises each ADR by its ``uuid`` and moves it to the new
-  path (counted as ``moved`` in the poll summary).
+  Adriano recognises each ADR by its namespace and ``uuid`` and moves
+  it to the new path (counted as ``moved`` in the poll summary).
   See :doc:`/developer/decisions/0025-project-problems-stay-local`.
 - Temporary GitLab errors and rate limits are retried a few times
   with increasing waits before a request counts as failed.
@@ -124,6 +129,7 @@ Filesystem
 .. code-block:: yaml
 
    - id: central
+     namespace: platform
      type: filesystem
      root: /srv/adr
      scope:

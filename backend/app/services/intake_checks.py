@@ -306,6 +306,8 @@ def build_document(
     """
     Build the ingest input from a submission.
 
+    The document belongs to the registration's namespace.
+
     :param source: The registration.
     :param submission: The validated body.
     :returns: The document.
@@ -328,6 +330,7 @@ def build_document(
         )
     return IncomingDocument(
         source_id=source.id,
+        namespace=source.namespace,
         project=submission.project,
         path=document_path(source, submission),
         ref=submission.ref,

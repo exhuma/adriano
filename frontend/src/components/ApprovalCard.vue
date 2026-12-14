@@ -47,6 +47,8 @@ const props = defineProps<{
    *  wording, and the erratum ("Reported"/"Verified"/…) status chip
    *  vocabulary. */
   recordKind: RecordKind;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -164,6 +166,7 @@ const showBlockedReason = computed(
       <DecideButtons
         v-if="approval.can_decide"
         class="mt-3"
+        :namespace="namespace"
         :adr-uuid="adrUuid"
         :candidate-ref="candidateRef"
         :record-kind="recordKind"

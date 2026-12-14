@@ -22,10 +22,22 @@ relationships: on an erratum they are validated, then dropped with the
 names another erratum needs the target's kind and is checked at read
 time (``erratum_target_is_erratum``).
 
+``updates``, ``obsoletes`` and ``erratum-for`` name a bare UUID of
+the record's own namespace or ``<namespace>:<uuid>``
+(:func:`app.domain.fields.parse_link_target`): :func:`parse_fields`
+turns them into :class:`~app.domain.identity.AdrId` targets. Errata
+stay in their namespace: an ``erratum-for`` naming another namespace
+yields ``erratum_target_other_namespace`` and the file is treated as a
+decision, like the retired erratum shape; its erratum fields are then
+ignored without an ``unknown_field`` warning each.
+
 ``draft`` marks a decision or an erratum as a draft. Only a YAML
 boolean is accepted; any other value yields ``bad_field_type`` and the
 record is treated as a draft (fail closed), so a typo never makes a
 draft decidable.
+
+The erratum-specific fields are validated in
+:mod:`app.domain.validation_errata`.
 
 Public API: :data:`KNOWN_FIELDS`, :data:`DECISION_FIELDS`,
 :data:`ERRATUM_FIELDS`, :data:`LEGACY_ERRATUM_FIELDS`,
@@ -34,11 +46,13 @@ Public API: :data:`KNOWN_FIELDS`, :data:`DECISION_FIELDS`,
 
 import datetime
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from app.domain import fields as fv
+from app.domain import validation_errata as ve
 from app.domain.errata import ErratumHeader
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error, warning
 from app.domain.values import Links
 
@@ -62,18 +76,6 @@ KNOWN_FIELDS = DECISION_FIELDS | ERRATUM_FIELDS
 
 #: Fields of the retired erratum shape (``legacy_erratum_format``).
 LEGACY_ERRATUM_FIELDS = frozenset({"kind", "corrects"})
-
-_LEGACY_ERRATUM_MESSAGE = (
-    "`kind: erratum` / `corrects:` is no longer supported; errata use "
-    "`erratum-for: <uuid>` with `type`, and body sections 'Original "
-    "text' / 'Corrected text' / 'Notes' "
-    "(see docs/developer/domain/schema.rst)"
-)
-
-_OBSOLETE_KIND_MESSAGE = (
-    "`kind` is no longer used: a document is an erratum when it has "
-    "`erratum-for`. Remove `kind: decision`."
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,47 +114,6 @@ class FieldValues:
         return cls(None, None, None, None, Links(), (), ())
 
 
-def _single[T](
-    data: Mapping[str, object],
-    name: str,
-    parse: Callable[[object, str], tuple[T | None, Issue | None]],
-    issues: list[Issue],
-) -> T | None:
-    """
-    Validate one optional single-valued field.
-
-    :param data: Frontmatter fields.
-    :param name: Field name.
-    :param parse: Validator from :mod:`app.domain.fields`.
-    :param issues: Issue list to append to.
-    :returns: The validated value, or ``None`` if absent or invalid.
-    """
-    if data.get(name) is None:
-        return None
-    value, issue = parse(data[name], name)
-    if issue is not None:
-        issues.append(issue)
-    return value
-
-
-def _uuid_list(
-    data: Mapping[str, object], name: str, issues: list[Issue]
-) -> tuple[uuid.UUID, ...]:
-    """
-    Validate one optional UUID-list field.
-
-    :param data: Frontmatter fields.
-    :param name: Field name.
-    :param issues: Issue list to append to.
-    :returns: Valid UUIDs, empty if absent.
-    """
-    if data.get(name) is None:
-        return ()
-    values, found = fv.parse_uuid_list(data[name], name)
-    issues.extend(found)
-    return values
-
-
 def _uuid_field(
     data: Mapping[str, object], issues: list[Issue]
 ) -> uuid.UUID | None:
@@ -172,7 +133,7 @@ def _uuid_field(
             )
         )
         return None
-    return _single(data, "uuid", fv.parse_uuid, issues)
+    return fv.parse_single(data, "uuid", fv.parse_uuid, issues)
 
 
 def _draft(data: Mapping[str, object], issues: list[Issue]) -> bool:
@@ -205,7 +166,7 @@ def _date_field(
     :returns: The authored date, or ``None``.
     """
     if data.get("decision-date") is not None:
-        return _single(data, "decision-date", fv.parse_date, issues)
+        return fv.parse_single(data, "decision-date", fv.parse_date, issues)
     hint = (
         f"; the filename date {inferred.isoformat()} is shown as inferred"
         if inferred is not None
@@ -218,16 +179,17 @@ def _date_field(
 
 
 def _obsoletes(
-    data: Mapping[str, object], issues: list[Issue]
-) -> tuple[uuid.UUID, ...]:
+    data: Mapping[str, object], namespace: str, issues: list[Issue]
+) -> tuple[AdrId, ...]:
     """
     Merge ``obsoletes`` with the legacy ``deprecates`` alias.
 
     :param data: Frontmatter fields.
+    :param namespace: Namespace of the record.
     :param issues: Issue list to append to.
     :returns: The combined, de-duplicated targets.
     """
-    obsoletes = _uuid_list(data, "obsoletes", issues)
+    obsoletes = fv.parse_link_list_field(data, "obsoletes", namespace, issues)
     if "deprecates" not in data:
         return obsoletes
     issues.append(
@@ -236,151 +198,8 @@ def _obsoletes(
             "`deprecates` is a legacy alias; use `obsoletes` instead",
         )
     )
-    legacy = _uuid_list(data, "deprecates", issues)
+    legacy = fv.parse_link_list_field(data, "deprecates", namespace, issues)
     return obsoletes + tuple(t for t in legacy if t not in obsoletes)
-
-
-def _erratum_header(
-    data: Mapping[str, object], issues: list[Issue]
-) -> ErratumHeader:
-    """
-    Validate ``type``, ``section``, ``reported-by`` and ``date``.
-
-    :param data: Frontmatter fields of an erratum.
-    :param issues: Issue list to append to.
-    :returns: The validated erratum frontmatter.
-    """
-    if data.get("type") is None:
-        issues.append(
-            error(
-                IssueCode.BAD_ERRATUM_TYPE,
-                "`type` is required for errata; use technical or editorial",
-            )
-        )
-        kind = None
-    else:
-        kind = _single(data, "type", fv.parse_erratum_type, issues)
-    return ErratumHeader(
-        type=kind,
-        section=_single(data, "section", fv.parse_text, issues),
-        reported_by=_single(data, "reported-by", fv.parse_text, issues),
-        reported_date=_single(data, "date", fv.parse_date, issues),
-    )
-
-
-def _erratum_target(
-    data: Mapping[str, object], issues: list[Issue]
-) -> uuid.UUID | None:
-    """
-    Validate ``erratum-for``, the UUID of the corrected decision.
-
-    :param data: Frontmatter fields of an erratum.
-    :param issues: Issue list to append to.
-    :returns: The corrected decision UUID, or ``None``.
-    """
-    target = _single(data, "erratum-for", fv.parse_uuid, issues)
-    if target is None:
-        issues.append(
-            error(
-                IssueCode.ERRATUM_WITHOUT_TARGET,
-                "`erratum-for` must be the UUID of the decision this "
-                "erratum corrects; the erratum is not linked until it is",
-            )
-        )
-    return target
-
-
-def _not_self(
-    adr_uuid: uuid.UUID | None,
-    target: uuid.UUID | None,
-    issues: list[Issue],
-) -> uuid.UUID | None:
-    """
-    Reject an ``erratum-for`` that names the erratum's own ``uuid``.
-
-    :param adr_uuid: The erratum's own UUID.
-    :param target: Its validated ``erratum-for``.
-    :param issues: Issue list to append to.
-    :returns: *target*, or ``None`` when it is the erratum itself.
-    """
-    if target is None or target != adr_uuid:
-        return target
-    issues.append(
-        error(
-            IssueCode.ERRATUM_TARGETS_ITSELF,
-            "`erratum-for` is this erratum's own `uuid`; set it to the "
-            "UUID of the decision being corrected. The erratum is not "
-            "linked until it is",
-        )
-    )
-    return None
-
-
-def _erratum_links(links: Links, issues: list[Issue]) -> Links:
-    """
-    Drop decision relationships (``updates``/``obsoletes``) of an erratum.
-
-    :param links: The links as authored.
-    :param issues: Issue list to append to.
-    :returns: Only the ``corrects`` link.
-    """
-    names = [
-        name
-        for name, targets in (
-            ("updates", links.updates),
-            ("obsoletes", links.obsoletes),
-        )
-        if targets
-    ]
-    if names:
-        shown = " and ".join(f"`{name}`" for name in names)
-        issues.append(
-            warning(
-                IssueCode.ERRATUM_RELATIONSHIP_IGNORED,
-                f"{shown} on an erratum is ignored: errata only correct "
-                "the decision named in `erratum-for`; remove it, or "
-                "record the change in a new decision",
-            )
-        )
-    return Links(corrects=links.corrects)
-
-
-def _legacy_erratum(data: Mapping[str, object], issues: list[Issue]) -> None:
-    """
-    Reject the retired ``kind: erratum`` / ``corrects:`` shape.
-
-    Also flag the obsolete ``kind`` field.
-
-    Any ``corrects`` key, or a ``kind`` of ``erratum`` (any case), is the
-    retired erratum shape and yields one ``legacy_erratum_format`` error.
-    A ``kind`` of ``decision`` (any case) is merely obsolete and yields
-    a warning; the record stays a normal decision. Any other ``kind``
-    value yields ``bad_field_type``.
-
-    :param data: Frontmatter fields.
-    :param issues: Issue list to append to.
-    """
-    kind = data.get("kind")
-    kind_text = kind.strip().lower() if isinstance(kind, str) else None
-    is_legacy = "corrects" in data or kind_text == "erratum"
-    if "kind" in data and kind_text != "erratum":
-        if kind_text == "decision":
-            issues.append(
-                warning(IssueCode.OBSOLETE_KIND_FIELD, _OBSOLETE_KIND_MESSAGE)
-            )
-        else:
-            issues.append(
-                error(
-                    IssueCode.BAD_FIELD_TYPE,
-                    "`kind` is obsolete and no longer read; a document "
-                    f"is an erratum when it has `erratum-for`; got "
-                    f"{fv.shown(kind)}",
-                )
-            )
-    if is_legacy:
-        issues.append(
-            error(IssueCode.LEGACY_ERRATUM_FORMAT, _LEGACY_ERRATUM_MESSAGE)
-        )
 
 
 def _signoff(
@@ -419,18 +238,26 @@ _UNKNOWN_HINTS = {
 
 
 def _unknown_fields(
-    data: Mapping[str, object], is_erratum: bool
+    data: Mapping[str, object], link: ve.ErratumFor
 ) -> list[Issue]:
     """
     Report fields the catalog does not understand for this record kind.
 
-    Legacy erratum fields are reported by :func:`_legacy_erratum`.
+    Legacy erratum fields are reported by
+    :func:`app.domain.validation_errata.legacy_erratum`; the erratum
+    fields of a file treated as a decision because its ``erratum-for``
+    names another namespace are explained by ``erratum_target_other_namespace``.
 
     :param data: Frontmatter fields.
-    :param is_erratum: Whether the record is an erratum.
+    :param link: The parsed ``erratum-for``.
     :returns: One warning per unknown field.
     """
-    allowed = ERRATUM_FIELDS if is_erratum else DECISION_FIELDS
+    if link.is_erratum:
+        allowed = ERRATUM_FIELDS
+    elif link.foreign is not None:
+        allowed = KNOWN_FIELDS
+    else:
+        allowed = DECISION_FIELDS
     return [
         warning(
             IssueCode.UNKNOWN_FIELD,
@@ -442,38 +269,48 @@ def _unknown_fields(
 
 
 def parse_fields(
-    data: Mapping[str, object], inferred: datetime.date | None
+    data: Mapping[str, object],
+    inferred: datetime.date | None,
+    *,
+    namespace: str,
 ) -> FieldValues:
     """
     Validate all known frontmatter fields.
 
     :param data: Frontmatter fields.
     :param inferred: Date from the filename.
+    :param namespace: Namespace of the record; bare link targets
+        resolve into it.
     :returns: The validated values and issues.
     """
     issues: list[Issue] = []
     adr_uuid = _uuid_field(data, issues)
-    title = _single(data, "title", fv.parse_text, issues)
+    title = fv.parse_single(data, "title", fv.parse_text, issues)
     draft = _draft(data, issues)
-    is_erratum = "erratum-for" in data
+    link = ve.read_erratum_for(data, namespace)
+    if link.foreign is not None:
+        issues.append(ve.other_namespace_issue(link.foreign, namespace))
+    is_erratum = link.is_erratum
     if is_erratum:
-        erratum = _erratum_header(data, issues)
+        erratum = ve.erratum_header(data, issues)
         decision_date = erratum.reported_date
-        corrects = _not_self(adr_uuid, _erratum_target(data, issues), issues)
+        corrects = ve.not_self(
+            adr_uuid, ve.erratum_target(link, issues), issues
+        )
     else:
         erratum = None
         decision_date = _date_field(data, inferred, issues)
         corrects = None
-    _legacy_erratum(data, issues)
+    ve.legacy_erratum(data, issues)
     links = Links(
-        updates=_uuid_list(data, "updates", issues),
-        obsoletes=_obsoletes(data, issues),
+        updates=fv.parse_link_list_field(data, "updates", namespace, issues),
+        obsoletes=_obsoletes(data, namespace, issues),
         corrects=corrects,
     )
     if is_erratum:
-        links = _erratum_links(links, issues)
+        links = ve.erratum_links(links, issues)
     signoff = _signoff(data, issues)
-    issues.extend(_unknown_fields(data, is_erratum))
+    issues.extend(_unknown_fields(data, link))
     return FieldValues(
         adr_uuid=adr_uuid,
         title=title,

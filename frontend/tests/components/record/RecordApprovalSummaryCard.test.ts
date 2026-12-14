@@ -44,6 +44,7 @@ function mountCard(overrides: Partial<Record<string, unknown>> = {}) {
       approval: baseApproval(),
       kind: "published",
       recordKind: "decision",
+      namespace: "platform",
       adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
       recordTitle: "Adopt gRPC for internal APIs",

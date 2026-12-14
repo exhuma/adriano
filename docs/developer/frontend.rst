@@ -18,7 +18,22 @@ Everything below is under ``frontend/src``.
    search terms and filters kept in the query string so a result list
    is shareable by URL), ``RecordView``, ``SourcesView``,
    ``AuthCallbackView`` and ``NotFoundView``.
-   Routes are declared in ``router/index.ts`` and load lazily.
+   Routes are declared in ``router/index.ts`` and load lazily:
+
+   ``/``
+      Search.
+   ``/ns/:ns/records/:uuid``
+      A record or erratum page; ``:ns`` is the namespace id.
+   ``/ns/:ns/records/:uuid/candidates/:ref``
+      A candidate of that record; ``:ref`` may contain slashes.
+   ``/sources``
+      Registration status.
+   ``/not-indexed`` and ``/not-indexed/entry``
+      Documents that cannot be indexed.
+
+   An ADR is addressed by its namespace and UUID everywhere, in links,
+   in the URL and in the API calls; ``utils/recordPaths.ts`` builds the
+   paths.
 
 ``components/``
    Reusable pieces.
@@ -73,8 +88,59 @@ dev backend (``OPENAPI_URL``, default http://localhost:8100) and
 refreshes the committed snapshot ``frontend/openapi.json``.
 When the backend is not running it falls back to that snapshot.
 Commit the snapshot and the generated types together.
+
+The served schema contains the ``/auth/dev/*`` routes only when the
+backend runs with dev auth enabled: ``ADRIANO_DEV_AUTH_ENABLED=true``,
+``ADRIANO_DEV_SHARED_SECRET`` set and ``ADRIANO_SESSION_KEY`` set to a
+valid Fernet key (the application refuses to start with dev auth and
+without the key).
+The committed snapshot contains these routes, so generate it from a
+backend started like this, or the types lose them:
+
+.. code-block:: sh
+
+   cd backend
+   export ADRIANO_DEV_AUTH_ENABLED=true
+   export ADRIANO_DEV_SHARED_SECRET="$(openssl rand -hex 32)"
+   export ADRIANO_SESSION_KEY="$(uv run python -c \
+     'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+   export ADRIANO_CONFIG_FILE="$PWD/../catalog.demo.yaml"
+   uv run uvicorn app.main:app --port 8100
+
+Run ``npm run gen:types`` in ``frontend/`` while it is running.
+``task dev:backend`` serves the same schema when the ``.env`` file
+sets the three variables (:doc:`getting-started`).
 The hand-written modules in ``types/`` re-export or narrow the
 generated types.
+
+Namespaces and permissions
+--------------------------
+
+``useMe`` holds the caller's ``GET /api/v1/me`` answer: the
+namespaces the caller has a grant on, with their permissions and
+reviewer eligibility there.
+Components ask ``can(permission, namespace)`` for an object of one
+namespace (for example the "Poll now" button of a registration) and
+``canAnywhere(permission)`` for page-level controls (for example
+"Poll all").
+``readableNamespaces()`` feeds the namespace filters of the search and
+Not indexed pages, and ``namespaceTitle(id)`` every namespace title.
+Both pages show the filter when the caller can read more than one
+namespace.
+The search filter adds the facet count to the options the facets list;
+the facets never decide which options or titles appear.
+These checks only decide what to show; the backend enforces access
+(:doc:`security`).
+
+Links into a namespace the caller cannot read arrive as
+``restricted`` placeholders without a title.
+An outbound placeholder carries the UUID the visible document already
+names; an inbound one has no UUID.
+The record page shows them as a lock icon and the namespace id, never
+as a link.
+The Sources page shows problem details only for registrations of
+namespaces the caller operates, and otherwise the text "Problem
+details are shown to operators of this namespace."
 
 State management
 ----------------

@@ -21,6 +21,7 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.fakes import FakeSource
 from tests.services.test_polling import adr, make_config, service
+from tests.storage.conftest import EVERYTHING
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/2024-01-02-b.md"
@@ -36,7 +37,7 @@ def entries(provider: PostgresStoreProvider) -> list[NotIndexedEntry]:
     :returns: The entries, ordered by key.
     """
     with provider.unit_of_work() as store:
-        return store.list_not_indexed()
+        return store.list_not_indexed(visibility=EVERYTHING)
 
 
 def codes(provider: PostgresStoreProvider) -> dict[str, list[IssueCode]]:
@@ -225,6 +226,21 @@ async def test_removed_registration_clears_its_entries(
     assert entries(provider) == []
 
 
+async def test_removed_namespace_clears_its_entries(
+    tmp_path: Path, provider: PostgresStoreProvider, world: FakeSource
+) -> None:
+    """Ensure entries of a namespace dropped from the config are cleared."""
+    gone = make_config(tmp_path, {"two": world}, ["two"], {"two": "second"})
+    await service(provider, gone).poll_all()
+    before = [entry.namespace for entry in entries(provider)]
+    config = make_config(tmp_path, {"one": FakeSource()}, ["one"])
+
+    await service(provider, config).poll_all()
+
+    assert before == ["second"]
+    assert entries(provider) == []
+
+
 async def test_removed_registration_clears_its_push_entries(
     tmp_path: Path, provider: PostgresStoreProvider, world: FakeSource
 ) -> None:
@@ -234,6 +250,7 @@ async def test_removed_registration_clears_its_push_entries(
     ).poll_all()
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
+        namespace="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )
@@ -253,6 +270,7 @@ async def test_poll_never_clears_push_entries(
     """Ensure poll reconciliation leaves push-origin entries alone."""
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
+        namespace="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )
@@ -292,6 +310,6 @@ async def test_not_indexed_document_releases_the_uuid_it_held(
     (outcome,) = await polling.poll_all()
 
     with provider.unit_of_work() as store:
-        assert store.get_published(held.adr_uuid) is None
+        assert store.get_published(held.id, visibility=EVERYTHING) is None
     assert outcome.counts.deleted == 1
     assert set(codes(provider)) == {A, B}

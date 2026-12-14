@@ -44,7 +44,7 @@ Authentication paths
      deny["401"]
      forbid["403 csrf_failed"]
      principal["Principal<br/>issuer, subject, email, roles"]
-     perm["require_permission<br/>read or operate"]
+     perm["require_any<br/>read or operate"]
 
      req --> pub
      pub -- "yes" --> pubok["public, no record data"]
@@ -145,23 +145,131 @@ Frontend
 Authorization
 -------------
 
-Permissions
-   ``read`` and ``operate`` come from the ``rbac`` section of
-   ``catalog.yaml``, mapping IdP roles to permissions.
-   A missing or invalid section grants nothing (deny by default).
-   Catalog routes need ``read``; poll triggers need ``operate``;
-   ``/api/v1/me`` needs only a signed-in session.
+Namespaces
+   The catalog is divided into namespaces
+   (:doc:`decisions/0027-namespaces`).
+   An ADR is identified by ``(namespace, uuid)``, and every
+   registration belongs to exactly one namespace.
+   Nothing is visible without a grant.
+
+Grants
+   ``read`` and ``operate`` are granted to IdP roles per namespace,
+   by the top-level ``access`` block (every namespace) and the
+   ``access`` block of a namespace (``catalog.yaml``,
+   :mod:`app.config_access`).
+   A missing or invalid block grants nothing (deny by default).
+   ``operate`` does not imply ``read``.
+   :func:`app.auth.access.caller_access` turns a caller's roles into a
+   :class:`~app.auth.access.CallerAccess`, the namespaces the caller
+   can read and operate.
+   Routes first check that the caller holds the permission on some
+   namespace (:func:`app.auth.deps.require_any`, 403
+   ``permission_required``).
+   The grant on the addressed object's namespace is then enforced in
+   the storage port, as below.
+   ``/api/v1/me`` needs only a signed-in session and lists the
+   namespaces the caller has a grant on.
+
+The access choke point
+   Every read method of the storage port
+   (:class:`app.storage.port.CatalogStore`) takes the caller's
+   :class:`~app.domain.visibility.Visibility` as a required keyword
+   argument, ``visibility``, with no default.
+   The PostgreSQL store adds the matching condition to the ``WHERE``
+   clause of the query
+   (:mod:`app.storage.postgres.visibility_sql`), so a row the caller
+   may not see never leaves the database; nothing is filtered in
+   Python afterwards.
+   An empty visibility matches nothing.
+   Services receive a visibility derived from the caller's access
+   (:attr:`~app.auth.access.CallerAccess.visibility`,
+   :attr:`~app.auth.access.CallerAccess.sources_visibility`,
+   :attr:`~app.auth.access.CallerAccess.decide_visibility`) and
+   never build one themselves.
+   Only system callers (ingest, polls, push intake, seeding, the CLI)
+   use :meth:`Visibility.internal
+   <app.domain.visibility.Visibility.internal>`.
+
+The guard test
+   ``tests/storage/test_port_visibility_guard.py`` walks every
+   public method of the port.
+   Each must be a write or lock on a fixed list, an exempt read with
+   its reason on a fixed list, or take a keyword-only ``visibility``
+   without a default.
+   The PostgreSQL store must implement each method with the same
+   signature.
+   A new read method fails the test until it takes a visibility or is
+   exempted with a reason.
+
+Uniform 404
+   A record, candidate, diff, registration or Not indexed entry the
+   caller cannot read answers 404 with the same code and body as one
+   that does not exist, as does an unknown namespace in a path.
+   An answer must never tell the two apart.
+
+Hidden linkers
+   A hidden ADR in a configured namespace that updates or obsoletes a
+   visible one changes the visible one's display status, because
+   hiding it would show a replaced decision as current.
+   The storage returns such a linker **redacted in SQL**
+   (:mod:`app.storage.postgres.record_listings`): only its namespace,
+   which link type it holds and its draft flag leave the database.
+   It comes back as a :class:`~app.domain.relationships.HiddenLink`,
+   apart from the record summaries, so no link can resolve to it.
+   The page shows it as a placeholder naming the namespace.
+   A draft linker is dormant and not listed at all.
+   The storage does not know the configuration, so it also returns
+   linkers of namespaces that are no longer configured.
+   Rows of such a namespace are invisible to everyone: these linkers
+   change nothing and are not listed, for every reader including
+   administrators
+   (:meth:`LinkScope.admits
+   <app.domain.relationships.LinkScope.admits>`).
+   An outbound link into a namespace the reader cannot read is a
+   placeholder too, whether that namespace is configured or not.
+   It is never resolved and never reported missing, so it reveals
+   neither whether the target exists nor whether the namespace does;
+   only a reader of every configured namespace gets the
+   ``unknown_namespace`` issue.
+
+Revisions
+   Content snapshots are addressed by digest and shared across
+   namespaces.
+   ``get_revision`` is exempt from the visibility check; callers pass
+   only digests taken from rows they can see.
+   The diff endpoint answers only for digests related to the record,
+   so it cannot be used to read arbitrary snapshots.
+
+Sources
+   Registrations are listed to callers who read or operate their
+   namespace; ``config_error``, ``last_error`` and poll problems are
+   returned only for namespaces the caller operates, and are ``null``
+   otherwise.
+   ``POST /api/v1/sources/poll`` polls the registrations of the
+   namespaces the caller operates; ``POST /api/v1/sources/{id}/poll``
+   answers 404 when the caller can neither read nor operate its
+   namespace, and 403 when they can only read it.
+   Polls and pushes act only on the configuration of a successful
+   registration sync, which keeps each registration in the namespace
+   it was stored with; until one has succeeded they answer 503
+   ``registrations_not_synced``.
+   The next poll or push retries a failed sync
+   (:class:`~app.composition.CatalogState`).
 
 Reviewing
    Not a permission.
-   Eligibility comes only from the approval policy
-   (``issuer|subject`` or role); ``read`` never implies it.
+   Eligibility comes only from the approval policy of the record's
+   namespace (``issuer|subject`` or role), and deciding needs
+   ``read`` on that namespace as well; ``read`` never implies
+   eligibility.
    See :doc:`domain/approval` for the decision checks, including
    self-approval and its limits.
 
-Scope of reads
-   The diff endpoint answers only for digests related to the record,
-   so it cannot be used to read arbitrary snapshots.
+Known limits
+   All registrations share one database login, so isolation between
+   namespaces is enforced by the application, not by the database.
+   A cross-namespace link reveals that a link exists and which
+   namespace it points to.
 
 Untrusted content
 -----------------

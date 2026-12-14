@@ -53,8 +53,8 @@ You provide two files next to ``docker-compose.yml``:
    Every setting is described in :doc:`../configuration`.
    Keep this file out of version control; it holds secrets.
 ``catalog.yaml``
-   Which sources to index, the approval policy and the role
-   permissions.
+   The namespaces, the sources to index, the approval policies and
+   the roles that may read and operate each namespace.
    See :doc:`../catalog-file`.
 
 A minimal production ``.env``:
@@ -182,16 +182,16 @@ Verification
    .. code-block:: json
 
       {"status": "ok", "database": "ok", "config": "ok",
-       "policy": "configured", "registrations": "synced",
-       "rbac": "configured", "auth": "oidc", "version": "2026.10.1"}
+       "namespaces": 2, "policies": "ok", "registrations": "synced",
+       "auth": "oidc", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
    ``auth`` must be ``oidc``.
    Any value containing ``dev`` means the development sign-in
    bypass is active: stop and fix it (see :doc:`../authentication`).
    Every field is explained in :doc:`../health-and-logging`.
-#. Open the web UI through your ingress and sign in with a user that
-   has the ``read`` permission.
+#. Open the web UI through your ingress and sign in with a user whose
+   role has ``read`` on a namespace.
    The sign-in page must not offer a "Dev sign-in" button.
 #. Sign in as an operator and open the Sources page.
    Every registration should show the status OK.

@@ -34,9 +34,9 @@ async function mountBody(
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -58,19 +58,21 @@ describe("ErratumBody", () => {
 
   it("shows nothing extra when the target is resolved (the page's own h1 covers it)", async () => {
     const wrapper = await mountBody({
+      namespace: "platform",
       uuid: "11111111-1111-1111-1111-111111111111",
       title: "Use PostgreSQL",
       resolved: true,
     });
 
     expect(wrapper.text()).not.toContain("Erratum for");
-    expect(wrapper.find("a[href='/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
+    expect(wrapper.find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
       false,
     );
   });
 
   it("falls back to the target's short UUID when unresolved, with the full value reachable", async () => {
     const wrapper = await mountBody({
+      namespace: "platform",
       uuid: "33333333-3333-3333-3333-333333333333",
       title: null,
       resolved: false,
@@ -95,6 +97,7 @@ describe("ErratumBody", () => {
 
   it("omits its own 'Section: …' line when the header subtitle already shows it (R-11)", async () => {
     const wrapper = await mountBody({
+      namespace: "platform",
       uuid: "11111111-1111-1111-1111-111111111111",
       title: "Use PostgreSQL",
       resolved: true,

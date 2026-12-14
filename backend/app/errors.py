@@ -170,10 +170,21 @@ class AuthUnavailableError(AdrianoError):
     """
 
 
+class RegistrationsNotSyncedError(AdrianoError):
+    """
+    Raised when polls and pushes cannot run safely (HTTP 503).
+
+    The source registrations are not synced with the database, so the
+    configuration may disagree with the stored registrations (see
+    :class:`app.composition.CatalogState`).
+    """
+
+
 _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
     ConfigurationError: 500,
     AuthenticationError: 401,
     AuthUnavailableError: 503,
+    RegistrationsNotSyncedError: 503,
     NotFoundError: 404,
     ConflictError: 409,
     ForbiddenError: 403,

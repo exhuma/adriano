@@ -4,12 +4,14 @@
 # adjust for your deployment. This file is read once at startup (by
 # the web app and by every `adriano` CLI run); changing it requires an
 # application restart. Validate it with `task check-config` (or
-# `adriano check-config`), which prints every registration, the policy
-# status and all problems, and exits non-zero on errors.
+# `adriano check-config`), which prints every namespace with its
+# approval policy, every policy, every registration and all problems,
+# and exits non-zero on errors.
 #
 # Problems never stop startup: an invalid source entry disables only
-# that registration (with a readable `config_error`), and a missing or
-# invalid approval_policy blocks decisions until it is fixed.
+# that registration (with a readable `config_error`), and a namespace
+# whose approval policy is missing or invalid has its decisions
+# blocked until it is fixed.
 #
 # Secrets referenced below (source access tokens, CI push tokens) are
 # environment variable NAMES, resolved at startup. Never put an
@@ -17,29 +19,90 @@
 #
 # Common fields of every source entry:
 #   id              stable registration id (letters, digits, . _ -)
+#   namespace       id of one of the namespaces below (required)
 #   type            filesystem | gitlab
 #   path            ADR path inside each project (default doc/decisions)
 #   published_ref   explicit published ref label/branch (required)
 #   scope           type-specific project filter (optional)
 #   intake          [poll], [push] or [poll, push] (default [poll])
 #   push_tokens_env env var names of the CI push bearer tokens
-# An ADR is identified by its UUID alone, across all registrations
-# and projects. If two files carry one UUID, the file already indexed
+# An ADR is identified by its namespace and UUID: within a namespace
+# a UUID is unique across all its registrations and projects. If two
+# files in one namespace carry one UUID, the file already indexed
 # keeps it and the other is listed as "not indexed"; when both are
 # new in one poll, the order of this list decides, then the project,
 # then the path.
+
+# Approval policies are declared once, here, and each namespace below
+# names the one its ADRs are decided under. Several namespaces may
+# share a policy, as both namespaces of this example do; give a
+# namespace a policy of its own when other people review it. There is
+# no default: a namespace without a valid policy shows every record as
+# policy_missing and refuses decisions until it is fixed. A policy no
+# namespace uses is reported as a warning.
+approval_policies:
+  - id: architecture-board
+    # Recorded with every decision; raise it when the rules change.
+    version: 1
+    # false: the namespaces using this policy need no approval at all.
+    required: true
+    reviewers:
+      # issuer|subject pairs, matched against the verified token.
+      users: ["https://idp.example.com|subject-123"]
+      # IdP roles that are also eligible to review.
+      roles: [adr-reviewer]
+    allow_self_approval: false
+
+# Access is granted per namespace to IdP roles (as they appear in the
+# roles claim selected by ADRIANO_OIDC_ROLES_CLAIM, default `roles`):
+#   read     browse and search the namespace's records, candidates,
+#            decisions and Not indexed entries, and see its sources
+#   operate  trigger polls of its sources (POST /api/v1/sources/poll
+#            and POST /api/v1/sources/{id}/poll) and see their errors
+# Permissions do not imply each other: give operators both. Reviewing
+# is NOT a permission; it comes from the reviewers of a namespace's
+# approval policy, and deciding needs read on the namespace as well.
+# This top-level block grants on every namespace (administrators);
+# `access` under a namespace grants on that namespace only.
+# Deny by default: a role not listed, or a missing or invalid block,
+# grants nothing. GET /api/v1/me needs no permission.
+access:
+  read: [admin]
+  operate: [admin]
+
+# Namespaces group source registrations. Every registration names
+# exactly one namespace. An id is lower-case letters, digits and
+# hyphens (at most 63 characters, starting with a letter or digit).
+# At least one namespace is required. A registration keeps the
+# namespace it was first stored with: if the file moves it to another
+# one, it is disabled; give it a new id to move it. Every namespace
+# names its approval policy (an id from approval_policies above) and
+# the roles that may read and operate it, besides the ones granted
+# above on every namespace.
+namespaces:
+  - id: platform
+    title: Platform engineering
+    approval_policy: architecture-board
+    access:
+      read: [adr-reader, adr-reviewer]
+  - id: payments
+    title: Payments
+    approval_policy: architecture-board
+    access:
+      read: [adr-reader, adr-reviewer]
 
 sources:
   # A filesystem source reads ADR files from a folder mounted into
   # the container. It suits folder-only deployments as well as demos
   # and tests.
   - id: central
+    namespace: platform
     type: filesystem
     # Relative paths are resolved against this file's directory.
     root: ./samples/adr-root
     # Optional filter: only index these project subdirectories.
     scope:
-      projects: [platform, payments]
+      projects: [platform]
     # Path to the ADRs inside each project directory.
     path: doc/decisions
     # Explicit label for the "published" ref of this registration.
@@ -53,7 +116,12 @@ sources:
   # A gitlab source reads ADR files from one or more GitLab groups
   # or projects over the GitLab REST API. The registration stays
   # disabled until the token env var below is set.
+  #
+  # A registration belongs to one namespace. A GitLab group that holds
+  # the projects of several namespaces is therefore split into one
+  # registration per namespace, each with its own project scope.
   - id: gitlab-platform
+    namespace: platform
     type: gitlab
     # Instance URL; https:// only (TLS is always verified).
     base_url: https://gitlab.example.com
@@ -64,9 +132,8 @@ sources:
     # with include_subgroups, default false) and/or full project
     # paths. At least one group or project is required.
     scope:
-      groups: [platform]
-      include_subgroups: true
-      projects: []
+      groups: []
+      projects: [shop/gateway, shop/platform-docs]
     path: doc/decisions
     # Either an explicit branch name, or "@project-default" to use
     # each project's configured default branch.
@@ -74,32 +141,17 @@ sources:
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_PLATFORM]
 
-# The single global approval policy. A missing or invalid policy
-# does not stop startup; it yields the policy_missing state
-# everywhere instead, and decisions are refused until it is fixed.
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    # issuer|subject pairs, matched against the verified token.
-    users: ["https://idp.example.com|subject-123"]
-    # IdP roles that are also eligible to review.
-    roles: [adr-reviewer]
-  allow_self_approval: false
-
-# Maps each IdP role (as it appears in the roles claim selected by
-# ADRIANO_OIDC_ROLES_CLAIM, default `roles`) to the permissions it
-# grants:
-#   read     browse and search the catalog (every GET /api/v1 route)
-#   operate  trigger polls (POST /api/v1/sources/poll and
-#            POST /api/v1/sources/{id}/poll)
-# Permissions do not imply each other: give operators both. Reviewing
-# is NOT a permission; it comes from approval_policy.reviewers only.
-# Deny by default: a role not listed here, or a missing/invalid rbac
-# section, grants nothing (reported by check-config and as
-# `rbac: empty` in /healthz). GET /api/v1/me needs no permission.
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
+  - id: gitlab-payments
+    namespace: payments
+    type: gitlab
+    base_url: https://gitlab.example.com
+    # Its own token, scoped to its own projects: each registration
+    # holds only the secrets of its namespace.
+    token_env: ADRIANO_GITLAB_TOKEN_PAYMENTS
+    scope:
+      groups: []
+      projects: [shop/ledger, shop/checkout]
+    path: doc/decisions
+    published_ref: "@project-default"
+    intake: [poll, push]
+    push_tokens_env: [ADRIANO_PUSH_TOKEN_PAYMENTS]

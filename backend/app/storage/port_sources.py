@@ -5,6 +5,13 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`SourceStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
+The registration reads take the caller's
+:class:`~app.domain.visibility.Visibility`; registrations are visible
+only where it is ``full``. Not filtered: :meth:`SourceStore.find_intake_run`
+(write side, scoped by one registration) and
+:meth:`SourceStore.stored_namespaces` (namespace ids only, for system
+callers that work across the whole catalog).
+
 Public API: :class:`SourceStore`.
 """
 
@@ -14,6 +21,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.storage.intake_values import IntakeRun
 from app.storage.values import (
     IntakeKind,
@@ -36,26 +44,53 @@ class SourceStore(Protocol):
         Listed registrations are inserted or updated; an invalid one gets
         status ``disabled``, and a re-enabled one leaves ``disabled`` for
         ``never``. Registrations missing from the list are disabled,
-        never deleted.
+        never deleted. A stored registration keeps its namespace: the
+        namespace of a listed registration is only used when inserting.
+        Callers that must not let the configuration and the database
+        disagree pass the stored namespace for such a registration, see
+        :func:`app.services.registrations.sync_registrations`.
 
         :param registrations: All configured registrations.
         """
         ...
 
-    def get_registration(self, source_id: str) -> Registration | None:
+    def get_registration(
+        self, source_id: str, *, visibility: Visibility
+    ) -> Registration | None:
         """
         Fetch one registration.
 
         :param source_id: Registration id.
-        :returns: The registration, or ``None``.
+        :param visibility: What the caller may see (``full`` only).
+        :returns: The registration, or ``None`` (also when it is
+            hidden).
         """
         ...
 
-    def list_registrations(self) -> list[Registration]:
+    def list_registrations(
+        self, *, visibility: Visibility
+    ) -> list[Registration]:
         """
-        List all registrations, enabled or not, ordered by id.
+        List the visible registrations, enabled or not, ordered by id.
 
+        :param visibility: What the caller may see (``full`` only).
         :returns: The registrations.
+        """
+        ...
+
+    def stored_namespaces(self) -> frozenset[str]:
+        """
+        List the namespaces of every stored registration.
+
+        Every row of the catalog belongs to a registration, so these
+        are all namespaces that hold data, configured or not. Only for
+        system callers that work across the whole catalog (the
+        registration sync, clearing removed registrations): they pass
+        the result to :meth:`Visibility.internal
+        <app.domain.visibility.Visibility.internal>`. It returns ids
+        only and is not filtered by visibility.
+
+        :returns: The namespace ids.
         """
         ...
 
@@ -125,6 +160,9 @@ class SourceStore(Protocol):
     ) -> IntakeRun | None:
         """
         Find the run of an earlier push delivery.
+
+        Not filtered by visibility: only push intake of that
+        registration calls it (write side).
 
         :param source_id: Registration id.
         :param delivery_id: Push delivery id.

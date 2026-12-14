@@ -21,6 +21,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Text,
@@ -56,9 +57,13 @@ class SourceRegistrationRow(Base):
             "last_status IN ('never', 'ok', 'partial', 'failed', 'disabled')",
             name="ck_source_registration_last_status",
         ),
+        UniqueConstraint(
+            "id", "namespace", name="uq_source_registration_id_namespace"
+        ),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
+    namespace: Mapped[str] = mapped_column(Text, nullable=False)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     config: Mapped[Any] = mapped_column(JSONB, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -87,11 +92,29 @@ class RevisionRow(Base):
     created_at: Mapped[datetime.datetime] = _now_column()
 
 
+def _registration_fk(table: str) -> ForeignKeyConstraint:
+    """
+    Build the composite foreign key to a row's registration.
+
+    Referencing ``(id, namespace)`` keeps a row's namespace equal to the
+    namespace of its registration.
+
+    :param table: The referencing table (``record`` or ``not_indexed``).
+    :returns: The constraint ``fk_<table>_registration``.
+    """
+    return ForeignKeyConstraint(
+        ["source_id", "namespace"],
+        ["source_registration.id", "source_registration.namespace"],
+        name=f"fk_{table}_registration",
+    )
+
+
 class RecordRow(Base):
-    """A published or candidate ADR row, keyed by its authored UUID."""
+    """A published or candidate ADR row, keyed by namespace and UUID."""
 
     __tablename__ = "record"
     __table_args__ = (
+        _registration_fk("record"),
         CheckConstraint(
             "kind IN ('published', 'candidate')", name="ck_record_kind"
         ),
@@ -105,6 +128,7 @@ class RecordRow(Base):
         ),
         Index(
             "uq_record_published_uuid",
+            "namespace",
             "adr_uuid",
             unique=True,
             postgresql_where=text("kind = 'published'"),
@@ -118,14 +142,13 @@ class RecordRow(Base):
         ),
     )
 
+    namespace: Mapped[str] = mapped_column(Text, primary_key=True)
     adr_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True
     )
     kind: Mapped[str] = mapped_column(Text, primary_key=True)
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
-    source_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("source_registration.id"), nullable=False
-    )
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
     project: Mapped[str] = mapped_column(Text, nullable=False)
     path: Mapped[str] = mapped_column(Text, nullable=False)
     digest: Mapped[str] = mapped_column(
@@ -161,7 +184,7 @@ class RecordRow(Base):
 
 
 class DecisionEventRow(Base):
-    """An append-only formal decision on one ADR UUID and digest."""
+    """An append-only formal decision on one ADR and digest."""
 
     __tablename__ = "decision_event"
     __table_args__ = (
@@ -170,13 +193,17 @@ class DecisionEventRow(Base):
             name="ck_decision_event_action",
         ),
         UniqueConstraint(
-            "adr_uuid", "digest", name="uq_decision_event_uuid_digest"
+            "namespace",
+            "adr_uuid",
+            "digest",
+            name="uq_decision_event_ns_uuid_digest",
         ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
     )
+    namespace: Mapped[str] = mapped_column(Text, nullable=False)
     adr_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), nullable=False
     )
@@ -203,11 +230,11 @@ class NotIndexedRow(Base):
         CheckConstraint(
             "origin IN ('poll', 'push')", name="ck_not_indexed_origin"
         ),
+        _registration_fk("not_indexed"),
     )
 
-    source_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("source_registration.id"), primary_key=True
-    )
+    source_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    namespace: Mapped[str] = mapped_column(Text, nullable=False)
     project: Mapped[str] = mapped_column(Text, primary_key=True)
     path: Mapped[str] = mapped_column(Text, primary_key=True)
     ref: Mapped[str] = mapped_column(Text, primary_key=True)

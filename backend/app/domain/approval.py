@@ -1,14 +1,18 @@
 """
 Approval policy, approval-state evaluation and reviewer eligibility.
 
-Approval evidence is scoped by the ADR UUID and the content digest. The caller
-passes only the decision events of one ADR; :func:`evaluate` then
-derives the state of the record's **current digest**. Rules, applied in
-this order (storage queries that filter by state must mirror them):
+Approval evidence is scoped by the ADR (namespace and UUID) and the
+content digest. Each namespace is decided under its own named policy
+(``namespaces[].approval_policy`` in ``catalog.yaml``). The caller
+passes the policy of the record's namespace and only the decision
+events of one ADR; :func:`evaluate` then derives the state of the
+record's **current digest**. Rules, applied in this order (storage
+queries that filter by state must mirror them):
 
 0. the content is a draft -> ``draft`` (no approval needed, and nobody
    can decide it; see :mod:`app.services.decisions`);
-1. no valid policy -> ``policy_missing`` (needs approval);
+1. the namespace has no valid policy -> ``policy_missing`` (needs
+   approval);
 2. policy ``required: false`` -> ``not_required`` (no approval needed);
 3. the latest event for the current digest is ``accepted`` ->
    ``accepted`` (no approval needed);
@@ -37,7 +41,7 @@ from enum import StrEnum
 
 
 class PolicyStatus(StrEnum):
-    """Configuration status of the global approval policy."""
+    """Configuration status of a namespace's approval policy."""
 
     CONFIGURED = "configured"
     MISSING = "missing"
@@ -47,7 +51,9 @@ class PolicyStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Policy:
     """
-    The single global approval policy (Phase 1).
+    A named approval policy; namespaces reference it by id.
+
+    Several namespaces may share one policy.
 
     :param id: Policy identifier recorded with every decision.
     :param version: Policy version recorded with every decision.
@@ -147,10 +153,10 @@ def evaluate(
     """
     Evaluate the approval state of a record's current digest.
 
-    :param policy: The configured policy, or ``None`` when it is missing
-        or invalid.
+    :param policy: The policy of the record's namespace, or ``None``
+        when it is missing or invalid.
     :param identity_events: All decision events of the record's ADR
-        UUID (any digest).
+        (any digest).
     :param current_digest: Digest string of the record's current content.
     :param approvable: Whether the content may be decided at all.
     :param draft: Whether the content is a draft.
@@ -226,7 +232,8 @@ def is_eligible(
     Read permission never implies review: only the policy's reviewer
     users and roles are eligible.
 
-    :param policy: The configured policy, or ``None`` if missing.
+    :param policy: The policy of the namespace to decide in, or
+        ``None`` if missing or invalid.
     :param issuer: Caller's token issuer.
     :param subject: Caller's token subject.
     :param roles: Caller's IdP roles.
@@ -246,7 +253,7 @@ def is_self_approval(
     """
     Tell whether a decision would be a forbidden self-approval.
 
-    :param policy: The configured policy.
+    :param policy: The policy of the record's namespace.
     :param reviewer_email: The reviewer's verified email, if known.
     :param author: The record author (push request or commit author),
         if known.

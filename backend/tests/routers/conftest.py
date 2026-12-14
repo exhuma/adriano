@@ -3,10 +3,11 @@ Fixtures for the read-API router tests (real HTTP against real Postgres).
 
 Each test gets a truncated, re-migrated database and a ``client`` whose
 app lifespan has synced two ``filesystem`` registrations
-(``central``, ``other``) plus a configured approval policy from a
-generated ``catalog.yaml``. Tests seed records directly through the
-storage port (:func:`app.services.ingest.ingest_document`), exactly
-like the phase 04 ingest/polling tests, then exercise the HTTP routes.
+(``central``, ``other``) in namespace ``test`` plus its configured
+approval policy from a generated ``catalog.yaml``. Tests seed records
+directly through the storage port
+(:func:`app.services.ingest.ingest_document`), exactly like the phase
+04 ingest/polling tests, then exercise the HTTP routes.
 
 The ``client`` holds a dev session for an ``admin`` (read + operate) by
 default; tests sign in again (:func:`tests.auth_helpers.sign_in`) or
@@ -17,6 +18,7 @@ import datetime
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,33 +35,40 @@ from app.storage.port import CatalogStore, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client, sign_in
 from tests.storage.conftest import (  # noqa: F401
+    NAMESPACES,
     migrated_engine,
     truncate_all,
 )
 
-#: Two filesystem registrations and a configured, enforced policy with
-#: no eligible reviewers (decisions are out of scope for phase 05).
+#: Two filesystem registrations in namespace ``test``, whose approval
+#: policy is enforced and lists the reviewer role ``adr-reviewer``.
 CATALOG_YAML = """
+approval_policies:
+  - id: global
+    version: 1
+    required: true
+    reviewers:
+      roles: [adr-reviewer]
+
+namespaces:
+  - id: test
+    title: Test
+    approval_policy: global
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
   - id: other
+    namespace: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
-approval_policy:
-  id: global
-  version: 1
-  required: true
-  reviewers:
-    roles: [adr-reviewer]
-rbac:
-  roles:
-    admin: [read, operate]
-    adr-reader: [read]
-    poller: [operate]
+access:
+  read: [admin, adr-reader]
+  operate: [admin, poller]
 """
 
 
@@ -133,6 +142,43 @@ def provider(clean_engine: Engine) -> PostgresStoreProvider:
     return PostgresStoreProvider(clean_engine)
 
 
+def record_path(
+    adr_uuid: uuid.UUID | str,
+    ref: str | None = None,
+    namespace: str = "test",
+) -> str:
+    """
+    Build the API path of a record, or of one of its candidates.
+
+    :param adr_uuid: The ADR's UUID.
+    :param ref: Candidate ref; default: the published record.
+    :param namespace: Namespace of the record.
+    :returns: The path (without the ``/api/v1`` prefix of the app).
+    """
+    tail = "" if ref is None else f"/candidates/{ref}"
+    return f"/api/v1/ns/{namespace}/records/{adr_uuid}{tail}"
+
+
+def get_detail(
+    client: TestClient,
+    adr_uuid: uuid.UUID | str,
+    ref: str | None = None,
+    namespace: str = "test",
+) -> Any:
+    """
+    Read a record's detail page (a candidate when *ref* is given).
+
+    :param client: Test client.
+    :param adr_uuid: The ADR's UUID.
+    :param ref: Candidate ref.
+    :param namespace: Namespace of the record.
+    :returns: The JSON body.
+    """
+    response = client.get(record_path(adr_uuid, ref, namespace))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def seed(
     store: CatalogStore,
     *,
@@ -147,7 +193,8 @@ def seed(
     Ingest one document straight through the shared ingest path.
 
     :param store: Store in the caller's (locked) unit of work.
-    :param source_id: Owning registration id.
+    :param source_id: Owning registration id; the document gets its
+        namespace (:data:`tests.storage.conftest.NAMESPACES`).
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref.
@@ -157,6 +204,7 @@ def seed(
     """
     document = IncomingDocument(
         source_id=source_id,
+        namespace=NAMESPACES[source_id],
         project=project,
         path=path,
         ref=ref,

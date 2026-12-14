@@ -8,9 +8,12 @@ read-time relationship issues).
 
 Design decisions worth recording:
 
-- **Links resolve by UUID.** A UUID identifies one ADR across every
-  registration and project, so a link target is either in the catalog
-  or missing; there are no resolution tiers and no ambiguity. Targets
+- **Links resolve by ADR.** A namespace and UUID identify one ADR
+  across every registration and project of the namespace, so a link
+  target is either in the catalog or missing; there are no resolution
+  tiers and no ambiguity. A bare UUID in the frontmatter names an ADR
+  of the linking record's own namespace, ``<namespace>:<uuid>`` one of
+  any namespace (stored qualified either way). Targets
   and inbound links are **published** ADRs; the viewed record takes
   part with the row actually shown (published or candidate), so a
   candidate's outbound links resolve against published ADRs.
@@ -23,10 +26,10 @@ Design decisions worth recording:
   come from one more query (:meth:`~app.storage.port.CatalogStore.
   published_titles`).
 - **Which errata belong to a record.** Errata are fetched by the
-  record's UUID (:meth:`~app.storage.port.CatalogStore.
+  record's ADR (:meth:`~app.storage.port.CatalogStore.
   list_errata_for`, published *and* candidate rows from every
-  registration): every erratum whose ``erratum-for`` is the UUID
-  belongs to the ADR, on its published row and on its candidates
+  registration of its namespace): every erratum whose ``erratum-for``
+  is the ADR belongs to it, on its published row and on its candidates
   alike. An erratum row of the ADR itself (``erratum-for`` its own
   UUID) is not listed.
 - **The erratum's own target.** On an erratum's page the ``corrects``
@@ -37,6 +40,27 @@ Design decisions worth recording:
   decisions. An erratum whose ``erratum-for`` is another erratum keeps
   ``erratum_for.resolved`` but gets the read-time warning
   ``erratum_target_is_erratum``.
+- **Links across namespaces.** Related rows, errata and titles are
+  read with the caller's visibility; errata stay in the record's
+  namespace, which the caller can read. A link into another namespace
+  is resolved per reader (:class:`~app.domain.relationships.LinkScope`,
+  from the visibility and the configured namespace ids passed in):
+  into a namespace the caller cannot read, configured or not, it is a
+  restricted placeholder with the link type and the authored target
+  (namespace and UUID, which the viewed document already shows), and
+  no title, resolution or ``missing_target`` issue. A link into a
+  namespace that is not configured gets the ``unknown_namespace``
+  issue only for a caller who can read every configured namespace;
+  anyone else could learn from it which namespace ids exist.
+- **Hidden linkers.** An ``updates``/``obsoletes`` link from a
+  namespace the caller cannot read still changes the display status
+  (ADR 0027). The store returns such links redacted and apart from the
+  summaries (:class:`~app.domain.relationships.HiddenLink`), without
+  any identity of the linker, so no outbound link can resolve to one.
+  They are listed as restricted inbound links with only the link type
+  and the namespace (no UUID, title or draft flag), and a dormant one
+  is not listed. Links from a namespace that is no longer configured
+  have no effect at all: its rows are invisible to everyone.
 
 Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 :class:`ErratumForInfo`, :class:`RecordRelationships`,
@@ -44,20 +68,24 @@ Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, warning
 from app.domain.relationships import (
     DisplayStatus,
+    HiddenLink,
     InboundLink,
     InboundType,
+    LinkScope,
     RecordSummary,
     RelationshipIndex,
     RelationshipView,
     ResolvedLink,
 )
 from app.domain.values import LinkType, RecordKind
+from app.domain.visibility import Visibility
 from app.storage.port import CatalogStore, ErratumRow, StoredRecord
 
 __all__ = [
@@ -75,16 +103,25 @@ class OutboundLinkInfo:
     One outbound link and whether it resolved.
 
     :param link_type: The authored relationship.
-    :param target_uuid: The authored target UUID; it addresses the
-        target's published row (``/records/{uuid}``).
-    :param resolved: Whether the target is in the catalog.
-    :param target_title: Resolved target title, or ``None``.
+    :param target_namespace: Namespace of the target.
+    :param target_uuid: The authored target UUID; with the namespace it
+        addresses the target's published row
+        (``/ns/{namespace}/records/{uuid}``).
+    :param resolved: Whether the target is in the catalog; always
+        ``False`` when :attr:`restricted`.
+    :param target_title: Resolved target title, or ``None`` (always
+        when :attr:`restricted`).
+    :param restricted: Whether the caller cannot read the target's
+        namespace: a placeholder that only names the namespace and the
+        authored UUID.
     """
 
     link_type: LinkType
+    target_namespace: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
+    restricted: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -93,16 +130,24 @@ class InboundLinkInfo:
     A link from another record to the one being viewed.
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
-    :param source_uuid: UUID of the linking record (a published ADR).
-    :param source_title: Title of the linking record.
+    :param source_namespace: Namespace of the linking record.
+    :param source_uuid: UUID of the linking record (a published ADR);
+        ``None`` when :attr:`restricted`.
+    :param source_title: Title of the linking record; ``None`` when
+        :attr:`restricted`.
     :param draft: Whether the linking record is a draft: the link has no
-        effect on the status yet.
+        effect on the status yet (never for a restricted link).
+    :param restricted: Whether the caller cannot read the linking
+        record: a placeholder that only names the link type and the
+        namespace.
     """
 
     link_type: InboundType
-    source_uuid: uuid.UUID
-    source_title: str
+    source_namespace: str
+    source_uuid: uuid.UUID | None
+    source_title: str | None
     draft: bool
+    restricted: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -110,11 +155,13 @@ class ErratumForInfo:
     """
     The decision an erratum corrects (its ``erratum-for``).
 
+    :param namespace: Namespace of the target (the erratum's own).
     :param uuid: The authored target UUID.
     :param title: Resolved target title, or ``None``.
     :param resolved: Whether the target is in the catalog.
     """
 
+    namespace: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
@@ -133,7 +180,7 @@ class RecordRelationships:
     :param erratum_for: For an erratum, the decision it corrects.
     :param status: Derived display status.
     :param issues: Read-time relationship issues (``missing_target``,
-        ``erratum_target_is_erratum``).
+        ``unknown_namespace``, ``erratum_target_is_erratum``).
     """
 
     outbound_links: tuple[OutboundLinkInfo, ...]
@@ -145,47 +192,52 @@ class RecordRelationships:
 
 
 def _summaries(
-    store: CatalogStore, record: StoredRecord
-) -> dict[uuid.UUID, RecordSummary]:
+    store: CatalogStore, record: StoredRecord, visibility: Visibility
+) -> tuple[dict[AdrId, RecordSummary], list[HiddenLink]]:
     """
-    Collect the summaries of the relationship index for one request.
+    Collect the input of the relationship index for one request.
 
     :param store: Store of the caller's unit of work.
     :param record: The row whose detail page is being assembled.
-    :returns: Summaries by UUID: the related published ADRs plus the
-        viewed row for its own UUID.
+    :param visibility: What the caller may see.
+    :returns: Summaries by ADR: the related visible published ADRs plus
+        the viewed row for its own ADR; and the links to the record
+        from ADRs the caller cannot read.
     """
     targets = [target for _link_type, target in record.links.pairs()]
-    related = store.list_relationship_candidates(record.adr_uuid, targets)
-    summaries = {summary.adr_uuid: summary for summary in related}
-    summaries[record.adr_uuid] = RecordSummary(
-        adr_uuid=record.adr_uuid,
+    related, hidden = store.list_relationship_candidates(
+        record.id, targets, visibility=visibility
+    )
+    summaries = {summary.adr_id: summary for summary in related}
+    summaries[record.id] = RecordSummary(
+        adr_id=record.id,
         links=record.links,
         record_kind=record.record_kind,
         draft=record.draft,
     )
-    return summaries
+    return summaries, hidden
 
 
 def _errata(
-    store: CatalogStore, record: StoredRecord
+    store: CatalogStore, record: StoredRecord, visibility: Visibility
 ) -> tuple[ErratumRow, ...]:
     """
     List the errata of the record (see the module docstring).
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed record.
-    :returns: The erratum rows, in store order.
+    :param visibility: What the caller may see.
+    :returns: The visible erratum rows, in store order.
     """
     if record.record_kind is RecordKind.ERRATUM:
         return ()
-    rows = store.list_errata_for(record.adr_uuid)
-    return tuple(row for row in rows if row.adr_uuid != record.adr_uuid)
+    rows = store.list_errata_for(record.id, visibility=visibility)
+    return tuple(row for row in rows if row.id != record.id)
 
 
 def _erratum_target_issues(
     erratum_for: ErratumForInfo | None,
-    summaries: dict[uuid.UUID, RecordSummary],
+    summaries: dict[AdrId, RecordSummary],
 ) -> tuple[Issue, ...]:
     """
     Flag an erratum whose ``erratum-for`` resolved to another erratum.
@@ -199,7 +251,7 @@ def _erratum_target_issues(
     """
     if erratum_for is None or not erratum_for.resolved:
         return ()
-    target = summaries.get(erratum_for.uuid)
+    target = summaries.get(AdrId(erratum_for.namespace, erratum_for.uuid))
     if target is None or target.record_kind is not RecordKind.ERRATUM:
         return ()
     return (
@@ -213,49 +265,73 @@ def _erratum_target_issues(
 
 
 def _related_titles(
-    store: CatalogStore, view: RelationshipView
-) -> dict[uuid.UUID, str]:
+    store: CatalogStore, view: RelationshipView, visibility: Visibility
+) -> dict[AdrId, str]:
     """
     Look up the title of every record referenced by a relationship view.
 
     :param store: Store of the caller's unit of work.
     :param view: The relationship view.
-    :returns: Title by UUID, for UUIDs with a published row.
+    :param visibility: What the caller may see.
+    :returns: Title by ADR, for ADRs with a visible published row;
+        restricted links are not looked up.
     """
-    uuids = {link.target_uuid for link in view.outbound if link.resolved}
-    uuids |= {link.source_uuid for link in view.inbound}
-    return store.published_titles(uuids)
+    ids = {link.target for link in view.outbound if link.resolved}
+    ids |= {link.source for link in view.inbound}
+    return store.published_titles(ids, visibility=visibility)
 
 
 def _outbound_links(
-    links: Iterable[ResolvedLink], titles: dict[uuid.UUID, str]
+    links: Iterable[ResolvedLink], titles: dict[AdrId, str]
 ) -> tuple[OutboundLinkInfo, ...]:
     """Convert resolved outbound links to :class:`OutboundLinkInfo`."""
     return tuple(
         OutboundLinkInfo(
             link_type=link.link_type,
-            target_uuid=link.target_uuid,
+            target_namespace=link.target.namespace,
+            target_uuid=link.target.uuid,
             resolved=link.resolved,
-            target_title=(
-                titles.get(link.target_uuid) if link.resolved else None
-            ),
+            target_title=titles.get(link.target) if link.resolved else None,
+            restricted=link.restricted,
         )
         for link in links
     )
 
 
-def _inbound_links(
-    links: Iterable[InboundLink], titles: dict[uuid.UUID, str]
-) -> tuple[InboundLinkInfo, ...]:
-    """Convert inbound links to :class:`InboundLinkInfo`."""
-    return tuple(
-        InboundLinkInfo(
-            link_type=link.link_type,
-            source_uuid=link.source_uuid,
-            source_title=titles.get(link.source_uuid, ""),
-            draft=link.dormant,
-        )
-        for link in links
+def _inbound_link(
+    link: InboundLink, titles: dict[AdrId, str]
+) -> InboundLinkInfo:
+    """
+    Convert one inbound link to :class:`InboundLinkInfo`.
+
+    :param link: The inbound link from a record the caller can read.
+    :param titles: Titles of the visible linking records.
+    :returns: The link.
+    """
+    return InboundLinkInfo(
+        link_type=link.link_type,
+        source_namespace=link.source.namespace,
+        source_uuid=link.source.uuid,
+        source_title=titles.get(link.source, ""),
+        draft=link.dormant,
+        restricted=False,
+    )
+
+
+def _restricted_inbound_link(link: HiddenLink) -> InboundLinkInfo:
+    """
+    Convert an inbound link from a hidden linker to a placeholder.
+
+    :param link: The link of a record the caller cannot read.
+    :returns: The link with only its type and the linker's namespace.
+    """
+    return InboundLinkInfo(
+        link_type=link.link_type,
+        source_namespace=link.namespace,
+        source_uuid=None,
+        source_title=None,
+        draft=False,
+        restricted=True,
     )
 
 
@@ -275,6 +351,7 @@ def _erratum_for(
     for link in links:
         if link.link_type is LinkType.CORRECTS:
             return ErratumForInfo(
+                namespace=link.target_namespace,
                 uuid=link.target_uuid,
                 title=link.target_title,
                 resolved=link.resolved,
@@ -283,18 +360,29 @@ def _erratum_for(
 
 
 def build_relationships(
-    store: CatalogStore, record: StoredRecord
+    store: CatalogStore,
+    record: StoredRecord,
+    *,
+    visibility: Visibility,
+    namespaces: Collection[str],
 ) -> RecordRelationships:
     """
     Resolve the relationships of one record for its detail page.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row (published or candidate).
+    :param visibility: What the caller may see; every related row is
+        read with it, and links into namespaces it does not show are
+        placeholders.
+    :param namespaces: Ids of the configured namespaces; a link into
+        any other is ``unknown_namespace`` for a reader of all of them.
     :returns: Links, errata, status and read-time issues.
     """
-    summaries = _summaries(store, record)
-    view = RelationshipIndex(summaries.values()).view(record.adr_uuid)
-    titles = _related_titles(store, view)
+    summaries, hidden = _summaries(store, record, visibility)
+    scope = LinkScope(visibility, configured=frozenset(namespaces))
+    index = RelationshipIndex(summaries.values(), hidden)
+    view = index.view(record.id, scope)
+    titles = _related_titles(store, view, visibility)
     outbound = _outbound_links(view.outbound, titles)
     erratum_for = _erratum_for(record, outbound)
     if erratum_for is not None:
@@ -303,8 +391,11 @@ def build_relationships(
         )
     return RecordRelationships(
         outbound_links=outbound,
-        inbound_links=_inbound_links(view.inbound, titles),
-        errata=_errata(store, record),
+        inbound_links=(
+            *(_inbound_link(link, titles) for link in view.inbound),
+            *map(_restricted_inbound_link, view.restricted_inbound),
+        ),
+        errata=_errata(store, record, visibility),
         erratum_for=erratum_for,
         status=view.status,
         issues=view.issues + _erratum_target_issues(erratum_for, summaries),

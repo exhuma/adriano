@@ -19,7 +19,7 @@ from app.domain.errata import ErratumType
 from app.domain.issues import IssueCode, Severity
 from app.domain.relationships import DisplayStatus, InboundType
 from app.domain.values import LinkType, RecordKind, TitleSource
-from app.services.approval_view import DivergenceKind
+from app.services.approval_summary import DivergenceKind
 from app.storage.port import IntakeKind, PollStatus, RecordState
 
 
@@ -47,6 +47,7 @@ class SearchItemOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -77,6 +78,7 @@ class MetadataOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -115,14 +117,23 @@ class FreshnessOut(BaseModel):
 
 
 class OutboundLinkOut(BaseModel):
-    """One outbound link and how it resolved."""
+    """
+    One outbound link and how it resolved.
+
+    ``restricted`` is true when the caller cannot read the target's
+    namespace: the link is a placeholder with the target's namespace and
+    the authored UUID only; ``target_title`` is null and ``resolved`` is
+    false, whether or not the target exists.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: LinkType
+    target_namespace: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
+    restricted: bool
 
 
 class InboundLinkOut(BaseModel):
@@ -130,15 +141,22 @@ class InboundLinkOut(BaseModel):
     A link from another record to the one being viewed.
 
     ``draft`` is true when the linking record is a draft: the link is
-    listed but does not change ``status`` yet.
+    listed but does not change ``status`` yet. ``restricted`` is true
+    when the caller cannot read the linking record: the link still
+    counts for ``status`` and only names its type and
+    ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+    and ``draft`` is false (a dormant link the caller cannot read is not
+    listed).
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
-    source_uuid: uuid.UUID
-    source_title: str
+    source_namespace: str
+    source_uuid: uuid.UUID | None
+    source_title: str | None
     draft: bool
+    restricted: bool
 
 
 class ErratumOut(BaseModel):
@@ -155,6 +173,7 @@ class ErratumOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
@@ -216,16 +235,18 @@ class ErratumForOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
 
 
 class SiblingOut(BaseModel):
-    """One published or candidate row of the same ADR (same UUID)."""
+    """One published or candidate row of the same ADR."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     kind: RecordState
     source_id: str
@@ -241,7 +262,7 @@ class SiblingOut(BaseModel):
 
 
 class PolicySummaryOut(BaseModel):
-    """The applicable approval policy, or why there is none."""
+    """The approval policy of the record's namespace, or why it has none."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -285,10 +306,11 @@ class DecisionSummaryOut(BaseModel):
 
 
 class RecordRefOut(BaseModel):
-    """One row of an ADR: its UUID and the ref it was read from."""
+    """One row of an ADR: its identity and the ref it was read from."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -310,6 +332,7 @@ class CompetingCandidateOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -371,10 +394,12 @@ class DiffEndpointOut(BaseModel):
 
 
 class RecordDiffOut(BaseModel):
-    """A unified diff between two stored snapshots."""
+    """A unified diff between two stored snapshots of one ADR."""
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
+    adr_uuid: uuid.UUID
     base: DiffEndpointOut | None
     target: DiffEndpointOut
     reason: str | None

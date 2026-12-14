@@ -12,9 +12,8 @@ container's port 8000.
 .. code-block:: json
 
    {"status": "ok", "database": "ok", "config": "ok",
-    "policy": "configured", "registrations": "synced",
-    "rbac": "configured", "auth": "oidc",
-    "version": "2026.10.1"}
+    "namespaces": 2, "policies": "ok", "registrations": "synced",
+    "auth": "oidc", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
 **503** when it is not.
@@ -35,19 +34,27 @@ bring the database back.
    (cannot be read or parsed).
    Problems inside an otherwise readable file do not show here;
    run ``adriano check-config``.
-``policy``
-   The approval policy: ``configured``, ``missing`` or ``invalid``.
-   Anything but ``configured`` blocks every approval decision.
+``namespaces``
+   The number of configured namespaces.
+   ``0`` means no source can be registered.
+   The endpoint is public, so it never lists their ids.
+``policies``
+   ``ok``, or ``problems`` when some namespace has no valid approval
+   policy.
+   Decisions are refused in such a namespace; run
+   ``adriano check-config`` to see which.
 ``registrations``
-   Whether the sources from the catalog file were stored at start-up:
-   ``synced``; ``skipped`` (the catalog file could not be loaded);
-   or ``failed`` (the database was unreachable at start-up).
-   The value is only updated when the container restarts;
-   restart it once the database is back (each ``adriano poll``
-   stores the sources anyway).
-``rbac``
-   ``configured`` when at least one role grants a permission,
-   ``empty`` when nobody can do anything.
+   Whether the sources from the catalog file are stored:
+   ``synced``; ``skipped`` (the catalog file could not be loaded at
+   start-up); or ``failed`` (the database was unreachable at
+   start-up).
+   Until it reads ``synced``, polls from the web UI and the API, and
+   CI pushes, answer 503 ``registrations_not_synced``.
+   After ``failed``, the next poll or push stores the sources once the
+   database is back (at most one try every 30 seconds), and the value
+   changes to ``synced``.
+   After ``skipped``, fix the file and restart the container.
+   The scheduled ``adriano poll`` is not affected.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -64,7 +71,7 @@ start-up; check its log.
 
 The web UI reads the same endpoint.
 When Adriano is degraded or unreachable, or the catalog file or
-approval policy has a problem, it shows a notice in the app bar.
+an approval policy has a problem, it shows a notice in the app bar.
 
 Container health check
 ----------------------
@@ -103,7 +110,10 @@ Log lines worth alerting on:
    A problem in the catalog file, logged at start-up (as an error
    when something is disabled, else as a warning).
 ``source registrations not synced``
-   The database was unreachable at start-up.
+   The database was unreachable at start-up, or when a poll or push
+   tried again.
+   Polls and pushes are refused until a try succeeds
+   (``source registrations synced on retry``).
 
 The scheduled ``adriano poll`` prints its results to standard output
 and its warnings and errors to standard error;

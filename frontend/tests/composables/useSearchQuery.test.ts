@@ -20,9 +20,9 @@ function makeRouter(): Router {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -69,6 +69,39 @@ describe("useSearchQuery", () => {
     expect(api.state.value).toBe("published");
     expect(api.page.value).toBe(3);
     expect(api.hasActiveFilters.value).toBe(true);
+  });
+
+  it("reads the repeatable namespace parameter, one value or several", async () => {
+    const several = await mountSearchQuery("/?namespace=platform&namespace=payments");
+    expect(several.api.namespaces.value).toEqual(["platform", "payments"]);
+    expect(several.api.hasActiveFilters.value).toBe(true);
+
+    const one = await mountSearchQuery("/?namespace=platform");
+    expect(one.api.namespaces.value).toEqual(["platform"]);
+  });
+
+  it("writes the namespaces back as repeated parameters and restores them", async () => {
+    const { router, api } = await mountSearchQuery("/?page=2");
+
+    api.namespaces.value = ["platform", "payments"];
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.namespace).toEqual([
+      "platform",
+      "payments",
+    ]);
+    expect(router.currentRoute.value.fullPath).toBe(
+      "/?namespace=platform&namespace=payments",
+    );
+
+    await router.push("/?namespace=payments");
+    await flushPromises();
+    expect(api.namespaces.value).toEqual(["payments"]);
+
+    api.clearFilters();
+    await flushPromises();
+    expect(api.namespaces.value).toEqual([]);
+    expect(router.currentRoute.value.query.namespace).toBeUndefined();
   });
 
   it("treats a blank URL as no active filters and page 1", async () => {

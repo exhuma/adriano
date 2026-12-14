@@ -6,17 +6,34 @@ Every scenario gets its own ADR UUID (:func:`scenario_uuid`).
 :data:`SCENARIOS` (single published rows), :data:`MULTI_ROW` (ADRs with
 candidates), :data:`ERRATA` (published errata) and :data:`DRAFTS`
 (draft rows); each table names the approval state the domain expects
-under a required policy. The tests are in
-``tests/storage/test_approval_parity.py``.
+under a required policy. :data:`POLICIES` names the policy mappings
+the tests run under: each namespace has its own policy. The tests are
+in ``tests/storage/test_approval_parity.py``.
+
+Everything is stored in namespace ``test`` (registration ``central``).
+The ADRs of :data:`MIRRORED` are also copied into a second namespace
+(registration ``remote``) with the same UUIDs and content, so the same
+digests, and every copy's digest is accepted there: a decision that
+crossed namespaces would change a state on one side or the other.
 """
 
 import dataclasses
 import uuid
 
 from app.domain.approval import DecisionAction, Policy
+from app.domain.identity import AdrId
 from app.domain.values import Links, RecordKind
-from app.storage.port import CatalogStore, NewDecision, RecordState
-from tests.storage.conftest import put_record
+from app.storage.port import (
+    CatalogStore,
+    RecordState,
+    RecordWrite,
+)
+from tests.storage.conftest import (
+    EVERYTHING,
+    NAMESPACES,
+    new_decision,
+    put_record,
+)
 
 A = DecisionAction.ACCEPTED
 R = DecisionAction.REJECTED
@@ -140,26 +157,55 @@ DRAFTS: dict[
     ),
 }
 
+#: Namespace of the scenarios.
+NAMESPACE = NAMESPACES["central"]
+#: Registration and namespace of the copies of :data:`MIRRORED`.
+MIRROR_SOURCE = "remote"
+MIRROR_NAMESPACE = NAMESPACES[MIRROR_SOURCE]
+#: Scenarios copied into the second namespace.
+MIRRORED = (*SCENARIOS, *MULTI_ROW)
+
 #: Search hits per ``state`` filter: one row per ADR (the published row,
 #: else the newest candidate; with ``state=candidate`` the newest
-#: candidate of every ADR that has one).
+#: candidate of every ADR that has one), in both namespaces.
 _ROW_SETS = [rows for rows, _, _ in (*MULTI_ROW.values(), *DRAFTS.values())]
-ADR_COUNT = len(SCENARIOS) + len(ERRATA) + len(_ROW_SETS)
+_MULTI_ROW_SETS = [rows for rows, _, _ in MULTI_ROW.values()]
+ADR_COUNT = len(SCENARIOS) + len(ERRATA) + len(_ROW_SETS) + len(MIRRORED)
 PUBLISHED_COUNT = (
-    len(SCENARIOS) + len(ERRATA) + sum("main" in rows for rows in _ROW_SETS)
+    2 * len(SCENARIOS)
+    + len(ERRATA)
+    + sum("main" in rows for rows in (*_ROW_SETS, *_MULTI_ROW_SETS))
 )
-CANDIDATE_COUNT = sum(any(ref != "main" for ref in rows) for rows in _ROW_SETS)
+CANDIDATE_COUNT = sum(
+    any(ref != "main" for ref in rows)
+    for rows in (*_ROW_SETS, *_MULTI_ROW_SETS)
+)
 EXPECTED_TOTAL = {
     None: ADR_COUNT,
     RecordState.PUBLISHED: PUBLISHED_COUNT,
     RecordState.CANDIDATE: CANDIDATE_COUNT,
 }
 
-POLICIES = {
-    "missing": None,
-    "not_required": Policy(id="global", version=1, required=False),
-    "required": Policy(id="global", version=1),
+_BOARD = Policy(id="board", version=1)
+_SECOND_BOARD = Policy(id="second-board", version=2)
+_OPEN = Policy(id="open", version=1, required=False)
+
+#: Policy mappings by ``<policy of NAMESPACE>/<policy of the mirror>``:
+#: ``missing`` maps the namespace to ``None``, ``absent`` leaves it out
+#: (both mean no valid policy). The uniform mappings keep one rule for
+#: every row; the mixed ones put each namespace under another rule,
+#: with and without the decision join.
+POLICIES: dict[str, dict[str, Policy | None]] = {
+    "absent/absent": {},
+    "not_required/not_required": {NAMESPACE: _OPEN, MIRROR_NAMESPACE: _OPEN},
+    "required/required": {NAMESPACE: _BOARD, MIRROR_NAMESPACE: _SECOND_BOARD},
+    "required/absent": {NAMESPACE: _BOARD},
+    "not_required/required": {NAMESPACE: _OPEN, MIRROR_NAMESPACE: _BOARD},
+    "missing/not_required": {NAMESPACE: None, MIRROR_NAMESPACE: _OPEN},
 }
+
+#: The mapping that puts every scenario under a required policy.
+REQUIRED = POLICIES["required/required"]
 
 
 def scenario_uuid(name: str) -> uuid.UUID:
@@ -172,31 +218,42 @@ def scenario_uuid(name: str) -> uuid.UUID:
     return uuid.uuid5(uuid.NAMESPACE_URL, name)
 
 
+def scenario_id(name: str) -> AdrId:
+    """
+    Identify a scenario's ADR in :data:`NAMESPACE`.
+
+    :param name: Scenario name.
+    :returns: The identity.
+    """
+    return AdrId(NAMESPACE, scenario_uuid(name))
+
+
 def _decide(
     store: CatalogStore, adr_uuid: uuid.UUID, digest: str, action: str
 ) -> None:
     """
-    Append one decision.
+    Append one decision in :data:`NAMESPACE`.
 
     :param store: Store.
     :param adr_uuid: Decided ADR.
     :param digest: Digest.
     :param action: Action value.
     """
-    store.append_decision(
-        NewDecision(
-            adr_uuid=adr_uuid,
-            digest=digest,
-            action=DecisionAction(action),
-            actor_issuer="iss",
-            actor_subject="sub",
-            actor_display=None,
-            actor_email=None,
-            comment=None,
-            policy_id="global",
-            policy_version=1,
-        )
-    )
+    _append(store, AdrId(NAMESPACE, adr_uuid), digest, DecisionAction(action))
+
+
+def _append(
+    store: CatalogStore, adr: AdrId, digest: str, action: DecisionAction
+) -> None:
+    """
+    Append one decision.
+
+    :param store: Store.
+    :param adr: Decided ADR.
+    :param digest: Digest.
+    :param action: The action.
+    """
+    store.append_decision(new_decision(adr, digest, action))
 
 
 def _store_single(store: CatalogStore) -> None:
@@ -270,7 +327,7 @@ def _store_errata(store: CatalogStore) -> None:
                 body=f"divergent {name}",
             ),
             record_kind=RecordKind.ERRATUM,
-            links=Links(corrects=scenario_uuid("none")),
+            links=Links(corrects=scenario_id("none")),
         )
         store.upsert_published(write)
         for action in actions:
@@ -311,9 +368,40 @@ def _store_drafts(store: CatalogStore) -> None:
             _decide(store, adr_uuid, digests[label], action)
 
 
+def _store_mirror(store: CatalogStore) -> None:
+    """
+    Copy the :data:`MIRRORED` ADRs into the second namespace.
+
+    Each copy keeps its UUID, content and digest; every copied digest
+    is accepted in the second namespace (see the module docstring).
+
+    :param store: Store in the current unit of work.
+    """
+    for name in MIRRORED:
+        accepted: set[str] = set()
+        for row in store.list_records(scenario_id(name), visibility=EVERYTHING):
+            fields = dataclasses.fields(RecordWrite)
+            copy = RecordWrite(
+                **{field.name: getattr(row, field.name) for field in fields}
+            )
+            copy = dataclasses.replace(
+                copy, source_id=MIRROR_SOURCE, namespace=MIRROR_NAMESPACE
+            )
+            if row.kind is RecordState.PUBLISHED:
+                store.upsert_published(copy)
+            else:
+                store.upsert_candidate(copy)
+            if copy.digest not in accepted:
+                _append(store, copy.id, copy.digest, A)
+                accepted.add(copy.digest)
+
+
 def store_scenarios(store: CatalogStore) -> None:
     """
-    Store every scenario of this module.
+    Store every scenario of this module, then the mirrored copies.
+
+    Needs the ``remote`` registration (the ``second_namespace``
+    fixture).
 
     :param store: Store in the current unit of work.
     """
@@ -321,3 +409,4 @@ def store_scenarios(store: CatalogStore) -> None:
     _store_multi(store)
     _store_errata(store)
     _store_drafts(store)
+    _store_mirror(store)

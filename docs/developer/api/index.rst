@@ -18,8 +18,10 @@ Everything that is not part of a package below lives here.
 
    app
    app.catalog_config
-   app.cli
+   app.config_access
    app.composition
+   app.config_namespaces
+   app.config_policies
    app.config
    app.database
    app.errors
@@ -34,12 +36,13 @@ Authentication
 
 The Backend-for-Frontend sign-in (confidential OIDC client, session
 cookies, CSRF), token validation, the dev login, push tokens and the
-role-based permission rules.
+per-namespace access rules.
 
 .. toctree::
    :maxdepth: 1
 
    app.auth
+   app.auth.access
    app.auth.cipher
    app.auth.cookies
    app.auth.csrf
@@ -49,8 +52,23 @@ role-based permission rules.
    app.auth.oidc
    app.auth.pages
    app.auth.push
-   app.auth.rbac
    app.auth.status
+
+Command line
+------------
+
+The ``adriano`` console script, one module per command.
+
+.. toctree::
+   :maxdepth: 1
+
+   app.cli
+   app.cli.check_config
+   app.cli.common
+   app.cli.migrate
+   app.cli.poll
+   app.cli.seed_synthetic
+   app.cli.serve
 
 Domain
 ------
@@ -67,12 +85,15 @@ approval rules. It does no I/O.
    app.domain.fields
    app.domain.frontmatter
    app.domain.hashing
+   app.domain.identity
    app.domain.issues
    app.domain.records
    app.domain.relationships
    app.domain.titles
    app.domain.validation
+   app.domain.validation_errata
    app.domain.values
+   app.domain.visibility
 
 Routers
 -------
@@ -93,6 +114,7 @@ to services.
    app.routers.me
    app.routers.not_indexed
    app.routers.records
+   app.routers.request_params
    app.routers.sources
 
 Schemas
@@ -120,6 +142,7 @@ storage port.
    :maxdepth: 1
 
    app.services
+   app.services.approval_summary
    app.services.approval_view
    app.services.auth_sessions
    app.services.decisions
@@ -195,10 +218,13 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.events
    app.storage.postgres.migrations
    app.storage.postgres.models
+   app.storage.postgres.record_listings
+   app.storage.postgres.record_sync
    app.storage.postgres.records
    app.storage.postgres.registrations
    app.storage.postgres.search
    app.storage.postgres.sessions
    app.storage.postgres.store
+   app.storage.postgres.visibility_sql
    app.storage.values
 

@@ -22,14 +22,19 @@ Claim mapping:
   ``realm_access.roles``). A missing path or a non-list value yields no
   roles; non-string items are ignored.
 
-Permissions come from the ``rbac`` section loaded at startup
-(:mod:`app.auth.rbac`); no configuration means no permissions.
+Permissions are granted per namespace by the ``access`` blocks loaded
+at startup (:mod:`app.config_access`); no configuration means no
+permissions. :func:`get_access` collects them into the caller's
+:class:`~app.auth.access.CallerAccess`, whose visibility every read of
+the catalog passes to the storage port. :func:`require_any` refuses a
+caller who holds the required permission on no namespace at all; the
+checks per namespace happen where the addressed object is known.
 
-Public API: :class:`Principal`, :func:`principal_from_claims`,
-:func:`get_oidc_validator`, :func:`get_idp_client`,
-:func:`get_session_service`, :func:`get_login_service`,
-:func:`get_principal`, :func:`get_permissions`,
-:func:`require_permission`.
+Public API: :class:`Principal`, :class:`Caller`,
+:func:`principal_from_claims`, :func:`get_oidc_validator`,
+:func:`get_idp_client`, :func:`get_session_service`,
+:func:`get_login_service`, :func:`get_principal`, :func:`get_access`,
+:func:`get_caller`, :func:`require_any`.
 """
 
 from collections.abc import Callable, Mapping
@@ -38,12 +43,12 @@ from typing import Any
 
 from fastapi import Depends, Request
 
+from app.auth.access import CallerAccess, caller_access
 from app.auth.cipher import SessionCipher
 from app.auth.cookies import SESSION_COOKIE, read_cookie
 from app.auth.csrf import UNSAFE_METHODS, check_csrf
 from app.auth.idp import IdpClient
 from app.auth.oidc import OidcValidator, cached_oidc_validator
-from app.auth.rbac import Permission, permissions_for
 from app.auth.status import dev_auth_active, ensure_configured
 from app.composition import (
     CatalogRuntime,
@@ -51,6 +56,7 @@ from app.composition import (
     get_session_store_provider,
 )
 from app.config import Settings, get_settings
+from app.config_access import Permission
 from app.errors import (
     AuthenticationError,
     AuthUnavailableError,
@@ -63,15 +69,17 @@ from app.storage.session_port import SessionKind, SessionStoreProvider
 from app.tls import ssl_context_from_settings
 
 __all__ = [
+    "Caller",
     "Principal",
+    "get_access",
+    "get_caller",
     "get_idp_client",
     "get_login_service",
     "get_oidc_validator",
-    "get_permissions",
     "get_principal",
     "get_session_service",
     "principal_from_claims",
-    "require_permission",
+    "require_any",
 ]
 
 
@@ -93,6 +101,19 @@ class Principal:
     display: str
     email: str | None
     roles: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """
+    The authenticated caller with what they may read and operate.
+
+    :param principal: Who the caller is.
+    :param access: The namespaces the caller may read and operate.
+    """
+
+    principal: Principal
+    access: CallerAccess
 
 
 def _claim_at(claims: Mapping[str, Any], path: str) -> object:
@@ -331,51 +352,66 @@ def get_principal(
     )
 
 
-def get_permissions(
+def get_access(
     principal: Principal = Depends(get_principal),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
-) -> frozenset[Permission]:
+) -> CallerAccess:
     """
-    FastAPI dependency: the caller's permissions.
+    FastAPI dependency: what the caller may read and operate.
 
     :param principal: The authenticated caller.
-    :param runtime: Startup state (``rbac`` section).
-    :returns: Granted permissions (none without configuration).
+    :param runtime: Startup state (the loaded configuration).
+    :returns: The caller's access (nothing without configuration).
     """
-    rbac = runtime.config.rbac if runtime is not None else None
-    return permissions_for(rbac, principal.roles)
+    config = runtime.config if runtime is not None else None
+    return caller_access(config, principal.roles)
 
 
-def require_permission(
-    permission: Permission,
-) -> Callable[..., Principal]:
+def get_caller(
+    principal: Principal = Depends(get_principal),
+    access: CallerAccess = Depends(get_access),
+) -> Caller:
     """
-    Build a dependency that requires *permission*.
+    FastAPI dependency: the authenticated caller and their access.
 
-    Use as ``Depends(require_permission(Permission.READ))``.
+    Requires no permission; use :func:`require_any` to refuse callers
+    without one.
 
-    :param permission: The required permission.
-    :returns: A dependency returning the authenticated principal.
+    :param principal: The authenticated caller.
+    :param access: What the caller may read and operate.
+    :returns: The caller.
     """
+    return Caller(principal, access)
 
-    def _check(
-        principal: Principal = Depends(get_principal),
-        granted: frozenset[Permission] = Depends(get_permissions),
-    ) -> Principal:
+
+def require_any(*permissions: Permission) -> Callable[..., Caller]:
+    """
+    Build a dependency that requires one of *permissions* somewhere.
+
+    The caller passes with any of the permissions on at least one
+    namespace. Use as ``Depends(require_any(Permission.READ))``; what
+    the caller may do in a given namespace is checked where that
+    namespace is known.
+
+    :param permissions: The accepted permissions.
+    :returns: A dependency returning the authenticated caller.
+    """
+    wanted = " or ".join(f"'{permission}'" for permission in permissions)
+
+    def _check(caller: Caller = Depends(get_caller)) -> Caller:
         """
-        Refuse callers without the permission.
+        Refuse callers who hold none of the permissions anywhere.
 
-        :param principal: The authenticated caller.
-        :param granted: The caller's permissions.
-        :returns: The principal.
-        :raises ForbiddenError: If the permission is not granted.
+        :param caller: The authenticated caller and their access.
+        :returns: The caller.
+        :raises ForbiddenError: If no namespace grants a permission.
         """
-        if permission not in granted:
+        if not any(caller.access.holds_anywhere(p) for p in permissions):
             raise ForbiddenError(
-                f"the '{permission}' permission is required; ask an "
+                f"the {wanted} permission is required; ask an "
                 f"administrator for a role that grants it",
                 code="permission_required",
             )
-        return principal
+        return caller
 
     return _check

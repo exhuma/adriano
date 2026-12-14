@@ -30,10 +30,10 @@ export async function createDevSession(identity: DevLoginIn): Promise<void> {
 }
 
 /**
- * List the loaded catalog's role names for the dev sign-in presets.
+ * List the loaded catalog's roles and namespaces for the dev sign-in presets.
  *
- * :returns: The `rbac` roles with their permissions and the
- *     approval-policy reviewer roles.
+ * :returns: The roles with what they grant per namespace, and the
+ *     approval-policy reviewer roles of each namespace.
  * :throws ApiError: `404` when the backend has dev auth disabled.
  */
 export function listDevRoles(): Promise<DevRolesOut> {

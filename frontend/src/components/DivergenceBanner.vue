@@ -45,7 +45,7 @@ defineProps<{
         :key="`${row.adr_uuid}@${row.ref}`"
       >
         <router-link
-          :to="candidatePath(row.adr_uuid, row.ref)"
+          :to="candidatePath(row.namespace, row.adr_uuid, row.ref)"
           class="text-primary"
         >
           View the {{ shortDigest(divergence.other_digest) }} revision
@@ -66,7 +66,7 @@ defineProps<{
     <v-list density="compact" tabindex="-1">
       <v-list-item v-for="candidate in competingCandidates" :key="candidate.ref">
         <router-link
-          :to="candidatePath(candidate.adr_uuid, candidate.ref)"
+          :to="candidatePath(candidate.namespace, candidate.adr_uuid, candidate.ref)"
           class="text-primary"
         >
           {{ candidate.ref }}

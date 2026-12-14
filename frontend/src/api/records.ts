@@ -14,7 +14,7 @@ import type {
   SearchParams,
 } from "@/types/records";
 import type { FacetsOut } from "@/types/sources";
-import { encodeRefPath } from "@/utils/recordPaths";
+import { encodeRefPath, recordBase } from "@/utils/recordPaths";
 
 export type { RecordDetail, SearchItem, SearchPage, SearchParams };
 
@@ -38,6 +38,7 @@ export function searchRecords(params: SearchParams): Promise<SearchPage> {
 /**
  * Fetch one ADR's detail page.
  *
+ * :param namespace: The ADR's namespace id.
  * :param adrUuid: The ADR's UUID.
  * :param ref: A candidate's ref (slashes allowed); omitted for the
  *     ADR page, which shows the published row, else the newest
@@ -46,8 +47,12 @@ export function searchRecords(params: SearchParams): Promise<SearchPage> {
  * :throws ApiError: With `status === 404` when the ADR (or the
  *     candidate at that ref) does not exist.
  */
-export function getRecord(adrUuid: string, ref?: string): Promise<RecordDetail> {
-  const base = `/api/v1/records/${encodeURIComponent(adrUuid)}`;
+export function getRecord(
+  namespace: string,
+  adrUuid: string,
+  ref?: string,
+): Promise<RecordDetail> {
+  const base = `/api/v1${recordBase(namespace, adrUuid)}`;
   return api.get<RecordDetail>(
     ref === undefined ? base : `${base}/candidates/${encodeRefPath(ref)}`,
   );
@@ -75,12 +80,14 @@ export interface DiffParams {
 /**
  * Diff two stored snapshots of an ADR.
  *
+ * :param namespace: The ADR's namespace id.
  * :param adrUuid: The ADR's UUID.
  * :param params: Optional row ref and base/target digests; only
  *     digests related to the ADR are accepted (404 `unknown_revision` otherwise).
  * :returns: The diff payload.
  */
 export function getRecordDiff(
+  namespace: string,
   adrUuid: string,
   params: DiffParams = {},
 ): Promise<RecordDiffOut> {
@@ -90,6 +97,6 @@ export function getRecordDiff(
     to: params.to,
   });
   return api.get<RecordDiffOut>(
-    `/api/v1/records/${encodeURIComponent(adrUuid)}/diff${query}`,
+    `/api/v1${recordBase(namespace, adrUuid)}/diff${query}`,
   );
 }

@@ -44,6 +44,9 @@ class IssueCode(StrEnum):
     #: Not-indexed reason (push): the content exceeds the size limit.
     CONTENT_TOO_LARGE = "content_too_large"
     MISSING_TARGET = "missing_target"
+    #: Read-time only: a link names a namespace that is not configured
+    #: (see :mod:`app.domain.relationships`).
+    UNKNOWN_NAMESPACE = "unknown_namespace"
     LEGACY_ALIAS = "legacy_alias"
     LEGACY_SIGNOFF = "legacy_signoff"
     #: Retired: no longer emitted (``corrects`` is now a legacy field).
@@ -57,6 +60,9 @@ class IssueCode(StrEnum):
     ERRATUM_DUPLICATE_SECTION = "erratum_duplicate_section"
     ERRATUM_TARGETS_ITSELF = "erratum_targets_itself"
     ERRATUM_RELATIONSHIP_IGNORED = "erratum_relationship_ignored"
+    #: ``erratum-for`` names another namespace; the file is treated as
+    #: a decision (errata stay in their namespace).
+    ERRATUM_TARGET_OTHER_NAMESPACE = "erratum_target_other_namespace"
     #: Read-time only: an erratum's ``erratum-for`` resolved to another
     #: erratum (see :mod:`app.services.record_relationships`).
     ERRATUM_TARGET_IS_ERRATUM = "erratum_target_is_erratum"

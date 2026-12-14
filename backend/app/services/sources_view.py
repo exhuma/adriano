@@ -5,9 +5,23 @@ Same rules as :mod:`app.services.search` (a
 :class:`~app.storage.port.CatalogStore` inside the caller's unit of
 work, plain dataclasses out, no FastAPI, no source adapter).
 
-Public API: :class:`SourceSummary`, :class:`FacetProject`,
-:class:`FacetSource`, :class:`CatalogFacets`, :func:`is_stale`,
-:func:`config_error_code`,
+The sources view lists the registrations a visibility shows, with
+their Not indexed counts; a user's is
+:attr:`~app.auth.access.CallerAccess.sources_visibility` (the
+namespaces they can read or operate). Error details (``config_error``,
+its code and ``last_error``) are only filled in for the namespaces the
+caller operates, ``None`` otherwise: they can name hosts, paths and
+accounts that only operators need.
+
+The facets list the namespaces (with the configured title) and, per
+namespace, its sources and their projects, so the search UI can offer
+a namespace filter next to the source and project filters. They read
+with the caller's visibility: hidden records and namespaces are left
+out.
+
+Public API: :class:`SourcesContext`, :class:`SourceSummary`,
+:class:`FacetProject`, :class:`FacetSource`, :class:`FacetNamespace`,
+:class:`CatalogFacets`, :func:`is_stale`, :func:`config_error_code`,
 :func:`list_sources`, :func:`get_facets`.
 """
 
@@ -16,8 +30,9 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import SourceRegistration
+from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.sources.port import ConfigErrorCode
 from app.storage.port import (
     CatalogStore,
@@ -28,9 +43,11 @@ from app.storage.port import (
 
 __all__ = [
     "CatalogFacets",
+    "FacetNamespace",
     "FacetProject",
     "FacetSource",
     "SourceSummary",
+    "SourcesContext",
     "config_error_code",
     "get_facets",
     "is_stale",
@@ -69,6 +86,7 @@ class SourceSummary:
     One source registration's configuration and freshness.
 
     :param id: Registration id.
+    :param namespace: Namespace the registration is stored in.
     :param type: Source type.
     :param enabled: Whether the registration may be polled / pushed to.
     :param config_error: Why the registration is disabled, if invalid.
@@ -89,6 +107,7 @@ class SourceSummary:
     """
 
     id: str
+    namespace: str
     type: str
     enabled: bool
     config_error: str | None
@@ -125,15 +144,73 @@ def config_error_code(
     return config.config_error_code or ConfigErrorCode.OTHER
 
 
+def _summary(
+    registration: Registration,
+    config: SourceRegistration | None,
+    *,
+    operated: bool,
+    stale: bool,
+    not_indexed_count: int,
+) -> SourceSummary:
+    """
+    Describe one registration.
+
+    :param registration: The stored registration.
+    :param config: Its current configuration, or ``None`` if removed.
+    :param operated: Whether the caller operates its namespace, which
+        reveals the error details.
+    :param stale: Whether the indexed content may be out of date.
+    :param not_indexed_count: Its documents in the Not indexed list.
+    :returns: The summary.
+    """
+    return SourceSummary(
+        id=registration.id,
+        namespace=registration.namespace,
+        type=registration.type,
+        enabled=registration.enabled,
+        config_error=registration.config_error if operated else None,
+        config_error_code=(
+            config_error_code(registration, config) if operated else None
+        ),
+        intake=(
+            tuple(sorted(config.intake, key=lambda k: k.value))
+            if config
+            else ()
+        ),
+        published_ref=config.published_ref if config else "",
+        last_attempt_at=registration.last_attempt_at,
+        last_success_at=registration.last_success_at,
+        last_status=registration.last_status,
+        last_error=registration.last_error if operated else None,
+        stale=stale,
+        not_indexed_count=not_indexed_count,
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SourcesContext:
+    """
+    What the sources listing is evaluated against, besides the caller.
+
+    :param config_sources: The current configuration's registrations.
+    :param now: The current time (injected for testability).
+    :param stale_after_minutes: Configured staleness threshold.
+    """
+
+    config_sources: Sequence[SourceRegistration]
+    now: datetime.datetime
+    stale_after_minutes: int
+
+
 def list_sources(
     store: CatalogStore,
-    config_sources: Sequence[SourceRegistration],
+    context: SourcesContext,
     *,
-    now: datetime.datetime,
-    stale_after_minutes: int,
+    visibility: Visibility,
+    operated: frozenset[str],
 ) -> tuple[SourceSummary, ...]:
     """
-    List every stored registration with its configuration and freshness.
+    List the visible registrations with configuration and freshness.
 
     Registrations removed from ``catalog.yaml`` are still listed (they
     are disabled, never deleted, per ``sync_registrations``); their
@@ -141,38 +218,29 @@ def list_sources(
     configuration no longer describes them.
 
     :param store: Store of the caller's unit of work.
-    :param config_sources: The current configuration's registrations.
-    :param now: The current time (injected for testability).
-    :param stale_after_minutes: Configured staleness threshold.
-    :returns: One summary per stored registration, ordered by id.
+    :param context: Configuration and clock.
+    :param visibility: Which registrations, and whose Not indexed
+        counts, the caller sees; a user's is
+        :attr:`~app.auth.access.CallerAccess.sources_visibility`.
+    :param operated: Namespaces the caller operates; only their
+        registrations show error details.
+    :returns: One summary per visible stored registration, ordered by
+        id.
     """
-    config_by_id = {source.id: source for source in config_sources}
-    not_indexed = store.count_not_indexed()
-    summaries = []
-    for registration in store.list_registrations():
-        config = config_by_id.get(registration.id)
-        summaries.append(
-            SourceSummary(
-                id=registration.id,
-                type=registration.type,
-                enabled=registration.enabled,
-                config_error=registration.config_error,
-                config_error_code=config_error_code(registration, config),
-                intake=(
-                    tuple(sorted(config.intake, key=lambda k: k.value))
-                    if config
-                    else ()
-                ),
-                published_ref=config.published_ref if config else "",
-                last_attempt_at=registration.last_attempt_at,
-                last_success_at=registration.last_success_at,
-                last_status=registration.last_status,
-                last_error=registration.last_error,
-                stale=is_stale(registration, now, stale_after_minutes),
-                not_indexed_count=not_indexed.get(registration.id, 0),
-            )
+    config_by_id = {source.id: source for source in context.config_sources}
+    not_indexed = store.count_not_indexed(visibility=visibility)
+    return tuple(
+        _summary(
+            registration,
+            config_by_id.get(registration.id),
+            operated=registration.namespace in operated,
+            stale=is_stale(
+                registration, context.now, context.stale_after_minutes
+            ),
+            not_indexed_count=not_indexed.get(registration.id, 0),
         )
-    return tuple(summaries)
+        for registration in store.list_registrations(visibility=visibility)
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -194,14 +262,32 @@ class FacetSource:
     """
     One source's projects, for the filter select.
 
+    :param namespace: Namespace of the registration.
     :param source_id: Registration id.
     :param count: Total rows across the source's projects.
     :param projects: Projects of this source, with their counts.
     """
 
+    namespace: str
     source_id: str
     count: int
     projects: tuple[FacetProject, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FacetNamespace:
+    """
+    One namespace, for the namespace filter select.
+
+    :param id: Namespace id.
+    :param title: Configured title; the id for a namespace no longer
+        in the configuration.
+    :param count: Total rows across the namespace's sources.
+    """
+
+    id: str
+    title: str
+    count: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -209,32 +295,52 @@ class CatalogFacets:
     """
     Filter options for the search UI.
 
-    :param sources: Sources with their projects and counts.
+    :param namespaces: Namespaces with their counts.
+    :param sources: Sources with their namespace, projects and counts.
     """
 
+    namespaces: tuple[FacetNamespace, ...]
     sources: tuple[FacetSource, ...]
 
 
-def get_facets(store: CatalogStore) -> CatalogFacets:
+def get_facets(
+    store: CatalogStore,
+    config: CatalogConfig | None,
+    *,
+    visibility: Visibility,
+) -> CatalogFacets:
     """
-    Build the source/project filter options with record counts.
+    Build the namespace/source/project filter options with counts.
 
     :param store: Store of the caller's unit of work.
-    :returns: The facets, sources ordered as
+    :param config: Catalog configuration (namespace titles), if any.
+    :param visibility: What the caller may see; hidden namespaces get
+        no facet.
+    :returns: The facets, namespaces and sources ordered as
         :meth:`~app.storage.port.CatalogStore.list_facets` returns them.
     """
-    by_source: dict[str, list[FacetProject]] = defaultdict(list)
-    for entry in store.list_facets():
-        by_source[entry.source_id].append(
+    by_source: dict[tuple[str, str], list[FacetProject]] = defaultdict(list)
+    for entry in store.list_facets(visibility=visibility):
+        by_source[entry.namespace, entry.source_id].append(
             FacetProject(project=entry.project, count=entry.count)
         )
-    return CatalogFacets(
-        sources=tuple(
-            FacetSource(
-                source_id=source_id,
-                count=sum(project.count for project in projects),
-                projects=tuple(projects),
-            )
-            for source_id, projects in by_source.items()
+    sources = tuple(
+        FacetSource(
+            namespace=namespace,
+            source_id=source_id,
+            count=sum(project.count for project in projects),
+            projects=tuple(projects),
         )
+        for (namespace, source_id), projects in by_source.items()
+    )
+    counts: dict[str, int] = defaultdict(int)
+    for source in sources:
+        counts[source.namespace] += source.count
+    title_of = config.namespace_title if config else str
+    return CatalogFacets(
+        namespaces=tuple(
+            FacetNamespace(id=ns, title=title_of(ns), count=count)
+            for ns, count in counts.items()
+        ),
+        sources=sources,
     )

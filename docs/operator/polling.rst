@@ -63,8 +63,11 @@ problems found.
 "Poll now" in the web UI
 ------------------------
 
-Users with the ``operate`` permission see "Poll now" next to each
-registration and "Poll all" on the Sources page.
+Users with the ``operate`` permission on a namespace see "Poll now"
+next to each registration of that namespace, and "Poll all" on the
+Sources page polls the registrations of the namespaces they operate.
+A user who can only ``read`` a namespace sees its registrations
+without the buttons.
 The poll runs in the background; the page refreshes itself a few
 times afterwards.
 For a long poll, reload the page later to see the final result.
@@ -136,13 +139,14 @@ Moved files and duplicate UUIDs
 A record belongs to the ``uuid`` in its file, not to the file's
 location.
 When a poll finds a UUID in a new place, because the file was moved,
-renamed or transferred to another project or registration, the record
+renamed or transferred to another project or registration of the
+same namespace, the record
 moves with it and keeps its page address, its history and its
 approvals.
 
 The file already indexed under a UUID keeps it.
-A second file with the same UUID is not indexed and appears in the
-:doc:`not-indexed list <not-indexed>`.
+A second file of the same namespace with the same UUID is not indexed
+and appears in the :doc:`not-indexed list <not-indexed>`.
 A file gives up its UUID only when a complete listing no longer has
 the file, or when the file now carries another UUID or none.
 A file that could not be read keeps its UUID until it can be read

@@ -1,4 +1,4 @@
-"""Tests for ``GET /api/v1/records/{id}`` (the detail page)."""
+"""Tests for ``GET /api/v1/ns/{namespace}/records/{id}`` (the detail page)."""
 
 import uuid
 
@@ -12,7 +12,8 @@ from app.services.ingest import (
 )
 from app.storage.port import IntakeKind, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, record_path, seed
+from tests.storage.conftest import EVERYTHING
 
 U1 = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 U2 = uuid.UUID("1b0c2f4e-1a2b-4c3d-8e9f-001122334455")
@@ -23,7 +24,7 @@ U5 = uuid.UUID("4b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 
 def test_record_not_found_is_404(client: TestClient) -> None:
     """Ensure an unknown record id returns 404 via the domain handler."""
-    response = client.get(f"/api/v1/records/{uuid.uuid4()}")
+    response = client.get(record_path(uuid.uuid4()))
 
     assert response.status_code == 404
 
@@ -45,7 +46,7 @@ def test_legacy_fields_and_a_missing_link_target(
             ),
         )
 
-    response = client.get(f"/api/v1/records/{record_id}")
+    response = client.get(record_path(record_id))
 
     assert response.status_code == 200
     body = response.json()
@@ -82,18 +83,21 @@ def test_links_resolve_by_uuid_across_registrations(
             content=adr(U2, title="New", extra=f"obsoletes: [{U1}]\n"),
         )
 
-    old = client.get(f"/api/v1/records/{U1}").json()
-    new = client.get(f"/api/v1/records/{U2}").json()
+    old = get_detail(client, U1)
+    new = get_detail(client, U2)
 
     [inbound] = old["inbound_links"]
     assert (inbound["source_uuid"], inbound["source_title"]) == (str(U2), "New")
+    assert inbound["source_namespace"] == "test"
     assert old["status"] == "obsoleted"
     [outbound] = new["outbound_links"]
     assert outbound == {
         "link_type": "obsoletes",
+        "target_namespace": "test",
         "target_uuid": str(U1),
         "resolved": True,
         "target_title": "Old",
+        "restricted": False,
     }
     assert new["issues"] == []
 
@@ -119,7 +123,7 @@ def test_erratum_is_listed_on_the_corrected_record(
             ),
         )
 
-    response = client.get(f"/api/v1/records/{decision_id}")
+    response = client.get(record_path(decision_id))
 
     assert response.status_code == 200
     body = response.json()
@@ -152,7 +156,7 @@ def test_inbound_obsoleted_by_and_derived_status(
             ),
         )
 
-    response = client.get(f"/api/v1/records/{old_id}")
+    response = client.get(record_path(old_id))
 
     assert response.status_code == 200
     body = response.json()
@@ -170,6 +174,7 @@ def test_a_document_without_uuid_is_not_a_record(
     broken = prepare_document(
         IncomingDocument(
             source_id="central",
+            namespace="test",
             project="platform",
             path="doc/decisions/2024-01-02-broken.md",
             ref="local",
@@ -185,9 +190,9 @@ def test_a_document_without_uuid_is_not_a_record(
         queue_document(
             store, broken, not_indexed_entry(broken, IntakeKind.POLL)
         )
-        [entry] = store.list_not_indexed()
+        [entry] = store.list_not_indexed(visibility=EVERYTHING)
 
-    valid_response = client.get(f"/api/v1/records/{valid_id}")
+    valid_response = client.get(record_path(valid_id))
     listing = client.get("/api/v1/records").json()
 
     assert valid_response.status_code == 200
@@ -208,7 +213,7 @@ def test_candidate_detail_uses_identity_siblings_for_relationships(
             content=adr(uuid.uuid4(), title="Candidate only"),
         )
 
-    response = client.get(f"/api/v1/records/{candidate_id}")
+    response = client.get(record_path(candidate_id))
 
     assert response.status_code == 200
     body = response.json()
@@ -230,7 +235,7 @@ def test_detail_siblings_exclude_the_record_itself(
             content=adr(adr_uuid, title="Same, edited"),
         )
 
-    response = client.get(f"/api/v1/records/{published_id}")
+    response = client.get(record_path(published_id))
 
     [sibling] = response.json()["siblings"]
     assert sibling["adr_uuid"] == str(candidate_id)

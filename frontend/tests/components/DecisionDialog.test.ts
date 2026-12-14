@@ -49,6 +49,7 @@ async function mountDialog(
   const wrapper = mount(DecisionDialog, {
     props: {
       modelValue: true,
+      namespace: "platform",
       adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
       action,
@@ -170,6 +171,7 @@ describe("DecisionDialog", () => {
     await flushPromises();
 
     expect(decide).toHaveBeenCalledWith(
+      "platform",
       "11111111-1111-1111-1111-111111111111",
       null,
       "accepted",

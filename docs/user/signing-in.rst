@@ -42,23 +42,27 @@ Your role decides what you can do.
 There are three roles, and one person can hold several.
 
 Reader
-   You can search and read every decision and erratum.
+   You can search and read every decision and erratum of the
+   namespaces you may read (see :doc:`concepts`).
    You see the status of each one, but you cannot decide.
    Where a reviewer would see **Accept** and **Reject**, you see
    "Only reviewers can approve this."
 
 Reviewer
    You can do everything a reader can, and you can accept or reject
-   decisions and verify or reject errata.
+   decisions and verify or reject errata in the namespaces where
+   you are a reviewer and may read.
    See :doc:`reviewing`.
 
 Operator
    You can do everything a reader can, and you can ask the catalog
-   to read its sources again.
+   to read the sources of your namespaces again.
    See :doc:`sources-page`.
    Being an operator does not make you a reviewer.
 
 Roles are set by your administrators, not in the application.
+They grant a role access per namespace, so a role may read one
+namespace and not another.
 If you cannot do something you expect to, ask them.
 
 Change the theme

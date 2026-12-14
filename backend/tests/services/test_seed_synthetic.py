@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 from app.catalog_config import CatalogConfig, parse_catalog_config
-from app.cli import EXIT_OK, EXIT_USAGE, main
+from app.cli import main
+from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import parse_record
+from app.domain.records import ParsedRecord, parse_record
 from app.services.seed_synthetic import (
     SeedConfig,
     looks_like_dev_database,
@@ -18,50 +19,92 @@ from app.services.seed_synthetic import (
     seed_catalog,
 )
 from app.services.seed_synthetic_gen import (
+    GeneratedPublished,
     generate_candidates,
     generate_decisions,
     generate_published,
 )
 from app.sources.registry import default_registry
-from app.storage.port import RecordState, SearchFilters
+from app.storage.port import RecordState, SearchFilters, SearchQuery
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import EVERYTHING
 
 _SEED_CATALOG = """
+approval_policies: [{id: bench, version: 1, reviewers: {roles: [r]}}]
+namespaces:
+  - id: test
+    title: Test
+    approval_policy: bench
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./does-not-exist
     published_ref: bench
-approval_policy: {id: bench, version: 1, reviewers: {roles: [r]}}
-rbac: {roles: {admin: [read, operate]}}
+access: {read: [admin], operate: [admin]}
 """
 
 _TODAY = datetime.date(2026, 10, 19)
+_NAMESPACE = "test"
+
+
+def _parse(doc: GeneratedPublished) -> ParsedRecord:
+    """
+    Parse a generated document in the test namespace.
+
+    :param doc: The generated document.
+    :returns: The parsed record.
+    """
+    return parse_record(
+        doc.content,
+        filename=doc.path.rsplit("/", 1)[-1],
+        namespace=_NAMESPACE,
+    )
 
 
 def _catalog(source_id: str = "central") -> CatalogConfig:
     """
     Build a small, valid catalog configuration for the tests.
 
+    Namespace ``test`` (the source's) is decided under policy ``bench``
+    v2, namespace ``elsewhere`` under policy ``other`` v7.
+
     :param source_id: Registration id of the single filesystem source.
     :returns: The parsed configuration (``root`` never needs to exist).
     """
     data = {
+        "approval_policies": [
+            {
+                "id": "other",
+                "version": 7,
+                "reviewers": {"roles": ["other-reviewer"]},
+            },
+            {
+                "id": "bench",
+                "version": 2,
+                "required": True,
+                "reviewers": {"roles": ["adr-reviewer"]},
+            },
+        ],
+        "namespaces": [
+            {
+                "id": "elsewhere",
+                "title": "Elsewhere",
+                "approval_policy": "other",
+            },
+            {"id": "test", "title": "Test", "approval_policy": "bench"},
+        ],
         "sources": [
             {
                 "id": source_id,
+                "namespace": "test",
                 "type": "filesystem",
                 "root": "./does-not-exist",
                 "path": "doc/decisions",
                 "published_ref": "bench",
             }
         ],
-        "approval_policy": {
-            "id": "bench",
-            "version": 1,
-            "required": True,
-            "reviewers": {"roles": ["adr-reviewer"]},
-        },
     }
     return parse_catalog_config(
         data,
@@ -91,10 +134,7 @@ def test_generate_published_different_seed_differs() -> None:
 def test_generated_documents_are_mostly_valid() -> None:
     """Ensure most generated documents parse without validation errors."""
     docs = generate_published(records=200, projects=10, seed=3, today=_TODAY)
-    parsed = [
-        parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1])
-        for doc in docs
-    ]
+    parsed = [_parse(doc) for doc in docs]
     error_count = sum(
         1
         for record in parsed
@@ -117,9 +157,7 @@ def test_generated_errata_parse_with_content_and_no_format_issues() -> None:
     errata = [
         record
         for doc in docs
-        for record in (
-            parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1]),
-        )
+        for record in (_parse(doc),)
         if record.erratum is not None
     ]
     assert errata, "the seed must generate at least one erratum"
@@ -139,11 +177,12 @@ def test_link_targets_exist_among_earlier_records() -> None:
     docs = generate_published(records=300, projects=15, seed=11, today=_TODAY)
     seen: set = set()
     for doc in docs:
-        record = parse_record(doc.content, filename=doc.path.rsplit("/", 1)[-1])
+        record = _parse(doc)
         for target in record.links.updates + record.links.obsoletes:
-            assert target in seen, "link target must be an earlier record"
+            assert target.uuid in seen, "link target must be an earlier record"
+            assert target.namespace == _NAMESPACE
         if record.links.corrects is not None:
-            assert record.links.corrects in seen
+            assert record.links.corrects.uuid in seen
         if doc.adr_uuid is not None:
             seen.add(doc.adr_uuid)
 
@@ -207,18 +246,28 @@ def test_seed_catalog_ingests_through_the_shared_path(
 
     with provider.unit_of_work() as store:
         published_rows = store.search(
-            None,
-            SearchFilters(source_id="central", kind=RecordState.PUBLISHED),
-            1,
-            50,
-            policy=config.policy.policy,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(
+                    source_id="central", kind=RecordState.PUBLISHED
+                ),
+                page=1,
+                page_size=50,
+            ),
+            policies=config.policies(),
+            visibility=EVERYTHING,
         ).items
         candidate_rows = store.search(
-            None,
-            SearchFilters(source_id="central", kind=RecordState.CANDIDATE),
-            1,
-            50,
-            policy=config.policy.policy,
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(
+                    source_id="central", kind=RecordState.CANDIDATE
+                ),
+                page=1,
+                page_size=50,
+            ),
+            policies=config.policies(),
+            visibility=EVERYTHING,
         ).items
     assert len(published_rows) == 12
     assert len(candidate_rows) == summary.candidates
@@ -228,6 +277,42 @@ def test_seed_catalog_ingests_through_the_shared_path(
     summary_again = seed_catalog(provider, config, seed_config)
     assert summary_again.published == 12
     assert summary_again.decisions == 0  # already recorded
+
+
+def test_seeded_decisions_record_the_policy_of_the_namespace(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure decisions carry the source namespace's policy id/version."""
+    config = _catalog("central")
+    seed_config = SeedConfig(
+        records=6,
+        projects=2,
+        source_id="central",
+        seed=3,
+        candidates_ratio=0.0,
+        decisions_ratio=1.0,
+    )
+
+    seed_catalog(provider, config, seed_config)
+
+    with provider.unit_of_work() as store:
+        rows = store.search(
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(source_id="central"),
+                page=1,
+                page_size=50,
+            ),
+            policies={},
+            visibility=EVERYTHING,
+        ).items
+        events = store.list_decisions_for(
+            {row.id for row in rows}, visibility=EVERYTHING
+        )
+    assert events
+    assert {(e.namespace, e.policy_id, e.policy_version) for e in events} == {
+        ("test", "bench", 2)
+    }
 
 
 def test_cli_seeds_through_the_test_database(
@@ -257,7 +342,14 @@ def test_cli_seeds_through_the_test_database(
     assert "seeded 5 published" in out.getvalue()
     with provider.unit_of_work() as store:
         page = store.search(
-            None, SearchFilters(source_id="central"), 1, 50, policy=None
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(source_id="central"),
+                page=1,
+                page_size=50,
+            ),
+            policies={},
+            visibility=EVERYTHING,
         )
     assert page.total >= 5
 

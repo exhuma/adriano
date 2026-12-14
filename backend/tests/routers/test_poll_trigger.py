@@ -12,25 +12,31 @@ import pytest
 from fastapi.testclient import TestClient
 
 CATALOG = """
+approval_policies:
+  - id: global
+    version: 1
+    reviewers:
+      roles: [adr-reviewer]
+
+namespaces:
+  - id: test
+    title: Test
+    approval_policy: global
+
 sources:
   - id: central
+    namespace: test
     type: filesystem
     root: ./root
     published_ref: local
   - id: pushonly
+    namespace: test
     type: filesystem
     root: ./root
     published_ref: local
     intake: [push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_PUSHONLY]
-approval_policy:
-  id: global
-  version: 1
-  reviewers:
-    roles: [adr-reviewer]
-rbac:
-  roles:
-    admin: [read, operate]
+access: {read: [admin], operate: [admin]}
 """
 
 ADR = b"""---

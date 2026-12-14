@@ -317,6 +317,10 @@ tasks:
                 "ADRIANO_PUSH_TOKEN_CENTRAL="
                 f"{secrets.token_urlsafe(32)}\n"
             )
+            fh.write(
+                "ADRIANO_PUSH_TOKEN_PAYMENTS="
+                f"{secrets.token_urlsafe(32)}\n"
+            )
         PY
         echo "Generated .env.demo."
 
@@ -380,13 +384,23 @@ tasks:
           "with dev login, proxying to this same demo container)."
         echo
         echo "Push a candidate (CI push demo; see samples/push-" \
-          "candidate.sh and docs/operator/ci-push.rst):"
+          "candidate.sh and docs/operator/ci-push.rst). A push token" \
+          "belongs to one registration, so the candidate lands in its" \
+          "namespace."
+        echo "Into the platform namespace (registration central):"
         echo "  export ADRIANO_PUSH_TOKEN_CENTRAL=\$(grep" \
           "ADRIANO_PUSH_TOKEN_CENTRAL .env.demo | cut -d= -f2)"
         echo "  ADRIANO_API_BASE_URL=http://localhost:${port} \\"
         echo "    samples/push-candidate.sh \\"
         echo "    samples/candidates/2026-01-05-use-redis-for-caching.md \\"
         echo "    platform feature/redis-cache"
+        echo "Into the payments namespace (registration payments):"
+        echo "  export ADRIANO_PUSH_TOKEN_PAYMENTS=\$(grep" \
+          "ADRIANO_PUSH_TOKEN_PAYMENTS .env.demo | cut -d= -f2)"
+        echo "  ADRIANO_API_BASE_URL=http://localhost:${port} \\"
+        echo "    samples/push-candidate.sh \\"
+        echo "    samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \\"
+        echo "    payments feature/erratum-ledger-snapshot-cadence payments"
         echo
         echo "Stop and discard the demo stack: task demo:down"
 

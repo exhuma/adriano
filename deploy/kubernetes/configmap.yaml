@@ -52,10 +52,30 @@ metadata:
     app.kubernetes.io/part-of: adriano
 data:
   catalog.yaml: |
-    # Minimal example: one source (a GitLab group), a review policy
-    # and two roles. See docs/operator/catalog-file.rst for the reference.
+    # Minimal example: one namespace with its review policy and the
+    # roles that may read it, an admin role for every namespace, and
+    # one source (a GitLab group). See docs/operator/catalog-file.rst
+    # for the reference.
+    approval_policies:
+      - id: architecture-board
+        version: 1
+        required: true
+        reviewers:
+          users: []
+          roles: [adr-reviewer]
+        allow_self_approval: false
+    access:
+      read: [admin]
+      operate: [admin]
+    namespaces:
+      - id: default
+        title: Default
+        approval_policy: architecture-board
+        access:
+          read: [adr-reader, adr-reviewer]
     sources:
       - id: gitlab-platform
+        namespace: default
         type: gitlab
         base_url: https://gitlab.example.com
         token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
@@ -69,6 +89,7 @@ data:
       # needed; add a volume mount for it to the Deployment and the
       # CronJob, and the push token to the Secret):
       # - id: central
+      #   namespace: default
       #   type: filesystem
       #   root: /srv/adr-root
       #   scope:
@@ -77,15 +98,3 @@ data:
       #   published_ref: local
       #   intake: [poll, push]
       #   push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
-    approval_policy:
-      id: global
-      version: 1
-      required: true
-      reviewers:
-        users: []
-        roles: [adr-reviewer]
-      allow_self_approval: false
-    rbac:
-      roles:
-        admin: [read, operate]
-        adr-reader: [read]

@@ -48,6 +48,7 @@ function baseProps(): SidebarProps {
   return {
     recordKind: "decision",
     kind: "published",
+    namespace: "platform",
     adrUuid: "22222222-2222-2222-2222-222222222222",
     candidateRef: null,
     recordTitle: "Adopt gRPC for internal APIs",
@@ -73,6 +74,8 @@ function baseProps(): SidebarProps {
     inboundLinks: [
       {
         link_type: "updated_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "ddd",
         source_title: "Use PostgreSQL v2",
         draft: false,
@@ -80,6 +83,7 @@ function baseProps(): SidebarProps {
     ],
     siblings: [
       {
+        namespace: "platform",
         adr_uuid: "eee",
         kind: "candidate",
         source_id: "central",

@@ -6,17 +6,30 @@ and returns the normalised value together with any issues. Validators
 never raise for bad content. They are used by
 :func:`app.domain.records.parse_record`.
 
+Link targets (``updates``, ``obsoletes`` and their legacy alias
+``deprecates``, and ``erratum-for``) are written as a bare UUID, which
+names an ADR of the linking record's own namespace, or as
+``<namespace>:<uuid>``. The own namespace written out is the same as
+the bare UUID. :func:`parse_link_target` resolves both forms into an
+:class:`~app.domain.identity.AdrId`; a malformed namespace or UUID is a
+``bad_uuid`` issue and the value is dropped. Whether the namespace is
+configured is only known at read time
+(:mod:`app.domain.relationships`).
+
 Public API: :data:`ISO_DATE_RE`, :data:`UUID_RE`, :func:`parse_uuid`,
-:func:`parse_uuid_list`, :func:`parse_iso_date`, :func:`parse_date`,
-:func:`parse_text`, :func:`parse_erratum_type`, :func:`parse_text_list`,
-:func:`parse_flag`.
+:func:`parse_link_target`, :func:`parse_link_list`,
+:func:`parse_iso_date`, :func:`parse_date`, :func:`parse_text`,
+:func:`parse_erratum_type`, :func:`parse_text_list`, :func:`parse_flag`,
+:func:`parse_single`, :func:`parse_link_list_field`.
 """
 
 import datetime
 import re
 import uuid
+from collections.abc import Callable, Mapping
 
 from app.domain.errata import ErratumType
+from app.domain.identity import AdrId, is_namespace_id
 from app.domain.issues import Issue, IssueCode, error
 
 #: Accepted spelling of dates: ``YYYY-MM-DD``.
@@ -78,27 +91,61 @@ def parse_uuid(
     )
 
 
-def parse_uuid_list(
-    value: object, field: str
-) -> tuple[tuple[uuid.UUID, ...], list[Issue]]:
+def parse_link_target(
+    value: object, field: str, namespace: str
+) -> tuple[AdrId | None, Issue | None]:
     """
-    Validate a list of UUIDs (a single UUID string is also accepted).
+    Validate one link target: ``<uuid>`` or ``<namespace>:<uuid>``.
 
-    Invalid entries are dropped and reported; duplicates are removed
+    :param value: The loaded value.
+    :param field: Field name used in the message.
+    :param namespace: Namespace of the linking record; a bare UUID
+        names an ADR in it.
+    :returns: The target and ``None``, or ``None`` and a ``bad_uuid``
+        issue for a malformed namespace or UUID.
+    """
+    text = value.strip() if isinstance(value, str) else ""
+    prefix, qualified, rest = text.partition(":")
+    if qualified and not is_namespace_id(prefix):
+        return None, error(
+            IssueCode.BAD_UUID,
+            f"`{field}` names the invalid namespace {shown(prefix)}; a "
+            "namespace id has lower-case letters, digits and hyphens; "
+            f"got {shown(value)}",
+        )
+    target, _ = parse_uuid(rest if qualified else text, field)
+    if target is None:
+        return None, error(
+            IssueCode.BAD_UUID,
+            f"`{field}` must be a UUID like {_UUID_EXAMPLE}, or "
+            f"`<namespace>:<uuid>` for another namespace; got {shown(value)}",
+        )
+    return AdrId(prefix if qualified else namespace, target), None
+
+
+def parse_link_list(
+    value: object, field: str, namespace: str
+) -> tuple[tuple[AdrId, ...], list[Issue]]:
+    """
+    Validate a list of link targets (a single target is also accepted).
+
+    Invalid entries are dropped and reported; duplicates (also a bare
+    UUID and the same UUID qualified with the own namespace) are removed
     while keeping the first occurrence.
 
     :param value: The loaded value.
     :param field: Field name used in messages.
-    :returns: The valid UUIDs in order, and the issues found.
+    :param namespace: Namespace of the linking record.
+    :returns: The valid targets in order, and the issues found.
     """
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list):
         return (), [_type_issue(field, "a list of UUIDs", value)]
-    found: list[uuid.UUID] = []
+    found: list[AdrId] = []
     issues: list[Issue] = []
     for item in value:
-        parsed, issue = parse_uuid(item, field)
+        parsed, issue = parse_link_target(item, field, namespace)
         if parsed is None:
             if issue is not None:
                 issues.append(issue)
@@ -228,3 +275,48 @@ def parse_flag(value: object, field: str) -> tuple[bool | None, Issue | None]:
     if isinstance(value, bool):
         return value, None
     return None, _type_issue(field, "true or false", value)
+
+
+def parse_single[T](
+    data: Mapping[str, object],
+    name: str,
+    parse: Callable[[object, str], tuple[T | None, Issue | None]],
+    issues: list[Issue],
+) -> T | None:
+    """
+    Validate one optional single-valued field.
+
+    :param data: Frontmatter fields.
+    :param name: Field name.
+    :param parse: Validator from this module.
+    :param issues: Issue list to append to.
+    :returns: The validated value, or ``None`` if absent or invalid.
+    """
+    if data.get(name) is None:
+        return None
+    value, issue = parse(data[name], name)
+    if issue is not None:
+        issues.append(issue)
+    return value
+
+
+def parse_link_list_field(
+    data: Mapping[str, object],
+    name: str,
+    namespace: str,
+    issues: list[Issue],
+) -> tuple[AdrId, ...]:
+    """
+    Validate one optional link-list field.
+
+    :param data: Frontmatter fields.
+    :param name: Field name.
+    :param namespace: Namespace of the linking record.
+    :param issues: Issue list to append to.
+    :returns: Valid targets, empty if absent.
+    """
+    if data.get(name) is None:
+        return ()
+    values, found = parse_link_list(data[name], name, namespace)
+    issues.extend(found)
+    return values
