@@ -186,8 +186,11 @@ before anything else:
 
 - the Sources page and its poll triggers;
 - the Not indexed list and its entries;
-- recording a decision;
-- comparing two revisions of a record.
+- recording a decision.
+
+Comparing two revisions of a record needs ``read`` on its namespace:
+an anonymous caller gets 401 and a signed-in user without ``read``
+gets 403, so a public namespace shows no diff to its visitors.
 
 Push intake needs neither: it takes only a push token (see
 :doc:`ci-push`).
@@ -201,6 +204,10 @@ A record in a namespace the caller cannot see answers the same 404
 as a record that does not exist; for a signed-out visitor the answer
 carries the hint "sign in to see more", whichever the case.
 Neither answer tells a visitor whether a hidden namespace exists.
+
+Without a configured sign-in method (no
+:envvar:`ADRIANO_OIDC_AUTHORITY`), every API route answers 503,
+signed-out reads included.
 
 Signed-out visitors can learn the id and title of each public
 namespace, and, through :doc:`health-and-logging`, how many
