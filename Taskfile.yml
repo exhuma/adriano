@@ -20,6 +20,9 @@ vars:
   # spliced into commands, so the shell expands it and
   # `COMPOSE="podman compose" task demo` works.
   DEMO_COMPOSE: '${COMPOSE:-docker compose} -p adriano-demo'
+  # The image tag the demo builds (demo:build) and runs (demo:up, for
+  # the web and every runner). A local tag keeps `up` from pulling.
+  DEMO_IMAGE_TAG: demo
 
 tasks:
   frontend:install:
@@ -343,6 +346,8 @@ tasks:
 
   demo:build:
     internal: true
+    env:
+      ADRIANO_IMAGE_TAG: "{{.DEMO_IMAGE_TAG}}"
     cmds:
       - "{{.DEMO_COMPOSE}} build"
 
@@ -353,7 +358,7 @@ tasks:
       # The backend's env_file (catalog-referenced secrets such as
       # ADRIANO_PUSH_TOKEN_CENTRAL); see docker-compose.yml.
       ADRIANO_BACKEND_ENV_FILE: .env.demo
-      ADRIANO_IMAGE_TAG: demo
+      ADRIANO_IMAGE_TAG: "{{.DEMO_IMAGE_TAG}}"
     cmds:
       - "{{.DEMO_COMPOSE}} up -d"
       - task: demo:wait-health
