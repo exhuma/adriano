@@ -230,6 +230,18 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     assert row.config_error is None
 
 
+def test_bare_command_prints_help_and_exits_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure ``adriano`` without a command prints help, runs nothing."""
+    code = main([], out=io.StringIO())
+
+    assert code == 2
+    help_text = capsys.readouterr().err
+    assert "usage: adriano" in help_text
+    assert "{check-config,poll,seed-synthetic,migrate,serve}" in help_text
+
+
 def test_poll_command_needs_a_namespace(test_settings: Settings) -> None:
     """Ensure poll without --namespace is a usage error (exit 2)."""
     settings = with_config(test_settings, EXAMPLE)

@@ -2,8 +2,10 @@ Command-line reference
 ======================
 
 The Adriano image contains the ``adriano`` command.
-Its default command is ``adriano serve``; the other commands are
+The image runs ``adriano serve``; the other commands are
 administrative tasks you run as one-off commands.
+``adriano`` without a command prints the list of commands and exits
+with code ``2``.
 
 .. code-block:: sh
 
