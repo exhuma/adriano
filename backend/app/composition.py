@@ -257,17 +257,17 @@ def build_store_provider(settings: Settings) -> CatalogStoreProvider:
 
 
 def build_polling_service(
-    provider: CatalogStoreProvider, config: CatalogConfig, namespace: str
+    provider: CatalogStoreProvider, scope: IngestScope
 ) -> PollingService:
     """
     Build the polling service of one namespace.
 
     :param provider: Storage provider.
-    :param config: The effective configuration (as synced).
-    :param namespace: The namespace to poll.
+    :param scope: The namespace's registrations as synced
+        (:func:`~app.services.registrations.sync_namespace`).
     :returns: The service.
     """
-    return PollingService(provider, IngestScope.of(config, namespace))
+    return PollingService(provider, scope)
 
 
 def log_problems(config: CatalogConfig) -> None:

@@ -271,11 +271,9 @@ class PollingService:
             await step
         except SourceError as exc:
             logger.warning("poll %s failed: %s", source_id, exc.message)
-            code = (
-                "token_env_missing"
-                if isinstance(exc, SourceSecretMissingError)
-                else "source_error"
-            )
+            code = "source_error"
+            if isinstance(exc, SourceSecretMissingError):
+                code = exc.code or code
             plan.problems.append(PollProblem(code=code, message=exc.message))
             job.status = PollStatus.FAILED
         except Exception:

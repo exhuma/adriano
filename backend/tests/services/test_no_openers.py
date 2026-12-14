@@ -6,7 +6,7 @@ from app.catalog_config import load_catalog_config
 from app.composition import load_catalog
 from app.config import Settings
 from app.services.polling import PollingService
-from app.services.registrations import IngestScope, sync_registrations
+from app.services.registrations import sync_namespace
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
@@ -66,11 +66,12 @@ async def test_collection_refuses_a_binding_without_an_opener(
     config = load_catalog_config(
         EXAMPLE, env={}, registry=default_registry(openers=False)
     )
-    sync_registrations(provider, config)
-    scope = IngestScope.of(config, "platform")
+    scope = sync_namespace(provider, config, "platform")
     polling = PollingService(provider, scope, concurrency=2)
 
-    outcome = await polling.poll_source("central")
+    # Not "central": the provider fixture stores that id in another
+    # namespace, so the synced scope rightly leaves it out.
+    outcome = await polling.poll_source("gitlab-platform")
 
     assert outcome.status is PollStatus.FAILED
     assert [p.code for p in outcome.problems] == ["source_error"]

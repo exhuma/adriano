@@ -153,13 +153,17 @@ A registration stays in its namespace
    If ``catalog.yaml`` moves one, the sync keeps the stored namespace
    and disables it with ``namespace_changed``, and polls and pushes
    act on that effective configuration.
+   An id that another namespace stores between a sync's read and its
+   upsert is disabled the same way, so the scope a namespace is polled
+   with holds exactly its stored registrations.
    Until a sync has succeeded nothing applied this rule, so polls and
    pushes are refused (see the next rule).
 
    *Tests:* ``services/test_registrations_namespace.py``
    (``test_storage_never_takes_over_a_registration_of_another_namespace``,
    ``test_moved_registration_is_disabled_with_the_stored_namespace``,
-   ``test_moved_registration_is_not_taken_over_by_the_new_namespace``),
+   ``test_moved_registration_is_not_taken_over_by_the_new_namespace``,
+   ``test_sync_freezes_an_id_another_namespace_stored_meanwhile``),
    ``test_synced_registration_keeps_its_namespace``
    (``routers/access/test_unsynced.py``).
 

@@ -101,8 +101,8 @@ async def _run_poll(
         namespace.
     """
     provider = build_store_provider(settings)
-    config = sync_namespace(provider, config, namespace) or config
-    service = build_polling_service(provider, config, namespace)
+    scope = sync_namespace(provider, config, namespace)
+    service = build_polling_service(provider, scope)
     trigger: JsonValue = {"trigger": "cli"}
     if source_id is not None:
         return [await service.poll_source(source_id, trigger=trigger)]
