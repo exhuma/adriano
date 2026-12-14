@@ -201,6 +201,16 @@ class RegistrationsNotSyncedError(AdrianoError):
     """
 
 
+class ConfigUnavailableError(AdrianoError):
+    """
+    Raised when the catalog file was not loaded (HTTP 503).
+
+    Without it no namespace or registration is known, so a request
+    that acts on them cannot be checked. The file is read at startup
+    only: fixing it needs a restart.
+    """
+
+
 class LeaseLostError(AdrianoError):
     """
     Raised when an ingest runner no longer holds its namespace's lease.
@@ -216,6 +226,7 @@ _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
     AuthenticationError: 401,
     AuthUnavailableError: 503,
     RegistrationsNotSyncedError: 503,
+    ConfigUnavailableError: 503,
     NotFoundError: 404,
     ConflictError: 409,
     ForbiddenError: 403,

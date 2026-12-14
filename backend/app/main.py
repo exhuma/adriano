@@ -59,6 +59,7 @@ from app.routers import (
     health,
     me,
     not_indexed,
+    poll_jobs,
     records,
     sources,
 )
@@ -157,6 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(me.router)
     app.include_router(records.router)
     app.include_router(sources.router)
+    app.include_router(poll_jobs.router)
     app.include_router(facets.router)
     app.include_router(not_indexed.router)
     app.include_router(decisions.router)

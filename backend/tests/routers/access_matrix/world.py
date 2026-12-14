@@ -20,6 +20,13 @@ name.
 :data:`PLACEHOLDER_KEYS_FOR` where a placeholder may still name a
 namespace the caller cannot read.
 
+Each of P, A and B also holds a finished poll job (:data:`JOBS`) and a
+live runner. The job's requester and error, and the runner's instance
+and version, carry the namespace's canary (:data:`P_REQUESTER`,
+:data:`A_REQUESTER`, :data:`B_REQUESTER`), so a job or runner of a
+namespace the caller can neither read nor operate is found by the
+scans.
+
 The callers sign in once; :meth:`World.send` sends their session
 cookie and remembers every answer, so each request of the matrix is
 sent once whatever the number of tests that check it. A poll started
@@ -28,7 +35,9 @@ read, and the matrix checks who may start one, not the poll.
 """
 
 import contextlib
+import datetime
 import enum
+import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,18 +46,21 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import Engine
+from sqlalchemy import Engine, insert
 
 from app.domain.identity import AdrId
 from app.routers import sources as sources_router
-from app.storage.port import RecordState
+from app.storage.port import RecordState, RunnerStart
+from app.storage.postgres.models import PollJobRow
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import SESSION_COOKIE, client_factory, sign_in
 from tests.conftest import build_test_settings
 from tests.routers.access.public.support import (
     B_TO_P,
+    P_HIDDEN,
     PRIVATE,
     PUBLISHED_LEVEL,
+    P,
     link_to_p,
     public_catalog,
     seed_open,
@@ -56,9 +68,11 @@ from tests.routers.access.public.support import (
 from tests.routers.access.support import (
     A_PUB,
     CANARIES,
+    CANARY,
     PLACEHOLDER_KEYS,
     PUBLISHED_PLACEHOLDER_KEYS,
     A,
+    B,
     accept_published,
     seed_access,
 )
@@ -72,6 +86,24 @@ A_REVIEWER_NAME = "ALPHA-REVIEWER-NAME"
 A_COMMENT = "ALPHA-COMMENT"
 A_CANDIDATE = "ALPHA-CANDIDATE"
 A_SECRETS = (A_REVIEWER, A_REVIEWER_NAME, A_COMMENT, A_CANDIDATE)
+
+#: Who requested the seeded poll job of each namespace. P's is hidden
+#: at the published level, A's and B's from every caller who can
+#: neither read nor operate them.
+P_REQUESTER = f"{P_HIDDEN}-REQUESTER"
+A_REQUESTER = "ALPHA-REQUESTER"
+B_REQUESTER = f"{CANARY}-REQUESTER"
+#: The seeded poll jobs of P, A and B, and an id that no job has.
+P_JOB = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000f1")
+A_JOB = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000f1")
+B_JOB = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000f1")
+UNKNOWN_JOB = uuid.UUID("c0c0c0c0-0000-4000-8000-0000000000f1")
+#: Namespace, registration, job and requester of each seeded job.
+JOBS = (
+    (P, "opensrc", P_JOB, P_REQUESTER),
+    (A, "central", A_JOB, A_REQUESTER),
+    (B, "remote", B_JOB, B_REQUESTER),
+)
 
 
 class Caller(enum.StrEnum):
@@ -102,8 +134,8 @@ IDENTITIES: Mapping[Caller, tuple[str, tuple[str, ...]]] = {
 #: sees A fully and P at the published level (the mixed case); the
 #: admin sees everything.
 CANARIES_FOR: Mapping[Caller, tuple[str, ...]] = {
-    Caller.ANONYMOUS: (*PRIVATE, *A_SECRETS),
-    Caller.NOBODY: (*PRIVATE, *A_SECRETS),
+    Caller.ANONYMOUS: (*PRIVATE, *A_SECRETS, A_REQUESTER),
+    Caller.NOBODY: (*PRIVATE, *A_SECRETS, A_REQUESTER),
     Caller.READER_A: (*CANARIES, *PUBLISHED_LEVEL, str(B_TO_P)),
     Caller.ADMIN: (),
 }
@@ -249,6 +281,46 @@ def _seed_a(provider: PostgresStoreProvider) -> None:
         )
 
 
+def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
+    """
+    Store a failed poll job and a live runner in P, A and B.
+
+    :param engine: Engine of the test database.
+    :param provider: Store provider.
+    """
+    now = datetime.datetime.now(datetime.UTC)
+    rows = [
+        {
+            "id": job_id,
+            "namespace": namespace,
+            "source_id": source_id,
+            "trigger": "api",
+            "requested_by": {"display": requester},
+            "state": "failed",
+            "started_at": now,
+            "finished_at": now,
+            "runner_id": f"{requester}-runner",
+            "outcome": [
+                {"source_id": source_id, "status": "failed", "run_id": None}
+            ],
+            "error": {"code": "internal_error", "message": requester},
+        }
+        for namespace, source_id, job_id, requester in JOBS
+    ]
+    with engine.begin() as connection:
+        connection.execute(insert(PollJobRow), rows)
+    with provider.unit_of_work() as store:
+        for namespace, _, _, requester in JOBS:
+            store.upsert_runner(
+                RunnerStart(
+                    namespace=namespace,
+                    instance_id=f"{requester}-instance",
+                    version=f"{requester}-version",
+                    poll_interval_minutes=15,
+                )
+            )
+
+
 def _skip_poll(*args: object) -> None:
     """
     Stand in for the background poll of a poll request.
@@ -288,6 +360,7 @@ def open_world(engine: Engine, directory: Path) -> Iterator[World]:
         seed_open(provider)
         _seed_a(provider)
         link_to_p(provider)
+        _seed_ingest(engine, provider)
         cookies = {
             caller: _sign_in(clients[Catalog.PUBLIC], caller)
             for caller in IDENTITIES

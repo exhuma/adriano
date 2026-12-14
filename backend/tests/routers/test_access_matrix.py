@@ -16,7 +16,8 @@ answers under ``/api/`` and ``/auth/`` (``/healthz`` and the schema keep
 their own, :mod:`app.http_headers`), and that no body or header holds a
 canary the caller may not see; a canary the request's own URL names may
 come back in its 404. Hidden records answer byte for byte like unknown
-ones, and only anonymous callers get the hint to sign in. With P
+ones, the job routes of a hidden namespace like those of an unknown
+one, and only anonymous callers get the hint to sign in. With P
 private, anonymous callers and callers without a grant see nothing:
 the anonymous read routes refuse them, 401 and 403, while ``/me`` has
 no guard and answers 200. Sign-in routes are exempt from the session
@@ -61,6 +62,9 @@ from tests.routers.access_matrix.routes import (
     CASES,
     DEV_ROLES,
     DIFF,
+    JOB,
+    JOBS,
+    NOWHERE_INDEX,
     RECORD,
     RECORDS,
     ROUTES,
@@ -69,8 +73,11 @@ from tests.routers.access_matrix.routes import (
     RouteClass,
 )
 from tests.routers.access_matrix.world import (
+    A_REQUESTER,
     A_SECRETS,
+    B_REQUESTER,
     CANARIES_FOR,
+    P_REQUESTER,
     PLACEHOLDER_KEYS_FOR,
     Caller,
     Catalog,
@@ -315,6 +322,22 @@ def test_hidden_404_is_an_unknown_404(world: World, case: Case) -> None:
     assert _send(world, case).text == expected
 
 
+@pytest.mark.parametrize(
+    "case",
+    [c for c in NOT_FOUND if c.route.template in (JOBS, JOB)],
+    ids=str,
+)
+def test_hidden_namespace_404_is_an_unknown_404(
+    world: World, case: Case
+) -> None:
+    """Ensure jobs of a hidden namespace answer like an unknown one's."""
+    route = case.route
+    unknown = Request(route.method, route.urls[NOWHERE_INDEX], route.body)
+
+    expected = world.send(case.caller, unknown).text
+    assert _send(world, case).text == expected
+
+
 def _blind_status(case: Case) -> int:
     """
     Read the status of a caller who sees no namespace.
@@ -386,6 +409,7 @@ def test_bare_requests_need_a_session(
 #: find them.
 CONTROLS = (
     ("/api/v1/sources", (P_HIDDEN, CANARY)),
+    ("/api/v1/sources/runners", (P_REQUESTER, A_REQUESTER, B_REQUESTER)),
     ("/api/v1/not-indexed?source_id=opensrc", (P_HIDDEN,)),
     (entry_path(P_ENTRY), (P_HIDDEN,)),
     (

@@ -19,8 +19,8 @@ process claiming the namespace's jobs.
 
 Public API: :data:`SOURCE_NOT_FOUND`, :data:`NOT_POLLABLE`,
 :data:`INTERNAL_ERROR`, :class:`JobContext`, :class:`JobResult`,
-:func:`request_problem`, :func:`claim_next`, :func:`run_job`,
-:func:`poll_once`.
+:func:`request_problem`, :func:`request_error`, :func:`claim_next`,
+:func:`run_job`, :func:`poll_once`.
 """
 
 import asyncio
@@ -28,7 +28,11 @@ import logging
 from dataclasses import dataclass
 
 from app.domain.frontmatter import JsonValue
-from app.errors import ConflictError, NotFoundError
+from app.errors import (
+    ConflictError,
+    NotFoundError,
+    UnknownOrHiddenError,
+)
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import IngestScope
 from app.storage.port import (
@@ -108,6 +112,20 @@ def request_problem(
     return None
 
 
+def request_error(problem: JobError) -> NotFoundError | ConflictError:
+    """
+    Build the error that refuses a poll request.
+
+    :param problem: What :func:`request_problem` found.
+    :returns: A 404 :class:`~app.errors.UnknownOrHiddenError` for
+        ``source_not_found`` (also for a registration of another
+        namespace), else a 409 :class:`~app.errors.ConflictError`.
+    """
+    if problem.code == SOURCE_NOT_FOUND:
+        return UnknownOrHiddenError(problem.message, code=problem.code)
+    return ConflictError(problem.message, code=problem.code)
+
+
 def claim_next(context: JobContext) -> PollJob | None:
     """
     Claim the oldest pending job of the namespace.
@@ -180,10 +198,7 @@ def poll_once(context: JobContext, source_id: str | None) -> JobResult:
     """
     problem = request_problem(context.scope, source_id)
     if problem is not None:
-        error_type = (
-            NotFoundError if problem.code == SOURCE_NOT_FOUND else ConflictError
-        )
-        raise error_type(problem.message, code=problem.code)
+        raise request_error(problem)
     request = PollJobRequest(
         namespace=context.scope.namespace,
         source_id=source_id,

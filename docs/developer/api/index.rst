@@ -118,6 +118,7 @@ to services.
    app.routers.health
    app.routers.me
    app.routers.not_indexed
+   app.routers.poll_jobs
    app.routers.records
    app.routers.request_params
    app.routers.sources
@@ -134,6 +135,7 @@ Pydantic request and response models of the HTTP API.
    app.schemas.approval
    app.schemas.auth
    app.schemas.not_indexed
+   app.schemas.poll_jobs
    app.schemas.records
    app.schemas.sources
 
@@ -164,6 +166,7 @@ storage port.
    app.services.oidc_login
    app.services.poll_apply
    app.services.poll_collect
+   app.services.poll_jobs
    app.services.poll_plan
    app.services.poll_trigger
    app.services.polling
