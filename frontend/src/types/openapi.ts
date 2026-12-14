@@ -1440,6 +1440,10 @@ export interface components {
         /**
          * ProvenanceOut
          * @description Where a record's content came from.
+         *
+         *     ``source_url`` is ``null`` at the published level: it can name a
+         *     server path or an internal host, and source configuration is
+         *     internal (ADR 0028).
          */
         ProvenanceOut: {
             /** Source Id */
@@ -1463,8 +1467,9 @@ export interface components {
          * @description Everything the record detail page shows.
          *
          *     At the published level (the caller sees the namespace only there)
-         *     ``freshness`` is ``null``, since source state is internal, and
-         *     ``diff_available`` is false, since the diff route refuses them.
+         *     ``freshness`` and ``provenance.source_url`` are ``null``, since
+         *     source state and location are internal, and ``diff_available`` is
+         *     false, since the diff route refuses them.
          */
         RecordDetailOut: {
             metadata: components["schemas"]["MetadataOut"];
