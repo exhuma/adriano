@@ -195,9 +195,16 @@ check_endpoints() {
     *) fail "SPA fallback content-type is '$(header content-type)'" ;;
   esac
 
+  # A caller without a session is anonymous: /me says so, and a
+  # session-only route refuses it.
   http_get /api/v1/me
+  [ "$status" = 200 ] ||
+    fail "/api/v1/me without a session returned $status, want 200"
+  [ "$(json_field signed_in)" = False ] ||
+    fail "/api/v1/me without a session reports a signed-in caller"
+  http_get /api/v1/sources
   [ "$status" = 401 ] ||
-    fail "/api/v1/me without a session returned $status, want 401"
+    fail "/api/v1/sources without a session returned $status, want 401"
 
   http_get /api/nope
   [ "$status" = 404 ] || fail "/api/nope returned $status, want 404"
