@@ -53,7 +53,9 @@ wait_until() {
 
 # healthz_runners -> the `runners` value of $base_url/healthz.
 healthz_runners() {
-  curl -fsS "$base_url/healthz" | json_get /dev/stdin runners
+  local body
+  body="$(curl -fsS "$base_url/healthz" 2>/dev/null)" || return 1
+  json_get /dev/stdin runners <<<"$body"
 }
 
 # runners_ok -> succeeds while /healthz reports every runner live.
