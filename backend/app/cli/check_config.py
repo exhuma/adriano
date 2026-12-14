@@ -22,7 +22,6 @@ Public API: :func:`add_parser`, :func:`check_config`.
 
 import argparse
 import os
-import re
 import sys
 from collections.abc import Mapping
 from typing import TextIO
@@ -30,7 +29,6 @@ from typing import TextIO
 from app.auth.status import auth_status
 from app.catalog_config import (
     CatalogConfig,
-    ConfigProblem,
     Grants,
     NamespaceConfig,
     PolicyConfig,
@@ -214,52 +212,6 @@ def _describe_secrets(
     )
 
 
-def _problem_namespace(
-    problem: ConfigProblem, config: CatalogConfig
-) -> str | None:
-    """
-    Find the namespace a problem is about.
-
-    :param problem: The finding.
-    :param config: Loaded configuration.
-    :returns: The namespace id, or ``None`` when it concerns the file
-        as a whole or cannot be attributed.
-    """
-    found = re.match(r"sources\[(\d+)\]", problem.location)
-    if found:
-        position = int(found.group(1))
-        return next(
-            (s.namespace for s in config.sources if s.position == position),
-            None,
-        )
-    found = re.match(r"namespaces\[\d+\] \(([^)]+)\)", problem.location)
-    return found.group(1) if found else None
-
-
-def _runner_problems(
-    config: CatalogConfig, namespace: str
-) -> list[ConfigProblem]:
-    """
-    Select the findings that matter to a runner of one namespace.
-
-    :param config: Loaded configuration.
-    :param namespace: The runner's namespace.
-    :returns: Findings of the file and of this namespace, without
-        push-token warnings (a runner holds no push tokens).
-    """
-    push_warnings = {
-        (f"sources[{s.position}] ({s.id})", message)
-        for s in config.sources
-        for message in s.warnings
-    }
-    return [
-        p
-        for p in config.problems
-        if (p.location, p.message) not in push_warnings
-        and _problem_namespace(p, config) in (None, namespace)
-    ]
-
-
 def _check_namespace(
     settings: Settings, namespace: str, out: TextIO, env: Mapping[str, str]
 ) -> int:
@@ -289,7 +241,7 @@ def _check_namespace(
     for source in sources:
         print(_describe_source(source), file=out)
         print(_describe_secrets(source, env), file=out)
-    problems = _runner_problems(config, namespace)
+    problems = config.ingest_problems(namespace)
     print(f"Problems ({len(problems)}):", file=out)
     for problem in problems:
         print(

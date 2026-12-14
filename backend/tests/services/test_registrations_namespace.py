@@ -132,8 +132,10 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
         "to move it"
     )
     assert source.config_error == message
-    assert effective.problems[-1].severity is Severity.ERROR
-    assert message in effective.problems[-1].message
+    problem = effective.problems[-1]
+    assert problem.severity is Severity.ERROR
+    assert message in problem.message
+    assert (problem.namespace, problem.source_id) == ("a", "s1")
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None

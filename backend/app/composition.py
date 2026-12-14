@@ -270,13 +270,21 @@ def build_polling_service(
     return PollingService(provider, scope)
 
 
-def log_problems(config: CatalogConfig) -> None:
+def log_problems(config: CatalogConfig, namespace: str | None = None) -> None:
     """
-    Log every configuration problem (messages are secret-free).
+    Log the configuration problems (messages are secret-free).
 
     :param config: Loaded configuration.
+    :param namespace: Log only the findings of this namespace's ingest
+        (:meth:`~app.catalog_config.CatalogConfig.ingest_problems`)
+        instead of every finding.
     """
-    for problem in config.problems:
+    problems = (
+        config.problems
+        if namespace is None
+        else config.ingest_problems(namespace)
+    )
+    for problem in problems:
         level = (
             logging.ERROR
             if problem.severity is Severity.ERROR

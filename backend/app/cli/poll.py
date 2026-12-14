@@ -122,7 +122,7 @@ def poll(
     :returns: Exit code.
     """
     config = load_catalog(settings)
-    log_problems(config)
+    log_problems(config, namespace)
     if config.get_namespace(namespace) is None:
         print(
             f"error: namespace {namespace!r} is not configured; "

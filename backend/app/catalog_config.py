@@ -35,7 +35,9 @@ a restart. Validation never aborts the whole load:
   :attr:`ConfigFileStatus.MISSING` / :attr:`ConfigFileStatus.INVALID`.
 
 Every finding is a :class:`ConfigProblem` (``check-config`` exits
-non-zero when one has error severity).
+non-zero when one has error severity). It names the namespace and the
+registration it concerns, if any, so the findings of one namespace's
+ingest can be selected (:meth:`CatalogConfig.ingest_problems`).
 
 Secrets are referenced by environment variable **name** (for example
 ``push_tokens_env``, GitLab ``token_env``). Values are resolved from the
@@ -72,6 +74,7 @@ from app.source_config import (
     ConfigContext,
     ConfigProblem,
     SourceRegistration,
+    entry_location,
     parse_sources,
 )
 from app.sources.registry import SourceTypeRegistry
@@ -141,6 +144,29 @@ class CatalogConfig:
         :returns: ``True`` if at least one error was found.
         """
         return any(p.severity is Severity.ERROR for p in self.problems)
+
+    def ingest_problems(self, namespace_id: str) -> tuple[ConfigProblem, ...]:
+        """
+        Select the findings that concern the ingest of one namespace.
+
+        Push-token warnings are left out: an ingest runner holds no push
+        tokens.
+
+        :param namespace_id: Namespace id.
+        :returns: The findings of the file as a whole and of the
+            namespace, in the order they were found.
+        """
+        push_warnings = {
+            (source.id, message)
+            for source in self.sources
+            for message in source.warnings
+        }
+        return tuple(
+            p
+            for p in self.problems
+            if p.namespace in (None, namespace_id)
+            and (p.source_id, p.message) not in push_warnings
+        )
 
     def get_namespace(self, namespace_id: str) -> NamespaceConfig | None:
         """
@@ -232,8 +258,9 @@ def _warn_empty_namespaces(
     for position, namespace in enumerate(namespaces):
         if namespace.id not in used:
             ctx.warning(
-                f"namespaces[{position}] ({namespace.id})",
+                entry_location("namespaces", position, namespace.id),
                 "no source registration uses this namespace",
+                namespace=namespace.id,
             )
 
 
@@ -273,7 +300,7 @@ def parse_catalog_config(
     ctx = ConfigContext(env=env, registry=registry, base_dir=base_dir)
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
-    access = parse_grants(data.get("access"), "access", ctx, top_level=True)
+    access = parse_grants(data.get("access"), "access", ctx, namespace=None)
     namespaces = parse_namespaces(data.get("namespaces"), ctx, policies, access)
     sources = parse_sources(
         data.get("sources"), ctx, [ns.id for ns in namespaces]

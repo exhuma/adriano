@@ -40,7 +40,7 @@ from dataclasses import dataclass, replace
 
 from app.catalog_config import CatalogConfig, ConfigFileStatus, ConfigProblem
 from app.domain.issues import Severity
-from app.source_config import SourceRegistration
+from app.source_config import SourceRegistration, entry_location
 from app.sources.port import ConfigErrorCode
 from app.storage.port import CatalogStoreProvider
 
@@ -157,8 +157,10 @@ def effective_config(
         problems.append(
             ConfigProblem(
                 Severity.ERROR,
-                f"sources[{source.position}] ({source.id})",
+                entry_location("sources", source.position, source.id),
                 f"disabled: {frozen.config_error}",
+                frozen.namespace,
+                source.id,
             )
         )
     if len(problems) == len(config.problems):
