@@ -3,6 +3,7 @@
 import io
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
@@ -14,6 +15,8 @@ from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
+#: Sees the namespaces of :data:`EXAMPLE`.
+EXAMPLE_NAMESPACES = Visibility.internal(["platform", "payments"])
 POLICY_ONLY = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
 namespaces: [{id: ns, title: Namespace, approval_policy: global}]
@@ -64,8 +67,8 @@ def test_startup_syncs_registrations_and_reports_health(
     assert (body["namespaces"], body["policies"]) == (2, "ok")
     assert body["registrations"] == "synced"
     with provider.unit_of_work() as store:
-        stored = Visibility.internal(store.stored_namespaces())
-        rows = {r.id: r for r in store.list_registrations(visibility=stored)}
+        listed = store.list_registrations(visibility=EXAMPLE_NAMESPACES)
+        rows = {row.id: row for row in listed}
     assert rows["central"].enabled is True
     assert rows["central"].config_error is None
     assert rows["central"].last_status is PollStatus.NEVER
@@ -196,14 +199,19 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     out = io.StringIO()
 
     nothing = main(
-        ["poll"], settings=with_config(test_settings, empty), out=out
+        ["poll", "--namespace", "ns"],
+        settings=with_config(test_settings, empty),
+        out=out,
     )
-    unknown = main(["poll", "--source", "nope"], settings=settings)
+    unknown = main(
+        ["poll", "--namespace", "platform", "--source", "nope"],
+        settings=settings,
+    )
     # gitlab-platform is enabled, but its token env var is unset, so
     # opening the adapter fails and the poll ends "failed".
     failed_out = io.StringIO()
     disabled = main(
-        ["poll", "--source", "gitlab-platform"],
+        ["poll", "--namespace", "platform", "--source", "gitlab-platform"],
         settings=settings,
         out=failed_out,
     )
@@ -214,6 +222,50 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     assert disabled == 1
     assert "token_env_missing" in failed_out.getvalue()
     with provider.unit_of_work() as store:
-        stored = Visibility.internal(store.stored_namespaces())
-        row = store.get_registration("gitlab-platform", visibility=stored)
+        row = store.get_registration(
+            "gitlab-platform", visibility=EXAMPLE_NAMESPACES
+        )
     assert row is not None
+    assert row.enabled is True
+    assert row.config_error is None
+
+
+def test_poll_command_needs_a_namespace(test_settings: Settings) -> None:
+    """Ensure poll without --namespace is a usage error (exit 2)."""
+    settings = with_config(test_settings, EXAMPLE)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["poll"], settings=settings, out=io.StringIO())
+
+    assert exited.value.code == 2
+
+
+def test_poll_command_refuses_an_unknown_namespace(
+    test_settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ensure poll of a namespace that is not configured exits 2."""
+    settings = with_config(test_settings, EXAMPLE)
+
+    code = main(["poll", "--namespace", "nowhere"], settings=settings)
+
+    assert code == 2
+    assert "namespace 'nowhere' is not configured" in capsys.readouterr().err
+
+
+def test_poll_command_refuses_a_source_of_another_namespace(
+    test_settings: Settings,
+    provider: PostgresStoreProvider,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure --source must name a registration of the namespace."""
+    settings = with_config(test_settings, EXAMPLE)
+
+    code = main(
+        ["poll", "--namespace", "payments", "--source", "central"],
+        settings=settings,
+        out=io.StringIO(),
+    )
+
+    assert code == 2
+    error = capsys.readouterr().err
+    assert "no source registration 'central' in namespace 'payments'" in error

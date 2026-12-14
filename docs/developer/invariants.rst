@@ -122,7 +122,9 @@ The namespace and the authored UUID are the only identity
    for a UUID held in another registration or project of the namespace
    is refused with 409 ``duplicate_uuid``.
    The same UUID in another namespace is another ADR; no check,
-   message or status code compares UUIDs across namespaces.
+   message or status code compares UUIDs across namespaces, and a poll
+   of one namespace never releases, clears or deletes anything of
+   another.
 
    *Tests:* ``services/test_poll_identity.py``,
    ``test_renamed_project_moves_its_records``
@@ -138,7 +140,9 @@ The namespace and the authored UUID are the only identity
    ``test_same_uuid_publishes_once_per_namespace``
    (``storage/test_namespaces.py``),
    ``test_same_uuid_in_two_namespaces_is_held_twice``,
-   ``test_duplicate_is_queued_only_within_its_namespace``
+   ``test_duplicate_is_queued_only_within_its_namespace``,
+   ``test_poll_of_one_namespace_never_clears_another``,
+   ``test_poll_of_one_namespace_never_releases_another_holder``
    (``services/test_poll_namespaces.py``),
    ``test_same_uuid_and_ref_push_into_each_namespace``
    (``routers/approval/test_namespaces.py``).
@@ -172,7 +176,7 @@ No poll or push while the registrations are not synced
    A successful retry replaces the runtime as a whole, so no request
    sees a mix of the raw and the effective configuration.
    A skipped sync (the catalog file was not loaded) is never retried.
-   The scheduled ``adriano poll`` syncs before it polls.
+   The scheduled ``adriano poll`` syncs its namespace before it polls.
 
    *Tests:* ``routers/access/test_unsynced.py``
    (``test_polls_are_refused_while_not_synced``,
@@ -504,6 +508,7 @@ A removed namespace affects no reader
    Rows of a namespace that is no longer in ``catalog.yaml`` stay in
    the database but are invisible to everyone, administrators
    included.
+   No sync or poll touches them.
    Its linkers neither change a display status nor show as
    placeholders
    (:meth:`LinkScope.admits
@@ -512,7 +517,11 @@ A removed namespace affects no reader
    *Tests:* ``test_hidden_link_from_an_unconfigured_namespace_is_ignored``
    (``domain/test_relationships.py``),
    ``test_linker_in_a_removed_namespace_changes_nothing``
-   (``routers/access/test_links.py``).
+   (``routers/access/test_links.py``),
+   ``test_removed_namespace_survives_sync_and_poll``
+   (``services/test_poll_namespaces.py``),
+   ``test_removed_namespace_keeps_its_entries``
+   (``services/test_poll_not_indexed.py``).
 
 A link never reveals which namespaces exist
    A link into any namespace the reader cannot read is a placeholder,

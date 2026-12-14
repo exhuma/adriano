@@ -62,8 +62,6 @@ EXEMPT_READS: Mapping[str, str] = {
     "looks up its own earlier delivery",
     "registration_namespaces": "returns namespace ids only, for the "
     "registration ids the sync's own configuration lists",
-    "stored_namespaces": "returns namespace ids only, for system callers "
-    "that build Visibility.internal for catalog-wide maintenance",
 }
 
 

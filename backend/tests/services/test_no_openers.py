@@ -6,7 +6,7 @@ from app.catalog_config import load_catalog_config
 from app.composition import load_catalog
 from app.config import Settings
 from app.services.polling import PollingService
-from app.services.registrations import sync_registrations
+from app.services.registrations import IngestScope, sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
@@ -67,7 +67,8 @@ async def test_collection_refuses_a_binding_without_an_opener(
         EXAMPLE, env={}, registry=default_registry(openers=False)
     )
     sync_registrations(provider, config)
-    polling = PollingService(provider, config.sources, concurrency=2)
+    scope = IngestScope.of(config, "platform")
+    polling = PollingService(provider, scope, concurrency=2)
 
     outcome = await polling.poll_source("central")
 

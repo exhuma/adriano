@@ -3,11 +3,11 @@ Operator-triggered polls (``POST /api/v1/sources[/{id}]/poll``).
 
 :func:`select_poll_targets` validates the request up front (so the HTTP
 layer can answer 403/404/409 before accepting); :func:`run_polls` then runs
-:class:`~app.services.polling.PollingService` to completion. It is
-**blocking** (the polling service makes synchronous database calls) and
-is meant to run in a worker thread, e.g. as a FastAPI background task
-of a plain ``def``; it starts its own event loop with
-:func:`asyncio.run`.
+one :class:`~app.services.polling.PollingService` per namespace of the
+targets to completion. It is **blocking** (the polling service makes
+synchronous database calls) and is meant to run in a worker thread,
+e.g. as a FastAPI background task of a plain ``def``; it starts its own
+event loop with :func:`asyncio.run`.
 
 A poll of everything covers the namespaces the caller operates. A poll
 of one registration needs ``operate`` on its namespace: a caller who can
@@ -32,6 +32,8 @@ from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
 from app.errors import ConflictError, ForbiddenError, UnknownOrHiddenError
 from app.services.polling import PollingService
+from app.services.registrations import IngestScope
+from app.storage.port import CatalogStoreProvider
 
 __all__ = ["run_polls", "select_poll_targets"]
 
@@ -109,22 +111,35 @@ def select_poll_targets(
 
 
 async def _poll(
-    service: PollingService, source_ids: Sequence[str], trigger: JsonValue
+    provider: CatalogStoreProvider,
+    config: CatalogConfig,
+    source_ids: Sequence[str],
+    trigger: JsonValue,
 ) -> None:
     """
-    Poll each registration in turn, logging every outcome.
+    Poll each registration in turn, one service per namespace.
 
-    :param service: The polling service.
-    :param source_ids: Registration ids.
+    :param provider: Storage provider.
+    :param config: The effective configuration.
+    :param source_ids: Configured registration ids.
     :param trigger: Who triggered the poll (stored with the run).
     """
-    for source_id in source_ids:
-        outcome = await service.poll_source(source_id, trigger=trigger)
-        logger.info("triggered poll %s: %s", source_id, outcome.status)
+    by_namespace: dict[str, list[str]] = {}
+    for source in config.sources:
+        if source.id in source_ids:
+            by_namespace.setdefault(source.namespace, []).append(source.id)
+    for namespace, ids in by_namespace.items():
+        service = PollingService(provider, IngestScope.of(config, namespace))
+        for source_id in ids:
+            outcome = await service.poll_source(source_id, trigger=trigger)
+            logger.info("triggered poll %s: %s", source_id, outcome.status)
 
 
 def run_polls(
-    service: PollingService, source_ids: Sequence[str], trigger: JsonValue
+    provider: CatalogStoreProvider,
+    config: CatalogConfig,
+    source_ids: Sequence[str],
+    trigger: JsonValue,
 ) -> None:
     """
     Run the polls to completion (blocking; call from a worker thread).
@@ -132,11 +147,12 @@ def run_polls(
     Errors are logged, never raised: the HTTP response was already
     sent, and the outcome is recorded on the registration.
 
-    :param service: The polling service.
+    :param provider: Storage provider.
+    :param config: The effective configuration.
     :param source_ids: Registration ids from :func:`select_poll_targets`.
     :param trigger: Who triggered the poll (no secrets).
     """
     try:
-        asyncio.run(_poll(service, source_ids, trigger))
+        asyncio.run(_poll(provider, config, source_ids, trigger))
     except Exception:
         logger.exception("triggered poll of %s failed", list(source_ids))

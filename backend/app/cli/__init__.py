@@ -5,7 +5,7 @@ Commands, one module each:
 
 - ``adriano check-config [--namespace ID]`` --
   :mod:`app.cli.check_config`; needs no database.
-- ``adriano poll [--source ID]`` -- :mod:`app.cli.poll`.
+- ``adriano poll --namespace ID [--source ID]`` -- :mod:`app.cli.poll`.
 - ``adriano seed-synthetic ...`` -- :mod:`app.cli.seed_synthetic`.
 - ``adriano migrate`` -- :mod:`app.cli.migrate`.
 - ``adriano serve`` -- :mod:`app.cli.serve`.
@@ -93,7 +93,7 @@ def main(
         return migrate.migrate(settings, stream)
     if args.command == "serve":
         return serve.serve(settings, stream)
-    return poll.poll(settings, args.source, stream)
+    return poll.poll(settings, args.namespace, args.source, stream)
 
 
 def run() -> None:

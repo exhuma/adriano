@@ -39,7 +39,6 @@ from app.catalog_config import CatalogConfig
 from app.composition import (
     CatalogRuntime,
     CatalogState,
-    build_polling_service,
     get_catalog_runtime,
     get_catalog_state,
     get_store_provider,
@@ -135,8 +134,7 @@ def _accept(
             caller.principal.issuer, caller.principal.subject
         ),
     }
-    service = build_polling_service(provider, config)
-    background.add_task(run_polls, service, targets, trigger)
+    background.add_task(run_polls, provider, config, targets, trigger)
     return PollAcceptedOut(
         accepted=targets,
         message=(

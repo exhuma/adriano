@@ -13,8 +13,8 @@ so frequent polls are cheap.
 Scheduling polls
 ----------------
 
-Run ``adriano poll`` on a schedule, as a one-off command next to the
-running container.
+Run ``adriano poll --namespace <id>`` on a schedule, once for every
+namespace, as a one-off command next to the running container.
 Every 15 minutes is a reasonable start; set
 :envvar:`ADRIANO_STALE_AFTER_MINUTES` to a few poll intervals.
 
@@ -23,16 +23,18 @@ cron on the Docker host
 
 .. code-block:: text
 
-   */15 * * * * docker compose -f /opt/adriano/docker-compose.yml exec -T adriano adriano poll >> /var/log/adriano-poll.log 2>&1
+   */15 * * * * docker compose -f /opt/adriano/docker-compose.yml exec -T adriano adriano poll --namespace platform >> /var/log/adriano-poll.log 2>&1
 
+Add one line per namespace.
 ``-T`` is needed because cron has no terminal.
 
 Kubernetes ``CronJob``
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Run the Adriano image with the command ``["adriano", "poll"]``,
-with the same environment, secrets and catalog file mount as the
-Deployment.
+Run the Adriano image with the command
+``["adriano", "poll", "--namespace", "<id>"]``, one ``CronJob`` per
+namespace, with the same environment, secrets and catalog file mount
+as the Deployment.
 Set ``concurrencyPolicy: Forbid`` so a slow poll is not overlapped
 by the next one.
 The example in :doc:`deploy/kubernetes` does exactly this.
@@ -42,7 +44,8 @@ Polling one registration
 
 .. code-block:: sh
 
-   docker compose exec adriano adriano poll --source central
+   docker compose exec adriano \
+      adriano poll --namespace platform --source central
 
 Exit codes
 ~~~~~~~~~~
@@ -53,8 +56,9 @@ Exit codes
    At least one registration was ``partial``, ``failed`` or
    ``disabled``.
 ``2``
-   Usage error (unknown ``--source``) or the database is
-   unreachable.
+   Usage error (``--namespace`` missing or not configured, or a
+   ``--source`` that is not a registration of the namespace) or the
+   database is unreachable.
 
 Alert on anything but ``0``.
 The output prints one line per registration with its counts and the

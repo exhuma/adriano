@@ -155,10 +155,6 @@ class PostgresCatalogStore:
         """See :meth:`app.storage.port.CatalogStore.list_registrations`."""
         return registration_sql.list_registrations(self._session, visibility)
 
-    def stored_namespaces(self) -> frozenset[str]:
-        """See :meth:`app.storage.port.CatalogStore.stored_namespaces`."""
-        return registration_sql.stored_namespaces(self._session)
-
     def update_poll_status(
         self,
         source_id: str,

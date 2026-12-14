@@ -45,7 +45,7 @@ from app.database import get_engine
 from app.domain.issues import Severity
 from app.errors import RegistrationsNotSyncedError
 from app.services.polling import PollingService
-from app.services.registrations import sync_registrations
+from app.services.registrations import IngestScope, sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import CatalogStoreProvider
 from app.storage.postgres.sessions import PostgresSessionStoreProvider
@@ -257,16 +257,17 @@ def build_store_provider(settings: Settings) -> CatalogStoreProvider:
 
 
 def build_polling_service(
-    provider: CatalogStoreProvider, config: CatalogConfig
+    provider: CatalogStoreProvider, config: CatalogConfig, namespace: str
 ) -> PollingService:
     """
-    Build the polling service.
+    Build the polling service of one namespace.
 
     :param provider: Storage provider.
-    :param config: Loaded configuration.
+    :param config: The effective configuration (as synced).
+    :param namespace: The namespace to poll.
     :returns: The service.
     """
-    return PollingService(provider, config.sources)
+    return PollingService(provider, IngestScope.of(config, namespace))
 
 
 def log_problems(config: CatalogConfig) -> None:

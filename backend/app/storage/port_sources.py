@@ -8,11 +8,9 @@ the store; services depend on :mod:`app.storage.port`.
 The registration reads take the caller's
 :class:`~app.domain.visibility.Visibility`; registrations are visible
 only where it is ``full``. Not filtered: :meth:`SourceStore.find_intake_run`
-(write side, scoped by one registration),
+(write side, scoped by one registration) and
 :meth:`SourceStore.registration_namespaces` (the namespace of each id the
-caller names, for the registration sync) and
-:meth:`SourceStore.stored_namespaces` (namespace ids only, for system
-callers that work across the whole catalog).
+caller names, for the registration sync).
 
 Public API: :class:`SourceStore`.
 """
@@ -95,22 +93,6 @@ class SourceStore(Protocol):
 
         :param visibility: What the caller may see (``full`` only).
         :returns: The registrations.
-        """
-        ...
-
-    def stored_namespaces(self) -> frozenset[str]:
-        """
-        List the namespaces of every stored registration.
-
-        Every row of the catalog belongs to a registration, so these
-        are all namespaces that hold data, configured or not. Only for
-        system callers that work across the whole catalog (clearing
-        removed registrations): they pass the result to
-        :meth:`Visibility.internal
-        <app.domain.visibility.Visibility.internal>`. It returns ids
-        only and is not filtered by visibility.
-
-        :returns: The namespace ids.
         """
         ...
 

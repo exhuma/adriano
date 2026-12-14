@@ -9,7 +9,7 @@ from sqlalchemy import Engine, text
 from app.catalog_config import CatalogConfig
 from app.errors import NotFoundError
 from app.services.polling import PollingService, PollOutcome
-from app.services.registrations import sync_registrations
+from app.services.registrations import IngestScope, sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import ChangeTokenEntry, PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
@@ -83,17 +83,22 @@ def world() -> FakeSource:
 
 
 def service(
-    provider: PostgresStoreProvider, config: CatalogConfig
+    provider: PostgresStoreProvider,
+    config: CatalogConfig,
+    namespace: str = "test",
 ) -> PollingService:
     """
-    Sync registrations and build the service.
+    Sync registrations and build the service of one namespace.
 
     :param provider: Store provider.
     :param config: Configuration.
+    :param namespace: The namespace to poll.
     :returns: The service.
     """
-    sync_registrations(provider, config)
-    return PollingService(provider, config.sources, concurrency=2)
+    effective = sync_registrations(provider, config)
+    assert effective is not None
+    scope = IngestScope.of(effective, namespace)
+    return PollingService(provider, scope, concurrency=2)
 
 
 def tokens(

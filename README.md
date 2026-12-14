@@ -37,7 +37,9 @@ cp .env.example .env     # then set, in .env:
                          #   VITE_DEV_AUTH=true
 cp catalog.demo.yaml catalog.yaml
 task dev                 # database, migrations, backend and frontend
-task poll                # in another terminal: index samples/adr-root
+# in another terminal: index samples/adr-root, one namespace at a time
+task poll -- --namespace platform
+task poll -- --namespace payments
 ```
 
 Open <http://localhost:5173> and use the "Dev sign-in" chip.

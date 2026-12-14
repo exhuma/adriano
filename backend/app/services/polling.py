@@ -1,8 +1,10 @@
 """
 Poll orchestration: list, skip unchanged, fetch, ingest, reconcile, log.
 
-:class:`PollingService` polls registrations in configuration order.
-One poll run (all pollable registrations for :meth:`~PollingService.
+:class:`PollingService` polls the registrations of one namespace
+(:class:`~app.services.registrations.IngestScope`) in configuration
+order; nothing it does reaches another namespace. One poll run (all
+pollable registrations of the scope for :meth:`~PollingService.
 poll_all`, one for :meth:`~PollingService.poll_source`) has three
 phases:
 
@@ -26,7 +28,7 @@ phases:
    gone and maintains the not-indexed list. Every registration's
    findings are known to every apply of the run
    (:class:`~app.services.poll_apply.PollRun`), so a file that moved
-   between registrations keeps its identity.
+   between registrations of the namespace keeps its identity.
 
 Finally, in a separate unit of work per registration, the run is
 finished and the registration's ``last_attempt_at / last_success_at /
@@ -39,8 +41,8 @@ loses its published rows, except a project named by a project issue
 that keeps its records (not found or unavailable): such an issue only
 ever affects its own project. Every project issue is reported and makes
 the run ``partial``. Candidates are never deleted by polling.
-:meth:`~PollingService.poll_all` also clears the not-indexed poll
-entries of registrations no longer configured.
+:meth:`~PollingService.poll_all` also clears the not-indexed entries of
+the namespace's registrations that are no longer configured.
 
 Statuses: ``failed`` when no project listing could be produced, the
 adapter could not be opened or the write failed (prior content is kept);
@@ -73,6 +75,7 @@ from app.services.poll_plan import (
     PollPlan,
     PollProblem,
 )
+from app.services.registrations import IngestScope
 from app.sources.port import (
     SourceError,
     SourceSecretMissingError,
@@ -150,10 +153,11 @@ class _Job:
 
 class PollingService:
     """
-    Polls source registrations into the catalog.
+    Polls the source registrations of one namespace into the catalog.
 
     :param provider: Storage provider.
-    :param sources: All configured registrations, in configuration order.
+    :param scope: The namespace and its registrations, from the
+        effective configuration.
     :param concurrency: Bound for concurrent listings and fetches.
     :param clock: Time source for ``last_attempt_at``.
     """
@@ -161,7 +165,7 @@ class PollingService:
     def __init__(
         self,
         provider: CatalogStoreProvider,
-        sources: Sequence[SourceRegistration],
+        scope: IngestScope,
         *,
         concurrency: int = DEFAULT_CONCURRENCY,
         clock: Clock = _utcnow,
@@ -170,25 +174,27 @@ class PollingService:
         Store the collaborators.
 
         :param provider: Storage provider.
-        :param sources: Registrations in configuration order.
+        :param scope: The namespace and its registrations.
         :param concurrency: Bound for concurrent listings and fetches.
         :param clock: Time source.
         """
         self._provider = provider
         self._collector = PollCollector(provider, max(1, concurrency))
-        self._sources = tuple(sorted(sources, key=lambda s: s.position))
+        self._namespace = scope.namespace
+        self._sources = tuple(sorted(scope.sources, key=lambda s: s.position))
         self._clock = clock
 
     async def poll_all(self, *, trigger: JsonValue = None) -> list[PollOutcome]:
         """
-        Poll every pollable registration, in configuration order.
+        Poll every pollable registration of the scope, in order.
 
         :param trigger: Who triggered the poll (stored, no secrets).
         :returns: One outcome per pollable registration.
         """
-        if self._sources:
-            with self._provider.unit_of_work() as store:
-                clear_removed_sources(store, (s.id for s in self._sources))
+        with self._provider.unit_of_work() as store:
+            clear_removed_sources(
+                store, self._namespace, (s.id for s in self._sources)
+            )
         sources = [source for source in self._sources if source.pollable]
         return await self._poll(sources, trigger)
 
@@ -202,11 +208,14 @@ class PollingService:
         :param trigger: Who triggered the poll (stored, no secrets).
         :returns: The outcome; ``disabled`` (nothing ran) when the
             registration is invalid or has no ``poll`` intake.
-        :raises NotFoundError: If no such registration is configured.
+        :raises NotFoundError: If the scope has no such registration.
         """
         source = next((s for s in self._sources if s.id == source_id), None)
         if source is None:
-            raise NotFoundError(f"no source registration {source_id!r}")
+            raise NotFoundError(
+                f"no source registration {source_id!r} in namespace "
+                f"{self._namespace!r}"
+            )
         if not source.pollable:
             reason = source.config_error or "poll intake is not enabled"
             problem = PollProblem(code="not_pollable", message=reason)

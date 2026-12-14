@@ -66,7 +66,8 @@ Visitors, readers and reviewers
 
 Operators
    Deploy Adriano, write ``catalog.yaml``,
-   schedule ``adriano poll`` (cron or a Kubernetes CronJob)
+   schedule ``adriano poll --namespace <id>`` for each namespace
+   (cron or a Kubernetes CronJob)
    and can trigger a poll from the Sources page.
    See :doc:`/operator/index`.
 

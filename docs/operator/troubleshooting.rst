@@ -275,7 +275,7 @@ A poll ends ``failed``
    - Folder sources: the folder ``root`` missing or unreadable.
 
    *Check:* the problem shown on the Sources page or printed by
-   ``adriano poll --source <id>``.
+   ``adriano poll --namespace <namespace> --source <id>``.
    Previously indexed records are kept; poll again after fixing it.
 
 A poll ends ``failed`` with a certificate verification error

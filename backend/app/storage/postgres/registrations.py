@@ -3,16 +3,15 @@ Source-registration queries of the PostgreSQL store.
 
 Reads return only registrations of namespaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`), except
-:func:`registration_namespaces` and :func:`stored_namespaces`, which
-return ids only, for system callers.
+:func:`registration_namespaces`, which returns ids only, for the
+registration sync.
 
 The sync works on one namespace; the caller holds its sync lock
 (:meth:`app.storage.postgres.store.PostgresCatalogStore.sync_registrations`).
 
 Public API: :func:`sync_registrations`,
 :func:`registration_namespaces`, :func:`get_registration`,
-:func:`list_registrations`, :func:`stored_namespaces`,
-:func:`update_poll_status`.
+:func:`list_registrations`, :func:`update_poll_status`.
 """
 
 import datetime
@@ -169,17 +168,6 @@ def list_registrations(
     )
     rows = session.execute(stmt).mappings()
     return [convert.registration(row) for row in rows]
-
-
-def stored_namespaces(session: Session) -> frozenset[str]:
-    """
-    List the namespaces of every stored registration.
-
-    :param session: Unit-of-work session.
-    :returns: The namespace ids.
-    """
-    stmt = select(REGISTRATION.c.namespace).distinct()
-    return frozenset(session.execute(stmt).scalars())
 
 
 def update_poll_status(

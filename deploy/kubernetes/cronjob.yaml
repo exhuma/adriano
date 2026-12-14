@@ -1,5 +1,6 @@
-# Polls the registered sources every 15 minutes. A run that is still
-# going when the next one is due makes the next one skip.
+# Polls the registered sources of the namespace `default` (the one
+# namespace of configmap.yaml's catalog) every 15 minutes. A run that
+# is still going when the next one is due makes the next one skip.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -36,7 +37,7 @@ spec:
           containers:
             - name: poll
               image: ghcr.io/exhuma/adriano
-              command: ["adriano", "poll"]
+              command: ["adriano", "poll", "--namespace", "default"]
               envFrom:
                 - configMapRef:
                     name: adriano

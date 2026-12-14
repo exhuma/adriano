@@ -201,8 +201,9 @@ Poll schedule
 .. literalinclude:: ../../../deploy/kubernetes/cronjob.yaml
    :language: yaml
 
-The ``CronJob`` runs ``adriano poll`` with the same image,
-settings, secrets and catalog as the Deployment.
+The ``CronJob`` runs ``adriano poll --namespace default`` with the same
+image, settings, secrets and catalog as the Deployment; add one per
+namespace of your catalog.
 ``concurrencyPolicy: Forbid`` stops a slow poll from being
 overlapped, and finished jobs are cleaned up after a day.
 A job that exits non-zero (a registration is ``partial`` or

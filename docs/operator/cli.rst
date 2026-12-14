@@ -119,13 +119,22 @@ upgrade.
 
 .. program:: adriano poll
 
-Stores the registrations from the catalog file, then polls every
-enabled registration that has ``poll`` in its ``intake``,
-one after another, in the order of the catalog file.
+Stores one namespace's registrations from the catalog file, then polls
+every enabled registration of that namespace that has ``poll`` in its
+``intake``, one after another, in the order of the catalog file.
+Other namespaces are left as they are; poll each namespace on its own.
+
+.. code-block:: sh
+
+   adriano poll --namespace platform
+
+.. option:: --namespace <id>
+
+   The namespace to poll. Required.
 
 .. option:: --source <id>
 
-   Poll only this registration.
+   Poll only this registration of the namespace.
 
 Output: one line per registration with its status and counts
 (projects, documents, fetched, unchanged, created, updated, deleted,
@@ -142,7 +151,9 @@ Exit codes:
 ``1``
    At least one is ``partial``, ``failed`` or ``disabled``.
 ``2``
-   Unknown ``--source``, or the database is unreachable.
+   ``--namespace`` is missing or names a namespace that is not
+   configured, ``--source`` is not a registration of the namespace, or
+   the database is unreachable.
 
 See :doc:`polling` for scheduling and what the statuses mean.
 

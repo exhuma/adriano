@@ -131,9 +131,10 @@ tasks:
 
   poll:
     desc: >-
-      Poll all source registrations into the dev database (pass
-      `-- --source ID` for one). Reads ADRIANO_CONFIG_FILE (default
-      ./catalog.yaml in the repository root).
+      Poll one namespace's source registrations into the dev database:
+      `task poll -- --namespace ID` (add `--source ID` for one
+      registration). Reads ADRIANO_CONFIG_FILE (default ./catalog.yaml
+      in the repository root).
     cmds:
       - |
         {{.RESOLVE_CONFIG}}
@@ -363,9 +364,11 @@ tasks:
   demo:poll:
     desc: >-
       Poll the demo stack's source registrations (the bundled
-      samples/adr-root/ tree) into its running database.
+      samples/adr-root/ tree) into its running database, one namespace
+      after the other.
     cmds:
-      - "{{.DEMO_COMPOSE}} exec adriano adriano poll"
+      - "{{.DEMO_COMPOSE}} exec adriano adriano poll --namespace platform"
+      - "{{.DEMO_COMPOSE}} exec adriano adriano poll --namespace payments"
 
   demo:print-info:
     internal: true

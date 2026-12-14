@@ -135,11 +135,11 @@ Bring-up
    :envvar:`ADRIANO_FORWARDED_ALLOW_IPS`: set it to your proxy's
    address, or to ``*`` if only the proxy can reach the published
    port.
-#. Run the first poll, so the catalog has content:
+#. Run the first poll of each namespace, so the catalog has content:
 
    .. code-block:: sh
 
-      docker compose exec adriano adriano poll
+      docker compose exec adriano adriano poll --namespace platform
 
    Each registration prints one line with its status and counts.
    See :doc:`../polling` for what ``partial`` and ``failed`` mean.
@@ -151,13 +151,14 @@ Scheduling polls
 ----------------
 
 Compose has no scheduler.
-Run ``adriano poll`` from cron or a systemd timer on the Docker host,
-for example every 15 minutes:
+Run ``adriano poll --namespace <id>`` for every namespace from cron or
+a systemd timer on the Docker host, for example every 15 minutes:
 
 .. code-block:: text
 
-   */15 * * * * docker compose -f /opt/adriano/docker-compose.yml exec -T adriano adriano poll >> /var/log/adriano-poll.log 2>&1
+   */15 * * * * docker compose -f /opt/adriano/docker-compose.yml exec -T adriano adriano poll --namespace platform >> /var/log/adriano-poll.log 2>&1
 
+Add one line per namespace.
 ``-T`` is needed because cron has no terminal.
 Alert on a non-zero exit code; :doc:`../polling` lists them.
 

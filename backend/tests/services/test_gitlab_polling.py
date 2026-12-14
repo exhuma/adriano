@@ -11,7 +11,7 @@ import pytest
 
 from app.catalog_config import CatalogConfig, load_catalog_config
 from app.services.polling import PollingService
-from app.services.registrations import sync_registrations
+from app.services.registrations import IngestScope, sync_registrations
 from app.sources import gitlab
 from app.sources.registry import SourceTypeRegistry, default_registry
 from app.storage.port import ChangeTokenEntry, PollStatus
@@ -108,8 +108,10 @@ def service(
     :param config: Configuration.
     :returns: The service.
     """
-    sync_registrations(provider, config)
-    return PollingService(provider, config.sources, concurrency=2)
+    effective = sync_registrations(provider, config)
+    assert effective is not None
+    scope = IngestScope.of(effective, "test")
+    return PollingService(provider, scope, concurrency=2)
 
 
 def tokens(

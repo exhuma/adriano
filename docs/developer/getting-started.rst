@@ -92,11 +92,13 @@ To run the steps separately, use one terminal each:
    task dev:backend    # backend with reload, port 8100
    task dev:frontend   # frontend, port 5173
 
-Index the sample ADRs from ``samples/adr-root`` in another terminal:
+Index the sample ADRs from ``samples/adr-root`` in another terminal,
+one namespace at a time:
 
 .. code-block:: sh
 
-   task poll
+   task poll -- --namespace platform
+   task poll -- --namespace payments
 
 Open http://localhost:5173.
 The backend answers on http://localhost:8100; with it running,
@@ -283,9 +285,9 @@ Pass extra arguments to the underlying command after ``--``.
 ``task dev:frontend``
    Run the Vite dev server on port 5173.
 
-``task poll``
-   Poll all source registrations into the dev database.
-   ``task poll -- --source ID`` polls one registration.
+``task poll -- --namespace ID``
+   Poll one namespace's source registrations into the dev database.
+   ``task poll -- --namespace ID --source ID`` polls one registration.
 
 ``task check-config``
    Validate ``catalog.yaml`` and print the namespaces, approval
