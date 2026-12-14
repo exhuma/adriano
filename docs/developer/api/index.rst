@@ -28,6 +28,7 @@ Everything that is not part of a package below lives here.
    app.http_headers
    app.main
    app.nul_bytes
+   app.runner_composition
    app.source_config
    app.tls
    app.validation_messages
@@ -70,6 +71,7 @@ The ``adriano`` console script, one module per command.
    app.cli.common
    app.cli.migrate
    app.cli.poll
+   app.cli.runner
    app.cli.seed_synthetic
    app.cli.serve
 

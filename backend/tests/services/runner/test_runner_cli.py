@@ -1,0 +1,216 @@
+"""
+Tests for ``adriano runner`` and for ``adriano poll`` beside a runner.
+
+The runner command runs in the test's main thread, where it installs
+its signal handlers; an operator thread waits (on a deadline) until the
+runner's liveness file appears, then sends SIGTERM or kills the lease
+connection. A no-op SIGTERM handler is installed around those tests,
+so a signal that arrives outside the runner's handler never stops the
+test run.
+"""
+
+import io
+import os
+import signal
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine
+
+from app.cli import main
+from app.config import Settings
+from app.storage.port import PollJobState, PollTrigger, RunnerActivity
+from app.storage.postgres.runner_lease import RunnerLease
+from app.storage.postgres.store import PostgresStoreProvider
+from tests.services.runner.support import DEADLINE_SECONDS, jobs, runner_rows
+from tests.services.test_wiring import EXAMPLE, POLICY_ONLY, with_config
+from tests.storage.conftest import database_url_for_tests
+from tests.storage.test_runner_lease import terminate
+
+
+@pytest.fixture
+def settings(tmp_path: Path, test_settings: Settings) -> Settings:
+    """
+    Point the test settings at a catalog with namespace ``test``.
+
+    ``test`` has no registration, so every poll is quick and opens
+    nothing.
+
+    :param tmp_path: Temporary directory.
+    :param test_settings: Test settings.
+    :returns: The settings.
+    """
+    path = tmp_path / "catalog.yaml"
+    catalog = POLICY_ONLY.replace(
+        "{id: ns, title: Namespace", "{id: test, title: Test"
+    )
+    path.write_text(catalog, encoding="utf-8")
+    return with_config(test_settings, path)
+
+
+@pytest.fixture
+def alive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """
+    Move the runner's liveness file into the test's directory.
+
+    :param tmp_path: Temporary directory.
+    :param monkeypatch: Monkeypatch fixture.
+    :returns: The liveness file, not yet created.
+    """
+    path = tmp_path / "alive"
+    monkeypatch.setattr("app.runner_composition.LIVENESS_PATH", path)
+    return path
+
+
+@pytest.fixture
+def harmless_sigterm() -> Iterator[None]:
+    """Ignore SIGTERM outside the runner's own handler."""
+    previous = signal.signal(signal.SIGTERM, lambda *_: None)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def sigterm() -> None:
+    """Send SIGTERM to this process."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def once_started(
+    alive: Path, action: Callable[[], None]
+) -> tuple[threading.Thread, list[bool]]:
+    """
+    Run *action* in a thread as soon as the runner beats.
+
+    If the runner does not start within the deadline, the thread sends
+    SIGTERM instead, so the command returns and the test fails.
+
+    :param alive: The runner's liveness file.
+    :param action: What the operator does to the running runner.
+    :returns: The thread and a list that receives whether it started.
+    """
+    started: list[bool] = []
+
+    def operate() -> None:
+        deadline = time.monotonic() + DEADLINE_SECONDS
+        while not alive.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        started.append(alive.exists())
+        (action if started[0] else sigterm)()
+
+    thread = threading.Thread(target=operate, name="operator")
+    thread.start()
+    return thread, started
+
+
+@pytest.mark.usefixtures("harmless_sigterm")
+def test_runner_command_stops_cleanly_on_sigterm(
+    settings: Settings, alive: Path, provider: PostgresStoreProvider
+) -> None:
+    """Ensure SIGTERM ends the runner with 0, recorded and unlocked."""
+    operator, started = once_started(alive, sigterm)
+
+    code = main(["runner", "--namespace", "test"], settings=settings)
+    operator.join(DEADLINE_SECONDS)
+
+    assert (started, code) == ([True], 0)
+    row = runner_rows(provider)["test"]
+    assert row.stopped_at is not None
+    assert row.activity is RunnerActivity.STOPPED
+    (startup,) = jobs(provider)
+    assert (startup.trigger, startup.state) == (
+        PollTrigger.SCHEDULE,
+        PollJobState.DONE,
+    )
+    with RunnerLease(database_url_for_tests(), "test") as lease:
+        assert lease.try_acquire() is True
+
+
+@pytest.mark.usefixtures("harmless_sigterm")
+def test_runner_command_exits_1_when_the_lease_is_lost(
+    settings: Settings,
+    alive: Path,
+    engine: Engine,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure a killed lease connection ends the runner with 1."""
+    lease = RunnerLease(database_url_for_tests(), "test")
+    operator, started = once_started(alive, lambda: terminate(engine, lease))
+
+    code = main(["runner", "--namespace", "test"], settings=settings)
+    operator.join(DEADLINE_SECONDS)
+
+    assert (started, code) == ([True], 1)
+    assert (
+        "lost the runner lease of namespace 'test'" in capsys.readouterr().err
+    )
+
+
+def test_runner_command_refuses_an_unknown_namespace(
+    test_settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ensure a namespace that is not configured exits 2."""
+    settings = with_config(test_settings, EXAMPLE)
+
+    code = main(["runner", "--namespace", "nowhere"], settings=settings)
+
+    assert code == 2
+    assert "namespace 'nowhere' is not configured" in capsys.readouterr().err
+
+
+def test_runner_command_refuses_a_catalog_that_did_not_load(
+    tmp_path: Path, test_settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ensure a missing catalog file exits 2 before any database work."""
+    settings = with_config(test_settings, tmp_path / "missing.yaml")
+
+    code = main(["runner", "--namespace", "test"], settings=settings)
+
+    assert code == 2
+    assert "the catalog file did not load" in capsys.readouterr().err
+
+
+def test_runner_command_needs_a_namespace(test_settings: Settings) -> None:
+    """Ensure runner without --namespace is a usage error (exit 2)."""
+    with pytest.raises(SystemExit) as exited:
+        main(["runner"], settings=test_settings, out=io.StringIO())
+
+    assert exited.value.code == 2
+
+
+def test_poll_command_refuses_while_a_runner_holds_the_lease(
+    settings: Settings,
+    provider: PostgresStoreProvider,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure poll leaves a running runner's namespace alone, with a hint."""
+    with RunnerLease(database_url_for_tests(), "test") as runner_lease:
+        assert runner_lease.try_acquire()
+
+        code = main(["poll", "--namespace", "test"], settings=settings)
+
+    error = capsys.readouterr().err
+    assert code == 2
+    assert "Poll now" in error
+    assert "POST /api/v1/ns/test/sources/jobs" in error
+    assert jobs(provider) == []
+
+
+def test_poll_command_runs_a_cli_job_and_frees_the_lease(
+    settings: Settings, provider: PostgresStoreProvider
+) -> None:
+    """Ensure poll runs one ``cli`` job and lets a runner start after."""
+    out = io.StringIO()
+
+    code = main(["poll", "--namespace", "test"], settings=settings, out=out)
+
+    assert code == 0
+    assert "nothing to poll" in out.getvalue()
+    (job,) = jobs(provider)
+    assert (job.trigger, job.state) == (PollTrigger.CLI, PollJobState.DONE)
+    with RunnerLease(database_url_for_tests(), "test") as lease:
+        assert lease.try_acquire() is True

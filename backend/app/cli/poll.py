@@ -1,30 +1,34 @@
 """
 The ``adriano poll`` command.
 
-``adriano poll --namespace ID [--source ID]`` syncs the namespace's
-registrations into the database and polls every pollable registration
-of the namespace (or one). Nothing outside the namespace is synced,
-polled or cleared. Exit code 0 when every polled registration is
-``ok``, 1 when any is ``partial``, ``failed`` or ``disabled``, 2 for
-usage errors (a catalog file that did not load, a namespace that is
-not configured, a ``--source`` that is not a registration of the
-namespace) or when the registrations cannot be synced.
+``adriano poll --namespace ID [--source ID]`` runs one poll of the
+namespace now, on the ingest runner's code path
+(:func:`app.services.ingest_jobs.poll_once`): it takes the namespace's
+runner lease, syncs the namespace's registrations, requests a ``cli``
+job and runs it. Nothing outside the namespace is synced, polled or
+cleared. While an ``adriano runner`` holds the lease, ``poll`` refuses
+and names the ways to ask the runner instead.
 
-Scheduling is external (cron, Kubernetes CronJob); see
-``docs/developer/decisions/0008-external-poll-job.rst``. This module
-only phrases results; the work is done by :mod:`app.services`.
+Exit code 0 when every polled registration is ``ok``; 1 when any is
+``partial``, ``failed`` or ``disabled``, when the registration cannot be
+polled, or when the job failed; 2 for usage errors (a catalog file that
+did not load, a namespace that is not configured, a ``--source`` that is
+not a registration of the namespace), when a runner holds the
+namespace's lease, or when the database cannot be used.
+
+This module only phrases results; the work is done by
+:mod:`app.services`.
 
 Public API: :func:`add_parser`, :func:`poll`.
 """
 
 import argparse
-import asyncio
 import sys
 from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig
+from app.catalog_config import CatalogConfig, log_config_problems
 from app.cli.common import (
     EXIT_OK,
     EXIT_PROBLEMS,
@@ -32,15 +36,11 @@ from app.cli.common import (
     print_database_error,
     resolve_namespace,
 )
-from app.composition import (
-    build_polling_service,
-    build_store_provider,
-    load_catalog,
-    log_problems,
-)
+from app.composition import build_store_provider, log_problems
 from app.config import Settings
-from app.domain.frontmatter import JsonValue
-from app.errors import NotFoundError
+from app.errors import ConflictError, NotFoundError
+from app.runner_composition import job_context, load_runner_catalog, open_lease
+from app.services.ingest_jobs import JobResult, poll_once
 from app.services.polling import PollOutcome
 from app.services.registrations import sync_namespace
 from app.storage.port import PollStatus
@@ -53,7 +53,7 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     :param commands: Subparsers action of the main parser.
     """
     parser = commands.add_parser(
-        "poll", help="poll one namespace's source registrations"
+        "poll", help="poll one namespace's source registrations now"
     )
     parser.add_argument(
         "--namespace", metavar="ID", required=True, help="the namespace"
@@ -84,30 +84,72 @@ def _print_outcome(outcome: PollOutcome, out: TextIO) -> None:
         print(f"  {problem.code}{suffix}: {problem.message}", file=out)
 
 
-async def _run_poll(
+def _print_lease_held(namespace: str) -> None:
+    """
+    Explain on stderr that a runner holds the namespace's lease.
+
+    :param namespace: The namespace.
+    """
+    print(
+        f"error: the ingest runner of namespace {namespace!r} is running "
+        f"and holds its lease; ask it to poll instead: Poll now on the "
+        f"Sources page, or POST /api/v1/ns/{namespace}/sources/jobs",
+        file=sys.stderr,
+    )
+
+
+def _run(
     settings: Settings,
     config: CatalogConfig,
     namespace: str,
     source_id: str | None,
-) -> list[PollOutcome]:
+) -> JobResult:
     """
-    Sync the namespace's registrations and poll them.
+    Sync the namespace and run one ``cli`` job; the lease is held.
 
     :param settings: Application settings.
-    :param config: Loaded configuration.
+    :param config: Loaded configuration (with adapter openers).
     :param namespace: A configured namespace.
     :param source_id: Only this registration, or all of the namespace.
-    :returns: The outcomes.
+    :returns: The finished job and its outcomes.
     :raises NotFoundError: If *source_id* is not a registration of the
         namespace.
+    :raises ConflictError: If the registration cannot be polled.
     """
     provider = build_store_provider(settings)
     scope = sync_namespace(provider, config, namespace)
-    service = build_polling_service(provider, scope)
-    trigger: JsonValue = {"trigger": "cli"}
-    if source_id is not None:
-        return [await service.poll_source(source_id, trigger=trigger)]
-    return await service.poll_all(trigger=trigger)
+    log_config_problems(scope.problems)
+    return poll_once(job_context(provider, scope), source_id)
+
+
+def _report(result: JobResult, source_id: str | None, out: TextIO) -> int:
+    """
+    Print a finished job and choose the exit code.
+
+    :param result: The job and its outcomes.
+    :param source_id: The registration asked for, if any.
+    :param out: Output stream.
+    :returns: Exit code.
+    """
+    job = result.job
+    if job.error is not None:
+        print(f"error: the poll failed: {job.error.message}", file=sys.stderr)
+        return EXIT_PROBLEMS
+    if source_id is not None and job.source_id is None:
+        print(
+            "a pending poll of the whole namespace covered the request",
+            file=out,
+        )
+    if not result.outcomes:
+        print(
+            "nothing to poll: no enabled registration with poll intake",
+            file=out,
+        )
+    for outcome in result.outcomes:
+        _print_outcome(outcome, out)
+    if all(outcome.status is PollStatus.OK for outcome in result.outcomes):
+        return EXIT_OK
+    return EXIT_PROBLEMS
 
 
 def poll(
@@ -122,27 +164,23 @@ def poll(
     :param out: Output stream.
     :returns: Exit code.
     """
-    config = load_catalog(settings)
+    config = load_runner_catalog(settings)
     if resolve_namespace(config, namespace) is None:
         return EXIT_USAGE
     log_problems(config, namespace)
     try:
-        outcomes = asyncio.run(
-            _run_poll(settings, config, namespace, source_id)
-        )
+        with open_lease(settings, namespace) as lease:
+            if not lease.try_acquire():
+                _print_lease_held(namespace)
+                return EXIT_USAGE
+            result = _run(settings, config, namespace, source_id)
     except NotFoundError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_USAGE
+    except ConflictError as exc:
+        print(f"error: {exc.message}", file=sys.stderr)
+        return EXIT_PROBLEMS
     except SQLAlchemyError as exc:
         print_database_error(exc)
         return EXIT_USAGE
-    if not outcomes:
-        print(
-            "nothing to poll: no enabled registration with poll intake",
-            file=out,
-        )
-    for outcome in outcomes:
-        _print_outcome(outcome, out)
-    if all(outcome.status is PollStatus.OK for outcome in outcomes):
-        return EXIT_OK
-    return EXIT_PROBLEMS
+    return _report(result, source_id, out)

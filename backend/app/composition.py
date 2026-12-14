@@ -22,8 +22,8 @@ provider bound to the test database, exactly like
 
 Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
 :data:`SYNC_RETRY_SECONDS`, :class:`CatalogState`, :func:`load_catalog`,
-:func:`build_store_provider`, :func:`build_polling_service`,
-:func:`start_catalog`, :func:`log_problems`, :func:`get_catalog_state`,
+:func:`build_store_provider`, :func:`start_catalog`,
+:func:`log_problems`, :func:`get_catalog_state`,
 :func:`get_catalog_runtime`, :func:`get_store_provider`,
 :func:`build_session_store_provider`, :func:`get_session_store_provider`.
 """
@@ -47,8 +47,7 @@ from app.catalog_config import (
 from app.config import Settings, get_settings
 from app.database import get_engine
 from app.errors import RegistrationsNotSyncedError
-from app.services.polling import PollingService
-from app.services.registrations import IngestScope, sync_registrations
+from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import CatalogStoreProvider
 from app.storage.postgres.sessions import PostgresSessionStoreProvider
@@ -257,20 +256,6 @@ def build_store_provider(settings: Settings) -> CatalogStoreProvider:
     :returns: The provider.
     """
     return PostgresStoreProvider(get_engine(str(settings.database_url)))
-
-
-def build_polling_service(
-    provider: CatalogStoreProvider, scope: IngestScope
-) -> PollingService:
-    """
-    Build the polling service of one namespace.
-
-    :param provider: Storage provider.
-    :param scope: The namespace's registrations as synced
-        (:func:`~app.services.registrations.sync_namespace`).
-    :returns: The service.
-    """
-    return PollingService(provider, scope)
 
 
 def log_problems(config: CatalogConfig, namespace: str | None = None) -> None:

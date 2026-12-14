@@ -239,7 +239,14 @@ def test_bare_command_prints_help_and_exits_2(
     assert code == 2
     help_text = capsys.readouterr().err
     assert "usage: adriano" in help_text
-    commands = ("check-config", "poll", "seed-synthetic", "migrate", "serve")
+    commands = (
+        "check-config",
+        "poll",
+        "runner",
+        "seed-synthetic",
+        "migrate",
+        "serve",
+    )
     assert all(command in help_text for command in commands)
 
 

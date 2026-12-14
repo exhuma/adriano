@@ -1,0 +1,135 @@
+"""
+Composition root of the ingest runner and of ``adriano poll``.
+
+Wires settings, the catalog configuration, storage, the runner lease
+and the polling service for the processes that poll a namespace:
+``adriano runner`` (:mod:`app.cli.runner`) and the one-shot ``adriano
+poll`` (:mod:`app.cli.poll`), which runs one job on the runner's code
+path (:mod:`app.services.ingest_jobs`). Kept apart from
+:mod:`app.composition`, which wires the web process.
+
+Both load the catalog **with** adapter openers: they open the sources
+of their namespace, with that namespace's secrets. Both build the
+namespace's :class:`~app.services.polling.PollingService` through
+:func:`polling_service`.
+
+Public API: :data:`LIVENESS_PATH`, :func:`load_runner_catalog`,
+:func:`new_instance_id`, :func:`polling_service`, :func:`open_lease`,
+:func:`job_context`, :func:`build_runner`.
+"""
+
+import functools
+import os
+import secrets
+import socket
+
+from app.catalog_config import CatalogConfig
+from app.composition import build_store_provider, load_catalog
+from app.config import Settings
+from app.services.ingest_jobs import JobContext
+from app.services.ingest_runner import (
+    IngestRunner,
+    Lease,
+    RunnerOptions,
+    RunnerParts,
+)
+from app.services.polling import PollingService
+from app.services.registrations import IngestScope
+from app.services.runner_heartbeat import LIVENESS_PATH
+from app.storage.port import CatalogStoreProvider
+from app.storage.postgres.migrations import schema_at_head
+from app.storage.postgres.runner_lease import RunnerLease
+
+
+def load_runner_catalog(settings: Settings) -> CatalogConfig:
+    """
+    Load ``catalog.yaml`` with adapter openers, as a runner needs it.
+
+    :param settings: Application settings.
+    :returns: The configuration (never raises for bad content).
+    :raises app.errors.ConfigurationError: If an extra CA path cannot be
+        loaded.
+    """
+    return load_catalog(settings, openers=True)
+
+
+def new_instance_id() -> str:
+    """
+    Name this process for the runner row and the jobs it claims.
+
+    :returns: ``host:pid:random``.
+    """
+    return f"{socket.gethostname()}:{os.getpid()}:{secrets.token_hex(3)}"
+
+
+def polling_service(
+    provider: CatalogStoreProvider, scope: IngestScope
+) -> PollingService:
+    """
+    Build the polling service of one namespace.
+
+    :param provider: Storage provider.
+    :param scope: The namespace's registrations as synced
+        (:func:`~app.services.registrations.sync_namespace`).
+    :returns: The service.
+    """
+    return PollingService(provider, scope)
+
+
+def open_lease(settings: Settings, namespace: str) -> RunnerLease:
+    """
+    Prepare a namespace's runner lease (enter it to connect).
+
+    :param settings: Application settings.
+    :param namespace: The namespace.
+    :returns: The lease, not yet connected.
+    """
+    return RunnerLease(str(settings.database_url), namespace)
+
+
+def job_context(
+    provider: CatalogStoreProvider, scope: IngestScope
+) -> JobContext:
+    """
+    Build the context to run one namespace's jobs in this process.
+
+    :param provider: Storage provider.
+    :param scope: The namespace's registrations as synced.
+    :returns: The context, with a fresh instance id.
+    """
+    return JobContext(
+        provider, scope, polling_service(provider, scope), new_instance_id()
+    )
+
+
+def build_runner(
+    settings: Settings, config: CatalogConfig, namespace: str, lease: Lease
+) -> IngestRunner:
+    """
+    Build the ingest runner of a namespace.
+
+    :param settings: Application settings (database, version, poll
+        interval).
+    :param config: The configuration from :func:`load_runner_catalog`.
+    :param namespace: A configured namespace.
+    :param lease: The namespace's lease, entered.
+    :returns: The runner, not started.
+    """
+    provider = build_store_provider(settings)
+    parts = RunnerParts(
+        provider=provider,
+        config=config,
+        lease=lease,
+        schema_ready=functools.partial(
+            schema_at_head, str(settings.database_url)
+        ),
+        polling=functools.partial(polling_service, provider),
+    )
+    options = RunnerOptions(
+        namespace=namespace,
+        instance_id=new_instance_id(),
+        version=settings.version,
+        poll_interval_minutes=settings.poll_interval_minutes,
+        liveness_path=LIVENESS_PATH,
+    )
+    return IngestRunner(parts, options)
