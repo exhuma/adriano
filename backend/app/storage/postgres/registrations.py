@@ -3,16 +3,20 @@ Source-registration queries of the PostgreSQL store.
 
 Reads return only registrations of namespaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`), except
-:func:`stored_namespaces`, which returns namespace ids only, for system
-callers.
+:func:`registration_namespaces` and :func:`stored_namespaces`, which
+return ids only, for system callers.
 
-Public API: :func:`sync_registrations`, :func:`get_registration`,
+The sync works on one namespace; the caller holds its sync lock
+(:meth:`app.storage.postgres.store.PostgresCatalogStore.sync_registrations`).
+
+Public API: :func:`sync_registrations`,
+:func:`registration_namespaces`, :func:`get_registration`,
 :func:`list_registrations`, :func:`stored_namespaces`,
 :func:`update_poll_status`.
 """
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import Table, case, select, update
@@ -52,16 +56,27 @@ def _status_on_sync(enabled: bool) -> Any:
 
 
 def sync_registrations(
-    session: Session, registrations: Sequence[RegistrationConfig]
+    session: Session,
+    namespace: str,
+    registrations: Sequence[RegistrationConfig],
 ) -> None:
     """
-    Make stored registrations match the configuration.
+    Make the stored registrations of one namespace match the config.
 
-    The namespace of a stored registration is never updated.
+    The namespace of a stored registration is never updated: an upsert
+    of an id stored in another namespace changes nothing. Only rows of
+    *namespace* are disabled.
 
     :param session: Unit-of-work session.
-    :param registrations: All configured registrations.
+    :param namespace: The namespace to sync.
+    :param registrations: Its configured registrations.
+    :raises ValueError: If a registration names another namespace.
     """
+    strays = sorted(r.id for r in registrations if r.namespace != namespace)
+    if strays:
+        raise ValueError(
+            f"registrations {strays} are not in namespace {namespace!r}"
+        )
     for item in registrations:
         stmt = insert(REGISTRATION).values(
             id=item.id,
@@ -84,18 +99,38 @@ def sync_registrations(
                     "config_error": stmt.excluded.config_error,
                     "last_status": _status_on_sync(item.enabled),
                 },
+                where=REGISTRATION.c.namespace == stmt.excluded.namespace,
             )
         )
     configured = [item.id for item in registrations]
     session.execute(
         update(REGISTRATION)
-        .where(REGISTRATION.c.id.not_in(configured))
+        .where(
+            REGISTRATION.c.namespace == namespace,
+            REGISTRATION.c.id.not_in(configured),
+        )
         .values(
             enabled=False,
             config_error=REMOVED_FROM_CONFIG,
             last_status=PollStatus.DISABLED.value,
         )
     )
+
+
+def registration_namespaces(
+    session: Session, ids: Collection[str]
+) -> dict[str, str]:
+    """
+    Look up the stored namespace of each given registration id.
+
+    :param session: Unit-of-work session.
+    :param ids: Registration ids.
+    :returns: Namespace by id, for the ids that are stored.
+    """
+    stmt = select(REGISTRATION.c.id, REGISTRATION.c.namespace).where(
+        REGISTRATION.c.id.in_(list(ids))
+    )
+    return {row.id: row.namespace for row in session.execute(stmt)}
 
 
 def get_registration(

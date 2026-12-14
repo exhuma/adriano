@@ -231,19 +231,22 @@ def break_sources(provider: PostgresStoreProvider) -> None:
         stored = store.list_registrations(
             visibility=Visibility.internal([A, B])
         )
-        store.sync_registrations(
-            [
-                RegistrationConfig(
-                    id=row.id,
-                    namespace=row.namespace,
-                    type=row.type,
-                    config=row.config,
-                    enabled=row.enabled,
-                    config_error=errors.get(row.id, row.config_error),
-                )
-                for row in stored
-            ]
-        )
+        for namespace in (A, B):
+            store.sync_registrations(
+                namespace,
+                [
+                    RegistrationConfig(
+                        id=row.id,
+                        namespace=row.namespace,
+                        type=row.type,
+                        config=row.config,
+                        enabled=row.enabled,
+                        config_error=errors.get(row.id, row.config_error),
+                    )
+                    for row in stored
+                    if row.namespace == namespace
+                ],
+            )
         for source_id, message in errors.items():
             store.update_poll_status(
                 source_id, PollStatus.FAILED, now, {"message": message}

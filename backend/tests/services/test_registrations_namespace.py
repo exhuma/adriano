@@ -2,10 +2,12 @@
 
 from pathlib import Path
 
+import pytest
+
 from app.catalog_config import CatalogConfig, load_catalog_config
 from app.domain.issues import Severity
 from app.domain.visibility import Visibility
-from app.services.registrations import sync_registrations
+from app.services.registrations import sync_namespace, sync_registrations
 from app.sources.port import ConfigErrorCode
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus, RegistrationConfig
@@ -36,22 +38,23 @@ def catalog(tmp_path: Path, namespace: str) -> CatalogConfig:
     return load(tmp_path, text, {"PUSH": "token"})
 
 
-def test_storage_never_updates_the_namespace_of_a_stored_registration(
+def test_storage_never_takes_over_a_registration_of_another_namespace(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure an upsert with another namespace leaves the stored one."""
+    """Ensure a sync of another namespace leaves a stored registration."""
     with provider.unit_of_work() as store:
         store.sync_registrations(
-            [RegistrationConfig(id="x", namespace="a", type="t", config={})]
+            "a",
+            [RegistrationConfig(id="x", namespace="a", type="t", config={})],
         )
         store.sync_registrations(
-            [RegistrationConfig(id="x", namespace="b", type="u", config={})]
+            "b",
+            [RegistrationConfig(id="x", namespace="b", type="u", config={})],
         )
         stored = store.get_registration("x", visibility=BOTH)
 
     assert stored is not None
-    assert stored.namespace == "a"
-    assert stored.type == "u"
+    assert (stored.namespace, stored.type, stored.enabled) == ("a", "t", True)
 
 
 def test_unchanged_namespace_leaves_the_configuration_as_loaded(
@@ -101,10 +104,28 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
     assert stored.last_status is PollStatus.DISABLED
 
 
-def test_registration_of_a_removed_namespace_is_still_found(
+def test_moved_registration_is_not_taken_over_by_the_new_namespace(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a move out of a namespace dropped from the config is caught."""
+    """Ensure the new namespace's own sync leaves a moved registration."""
+    sync_registrations(provider, catalog(tmp_path, "a"))
+
+    effective = sync_namespace(provider, catalog(tmp_path, "b"), "b")
+
+    assert effective is not None
+    (source,) = effective.sources
+    assert (source.namespace, source.enabled) == ("a", False)
+    assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
+    with provider.unit_of_work() as store:
+        stored = store.get_registration("s1", visibility=BOTH)
+    assert stored is not None
+    assert (stored.namespace, stored.enabled) == ("a", True)
+
+
+def test_move_out_of_a_removed_namespace_leaves_its_row(
+    provider: PostgresStoreProvider, tmp_path: Path
+) -> None:
+    """Ensure a move out of a dropped namespace is caught, its row kept."""
     sync_registrations(provider, catalog(tmp_path, "b"))
     only_a = "namespaces: [{id: a, title: A}]\nsources:"
 
@@ -119,7 +140,18 @@ def test_registration_of_a_removed_namespace_is_still_found(
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert (stored.namespace, stored.enabled) == ("b", False)
+    assert (stored.namespace, stored.enabled) == ("b", True)
+    assert stored.config_error is None
+
+
+def test_sync_namespace_refuses_a_namespace_that_is_not_configured(
+    provider: PostgresStoreProvider, tmp_path: Path
+) -> None:
+    """Ensure a removed namespace cannot be synced (its rows stay)."""
+    config = catalog(tmp_path, "a")
+
+    with pytest.raises(ValueError, match="'gone' is not configured"):
+        sync_namespace(provider, config, "gone")
 
 
 def test_moving_back_reenables_the_registration(

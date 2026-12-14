@@ -144,7 +144,8 @@ The namespace and the authored UUID are the only identity
    (``routers/approval/test_namespaces.py``).
 
 A registration stays in its namespace
-   Storage never updates the namespace of a stored registration.
+   Storage never updates the namespace of a stored registration, and
+   a sync of another namespace never takes it over.
    If ``catalog.yaml`` moves one, the sync keeps the stored namespace
    and disables it with ``namespace_changed``, and polls and pushes
    act on that effective configuration.
@@ -152,8 +153,9 @@ A registration stays in its namespace
    pushes are refused (see the next rule).
 
    *Tests:* ``services/test_registrations_namespace.py``
-   (``test_storage_never_updates_the_namespace_of_a_stored_registration``,
-   ``test_moved_registration_is_disabled_with_the_stored_namespace``),
+   (``test_storage_never_takes_over_a_registration_of_another_namespace``,
+   ``test_moved_registration_is_disabled_with_the_stored_namespace``,
+   ``test_moved_registration_is_not_taken_over_by_the_new_namespace``),
    ``test_synced_registration_keeps_its_namespace``
    (``routers/access/test_unsynced.py``).
 

@@ -42,11 +42,15 @@ def test_startup_syncs_registrations_and_reports_health(
         connection.execute(text("DELETE FROM source_registration"))
     with provider.unit_of_work() as store:
         store.sync_registrations(
+            "platform",
             [
                 RegistrationConfig(
-                    id="other", namespace="test", type="filesystem", config={}
+                    id="other",
+                    namespace="platform",
+                    type="filesystem",
+                    config={},
                 )
-            ]
+            ],
         )
     app = create_app()
     settings = with_config(test_settings, EXAMPLE)
@@ -68,7 +72,8 @@ def test_startup_syncs_registrations_and_reports_health(
     # A missing token is a poll problem, not a configuration error.
     assert rows["gitlab-platform"].enabled is True
     assert rows["gitlab-platform"].config_error is None
-    assert rows["other"].enabled is False  # seeded, not in the file
+    # Seeded in a configured namespace, not in the file.
+    assert rows["other"].enabled is False
 
 
 def test_startup_survives_a_broken_configuration(

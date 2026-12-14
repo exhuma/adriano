@@ -1,5 +1,5 @@
 """
-Sync configured source registrations into storage.
+Sync configured source registrations into storage, one namespace at a time.
 
 Run at application startup and by the CLI before polling. Configured
 registrations are inserted or updated (invalid ones disabled with their
@@ -7,31 +7,71 @@ registrations are inserted or updated (invalid ones disabled with their
 disabled, never deleted (see
 :meth:`app.storage.port.CatalogStore.sync_registrations`).
 
+A sync works on one namespace (:func:`sync_namespace`) under that
+namespace's sync lock, so a sync of one namespace never disables,
+updates or takes over a registration of another.
+:func:`sync_registrations` syncs every configured namespace, one unit
+of work each, so no caller ever holds two sync locks. A namespace that
+is no longer configured is not synced: its rows stay as they are, and
+deny-by-default access hides them.
+
 A registration keeps the namespace it was stored with. When the
 configuration gives a stored registration another namespace, the sync
 keeps the stored one and disables the registration (code
 :attr:`~app.sources.port.ConfigErrorCode.NAMESPACE_CHANGED`): moving a
-project means a new registration id. :func:`sync_registrations` returns
-the *effective* configuration, in which such a registration is replaced
-by a disabled one (stored namespace, no binding, no push tokens) and
-the problem is reported, so the runtime agrees with the database.
+project means a new registration id. The sync returns the *effective*
+configuration, in which such a registration is replaced by a disabled
+one (stored namespace, no binding, no push tokens) and the problem is
+reported, so the runtime agrees with the database. The stored
+namespaces are read only for the ids the configuration lists.
 
 The sync only runs when the configuration file was read and parsed: a
 missing or unparseable file is a deployment problem that must not
 disable every registration as a side effect.
 
-Public API: :func:`sync_registrations`, :func:`effective_config`.
+Public API: :class:`IngestScope`, :func:`sync_namespace`,
+:func:`sync_registrations`, :func:`effective_config`.
 """
 
-from collections.abc import Iterable
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 
 from app.catalog_config import CatalogConfig, ConfigFileStatus, ConfigProblem
 from app.domain.issues import Severity
-from app.domain.visibility import Visibility
 from app.source_config import SourceRegistration
 from app.sources.port import ConfigErrorCode
-from app.storage.port import CatalogStoreProvider, Registration
+from app.storage.port import CatalogStoreProvider
+
+
+@dataclass(frozen=True, slots=True)
+class IngestScope:
+    """
+    The registrations one ingest of a namespace works on.
+
+    :param namespace: The namespace id.
+    :param sources: Its registrations, in configuration order.
+    """
+
+    namespace: str
+    sources: tuple[SourceRegistration, ...]
+
+    @classmethod
+    def of(cls, config: CatalogConfig, namespace: str) -> IngestScope:
+        """
+        Select the registrations of one namespace.
+
+        Pass the *effective* configuration (see :func:`effective_config`):
+        a registration the file moved to another namespace then belongs
+        to the namespace it is stored in, disabled.
+
+        :param config: The effective configuration.
+        :param namespace: The namespace id.
+        :returns: The scope.
+        """
+        return cls(
+            namespace,
+            tuple(s for s in config.sources if s.namespace == namespace),
+        )
 
 
 def _freeze_namespace(
@@ -59,23 +99,20 @@ def _freeze_namespace(
 
 
 def effective_config(
-    config: CatalogConfig, stored: Iterable[Registration]
+    config: CatalogConfig, stored: Mapping[str, str]
 ) -> CatalogConfig:
     """
     Apply the "a registration keeps its namespace" rule.
 
     :param config: Loaded configuration.
-    :param stored: The stored registrations.
+    :param stored: Stored namespace by registration id.
     :returns: *config* itself when nothing moved, else a copy in which
         each moved registration is disabled and an error is added.
     """
-    namespaces = {
-        registration.id: registration.namespace for registration in stored
-    }
     sources: list[SourceRegistration] = []
     problems = list(config.problems)
     for source in config.sources:
-        stored_namespace = namespaces.get(source.id, source.namespace)
+        stored_namespace = stored.get(source.id, source.namespace)
         if stored_namespace == source.namespace:
             sources.append(source)
             continue
@@ -93,11 +130,54 @@ def effective_config(
     return replace(config, sources=tuple(sources), problems=tuple(problems))
 
 
+def _sync(
+    provider: CatalogStoreProvider, config: CatalogConfig, namespace: str
+) -> CatalogConfig:
+    """
+    Sync one namespace in a unit of work of its own.
+
+    :param provider: Storage provider.
+    :param config: Loaded configuration (file status ``ok``).
+    :param namespace: A configured namespace.
+    :returns: The effective configuration.
+    """
+    with provider.unit_of_work() as store:
+        stored = store.registration_namespaces([s.id for s in config.sources])
+        effective = effective_config(config, stored)
+        scope = IngestScope.of(effective, namespace)
+        store.sync_registrations(
+            namespace, [source.to_storage() for source in scope.sources]
+        )
+    return effective
+
+
+def sync_namespace(
+    provider: CatalogStoreProvider, config: CatalogConfig, namespace: str
+) -> CatalogConfig | None:
+    """
+    Make the stored registrations of one namespace match the config.
+
+    :param provider: Storage provider.
+    :param config: Loaded configuration.
+    :param namespace: The namespace to sync.
+    :returns: The effective configuration (see :func:`effective_config`;
+        use it instead of *config* from now on), or ``None`` if skipped
+        because the file could not be loaded.
+    :raises ValueError: If *namespace* is not configured (a removed
+        namespace is never synced).
+    """
+    if config.file_status is not ConfigFileStatus.OK:
+        return None
+    if config.get_namespace(namespace) is None:
+        raise ValueError(f"namespace {namespace!r} is not configured")
+    return _sync(provider, config, namespace)
+
+
 def sync_registrations(
     provider: CatalogStoreProvider, config: CatalogConfig
 ) -> CatalogConfig | None:
     """
-    Make stored registrations match the configuration.
+    Sync every configured namespace, one unit of work each.
 
     :param provider: Storage provider.
     :param config: Loaded configuration.
@@ -107,11 +187,7 @@ def sync_registrations(
     """
     if config.file_status is not ConfigFileStatus.OK:
         return None
-    with provider.unit_of_work() as store:
-        # A system caller across the whole catalog: a registration may
-        # be stored in a namespace that is no longer configured.
-        everything = Visibility.internal(store.stored_namespaces())
-        stored = store.list_registrations(visibility=everything)
-        effective = effective_config(config, stored)
-        store.sync_registrations(effective.registration_configs())
+    effective = config
+    for namespace in config.namespaces:
+        effective = _sync(provider, config, namespace.id)
     return effective

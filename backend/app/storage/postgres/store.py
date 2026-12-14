@@ -14,15 +14,19 @@ store delegates each operation to a concern module
 :mod:`~app.storage.postgres.events`,
 :mod:`~app.storage.postgres.queue`). All SQL uses bound parameters.
 
-Registration locks use ``pg_advisory_xact_lock(namespace,
+Registration locks use ``pg_advisory_xact_lock(LOCK_NAMESPACE,
 hashtext(source_id))``: the lock lives exactly as long as the
 transaction, so it is released by commit or rollback and works across
 processes and replicas. :meth:`PostgresCatalogStore.lock_published`
 takes the same kind of lock per namespace,
-``pg_advisory_xact_lock(PUBLISHED_LOCK_NAMESPACE, hashtext(namespace))``.
+``pg_advisory_xact_lock(PUBLISHED_LOCK_NAMESPACE, hashtext(namespace))``,
+and :meth:`PostgresCatalogStore.sync_registrations` one per synced
+namespace, ``pg_advisory_xact_lock(SYNC_LOCK_NAMESPACE,
+hashtext(namespace))``.
 
 Public API: :data:`LOCK_NAMESPACE`, :data:`PUBLISHED_LOCK_NAMESPACE`,
-:class:`PostgresCatalogStore`, :class:`PostgresStoreProvider`.
+:data:`SYNC_LOCK_NAMESPACE`, :class:`PostgresCatalogStore`,
+:class:`PostgresStoreProvider`.
 """
 
 import datetime
@@ -85,6 +89,11 @@ LOCK_NAMESPACE = 0x4144_5201
 #: ``hashtext`` collides only wait for each other, never wrong.
 PUBLISHED_LOCK_NAMESPACE = 0x4144_5202
 
+#: First key of the per-namespace registration-sync locks, so two
+#: syncs of one namespace never interleave. A ``hashtext`` collision
+#: only makes two short syncs wait for each other.
+SYNC_LOCK_NAMESPACE = 0x4144_5203
+
 
 class PostgresCatalogStore:
     """
@@ -100,25 +109,37 @@ class PostgresCatalogStore:
         """:param session: The unit-of-work session."""
         self._session = session
 
+    def _xact_lock(self, space: int, key: str) -> None:
+        """
+        Take a transaction-scoped two-key advisory lock.
+
+        :param space: First key, one of the ``*_NAMESPACE`` constants.
+        :param key: Text hashed into the second key.
+        """
+        self._session.execute(
+            select(func.pg_advisory_xact_lock(space, func.hashtext(key)))
+        )
+
     def acquire_registration_lock(self, source_id: str) -> None:
         """
         Take the registration's transaction-scoped advisory lock.
 
         :param source_id: Registration id.
         """
-        self._session.execute(
-            select(
-                func.pg_advisory_xact_lock(
-                    LOCK_NAMESPACE, func.hashtext(source_id)
-                )
-            )
-        )
+        self._xact_lock(LOCK_NAMESPACE, source_id)
 
     def sync_registrations(
-        self, registrations: Sequence[RegistrationConfig]
+        self, namespace: str, registrations: Sequence[RegistrationConfig]
     ) -> None:
         """See :meth:`app.storage.port.CatalogStore.sync_registrations`."""
-        registration_sql.sync_registrations(self._session, registrations)
+        self._xact_lock(SYNC_LOCK_NAMESPACE, namespace)
+        registration_sql.sync_registrations(
+            self._session, namespace, registrations
+        )
+
+    def registration_namespaces(self, ids: Collection[str]) -> dict[str, str]:
+        """See :meth:`.CatalogStore.registration_namespaces`."""
+        return registration_sql.registration_namespaces(self._session, ids)
 
     def get_registration(
         self, source_id: str, *, visibility: Visibility
@@ -160,13 +181,7 @@ class PostgresCatalogStore:
 
     def lock_published(self, namespace: str) -> None:
         """See :meth:`app.storage.port.CatalogStore.lock_published`."""
-        self._session.execute(
-            select(
-                func.pg_advisory_xact_lock(
-                    PUBLISHED_LOCK_NAMESPACE, func.hashtext(namespace)
-                )
-            )
-        )
+        self._xact_lock(PUBLISHED_LOCK_NAMESPACE, namespace)
 
     def upsert_published(self, record: RecordWrite) -> UpsertResult:
         """See :meth:`app.storage.port.CatalogStore.upsert_published`."""

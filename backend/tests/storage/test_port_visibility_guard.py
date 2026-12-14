@@ -60,6 +60,8 @@ EXEMPT_READS: Mapping[str, str] = {
     "reads its own rows to detect changes",
     "find_intake_run": "write side: push intake of one registration "
     "looks up its own earlier delivery",
+    "registration_namespaces": "returns namespace ids only, for the "
+    "registration ids the sync's own configuration lists",
     "stored_namespaces": "returns namespace ids only, for system callers "
     "that build Visibility.internal for catalog-wide maintenance",
 }
