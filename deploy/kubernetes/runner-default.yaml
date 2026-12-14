@@ -1,0 +1,115 @@
+# The ingest runner of the namespace `default` (the one namespace of
+# configmap.yaml's catalog). It polls the namespace's registered
+# sources on a schedule and whenever someone presses "Poll now", and
+# it is the only pod that holds those sources' access tokens.
+#
+# EACH NAMESPACE WITH A POLLABLE SOURCE GETS ITS OWN COPY of this file
+# and of its Secret in secret.yaml: replace `default` in the command,
+# the labels and the Secret name, and add the file to
+# kustomization.yaml. Keep the object names short (the namespace id
+# can be up to 63 characters and only the label and command carry it
+# in full).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adriano-runner-default
+  labels:
+    app.kubernetes.io/name: adriano
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/part-of: adriano
+    adriano-namespace: default
+spec:
+  # One runner per namespace. A second replica would only wait as a
+  # standby, and Recreate stops the old pod before the new one starts.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: adriano
+      app.kubernetes.io/component: runner
+      adriano-namespace: default
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: adriano
+        app.kubernetes.io/component: runner
+        app.kubernetes.io/part-of: adriano
+        adriano-namespace: default
+    spec:
+      # A runner finishes the poll it is running when it is stopped.
+      # A poll that takes longer is killed and recorded as lost by the
+      # next runner.
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: runner
+          image: ghcr.io/exhuma/adriano
+          command: ["adriano", "runner", "--namespace", "default"]
+          # The shared settings and this namespace's Secret. NOT the
+          # ConfigMap adriano-web: a runner given the OIDC settings
+          # refuses to start without a client secret and session key.
+          envFrom:
+            - configMapRef:
+                name: adriano
+            - secretRef:
+                name: adriano-runner-default
+          # Optional: minutes between two scheduled polls (default 15;
+          # 0 polls on request only).
+          # env:
+          #   - name: ADRIANO_POLL_INTERVAL_MINUTES
+          #     value: "15"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: catalog
+              mountPath: /etc/adriano
+              readOnly: true
+            # Optional internal CA (see ADRIANO_EXTRA_CA_CERTS in
+            # configmap.yaml).
+            # - name: ca
+            #   mountPath: /etc/adriano-ca
+            #   readOnly: true
+          # The runner touches /tmp/adriano-runner-alive every 15
+          # seconds while its main loop makes progress. A poll that
+          # runs for more than 30 minutes counts as hung: the file
+          # goes stale and the pod restarts. There is no HTTP port, so
+          # no readiness probe and no Service.
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - >-
+                  import os, sys, time;
+                  sys.exit(time.time() - os.path.getmtime("/tmp/adriano-runner-alive") > 90)
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: catalog
+          configMap:
+            name: adriano-catalog
+        # Optional internal CA: the ConfigMap adriano-ca.
+        # - name: ca
+        #   configMap:
+        #     name: adriano-ca

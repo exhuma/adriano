@@ -34,14 +34,18 @@ What the manifests create
 -------------------------
 
 ``secret.yaml``, ``configmap.yaml``
-   The configuration (`Configuration`_).
+   The configuration (`Configuration`_), split by process kind: the
+   web, the migration and one runner per namespace.
 ``deployment.yaml``
    The web UI and API: two replicas and an init container that
    applies database migrations.
+``runner-default.yaml``
+   The ingest runner of the namespace ``default``, the one namespace
+   of the example catalog.
+   Every namespace with a pollable source gets its own copy
+   (`Ingest runners`_).
 ``service.yaml``, ``ingress.yaml``
    The cluster-internal address and the public TLS entry point.
-``cronjob.yaml``
-   The poll schedule.
 ``poddisruptionbudget.yaml``
    Keeps one pod serving during node drains.
 ``kustomization.yaml``
@@ -54,10 +58,13 @@ Secret
 ~~~~~~
 
 ``secret.yaml`` holds only placeholders.
-Replace them with your values, or better, create the Secret named
-``adriano`` from an external secret manager or with Sealed Secrets,
-so real values never sit in Git.
-It needs these keys:
+Replace them with your values, or better, create the Secrets from an
+external secret manager or with Sealed Secrets, so real values never
+sit in Git.
+There is one Secret per process kind, so that a pod sees only what it
+needs: ``adriano-web``, ``adriano-migrate`` and one
+``adriano-runner-<namespace>`` for every runner.
+They need these keys:
 
 .. literalinclude:: ../../../deploy/kubernetes/secret.yaml
    :language: yaml
@@ -67,20 +74,32 @@ It needs these keys:
 - ``ADRIANO_OIDC_CLIENT_SECRET`` is the confidential client's secret.
   ``ADRIANO_SESSION_KEY`` is a Fernet key encrypting the sessions
   (:doc:`../authentication` shows how to generate one).
-  Every replica and the poll job must have the same key; changing it
-  signs every user out.
+  Every replica must have the same key; changing it signs every user
+  out.
 - Add one key for every secret your catalog file names
-  (:ref:`catalog-secrets`).
-  The Secret is used by the Deployment and by the poll job, so
-  source access tokens and push tokens are available to both.
+  (:ref:`catalog-secrets`), to the Secret of the process that reads
+  it.
+  Push tokens (``push_tokens_env``) go to ``adriano-web``.
+  The access token of a source (``token_env``) goes only to the
+  Secret of the runner of the source's namespace; the web never holds
+  one.
+- The database URL of a runner must reach PostgreSQL directly or
+  through a session-mode pooler: a runner holds a session-level
+  lock and listens for notifications, which PgBouncer in transaction
+  mode breaks.
 
 ConfigMap
 ~~~~~~~~~
 
-``configmap.yaml`` holds two ConfigMaps: the non-secret settings
-(``adriano``) and the catalog file (``adriano-catalog``).
+``configmap.yaml`` holds three ConfigMaps: the settings every process
+shares (``adriano``), the web's own settings (``adriano-web``: the
+identity provider, migrate-on-start and workers) and the catalog file
+(``adriano-catalog``).
 Set your identity provider values and replace the catalog with your
 own (:doc:`../catalog-file`).
+Never give the migration or a runner the ConfigMap ``adriano-web``: a
+process that has the identity provider settings also needs the client
+secret and the session key, and refuses to start without them.
 
 .. literalinclude:: ../../../deploy/kubernetes/configmap.yaml
    :language: yaml
@@ -101,6 +120,7 @@ restart:
 .. code-block:: sh
 
    kubectl rollout restart deployment/adriano
+   kubectl rollout restart deployment/adriano-runner-default
 
 Validate the catalog before you apply it.
 Save its content as ``catalog.yaml`` and run:
@@ -133,7 +153,8 @@ Then uncomment the optional parts in the manifests:
   in **both** the ``migrate`` init container and the ``adriano``
   container.
   A configured path that is not mounted stops a container at start.
-- The ``ca`` volume and its mount in ``cronjob.yaml``.
+- The ``ca`` volume and its mount in every runner Deployment
+  (``runner-default.yaml``).
 
 See :envvar:`ADRIANO_EXTRA_CA_CERTS`.
 Do not turn off verification with :envvar:`ADRIANO_TLS_VERIFY` in
@@ -195,27 +216,46 @@ Your controller may need annotations of its own, for example for a
 larger request body when CI pushes large records (the limit of a push
 is 1 MiB of content).
 
-Poll schedule
-~~~~~~~~~~~~~
+Ingest runners
+~~~~~~~~~~~~~~
 
-.. literalinclude:: ../../../deploy/kubernetes/cronjob.yaml
+.. literalinclude:: ../../../deploy/kubernetes/runner-default.yaml
    :language: yaml
 
-The ``CronJob`` runs ``adriano poll --namespace default`` with the same
-image, settings, secrets and catalog as the Deployment; add one per
-namespace of your catalog.
-``concurrencyPolicy: Forbid`` stops a slow poll from being
-overlapped, and finished jobs are cleaned up after a day.
-A job that exits non-zero (a registration is ``partial`` or
-``failed``) is marked failed; alert on failed jobs.
-Run it once on demand with:
+A runner is a long-running ``adriano runner --namespace <id>``.
+It polls the namespace's sources every
+:envvar:`ADRIANO_POLL_INTERVAL_MINUTES` (default 15) and whenever a
+user presses "Poll now", and it is the only pod with that namespace's
+source access tokens (:doc:`../polling`).
 
-.. code-block:: sh
-
-   kubectl create job --from=cronjob/adriano-poll adriano-poll-now
+One namespace, one runner:
+   Copy ``runner-default.yaml`` and its Secret for every namespace
+   that has a pollable source.
+   Replace ``default`` in the command, the ``adriano-namespace``
+   label and the Secret name, and list the new file in
+   ``kustomization.yaml``.
+   Keep the object names short (``adriano-runner-<short>``); only the
+   command and the label need the full namespace id.
+   A namespace whose sources all take pushes needs no runner.
+One replica:
+   ``replicas: 1`` with the ``Recreate`` strategy.
+   A second pod for the same namespace waits as a standby and takes
+   over when the first stops, so scaling up adds nothing.
+   Scale a runner to 0 to pause its polling.
+Shutdown:
+   A runner finishes the poll it is running when it is stopped, for
+   up to ``terminationGracePeriodSeconds`` (300 s).
+   A poll that is still running then is killed, and the next runner
+   records it as ``runner_lost``.
+Liveness:
+   The runner has no port.
+   Its heartbeat touches ``/tmp/adriano-runner-alive`` every 15
+   seconds while it makes progress, and the liveness probe restarts
+   the pod when the file is older than 90 seconds, for example when a
+   poll has run for more than 30 minutes.
+   There is no readiness probe and no Service.
 
 Set :envvar:`ADRIANO_STALE_AFTER_MINUTES` to a few poll intervals.
-Schedule polls once, not once per replica.
 
 Pod disruption budget and kustomization
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -227,7 +267,7 @@ Pod disruption budget and kustomization
    :language: yaml
 
 The ``images`` entry sets the version of the Deployment, its init
-container and the poll job in one place.
+container and every runner in one place.
 Replace the placeholder with the release you deploy.
 Use a full version, not a channel such as ``stable``: a channel tag
 moves, so a pod restart could silently run a newer release whose
@@ -251,12 +291,13 @@ Bring-up
 
    If the pods stay in ``Init``, read the migration log:
    ``kubectl logs deployment/adriano -c migrate``.
-#. Run the first poll, so the catalog has content:
+#. Wait for the first poll, so the catalog has content.
+   Each runner polls its namespace when it starts:
 
    .. code-block:: sh
 
-      kubectl create job --from=cronjob/adriano-poll adriano-poll-first
-      kubectl logs job/adriano-poll-first
+      kubectl rollout status deployment/adriano-runner-default
+      kubectl logs deployment/adriano-runner-default
 
    See :doc:`../polling` for what ``partial`` and ``failed`` mean.
 #. If CI should push candidates, hand out the push tokens
@@ -265,11 +306,11 @@ Bring-up
 Verification
 ------------
 
-#. Pods are ready and the poll job exists:
+#. Pods are ready, the web and one runner per namespace:
 
    .. code-block:: sh
 
-      kubectl get pods,cronjob
+      kubectl get pods
 
 #. The health endpoint answers:
 
@@ -283,9 +324,11 @@ Verification
 
       {"status": "ok", "database": "ok", "config": "ok",
        "namespaces": 2, "policies": "ok", "registrations": "synced",
-       "auth": "oidc", "version": "2026.10.1"}
+       "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
+   ``runners`` must be ``ok``: every namespace with a pollable source
+   has a runner that checked in (:doc:`../health-and-logging`).
    ``auth`` must be ``oidc``; a value containing ``dev`` means the
    development sign-in is active and must be fixed
    (:doc:`../authentication`).
@@ -296,6 +339,14 @@ Verification
    .. code-block:: sh
 
       kubectl exec deployment/adriano -- adriano check-config
+
+   In a runner pod, also check that its namespace's secrets are set
+   (names only, never values):
+
+   .. code-block:: sh
+
+      kubectl exec deployment/adriano-runner-default -- \
+        adriano check-config --namespace default
 
 Upgrade and rollback
 --------------------
@@ -315,7 +366,7 @@ Then:
 #. Verify as above.
 
 To roll back, set ``newTag`` back and apply again, or run
-``kubectl rollout undo deployment/adriano`` (the poll job keeps the
+``kubectl rollout undo deployment/adriano`` (the runners keep the
 new version until you apply the old tag).
 That works only while the release you left did not change the
 schema.

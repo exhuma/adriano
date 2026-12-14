@@ -41,7 +41,7 @@ spec:
             - configMapRef:
                 name: adriano
             - secretRef:
-                name: adriano
+                name: adriano-migrate
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -69,11 +69,15 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+          # The web holds no source access tokens: those belong to the
+          # runners (runner-default.yaml).
           envFrom:
             - configMapRef:
                 name: adriano
+            - configMapRef:
+                name: adriano-web
             - secretRef:
-                name: adriano
+                name: adriano-web
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
