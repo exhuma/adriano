@@ -8,9 +8,11 @@ poll`` (:mod:`app.cli.poll`), which runs one job on the runner's code
 path (:mod:`app.services.ingest_jobs`). Kept apart from
 :mod:`app.composition`, which wires the web process.
 
-Both load the catalog **with** adapter openers: they open the sources
-of their namespace, with that namespace's secrets. Both build the
-namespace's :class:`~app.services.polling.PollingService` through
+Both load the catalog (:func:`load_runner_catalog`) with the adapter
+openers of their namespace's registrations only, and without push
+tokens: they open the sources of their namespace, with that namespace's
+secrets, and never take a push. Both build the namespace's
+:class:`~app.services.polling.PollingService` through
 :func:`polling_service`.
 
 Public API: :data:`LIVENESS_PATH`, :func:`load_runner_catalog`,
@@ -22,8 +24,9 @@ import functools
 import os
 import secrets
 import socket
+from dataclasses import replace
 
-from app.catalog_config import CatalogConfig
+from app.catalog_config import CatalogConfig, SourceRegistration
 from app.composition import build_store_provider, load_catalog
 from app.config import Settings
 from app.services.ingest_jobs import JobContext
@@ -41,16 +44,44 @@ from app.storage.postgres.migrations import schema_at_head
 from app.storage.postgres.runner_lease import RunnerLease
 
 
-def load_runner_catalog(settings: Settings) -> CatalogConfig:
+def _for_runner(
+    source: SourceRegistration, namespace: str
+) -> SourceRegistration:
     """
-    Load ``catalog.yaml`` with adapter openers, as a runner needs it.
+    Strip what a runner of *namespace* must not hold from a registration.
+
+    :param source: A registration as loaded, with its adapter opener.
+    :param namespace: The runner's namespace.
+    :returns: The registration without push tokens, and without an
+        opener unless it is one of *namespace*; its binding stays, so it
+        stays pollable.
+    """
+    binding = source.binding
+    if binding is not None and source.namespace != namespace:
+        binding = replace(binding, open_adapter=None)
+    return replace(source, push_tokens=(), binding=binding)
+
+
+def load_runner_catalog(settings: Settings, namespace: str) -> CatalogConfig:
+    """
+    Load ``catalog.yaml`` as the runner of one namespace needs it.
+
+    Only the registrations of *namespace* keep their adapter openers,
+    and no registration keeps its push tokens: a runner never takes a
+    push, and never opens a source of another namespace, even when that
+    namespace's secrets are in its environment.
 
     :param settings: Application settings.
+    :param namespace: The runner's namespace.
     :returns: The configuration (never raises for bad content).
     :raises app.errors.ConfigurationError: If an extra CA path cannot be
         loaded.
     """
-    return load_catalog(settings, openers=True)
+    config = load_catalog(settings, openers=True)
+    return replace(
+        config,
+        sources=tuple(_for_runner(s, namespace) for s in config.sources),
+    )
 
 
 def new_instance_id() -> str:

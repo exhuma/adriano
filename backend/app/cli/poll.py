@@ -164,7 +164,7 @@ def poll(
     :param out: Output stream.
     :returns: Exit code.
     """
-    config = load_runner_catalog(settings)
+    config = load_runner_catalog(settings, namespace)
     if resolve_namespace(config, namespace) is None:
         return EXIT_USAGE
     log_problems(config, namespace)

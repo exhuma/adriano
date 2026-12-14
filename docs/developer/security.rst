@@ -480,7 +480,10 @@ Secrets
   (:func:`app.composition.start_catalog`): it never opens a source and
   never reads a source token.
   Only the ingest runners and ``adriano poll`` do, each for its own
-  namespace.
+  namespace: they keep the adapter openers of their namespace's
+  registrations only, and no push tokens
+  (:func:`app.runner_composition.load_runner_catalog`), even when
+  another namespace's secrets are in their environment.
 * Secrets never appear in log lines, error messages, stored
   ``config`` JSON or ``intake_run`` rows;
   secret-looking keys in ``config`` are redacted defensively.

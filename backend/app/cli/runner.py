@@ -84,7 +84,7 @@ def runner(settings: Settings, namespace: str) -> int:
     :param namespace: The namespace to run.
     :returns: Exit code.
     """
-    config = load_runner_catalog(settings)
+    config = load_runner_catalog(settings, namespace)
     if resolve_namespace(config, namespace) is None:
         return EXIT_USAGE
     log_problems(config, namespace)

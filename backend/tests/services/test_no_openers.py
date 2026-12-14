@@ -2,9 +2,12 @@
 
 from pathlib import Path
 
+import pytest
+
 from app.catalog_config import load_catalog_config
 from app.composition import load_catalog
 from app.config import Settings
+from app.runner_composition import load_runner_catalog
 from app.services.polling import PollingService
 from app.services.registrations import sync_namespace
 from app.sources.registry import default_registry
@@ -57,6 +60,35 @@ def test_load_catalog_openers_flag(test_settings: Settings) -> None:
     assert [s.pollable for s in stripped.sources] == [
         s.pollable for s in default.sources
     ]
+
+
+def test_runner_catalog_holds_its_openers_only_and_no_push_token(
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure a runner holds no push token, no other namespace's opener."""
+    for name in (
+        "ADRIANO_PUSH_TOKEN_CENTRAL",
+        "ADRIANO_PUSH_TOKEN_PLATFORM",
+        "ADRIANO_PUSH_TOKEN_PAYMENTS",
+        "ADRIANO_GITLAB_TOKEN_PAYMENTS",
+    ):
+        monkeypatch.setenv(name, f"{name}-value")
+    settings = test_settings.model_copy(update={"config_file": str(EXAMPLE)})
+    assert all(s.push_tokens for s in load_catalog(settings).sources)
+
+    config = load_runner_catalog(settings, "platform")
+
+    openers = {
+        s.id: s.binding is not None and s.binding.open_adapter is not None
+        for s in config.sources
+    }
+    assert openers == {
+        "central": True,
+        "gitlab-platform": True,
+        "gitlab-payments": False,
+    }
+    assert [s.push_tokens for s in config.sources] == [(), (), ()]
+    assert all(s.pollable for s in config.sources)
 
 
 async def test_collection_refuses_a_binding_without_an_opener(
