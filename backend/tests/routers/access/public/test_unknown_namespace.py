@@ -17,18 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.access.public.support import (
-    OPEN_NAMESPACE,
-    OPEN_SOURCE,
-    P,
-    public_catalog,
-)
-from tests.routers.access.support import ACCESS, A, B
-from tests.routers.approval.support import (
-    CatalogExtra,
-    as_user,
-    catalog_yaml,
-)
+from tests.routers.access.public.support import P, public_catalog
+from tests.routers.access.support import GRANTS, A, B
+from tests.routers.approval.support import as_user
 from tests.routers.conftest import adr, get_detail, seed
 
 P_LINKS_NOWHERE = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000c1")
@@ -39,25 +30,6 @@ PUBLIC_GRANTS = {
     A: "{public: true, read: [reader-a], operate: [operator-a]}",
     B: "{public: true, read: [reader-b]}",
 }
-
-
-def _every_namespace_public(root: Path) -> str:
-    """
-    Render the catalog of P, A and B with every namespace public.
-
-    :param root: Filesystem root shared by the registrations.
-    :returns: The YAML text.
-    """
-    return catalog_yaml(
-        root,
-        access=ACCESS,
-        namespace_access=PUBLIC_GRANTS,
-        extra=CatalogExtra(
-            second="global",
-            namespaces=OPEN_NAMESPACE.format(public="true"),
-            sources=OPEN_SOURCE.format(root=root),
-        ),
-    )
 
 
 @pytest.fixture(params=[False, True], ids=["p-public", "every-public"])
@@ -72,8 +44,8 @@ def catalog_file(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     root = tmp_path / "root"
     root.mkdir()
     path = tmp_path / "catalog.yaml"
-    render = _every_namespace_public if request.param else public_catalog
-    path.write_text(render(root), encoding="utf-8")
+    grants = PUBLIC_GRANTS if request.param else GRANTS
+    path.write_text(public_catalog(root, grants=grants), encoding="utf-8")
     return path
 
 

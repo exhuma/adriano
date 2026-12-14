@@ -12,8 +12,10 @@ decision with a reviewer, a display name and a comment: the rows of
 :func:`~tests.routers.access.support.seed_access` and
 :func:`~tests.routers.access.public.support.seed_open`, plus A's
 candidate and decision (:data:`A_SECRETS`). A record of B updates P's
-and one of A obsoletes it (:data:`LINKERS_OF_P`), so P's record shows
-placeholders for linkers the published level must not name.
+and one of A obsoletes it
+(:func:`~tests.routers.access.public.support.link_to_p`), so P's
+record shows placeholders for linkers the published level must not
+name.
 :data:`CANARIES_FOR` lists what each caller must never get, and
 :data:`PLACEHOLDER_KEYS_FOR` where a placeholder may still name a
 namespace the caller cannot read.
@@ -27,7 +29,6 @@ read, and the matrix checks who may start one, not the poll.
 
 import contextlib
 import enum
-import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,31 +40,30 @@ from httpx import Response
 from sqlalchemy import Engine
 
 from app.domain.identity import AdrId
-from app.domain.visibility import Visibility
 from app.routers import sources as sources_router
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import SESSION_COOKIE, client_factory, sign_in
 from tests.conftest import build_test_settings
 from tests.routers.access.public.support import (
-    P_PUB,
+    B_TO_P,
     PRIVATE,
     PUBLISHED_LEVEL,
-    P,
+    link_to_p,
     public_catalog,
     seed_open,
 )
 from tests.routers.access.support import (
     A_PUB,
     CANARIES,
-    CANARY,
     PLACEHOLDER_KEYS,
     PUBLISHED_PLACEHOLDER_KEYS,
     A,
+    accept_published,
     seed_access,
 )
 from tests.routers.conftest import adr, seed
-from tests.storage.conftest import new_decision, truncate_all
+from tests.storage.conftest import truncate_all
 
 #: Who decided A's record and why, and the title of its candidate:
 #: hidden from every caller who cannot read A.
@@ -72,16 +72,6 @@ A_REVIEWER_NAME = "ALPHA-REVIEWER-NAME"
 A_COMMENT = "ALPHA-COMMENT"
 A_CANDIDATE = "ALPHA-CANDIDATE"
 A_SECRETS = (A_REVIEWER, A_REVIEWER_NAME, A_COMMENT, A_CANDIDATE)
-
-#: The records of B and A that update and obsolete P's, and A's title.
-B_TO_P = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000d1")
-A_TO_P = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000d1")
-A_TO_P_TITLE = "ALPHA-TO-OPEN"
-#: Registration, UUID, title and link of each linker of P's record.
-LINKERS_OF_P = (
-    ("remote", B_TO_P, f"{CANARY} to open", "updates"),
-    ("central", A_TO_P, A_TO_P_TITLE, "obsoletes"),
-)
 
 
 class Caller(enum.StrEnum):
@@ -112,8 +102,8 @@ IDENTITIES: Mapping[Caller, tuple[str, tuple[str, ...]]] = {
 #: sees A fully and P at the published level (the mixed case); the
 #: admin sees everything.
 CANARIES_FOR: Mapping[Caller, tuple[str, ...]] = {
-    Caller.ANONYMOUS: (*PRIVATE, *A_SECRETS, str(A_TO_P), A_TO_P_TITLE),
-    Caller.NOBODY: (*PRIVATE, *A_SECRETS, str(A_TO_P), A_TO_P_TITLE),
+    Caller.ANONYMOUS: (*PRIVATE, *A_SECRETS),
+    Caller.NOBODY: (*PRIVATE, *A_SECRETS),
     Caller.READER_A: (*CANARIES, *PUBLISHED_LEVEL, str(B_TO_P)),
     Caller.ADMIN: (),
 }
@@ -250,37 +240,13 @@ def _seed_a(provider: PostgresStoreProvider) -> None:
             kind=RecordState.CANDIDATE,
             content=adr(A_PUB, title=A_CANDIDATE),
         )
-        published = store.get_published(
-            AdrId(A, A_PUB), visibility=Visibility.internal([A])
+        accept_published(
+            store,
+            AdrId(A, A_PUB),
+            actor_subject=A_REVIEWER,
+            actor_display=A_REVIEWER_NAME,
+            comment=A_COMMENT,
         )
-        assert published is not None
-        store.append_decision(
-            new_decision(
-                published.id,
-                published.digest,
-                actor_subject=A_REVIEWER,
-                actor_display=A_REVIEWER_NAME,
-                comment=A_COMMENT,
-            )
-        )
-
-
-def _link_to_p(provider: PostgresStoreProvider) -> None:
-    """
-    Publish the records of B and A that link to P's record.
-
-    :param provider: Store provider.
-    """
-    for source_id, adr_uuid, title, link in LINKERS_OF_P:
-        with provider.lock_registration(source_id) as store:
-            seed(
-                store,
-                source_id=source_id,
-                path="doc/decisions/to-open.md",
-                content=adr(
-                    adr_uuid, title=title, extra=f"{link}: [{P}:{P_PUB}]\n"
-                ),
-            )
 
 
 def _skip_poll(*args: object) -> None:
@@ -321,7 +287,7 @@ def open_world(engine: Engine, directory: Path) -> Iterator[World]:
         seed_access(provider)
         seed_open(provider)
         _seed_a(provider)
-        _link_to_p(provider)
+        link_to_p(provider)
         cookies = {
             caller: _sign_in(clients[Catalog.PUBLIC], caller)
             for caller in IDENTITIES

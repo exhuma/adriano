@@ -23,15 +23,30 @@ from app.domain.visibility import Visibility
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.public.support import (
+    A_TO_P,
+    A_TO_P_TITLE,
     P_HIDDEN,
     P_PUB,
     P_SOURCE_URL,
     P,
+    link_to_p,
     private_leaks,
 )
-from tests.routers.access.support import A_PUB, B_TARGET, CANARY, A, B
+from tests.routers.access.support import (
+    A_PUB,
+    B_TARGET,
+    A,
+    B,
+    accept_published,
+)
 from tests.routers.approval.support import as_user
-from tests.routers.conftest import adr, erratum, record_path, seed
+from tests.routers.conftest import (
+    adr,
+    erratum,
+    get_detail,
+    record_path,
+    seed,
+)
 from tests.storage.conftest import new_decision
 
 P_ERRATUM = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000e1")
@@ -40,8 +55,6 @@ P_DIVERGED = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000d1")
 P_LINKER = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000a1")
 P_PUBLISHED_DRAFT = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000f1")
 P_TO_B = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000b1")
-A_TO_P = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000d1")
-B_TO_P = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000d1")
 
 
 def _as(client: TestClient, who: str) -> TestClient:
@@ -55,19 +68,6 @@ def _as(client: TestClient, who: str) -> TestClient:
     if who != "anonymous":
         as_user(client, sub=who, roles=(who,))
     return client
-
-
-def _detail(client: TestClient, adr_uuid: uuid.UUID) -> dict[str, Any]:
-    """
-    Read the detail of a record of P.
-
-    :param client: Test client.
-    :param adr_uuid: The record's UUID.
-    :returns: The detail.
-    """
-    response = client.get(record_path(adr_uuid, namespace=P))
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 @pytest.fixture
@@ -88,11 +88,7 @@ def with_errata(
             path="doc/decisions/errata/2024-01-02-e.md",
             content=erratum(P_ERRATUM, P_PUB, title="Published erratum"),
         )
-        published = store.get_published(
-            AdrId(P, P_ERRATUM), visibility=Visibility.internal([P])
-        )
-        assert published is not None
-        store.append_decision(new_decision(published.id, published.digest))
+        accept_published(store, AdrId(P, P_ERRATUM))
         seed(
             store,
             source_id="opensrc",
@@ -113,7 +109,7 @@ def test_siblings_and_errata_are_published_rows(
     """Ensure no candidate row or erratum, and the errata's outcomes."""
     client = _as(with_errata, who)
 
-    detail = _detail(client, P_PUB)
+    detail = get_detail(client, P_PUB, namespace=P)
 
     assert detail["siblings"] == []
     assert [
@@ -128,7 +124,7 @@ def test_siblings_and_errata_are_published_rows(
 
 def test_reader_sees_the_candidate_rows(with_errata: TestClient) -> None:
     """Ensure a reader of P gets the candidates (control)."""
-    detail = _detail(_as(with_errata, "admin"), P_PUB)
+    detail = get_detail(_as(with_errata, "admin"), P_PUB, namespace=P)
 
     assert [(s["kind"], s["ref"]) for s in detail["siblings"]] == [
         ("candidate", "feature")
@@ -200,7 +196,7 @@ def test_divergence_names_no_candidate_row_at_the_published_level(
     """Ensure the divergence stays, but its candidate row is not named."""
     client = _as(diverged, who)
 
-    approval = _detail(client, P_DIVERGED)["approval"]
+    approval = get_detail(client, P_DIVERGED, namespace=P)["approval"]
 
     assert approval["divergence"]["kind"] == "published_not_accepted"
     assert approval["divergence"]["other_rows"] == rows
@@ -256,7 +252,7 @@ def test_published_linker_is_a_visible_link(
     linked: TestClient, who: str
 ) -> None:
     """Ensure a linker seen at the published level is no placeholder."""
-    detail = _detail(_as(linked, who), P_PUB)
+    detail = get_detail(_as(linked, who), P_PUB, namespace=P)
 
     assert _from_open(detail) == [
         ("updated_by", str(P_LINKER), "Open linker", False)
@@ -284,26 +280,26 @@ def linked_privately(
     """
     Link P's published record from B and A, and B's from P.
 
-    A record of B updates P's record and a record of A obsoletes it; a
-    record of P updates B's :data:`B_TARGET`.
+    A record of B updates P's record and a record of A obsoletes it
+    (:func:`~tests.routers.access.public.support.link_to_p`); a record
+    of P updates B's :data:`B_TARGET`.
 
     :param anonymous: The anonymous client.
     :param provider: Store provider.
     :returns: The client.
     """
-    path = "doc/decisions/across.md"
-    for source_id, adr_uuid, title, extra in (
-        ("remote", B_TO_P, f"{CANARY} to open", f"updates: [{P}:{P_PUB}]"),
-        ("central", A_TO_P, "Alpha to open", f"obsoletes: [{P}:{P_PUB}]"),
-        ("opensrc", P_TO_B, "Open to B", f"updates: [{B}:{B_TARGET}]"),
-    ):
-        with provider.lock_registration(source_id) as store:
-            seed(
-                store,
-                source_id=source_id,
-                path=path,
-                content=adr(adr_uuid, title=title, extra=f"{extra}\n"),
-            )
+    link_to_p(provider)
+    with provider.lock_registration("opensrc") as store:
+        seed(
+            store,
+            source_id="opensrc",
+            path="doc/decisions/across.md",
+            content=adr(
+                P_TO_B,
+                title="Open to B",
+                extra=f"updates: [{B}:{B_TARGET}]\n",
+            ),
+        )
     return anonymous
 
 
@@ -348,14 +344,14 @@ def test_reader_of_a_gets_no_namespace_of_b_at_the_published_level(
     """Ensure the reader of A sees A's linker, and B's names nothing."""
     as_user(linked_privately, sub="reader", roles=("reader-a",))
 
-    detail = _detail(linked_privately, P_PUB)
+    detail = get_detail(linked_privately, P_PUB, namespace=P)
 
     assert detail["inbound_links"] == [
         {
             "link_type": "obsoleted_by",
             "source_namespace": A,
             "source_uuid": str(A_TO_P),
-            "source_title": "Alpha to open",
+            "source_title": A_TO_P_TITLE,
             "draft": False,
             "restricted": False,
         },
@@ -406,7 +402,7 @@ def test_published_draft_is_visible_and_marked(
         )
     client = _as(anonymous, who)
 
-    detail = _detail(client, P_PUBLISHED_DRAFT)
+    detail = get_detail(client, P_PUBLISHED_DRAFT, namespace=P)
     drafts = client.get("/api/v1/records?draft=true").json()["items"]
 
     assert (detail["metadata"]["kind"], detail["metadata"]["draft"]) == (
@@ -422,14 +418,16 @@ def test_freshness_is_internal_at_the_published_level(
     anonymous: TestClient, who: str
 ) -> None:
     """Ensure the published level learns nothing about P's source."""
-    detail = _detail(_as(anonymous, who), P_PUB)
+    detail = get_detail(_as(anonymous, who), P_PUB, namespace=P)
 
     assert detail["freshness"] is None
 
 
 def test_reader_sees_the_freshness(anonymous: TestClient) -> None:
     """Ensure a reader of P gets its source's freshness (control)."""
-    freshness = _detail(_as(anonymous, "admin"), P_PUB)["freshness"]
+    client = _as(anonymous, "admin")
+
+    freshness = get_detail(client, P_PUB, namespace=P)["freshness"]
 
     assert (freshness["last_status"], freshness["intake"]) == (
         "failed",
@@ -442,7 +440,9 @@ def test_source_location_is_internal_at_the_published_level(
     anonymous: TestClient, who: str
 ) -> None:
     """Ensure the provenance keeps its labels, but not the source URL."""
-    provenance = _detail(_as(anonymous, who), P_PUB)["provenance"]
+    client = _as(anonymous, who)
+
+    provenance = get_detail(client, P_PUB, namespace=P)["provenance"]
 
     assert provenance["source_url"] is None
     assert [
@@ -452,6 +452,8 @@ def test_source_location_is_internal_at_the_published_level(
 
 def test_reader_sees_the_source_location(anonymous: TestClient) -> None:
     """Ensure a reader of P gets the source URL (control)."""
-    provenance = _detail(_as(anonymous, "admin"), P_PUB)["provenance"]
+    client = _as(anonymous, "admin")
+
+    provenance = get_detail(client, P_PUB, namespace=P)["provenance"]
 
     assert provenance["source_url"] == P_SOURCE_URL

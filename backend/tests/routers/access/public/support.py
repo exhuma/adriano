@@ -15,19 +15,20 @@ reviewers the approval policy lists (:data:`REVIEWERS`), must stay
 hidden as well: :data:`PRIVATE` holds them all.
 
 :func:`public_catalog` renders the catalog and :func:`seed_open` stores
-P's rows; the fixtures live in
+P's rows; :func:`link_to_p` adds the records of B and A that link to
+P's record (:data:`LINKERS_OF_P`). The fixtures live in
 ``tests/routers/access/public/conftest.py``.
 """
 
 import datetime
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 
 from httpx import Response
 
 from app.auth.dev import DEV_ISSUER
 from app.domain.identity import AdrId
-from app.domain.visibility import Visibility
 from app.services.ingest import (
     IncomingDocument,
     ingest_document,
@@ -47,16 +48,17 @@ from tests.routers.access.support import (
     B_DRAFT,
     B_PUB,
     CANARIES,
+    CANARY,
     GRANTS,
     PUBLISHED_PLACEHOLDER_KEYS,
     UNKNOWN,
     B,
+    accept_published,
     leaks,
     not_indexed_entry,
 )
 from tests.routers.approval.support import CatalogExtra, catalog_yaml
 from tests.routers.conftest import adr, record_path, seed
-from tests.storage.conftest import new_decision
 
 P = "open"
 P_PUB = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000001")
@@ -90,6 +92,17 @@ DECISION_CANARIES = (
 #: P is decided under.
 REVIEWERS = (f"{DEV_ISSUER}|carol", "carol", "adr-reviewer")
 
+#: The records of B and A that update and obsolete P's record, and the
+#: title of A's.
+B_TO_P = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000d1")
+A_TO_P = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000d1")
+A_TO_P_TITLE = "ALPHA-TO-OPEN"
+#: Registration, UUID, title and link of each linker of P's record.
+LINKERS_OF_P = (
+    ("remote", B_TO_P, f"{CANARY} to open", "updates"),
+    ("central", A_TO_P, A_TO_P_TITLE, "obsoletes"),
+)
+
 #: The hidden rows and decision details of P, and the reviewers of its
 #: policy: what the published level of P never shows.
 PUBLISHED_LEVEL = (
@@ -111,6 +124,9 @@ PRIVATE = (
     '"Test"',
     '"central"',
     '"pollonly"',
+    str(A_TO_P),
+    A_TO_P_TITLE,
+    str(B_TO_P),
     *PUBLISHED_LEVEL,
 )
 
@@ -140,49 +156,30 @@ OPEN_SOURCE = """  - id: opensrc
 """
 
 
-def public_catalog(root: Path, *, public: bool = True) -> str:
+def public_catalog(
+    root: Path,
+    *,
+    public: bool = True,
+    grants: Mapping[str, str] = GRANTS,
+) -> str:
     """
     Render the catalog of A and B plus the namespace P.
 
     :param root: Filesystem root shared by the registrations.
     :param public: Whether P is public; ``False`` keeps every
         registration but makes P visible to nobody but ``admin``.
+    :param grants: The ``access`` block of A and B, by namespace.
     :returns: The YAML text.
     """
     return catalog_yaml(
         root,
         access=ACCESS,
-        namespace_access=GRANTS,
+        namespace_access=grants,
         extra=CatalogExtra(
             second="global",
             namespaces=OPEN_NAMESPACE.format(public=str(public).lower()),
             sources=OPEN_SOURCE.format(root=root),
         ),
-    )
-
-
-def _accept_published(store: CatalogStore) -> None:
-    """
-    Accept P's published record, with canaries for who and why.
-
-    :param store: Store of ``opensrc``'s locked unit of work.
-    """
-    published = store.get_published(
-        AdrId(P, P_PUB), visibility=Visibility.internal([P])
-    )
-    assert published is not None
-    store.append_decision(
-        new_decision(
-            published.id,
-            published.digest,
-            actor_issuer=P_ACTOR_ISSUER,
-            actor_subject=P_ACTOR_SUBJECT,
-            actor_display=P_ACTOR_DISPLAY,
-            actor_email=P_ACTOR_EMAIL,
-            comment=P_COMMENT,
-            policy_version=3,
-            provenance={"kind": "published", "ref": P_PROVENANCE},
-        )
     )
 
 
@@ -213,7 +210,17 @@ def seed_open(provider: PostgresStoreProvider) -> None:
     """
     with provider.lock_registration("opensrc") as store:
         _publish(store)
-        _accept_published(store)
+        accept_published(
+            store,
+            AdrId(P, P_PUB),
+            actor_issuer=P_ACTOR_ISSUER,
+            actor_subject=P_ACTOR_SUBJECT,
+            actor_display=P_ACTOR_DISPLAY,
+            actor_email=P_ACTOR_EMAIL,
+            comment=P_COMMENT,
+            policy_version=3,
+            provenance={"kind": "published", "ref": P_PROVENANCE},
+        )
         seed(
             store,
             source_id="opensrc",
@@ -237,6 +244,24 @@ def seed_open(provider: PostgresStoreProvider) -> None:
             datetime.datetime.now(datetime.UTC),
             {"message": f"{P_HIDDEN} opensrc is broken"},
         )
+
+
+def link_to_p(provider: PostgresStoreProvider) -> None:
+    """
+    Publish the records of B and A that link to P's record.
+
+    :param provider: Store provider.
+    """
+    for source_id, adr_uuid, title, link in LINKERS_OF_P:
+        with provider.lock_registration(source_id) as store:
+            seed(
+                store,
+                source_id=source_id,
+                path="doc/decisions/to-open.md",
+                content=adr(
+                    adr_uuid, title=title, extra=f"{link}: [{P}:{P_PUB}]\n"
+                ),
+            )
 
 
 def private_leaks(response: Response) -> list[str]:

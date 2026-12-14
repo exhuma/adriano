@@ -13,7 +13,6 @@ visible at the published level.
 """
 
 import json
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +30,7 @@ from tests.routers.access.public.support import (
     P,
 )
 from tests.routers.approval.support import as_user
-from tests.routers.conftest import adr, record_path, seed
+from tests.routers.conftest import adr, get_detail, record_path, seed
 
 #: The members of a history item that say who decided and why.
 REDACTED = (
@@ -66,25 +65,14 @@ def _as(client: TestClient, who: str) -> TestClient:
     return client
 
 
-def _approval(client: TestClient, adr_uuid: object = P_PUB) -> dict[str, Any]:
-    """
-    Read the approval block of a record of P.
-
-    :param client: Test client.
-    :param adr_uuid: The record's UUID.
-    :returns: The block.
-    """
-    response = client.get(record_path(adr_uuid, namespace=P))
-    assert response.status_code == 200, response.text
-    return response.json()["approval"]
-
-
 @pytest.mark.parametrize("who", sorted(PUBLISHED_LEVEL))
 def test_published_level_gets_the_outcome_without_who(
     anonymous: TestClient, who: str
 ) -> None:
     """Ensure the history keeps the outcome and drops who decided and why."""
-    approval = _approval(_as(anonymous, who))
+    client = _as(anonymous, who)
+
+    approval = get_detail(client, P_PUB, namespace=P)["approval"]
 
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", True)
@@ -98,7 +86,7 @@ def test_reader_sees_who_decided_and_why(anonymous: TestClient) -> None:
     """Ensure a reader of P gets the unredacted history."""
     as_user(anonymous, sub="admin", roles=("admin",))
 
-    approval = _approval(anonymous)
+    approval = get_detail(anonymous, P_PUB, namespace=P)["approval"]
 
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", False)
@@ -142,8 +130,9 @@ def test_nobody_decides_at_the_published_level(
             path="doc/decisions/undecided.md",
             content=adr(undecided, title="Undecided"),
         )
+    client = _as(anonymous, who)
 
-    approval = _approval(_as(anonymous, who), undecided)
+    approval = get_detail(client, undecided, namespace=P)["approval"]
 
     assert approval["state"] == "pending"
     assert (
@@ -174,7 +163,9 @@ def test_published_level_names_no_reviewer(
     anonymous: TestClient, who: str
 ) -> None:
     """Ensure the policy summary and the reasons name no user or role."""
-    approval = _approval(_as(anonymous, who))
+    client = _as(anonymous, who)
+
+    approval = get_detail(client, P_PUB, namespace=P)["approval"]
 
     assert sorted(approval["policy"]) == [
         "allow_self_approval",

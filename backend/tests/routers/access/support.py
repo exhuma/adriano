@@ -31,7 +31,7 @@ The fixtures live in ``tests/routers/access/conftest.py``.
 import datetime
 import json
 import uuid
-from typing import Any
+from typing import Any, Unpack
 
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -50,7 +50,7 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, seed
-from tests.storage.conftest import new_decision
+from tests.storage.conftest import DecisionOverrides, new_decision
 
 A, B = "test", "second"
 A_PUB = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
@@ -130,19 +130,36 @@ def seed_records(provider: PostgresStoreProvider) -> None:
             kind=RecordState.CANDIDATE,
             content=adr(B_DRAFT, title=f"{CANARY} draft"),
         )
-        published = store.get_published(
-            AdrId(B, B_PUB), visibility=Visibility.internal([B])
+        accept_published(
+            store,
+            AdrId(B, B_PUB),
+            actor_subject=B_REVIEWER,
+            actor_display=B_REVIEWER_NAME,
+            comment=B_COMMENT,
         )
-        assert published is not None
-        store.append_decision(
-            new_decision(
-                published.id,
-                published.digest,
-                actor_subject=B_REVIEWER,
-                actor_display=B_REVIEWER_NAME,
-                comment=B_COMMENT,
-            )
-        )
+
+
+def accept_published(
+    store: CatalogStore,
+    adr_id: AdrId,
+    **overrides: Unpack[DecisionOverrides],
+) -> None:
+    """
+    Accept the published row of an ADR.
+
+    :param store: Store of a locked unit of work of the ADR's
+        registration.
+    :param adr_id: The ADR.
+    :param overrides: Who decided and why, instead of the defaults of
+        :func:`~tests.storage.conftest.new_decision`.
+    """
+    published = store.get_published(
+        adr_id, visibility=Visibility.internal([adr_id.namespace])
+    )
+    assert published is not None
+    store.append_decision(
+        new_decision(published.id, published.digest, **overrides)
+    )
 
 
 def seed_access(provider: PostgresStoreProvider) -> None:
