@@ -23,12 +23,13 @@ Public API: :func:`add_parser`, :func:`check_config`.
 import argparse
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TextIO
 
 from app.auth.status import auth_status
 from app.catalog_config import (
     CatalogConfig,
+    ConfigProblem,
     Grants,
     NamespaceConfig,
     PolicyConfig,
@@ -38,7 +39,7 @@ from app.cli.common import EXIT_OK, EXIT_PROBLEMS
 from app.composition import load_catalog
 from app.config import Settings
 from app.domain.approval import Policy
-from app.domain.issues import Severity
+from app.domain.issues import has_errors
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -157,6 +158,50 @@ def _print_policies(config: CatalogConfig, out: TextIO) -> None:
         print(f"  {_describe_policy(policy)}", file=out)
 
 
+def _print_file(config: CatalogConfig, out: TextIO) -> None:
+    """
+    Print the configuration file and whether it loaded.
+
+    :param config: Loaded configuration.
+    :param out: Output stream.
+    """
+    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+
+
+def _print_registrations(
+    sources: Sequence[SourceRegistration],
+    out: TextIO,
+    env: Mapping[str, str] | None = None,
+) -> None:
+    """
+    Print registrations, each with its secrets when *env* is given.
+
+    :param sources: The registrations.
+    :param out: Output stream.
+    :param env: Environment to check the secrets in, if any.
+    """
+    print(f"Registrations ({len(sources)}):", file=out)
+    for source in sources:
+        print(_describe_source(source), file=out)
+        if env is not None:
+            print(_describe_secrets(source, env), file=out)
+
+
+def _print_problems(problems: Sequence[ConfigProblem], out: TextIO) -> None:
+    """
+    Print configuration problems.
+
+    :param problems: The findings.
+    :param out: Output stream.
+    """
+    print(f"Problems ({len(problems)}):", file=out)
+    for problem in problems:
+        print(
+            f"  {problem.severity}: {problem.location}: {problem.message}",
+            file=out,
+        )
+
+
 def _print_config(config: CatalogConfig, out: TextIO) -> None:
     """
     Print the configuration summary.
@@ -164,18 +209,11 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
     :param config: Loaded configuration.
     :param out: Output stream.
     """
-    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+    _print_file(config, out)
     _print_namespaces(config, out)
     _print_policies(config, out)
-    print(f"Registrations ({len(config.sources)}):", file=out)
-    for source in config.sources:
-        print(_describe_source(source), file=out)
-    print(f"Problems ({len(config.problems)}):", file=out)
-    for problem in config.problems:
-        print(
-            f"  {problem.severity}: {problem.location}: {problem.message}",
-            file=out,
-        )
+    _print_registrations(config.sources, out)
+    _print_problems(config.problems, out)
 
 
 def _missing_env(
@@ -235,22 +273,13 @@ def _check_namespace(
         )
         return EXIT_PROBLEMS
     sources = [s for s in config.sources if s.namespace == namespace]
-    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
-    print(f"Namespace: {namespace} ({known[namespace].title})", file=out)
-    print(f"Registrations ({len(sources)}):", file=out)
-    for source in sources:
-        print(_describe_source(source), file=out)
-        print(_describe_secrets(source, env), file=out)
     problems = config.ingest_problems(namespace)
-    print(f"Problems ({len(problems)}):", file=out)
-    for problem in problems:
-        print(
-            f"  {problem.severity}: {problem.location}: {problem.message}",
-            file=out,
-        )
-    failed = any(p.severity is Severity.ERROR for p in problems)
+    _print_file(config, out)
+    print(f"Namespace: {namespace} ({known[namespace].title})", file=out)
+    _print_registrations(sources, out, env)
+    _print_problems(problems, out)
     missing = [s for s in sources if s.pollable and _missing_env(s, env)]
-    return EXIT_PROBLEMS if failed or missing else EXIT_OK
+    return EXIT_PROBLEMS if has_errors(problems) or missing else EXIT_OK
 
 
 def check_config(

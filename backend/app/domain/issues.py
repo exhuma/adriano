@@ -7,12 +7,13 @@ document) as ``{"severity", "code", "message"}`` (see
 and actionable and are meant to be shown to readers as-is.
 
 Public API: :class:`Severity`, :class:`IssueCode`, :class:`Issue`,
-:func:`has_errors`.
+:class:`Graded`, :func:`has_errors`.
 """
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 
 class Severity(StrEnum):
@@ -135,11 +136,20 @@ def warning(code: IssueCode, message: str) -> Issue:
     return Issue(Severity.WARNING, code, message)
 
 
-def has_errors(issues: Iterable[Issue]) -> bool:
-    """
-    Tell whether any issue has error severity.
+class Graded(Protocol):
+    """A finding with a severity: an :class:`Issue` or a config problem."""
 
-    :param issues: Issues to inspect.
-    :returns: ``True`` if at least one issue is an error.
+    @property
+    def severity(self) -> Severity:
+        """The finding's severity."""
+        ...
+
+
+def has_errors(issues: Iterable[Graded]) -> bool:
+    """
+    Tell whether any finding has error severity.
+
+    :param issues: Findings to inspect.
+    :returns: ``True`` if at least one finding is an error.
     """
     return any(issue.severity is Severity.ERROR for issue in issues)

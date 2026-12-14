@@ -69,7 +69,7 @@ from app.config_policies import (
     warn_unused_policies,
 )
 from app.domain.approval import Policy, PolicyStatus
-from app.domain.issues import Severity
+from app.domain.issues import Severity, has_errors
 from app.source_config import (
     ConfigContext,
     ConfigProblem,
@@ -143,7 +143,7 @@ class CatalogConfig:
 
         :returns: ``True`` if at least one error was found.
         """
-        return any(p.severity is Severity.ERROR for p in self.problems)
+        return has_errors(self.problems)
 
     def ingest_problems(self, namespace_id: str) -> tuple[ConfigProblem, ...]:
         """

@@ -36,6 +36,20 @@ access: {read: [admin], operate: [admin]}
 """
 
 
+def with_catalog(tmp_path: Path, settings: Settings, text: str) -> Settings:
+    """
+    Write a catalog file and point the settings at it.
+
+    :param tmp_path: Temporary directory.
+    :param settings: Test settings.
+    :param text: Catalog YAML.
+    :returns: Updated settings.
+    """
+    path = tmp_path / "catalog.yaml"
+    path.write_text(text, encoding="utf-8")
+    return settings.model_copy(update={"config_file": str(path)})
+
+
 @pytest.fixture
 def configured(tmp_path: Path, test_settings: Settings) -> Settings:
     """
@@ -45,9 +59,7 @@ def configured(tmp_path: Path, test_settings: Settings) -> Settings:
     :param test_settings: Test settings.
     :returns: Updated settings.
     """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(CATALOG, encoding="utf-8")
-    return test_settings.model_copy(update={"config_file": str(path)})
+    return with_catalog(tmp_path, test_settings, CATALOG)
 
 
 def run(
@@ -121,12 +133,11 @@ def test_error_in_another_namespace_does_not_fail_this_one(
 ) -> None:
     """Ensure only the printed problems decide the exit code."""
     monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
+    settings = with_catalog(
+        tmp_path,
+        test_settings,
         CATALOG.replace("scope: {groups: [two]}", "scope: {}"),
-        encoding="utf-8",
     )
-    settings = test_settings.model_copy(update={"config_file": str(path)})
 
     code, out, _ = run(settings, capsys, "alpha")
     other_code, other_out, _ = run(settings, capsys, "beta")
@@ -136,3 +147,69 @@ def test_error_in_another_namespace_does_not_fail_this_one(
     assert "gl-beta" not in out
     assert other_code == 1
     assert "error: sources[1] (gl-beta): disabled" in other_out
+
+
+def test_namespace_problem_is_shown_to_its_namespace_only(
+    tmp_path: Path,
+    test_settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure a problem of beta's own entry fails beta, not alpha."""
+    monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
+    monkeypatch.setenv("TOKEN_BETA", SECRET_VALUE)
+    settings = with_catalog(
+        tmp_path,
+        test_settings,
+        CATALOG.replace(
+            "{id: beta, title: Beta, approval_policy: global}",
+            "{id: beta, title: Beta, approval_policy: gone}",
+        ),
+    )
+
+    code, out, _ = run(settings, capsys, "alpha")
+    beta_code, beta_out, _ = run(settings, capsys, "beta")
+
+    assert code == 0
+    assert "Problems (0):" in out
+    assert beta_code == 1
+    assert "Problems (1):" in beta_out
+    assert "error: namespaces[1] (beta): " in beta_out
+
+
+def test_file_problem_fails_every_namespace(
+    tmp_path: Path,
+    test_settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure an error of the file as a whole fails each namespace."""
+    monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
+    monkeypatch.setenv("TOKEN_BETA", SECRET_VALUE)
+    settings = with_catalog(tmp_path, test_settings, CATALOG + "rbac: {}\n")
+
+    results = [run(settings, capsys, ns) for ns in ("alpha", "beta")]
+
+    for code, out, _ in results:
+        assert code == 1
+        assert "error: rbac: `rbac` was replaced" in out
+
+
+def test_push_only_registration_without_its_token_exits_0(
+    tmp_path: Path,
+    test_settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure a secret is only required where the runner polls."""
+    settings = with_catalog(
+        tmp_path,
+        test_settings,
+        CATALOG.replace("intake: [poll, push]", "intake: [push]"),
+    )
+
+    code, out, _ = run(settings, capsys, "alpha")
+
+    assert code == 0
+    assert "secrets: TOKEN_ALPHA (NOT SET)" in out
+    assert "push token" not in out
+    assert "Problems (0):" in out
