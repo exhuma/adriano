@@ -37,7 +37,7 @@ and when.
 You do not see who decided it, or the comment they gave.
 A **Sign in** button sits in the top bar, and next to anything that
 needs a session: "Sign in to compare revisions" on a decision, and
-the "sign in to see more" hint when a page is not found.
+the "Sign in to see more" hint when a page is not found.
 It means the page does not exist for you now; it may exist for you
 once you sign in.
 

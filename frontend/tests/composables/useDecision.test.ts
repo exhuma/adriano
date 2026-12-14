@@ -123,7 +123,7 @@ describe("useDecision", () => {
       kind: "error",
       code: "already_decided",
       message: "a decision for this exact content already exists",
-      hint: "reload the record to see the recorded decision",
+      hint: "Reload the record to see the recorded decision",
     });
   });
 
@@ -143,7 +143,7 @@ describe("useDecision", () => {
       kind: "error",
       code: "not_eligible",
       message: "you are not an eligible reviewer",
-      hint: "ask an operator to list you or one of your roles",
+      hint: "Ask an operator to list you or one of your roles",
     });
   });
 

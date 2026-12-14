@@ -72,7 +72,7 @@ const { namespaceTitle, signedIn } = useAuth();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load this record");
-/** The `hint` of a 404 body ("sign in to see more" for a signed-out
+/** The `hint` of a 404 body ("Sign in to see more" for a signed-out
  *  visitor), shown on the not-found page. */
 const notFoundHint = ref<string | null>(null);
 const detail = ref<RecordDetail | null>(null);

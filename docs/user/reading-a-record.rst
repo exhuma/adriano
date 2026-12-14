@@ -200,7 +200,7 @@ and comments are shown to readers of the namespace.
 
 A decision that does not exist for you, because it does not exist or
 because its namespace is private, shows the same "not found" page.
-Signed out, the page adds "sign in to see more" with a **Sign in**
+Signed out, the page adds "Sign in to see more" with a **Sign in**
 button, in both cases.
 
 Published, candidate and which is current

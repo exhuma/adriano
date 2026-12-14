@@ -78,16 +78,21 @@ export function errorCode(error: ApiError): string | undefined {
 
 /**
  * Read the `hint` string out of an error body shaped
- * `{detail, code, hint?}`, when present.
+ * `{detail, code, hint?}`, when present. The server's hints are
+ * lowercase sentence fragments by convention ("sign in to see
+ * more"); the first letter is upper-cased here so every place that
+ * shows one reads it as a sentence.
  *
  * :param error: An `ApiError` from a failed `api.*` call.
- * :returns: The server-provided hint, or `undefined`.
+ * :returns: The server-provided hint, capitalised, or `undefined`.
  */
 export function errorHint(error: ApiError): string | undefined {
   const data = error.data;
   if (typeof data === "object" && data !== null && "hint" in data) {
     const hint = (data as { hint?: unknown }).hint;
-    return typeof hint === "string" ? hint : undefined;
+    return typeof hint === "string"
+      ? hint.charAt(0).toUpperCase() + hint.slice(1)
+      : undefined;
   }
   return undefined;
 }
