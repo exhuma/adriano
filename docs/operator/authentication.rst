@@ -169,7 +169,7 @@ A browser without a session cookie is not turned away, as long as
 one namespace is public (:ref:`catalog-public`).
 Its ``GET`` and ``HEAD`` requests are *anonymous*: they read the
 public namespaces at the published level, and nothing else.
-Every other request without a session still answers 401
+Every other request without a session answers 401
 ``not_authenticated``.
 
 These routes answer anonymous callers, at the published level:
@@ -323,7 +323,7 @@ Leave them alone:
 - Do not strip the ``Cookie`` header from requests to ``/api/``,
   and do not add ``Cache-Control`` for them.
 - The web UI's own files, ``/config.js`` and ``/healthz`` keep their
-  own headers and may be cached as before.
+  own headers and may be cached.
 
 .. _verify-dev-auth-off:
 

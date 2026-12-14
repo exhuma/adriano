@@ -35,7 +35,7 @@ these images predate namespaces and no longer match the UI.
 - The app bar of every kept image predates public namespaces: a
   signed-out visitor sees a **Sign in** button where signed-in users
   see the user menu.
-  ``signin-dev-signin.png`` still matches the screen shown when no
+  ``signin-dev-signin.png`` matches the screen shown when no
   namespace is public.
 
 Every other kept image matches the current frontend (checked against

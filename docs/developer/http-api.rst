@@ -38,7 +38,7 @@ Authentication
    or ended session, answers 401.
    When an anonymous caller or a signed-in caller without a grant
    sees no namespace, the anonymous read routes answer 401 or 403
-   ``permission_required``; ``/api/v1/me`` still answers 200.
+   ``permission_required``, while ``/api/v1/me`` answers 200.
    See :mod:`app.auth.deps`.
    Without any configured sign-in mechanism (:mod:`app.auth.status`),
    every ``/api/v1`` route answers 503.

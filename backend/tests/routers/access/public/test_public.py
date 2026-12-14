@@ -5,7 +5,8 @@ The data are described in :mod:`tests.routers.access.public.support`.
 An anonymous caller (no session cookie) and a signed-in caller without
 a grant (``nobody``) both see P at the published level: its published
 record and the outcome of its decision, nothing else of P, A or B. The
-session-only routes answer 401 to the first and 403 to the second.
+session-only routes answer 401 to the first and 403 to the second. A
+push token grants nothing beyond an anonymous caller.
 """
 
 from typing import Any
@@ -28,6 +29,7 @@ from tests.routers.access.public.support import (
     private_leaks,
 )
 from tests.routers.access.support import (
+    A_PUB,
     B_PUB,
     CANARY,
     UNKNOWN,
@@ -36,7 +38,11 @@ from tests.routers.access.support import (
     entry_path,
     swapped,
 )
-from tests.routers.approval.support import as_user
+from tests.routers.approval.support import (
+    CENTRAL_TOKEN,
+    as_user,
+    set_push_tokens,
+)
 from tests.routers.conftest import record_path
 
 #: GET routes that answer the published level of P.
@@ -54,6 +60,16 @@ PUBLISHED_GETS = (
     record_path(P_PUB, "local", namespace=P),
 )
 
+#: GET routes whose answer a push token of A must not change: P's
+#: published level, a record of A and a session-only route.
+PUSH_TOKEN_GETS = (
+    "/api/v1/records",
+    "/api/v1/me",
+    record_path(P_PUB, namespace=P),
+    record_path(A_PUB),
+    "/api/v1/sources",
+)
+
 #: Routes that need a session, with their method.
 SESSION_ONLY = (
     ("GET", "/api/v1/sources"),
@@ -63,6 +79,16 @@ SESSION_ONLY = (
     ("POST", "/api/v1/sources/opensrc/poll"),
     ("POST", f"{record_path(P_PUB, namespace=P)}/decisions"),
 )
+
+
+@pytest.fixture(autouse=True)
+def push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Export the test push tokens before any client starts.
+
+    :param monkeypatch: Pytest monkeypatch.
+    """
+    set_push_tokens(monkeypatch)
 
 
 @pytest.mark.parametrize("path", PUBLISHED_GETS)
@@ -117,6 +143,31 @@ def test_hidden_rows_are_unknown_to_anonymous(
     assert hidden_response.text == swapped(
         unknown_response, UNKNOWN, f"{namespace}:{adr_uuid}", namespace
     )
+
+
+@pytest.mark.parametrize("path", PUSH_TOKEN_GETS)
+def test_push_token_grants_nothing_beyond_anonymous(
+    anonymous: TestClient, path: str
+) -> None:
+    """Ensure a push token of A reads exactly what an anonymous caller does."""
+    token = {"Authorization": f"Bearer {CENTRAL_TOKEN}"}
+
+    with_token = anonymous.get(path, headers=token)
+    without = anonymous.get(path)
+
+    assert (with_token.status_code, with_token.text) == (
+        without.status_code,
+        without.text,
+    )
+
+
+def test_push_token_is_accepted_by_intake(anonymous: TestClient) -> None:
+    """Ensure the token of these tests is a valid one (control)."""
+    token = {"Authorization": f"Bearer {CENTRAL_TOKEN}"}
+
+    response = anonymous.post("/api/v1/candidates", json={}, headers=token)
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(("method", "path"), SESSION_ONLY)

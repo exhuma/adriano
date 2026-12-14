@@ -549,18 +549,24 @@ Operate does not imply read
    ``test_reader_sees_sources_without_errors``).
 
 Push tokens only write candidates
-   They are refused by read routes, and JWTs are refused by intake.
+   A push token grants nothing beyond an anonymous caller: user routes
+   ignore the ``Authorization`` header.
+   Intake accepts nothing but a push token, never a session.
 
-   *Tests:* ``test_push_token_cannot_read``,
-   ``test_dev_jwt_is_refused_for_intake``
-   (``routers/approval/test_candidates.py``).
+   *Tests:* ``routers/approval/test_candidates.py``
+   (``test_push_token_cannot_read``,
+   ``test_push_token_signs_nobody_in``,
+   ``test_session_cookie_is_refused_as_push_token``,
+   ``test_session_alone_cannot_push``),
+   ``routers/access/public/test_public.py``
+   (``test_push_token_grants_nothing_beyond_anonymous``).
 
 The dev bypass needs both gates, and never reaches production builds
    See :doc:`security`.
 
-   *Tests:* ``routers/test_auth.py``
-   (``test_hs256_is_rejected_without_the_dev_secret``,
-   ``test_rs256_token_is_accepted_and_never_routed_to_dev``,
+   *Tests:* ``routers/sessions/test_cookie_auth.py``
+   (``test_bearer_token_is_ignored_on_user_routes``,
+   ``test_dev_session_is_refused_once_dev_auth_is_off``,
    ``test_dev_router_is_absent_when_disabled``,
    ``test_dev_router_needs_the_secret``),
    ``routers/test_dev_roles.py``,
