@@ -33,15 +33,15 @@ x-runner: &runner
   stop_grace_period: 2m
   # The image's own HEALTHCHECK probes /healthz on port 8000, which a
   # runner does not serve. The runner touches this file every 15
-  # seconds while its main loop makes progress.
+  # seconds while its main loop makes progress. CMD-SHELL, not the
+  # exec form: podman's Docker-compatible API splits an exec-form
+  # argument on spaces, which breaks the Python one-liner.
   healthcheck:
     test:
-      - CMD
-      - python
-      - -c
+      - CMD-SHELL
       - >-
-        import os, sys, time;
-        sys.exit(time.time() - os.path.getmtime("/tmp/adriano-runner-alive") > 90)
+        python -c 'import os, sys, time;
+        sys.exit(time.time() - os.path.getmtime("/tmp/adriano-runner-alive") > 90)'
     interval: 30s
     timeout: 5s
     retries: 3
