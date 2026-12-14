@@ -59,6 +59,14 @@ class RunnerState(StrEnum):
 type JobRunnerState = Literal["ok", "stale", "none"]
 
 
+_JOB_STATES: dict[RunnerState, JobRunnerState] = {
+    RunnerState.OK: "ok",
+    RunnerState.STALE: "stale",
+    RunnerState.NONE: "none",
+    RunnerState.STOPPED: "none",
+}
+
+
 def runner_state(runner: RunnerRecord | None) -> RunnerState:
     """
     Describe one namespace's runner.
@@ -80,9 +88,7 @@ def job_runner_state(runner: RunnerRecord | None) -> JobRunnerState:
     :param runner: The namespace's runner row, if any.
     :returns: ``ok``, ``stale`` or ``none`` (also for a stopped one).
     """
-    if runner is None or runner.stopped_at is not None:
-        return "none"
-    return "ok" if runner.alive else "stale"
+    return _JOB_STATES[runner_state(runner)]
 
 
 def overall_state(

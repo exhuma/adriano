@@ -50,11 +50,10 @@ from app.source_config import SourceRegistration, entry_location
 from app.sources.port import ConfigErrorCode
 from app.storage.port import CatalogStoreProvider
 
+#: What to do about a registration whose namespace changed.
+_NEW_ID_HINT = "give the registration a new id to move it"
 #: The configuration error of a registration whose namespace changed.
-_NAMESPACE_CHANGED = (
-    "its namespace changed in catalog.yaml; give the registration a new "
-    "id to move it"
-)
+_NAMESPACE_CHANGED = f"its namespace changed in catalog.yaml; {_NEW_ID_HINT}"
 
 
 def _require_namespace(config: CatalogConfig, namespace: str) -> None:
@@ -172,8 +171,7 @@ def effective_config(
                 Severity.ERROR,
                 entry_location("sources", source.position, source.id),
                 f"disabled: namespace changed from {stored_namespace} to "
-                f"{source.namespace}; give the registration a new id to "
-                "move it",
+                f"{source.namespace}; {_NEW_ID_HINT}",
                 stored_namespace,
                 source.id,
             )
