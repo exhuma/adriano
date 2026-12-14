@@ -1,8 +1,9 @@
 """
 Tests for starting and stopping the ingest runner.
 
-Schema wait, standby, recovery of a lost runner's jobs, the runner row,
-the startup job, the stop event and a lost lease.
+Schema wait, recovery of a lost runner's jobs, the runner row, the
+startup job, the stop event and a lost lease. The standby is in
+:mod:`tests.services.runner.test_runner_waiting`.
 """
 
 import logging
@@ -27,7 +28,6 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.services.runner.support import (
     AN_HOUR,
     Build,
-    WaitSpy,
     enqueue,
     jobs,
     runner_rows,
@@ -67,27 +67,6 @@ def test_stop_while_waiting_for_the_schema_starts_nothing(
     assert (runner_rows(provider), jobs(provider)) == ({}, [])
     with RunnerLease(database_url_for_tests(), "test") as lease:
         assert lease.try_acquire() is True
-
-
-def test_standby_waits_until_the_lease_is_free(build: Build) -> None:
-    """Ensure a second runner of the namespace waits for the lease."""
-    leader = build()
-    assert leader.start()
-    attempts: list[bool] = []
-    with RunnerLease(database_url_for_tests(), "test") as lease:
-
-        class Standby(WaitSpy):
-            def try_acquire(self) -> bool:
-                acquired = super().try_acquire()
-                attempts.append(acquired)
-                if not acquired and len(attempts) == 2:
-                    leader.close()
-                return acquired
-
-        standby = build(lease=Standby(lease), instance_id="standby")
-
-        assert standby.start() is True
-    assert attempts == [False, False, True]
 
 
 def seed_running(provider: PostgresStoreProvider, namespace: str) -> PollJob:

@@ -3,10 +3,10 @@ Tests for ``adriano runner`` and for ``adriano poll`` beside a runner.
 
 The runner command runs in the test's main thread, where it installs
 its signal handlers; an operator thread waits (on a deadline) until the
-runner's liveness file appears, then sends SIGTERM or kills the lease
-connection. A no-op SIGTERM handler is installed around those tests,
-so a signal that arrives outside the runner's handler never stops the
-test run.
+runner has finished its start-up poll, then sends SIGTERM or kills the
+lease connection. A no-op SIGTERM handler is installed around those
+tests, so a signal that arrives outside the runner's handler never
+stops the test run.
 """
 
 import io
@@ -80,16 +80,26 @@ def sigterm() -> None:
     os.kill(os.getpid(), signal.SIGTERM)
 
 
+def first_poll_done(provider: PostgresStoreProvider) -> bool:
+    """
+    Tell whether the runner has finished its start-up poll.
+
+    :param provider: Store provider.
+    :returns: Whether a job of namespace ``test`` is ``done``.
+    """
+    return any(job.state is PollJobState.DONE for job in jobs(provider))
+
+
 def once_started(
-    alive: Path, action: Callable[[], None]
+    provider: PostgresStoreProvider, action: Callable[[], None]
 ) -> tuple[threading.Thread, list[bool]]:
     """
-    Run *action* in a thread as soon as the runner beats.
+    Run *action* in a thread once the runner has polled at start.
 
-    If the runner does not start within the deadline, the thread sends
-    SIGTERM instead, so the command returns and the test fails.
+    If the runner does not get there within the deadline, the thread
+    sends SIGTERM instead, so the command returns and the test fails.
 
-    :param alive: The runner's liveness file.
+    :param provider: Store provider.
     :param action: What the operator does to the running runner.
     :returns: The thread and a list that receives whether it started.
     """
@@ -97,9 +107,9 @@ def once_started(
 
     def operate() -> None:
         deadline = time.monotonic() + DEADLINE_SECONDS
-        while not alive.exists() and time.monotonic() < deadline:
+        while not first_poll_done(provider) and time.monotonic() < deadline:
             time.sleep(0.05)
-        started.append(alive.exists())
+        started.append(first_poll_done(provider))
         (action if started[0] else sigterm)()
 
     thread = threading.Thread(target=operate, name="operator")
@@ -107,12 +117,12 @@ def once_started(
     return thread, started
 
 
-@pytest.mark.usefixtures("harmless_sigterm")
+@pytest.mark.usefixtures("harmless_sigterm", "alive")
 def test_runner_command_stops_cleanly_on_sigterm(
-    settings: Settings, alive: Path, provider: PostgresStoreProvider
+    settings: Settings, provider: PostgresStoreProvider
 ) -> None:
     """Ensure SIGTERM ends the runner with 0, recorded and unlocked."""
-    operator, started = once_started(alive, sigterm)
+    operator, started = once_started(provider, sigterm)
 
     code = main(["runner", "--namespace", "test"], settings=settings)
     operator.join(DEADLINE_SECONDS)
@@ -130,16 +140,16 @@ def test_runner_command_stops_cleanly_on_sigterm(
         assert lease.try_acquire() is True
 
 
-@pytest.mark.usefixtures("harmless_sigterm")
+@pytest.mark.usefixtures("harmless_sigterm", "alive")
 def test_runner_command_exits_1_when_the_lease_is_lost(
     settings: Settings,
-    alive: Path,
+    provider: PostgresStoreProvider,
     engine: Engine,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Ensure a killed lease connection ends the runner with 1."""
     lease = RunnerLease(database_url_for_tests(), "test")
-    operator, started = once_started(alive, lambda: terminate(engine, lease))
+    operator, started = once_started(provider, lambda: terminate(engine, lease))
 
     code = main(["runner", "--namespace", "test"], settings=settings)
     operator.join(DEADLINE_SECONDS)

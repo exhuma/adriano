@@ -18,6 +18,11 @@ A thread of its own, rather than the loop itself, writes the heartbeat
 so that a long poll is not mistaken for a dead runner; the loop's
 health decides, so a hung loop is not hidden by a live thread.
 
+Before the thread starts, while the runner waits for the database
+schema or, as a standby, for the lease, it has no row of its own: its
+waiting loop keeps only the liveness file fresh
+(:meth:`RunnerHeartbeat.keep_alive`), on the same health rule.
+
 Public API: :data:`LIVENESS_PATH`, :data:`HUNG_JOB_SECONDS`,
 :class:`LoopHealth`, :class:`HeartbeatTarget`, :class:`RunnerHeartbeat`.
 """
@@ -181,8 +186,30 @@ class RunnerHeartbeat:
         if not own:
             logger.warning("runner row belongs to another instance")
             return False
+        return self._touch()
+
+    def keep_alive(self) -> bool:
+        """
+        Touch the liveness file, and nothing else, if the loop is healthy.
+
+        For the runner's waiting loop, before the thread starts: the
+        runner has no row of its own yet.
+
+        :returns: Whether the file was touched.
+        """
+        if not self._health.healthy():
+            logger.warning("runner wait is stuck: liveness file not touched")
+            return False
+        return self._touch()
+
+    def _touch(self) -> bool:
+        """
+        Touch the liveness file.
+
+        :returns: Whether it was touched.
+        """
         try:
-            target.liveness_path.touch()
+            self._target.liveness_path.touch()
         except OSError as exc:
             logger.warning("liveness file not touched: %s", exc)
             return False

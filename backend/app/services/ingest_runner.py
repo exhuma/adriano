@@ -12,7 +12,11 @@ as a standby until the lease is free.
 
 1. waits until the database schema is at head (checking every
    :data:`SCHEMA_RETRY_SECONDS`);
-2. takes the lease, retrying every :data:`STANDBY_RETRY_SECONDS`;
+2. takes the lease, retrying every :data:`STANDBY_RETRY_SECONDS`
+   (while it waits in these two steps, the waiting loop touches the
+   liveness file at least every
+   :data:`~app.services.runner_status.HEARTBEAT_SECONDS`, but writes
+   no runner row);
 3. syncs the namespace's registrations
    (:func:`~app.services.registrations.sync_namespace`) and logs what
    the sync found;
@@ -72,6 +76,7 @@ from app.services.runner_heartbeat import (
     LoopHealth,
     RunnerHeartbeat,
 )
+from app.services.runner_status import HEARTBEAT_SECONDS
 from app.storage.port import (
     CatalogStoreProvider,
     JobError,
@@ -338,17 +343,51 @@ class IngestRunner:
         """
         Retry a check until it passes or the stop event is set.
 
+        The liveness file is touched before each attempt and during the
+        pause, while the waiting loop is healthy.
+
         :param ready: The check.
         :param pause: Seconds between two attempts.
         :param message: Logged after each failed attempt.
         :returns: Whether the check passed.
         """
         while not self._stop.is_set():
+            self._keep_alive()
             if ready():
                 return True
             logger.info("%s (namespace %s)", message, self._options.namespace)
-            self._stop.wait(pause)
+            self._rest(pause)
         return False
+
+    def _keep_alive(self) -> None:
+        """
+        Touch the liveness file if the waiting loop is healthy.
+
+        Healthy means the loop went round within
+        :data:`~app.services.runner_status.STALE_AFTER_SECONDS` of its
+        previous round
+        (:meth:`~app.services.runner_heartbeat.LoopHealth.healthy`): an
+        attempt that hangs, or took that long, leaves the file to go
+        stale.
+        """
+        self._heartbeat.keep_alive()
+        self._health.progress()
+
+    def _rest(self, seconds: float) -> None:
+        """
+        Pause between two attempts, keeping the liveness file fresh.
+
+        :param seconds: The pause; it is cut into slices of at most
+            :data:`~app.services.runner_status.HEARTBEAT_SECONDS`.
+        """
+        remaining = seconds
+        while remaining > 0:
+            pause = min(remaining, HEARTBEAT_SECONDS)
+            if self._stop.wait(pause):
+                return
+            remaining -= pause
+            if remaining > 0:
+                self._keep_alive()
 
     def _job_context(self) -> JobContext:
         """
