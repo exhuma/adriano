@@ -2,23 +2,32 @@
 /**
  * Application shell: app bar with navigation, auth status, and
  * backend status; the mandatory page-loading indicator; and the
- * routed view -- gated behind an authenticated session.
+ * routed view.
+ *
+ * Who sees what: a signed-in user gets the whole app. A signed-out
+ * visitor gets the catalog (search and record pages) when `/me`
+ * lists at least one public namespace, with a Sign in button where
+ * the user menu is, and no link to Sources or Not indexed; a signed-in
+ * user sees those links only with the permission their routes need; routes
+ * marked `meta.requiresSession` show a sign-in prompt instead. When
+ * no namespace is public, the sign-in screen is all there is.
  *
  * On load the session is restored from the backend cookie
  * (`useAuth().initAuth()`); until that check finishes a neutral
  * loading state is shown, so a signed-in user never sees the sign-in
  * screen flash on reload.
  */
-import { computed, defineAsyncComponent, ref } from "vue";
+import { computed, defineAsyncComponent } from "vue";
+import { useRoute } from "vue-router";
 import { useDisplay } from "vuetify";
 
 import AppBarMenu from "@/components/AppBarMenu.vue";
 import AuthBlockingScreen from "@/components/AuthBlockingScreen.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import SignInButtons from "@/components/SignInButtons.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
-import { devAuthEnabled } from "@/config";
 import { useAuth } from "@/composables/useAuth";
 import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
@@ -68,15 +77,16 @@ const {
   authMode,
   authError,
   sessionChecked,
-  oidcEnabled,
   initAuth,
-  signInWithOidc,
+  signedIn,
+  canAnywhere,
+  devDialogOpen,
   signOut,
 } = useAuth();
 
 initAuth();
 
-const devDialogOpen = ref(false);
+const route = useRoute();
 
 /** `/healthz` reports the backend cannot authenticate anyone at all
  *  (no OIDC and no dev secret configured) -- distinct from "nobody
@@ -85,7 +95,38 @@ const authUnconfigured = computed(
   () => healthState.value !== "checking" && healthPayload.value?.auth === "unconfigured",
 );
 
-const signedIn = computed(() => me.value !== null);
+/** A signed-out visitor can browse when `/me` lists a public
+ *  namespace; a signed-in user always gets the app. */
+const showCatalog = computed(
+  () => signedIn.value || (me.value?.namespaces.length ?? 0) > 0,
+);
+
+/** The page asked for needs a session and the visitor has none. */
+const needsSession = computed(
+  () => route.meta.requiresSession === true && !signedIn.value,
+);
+
+const navLevel = computed(() => {
+  if (!showCatalog.value) {
+    return "none";
+  }
+  return signedIn.value ? "full" : "catalog";
+});
+
+/** Sources needs `read` or `operate` on some namespace; a signed-in
+ *  caller with only public namespaces would land on "No access". */
+const showSources = computed(
+  () => canAnywhere("read") || canAnywhere("operate"),
+);
+
+/** Not indexed needs `read` on some namespace. */
+const showNotIndexed = computed(() => canAnywhere("read"));
+
+/** Whether the config-problem chip is worth showing: it links to
+ *  Sources, so it follows the same rule as that link. */
+const showConfigProblem = computed(
+  () => signedIn.value && showSources.value && hasConfigProblem.value,
+);
 
 const unconfiguredText = computed(() =>
   meError.value?.kind === "unavailable"
@@ -166,10 +207,16 @@ async function handleSignOut(): Promise<void> {
       <v-container class="d-flex align-center h-100">
         <v-app-bar-title class="flex-0-0 mr-2">adriano</v-app-bar-title>
 
-        <template v-if="mdAndUp && signedIn">
+        <template v-if="mdAndUp && navLevel !== 'none'">
           <v-btn to="/" variant="text">Catalog</v-btn>
-          <v-btn to="/sources" variant="text">Sources</v-btn>
-          <v-btn to="/not-indexed" variant="text">Not indexed</v-btn>
+          <template v-if="navLevel === 'full'">
+            <v-btn v-if="showSources" to="/sources" variant="text">
+              Sources
+            </v-btn>
+            <v-btn v-if="showNotIndexed" to="/not-indexed" variant="text">
+              Not indexed
+            </v-btn>
+          </template>
         </template>
 
         <v-spacer />
@@ -206,7 +253,7 @@ async function handleSignOut(): Promise<void> {
 
         <template v-if="mdAndUp">
           <router-link
-            v-if="hasConfigProblem"
+            v-if="showConfigProblem"
             to="/sources"
             class="mr-4 text-decoration-none"
             aria-label="Configuration issue detected; go to Sources for details"
@@ -236,9 +283,10 @@ async function handleSignOut(): Promise<void> {
 
           <UserMenu
             v-if="signedIn"
-            :display-name="me!.display"
+            :display-name="me!.display ?? ''"
             @sign-out="handleSignOut"
           />
+          <SignInButtons v-else-if="showCatalog" />
         </template>
 
         <!--
@@ -249,10 +297,12 @@ async function handleSignOut(): Promise<void> {
         -->
         <AppBarMenu
           v-else
-          :show-nav="signedIn"
-          :has-config-problem="hasConfigProblem"
+          :nav="navLevel"
+          :show-sources="showSources"
+          :show-not-indexed="showNotIndexed"
+          :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
-          :user-display="signedIn ? me!.display : null"
+          :user-display="signedIn ? me!.display ?? '' : null"
           @sign-out="handleSignOut"
         />
       </v-container>
@@ -297,12 +347,13 @@ async function handleSignOut(): Promise<void> {
           </template>
         </AuthBlockingScreen>
 
+        <SignInScreen v-else-if="!showCatalog" />
+
         <SignInScreen
-          v-else-if="!signedIn"
-          :oidc-available="oidcEnabled"
-          :dev-auth-available="devAuthEnabled"
-          @sign-in-oidc="signInWithOidc"
-          @open-dev-login="devDialogOpen = true"
+          v-else-if="needsSession"
+          heading="Sign in to see this page"
+          text="This page shows source configuration and indexing
+            problems, which are not part of the public catalog."
         />
 
         <router-view v-else />

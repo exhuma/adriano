@@ -4,6 +4,15 @@
  * the landing page is shareable by URL alone. */
 import { createRouter, createWebHistory } from "vue-router";
 
+declare module "vue-router" {
+  interface RouteMeta {
+    /** The page shows internal state (source configuration, files
+     *  that could not be indexed) that is never public: a signed-out
+     *  visitor gets a sign-in prompt instead of the page. */
+    requiresSession?: boolean;
+  }
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -38,11 +47,13 @@ const router = createRouter({
       path: "/sources",
       name: "sources",
       component: () => import("@/views/SourcesView.vue"),
+      meta: { requiresSession: true },
     },
     {
       path: "/not-indexed",
       name: "not-indexed",
       component: () => import("@/views/NotIndexedView.vue"),
+      meta: { requiresSession: true },
     },
     {
       // The location is four query parameters (see
@@ -50,6 +61,7 @@ const router = createRouter({
       path: "/not-indexed/entry",
       name: "not-indexed-entry",
       component: () => import("@/views/NotIndexedEntryView.vue"),
+      meta: { requiresSession: true },
     },
     {
       path: "/:pathMatch(.*)*",

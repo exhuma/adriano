@@ -2,8 +2,9 @@
 The ``adriano check-config`` command.
 
 Loads ``ADRIANO_CONFIG_FILE`` and prints the namespaces (with their
-number of sources, their approval policy and the roles granted each
-permission on them, top-level grants included), the top-level access
+number of sources, their approval policy, the roles granted each
+permission on them, top-level grants included, and whether they are
+public), the top-level access
 grants, the approval policies, the registrations (with their
 namespace), the sign-in mechanisms (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``) and every problem. Needs no database. Exit code 0
@@ -101,13 +102,14 @@ def _describe_namespace(config: CatalogConfig, ns: NamespaceConfig) -> str:
     :param config: Loaded configuration.
     :param ns: The namespace.
     :returns: A line with its sources count and approval policy, and
-        an indented line with its grants.
+        an indented line with its grants and whether it is public.
     """
     count = sum(1 for s in config.sources if s.namespace == ns.id)
     policy = _describe_namespace_policy(ns.policy)
+    public = str(ns.grants.public).lower()
     return (
         f"  {ns.id}: {ns.title} ({count} sources; policy: {policy})\n"
-        f"    access: {_describe_grants(ns.grants)}"
+        f"    access: {_describe_grants(ns.grants)}; public={public}"
     )
 
 

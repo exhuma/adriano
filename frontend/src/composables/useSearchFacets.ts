@@ -14,12 +14,10 @@ import { computed, onMounted, ref, watch, type Ref } from "vue";
 import { getFacets } from "@/api/records";
 import { useMe } from "@/composables/useMe";
 import type { FacetsOut } from "@/types/sources";
+import type { SelectOption } from "@/types/ui";
 
 /** One labelled option for a `v-select`. */
-export interface FacetOption<T> {
-  title: string;
-  value: T;
-}
+export type FacetOption<T> = SelectOption<T>;
 
 /**
  * :param source: The current `source` filter value.
@@ -44,14 +42,17 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
   // the same on every page; the facets only add a count to the options
   // they list (they count decision rows). Titles are shown, ids are the
   // values (and what the URL holds).
-  const { readableNamespaces } = useMe();
+  const { visibleNamespaces } = useMe();
   const namespaceOptions = computed<FacetOption<string>[]>(() => {
     const counts = new Map(
       (facets.value?.namespaces ?? []).map((entry) => [entry.id, entry.count]),
     );
-    return readableNamespaces().map(({ id, title }) => ({
+    return visibleNamespaces().map(({ id, title, publicOnly }) => ({
       title: counts.has(id) ? `${title} (${counts.get(id)})` : title,
       value: id,
+      // A public namespace the caller cannot read shows published
+      // records only; one subtitle prop marks it in the options.
+      ...(publicOnly ? { props: { subtitle: "Public" } } : {}),
     }));
   });
 

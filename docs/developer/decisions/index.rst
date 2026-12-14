@@ -42,3 +42,4 @@ the status line then says which entry supersedes it.
    0025-project-problems-stay-local
    0026-draft-flag
    0027-namespaces
+   0028-public-namespaces

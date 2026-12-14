@@ -13,6 +13,17 @@ authentication and authorization errors always do). An optional
 ``hint`` (what the caller or an operator can do about it) adds
 ``"hint": "<hint>"``, and ``extra`` adds further JSON members (for
 example the ``issues`` list of a refused candidate document).
+
+**Hidden looks like missing.** An object the caller may not see is
+answered like an unknown one: :class:`UnknownOrHiddenError`, the same
+404 body for both. For an anonymous caller (ADR 0028) the handler adds
+``"hint": "sign in to see more"`` to that body, the same for hidden and
+unknown objects, so no service needs to know who asks. The
+authentication dependency marks such a request with
+:func:`mark_anonymous`; signed-in callers get the body unchanged.
+
+Public API: :data:`SIGN_IN_HINT`, :func:`mark_anonymous`,
+:func:`register_handlers` and the error classes.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -86,6 +97,16 @@ class ConfigurationError(AdrianoError):
 
 class NotFoundError(AdrianoError):
     """Raised when a requested catalog resource does not exist."""
+
+
+class UnknownOrHiddenError(NotFoundError):
+    """
+    Raised for an object that is unknown or that the caller may not see.
+
+    Both cases must answer the same 404, so the caller cannot tell them
+    apart. An anonymous caller also gets :data:`SIGN_IN_HINT` (module
+    docstring).
+    """
 
 
 class ConflictError(AdrianoError):
@@ -193,6 +214,52 @@ _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
 }
 
 
+#: The hint an anonymous caller gets on :class:`UnknownOrHiddenError`.
+SIGN_IN_HINT = "sign in to see more"
+
+#: The request state attribute :func:`mark_anonymous` sets.
+_ANONYMOUS_STATE = "anonymous_caller"
+
+
+def mark_anonymous(request: Request) -> None:
+    """
+    Record that a request's caller is anonymous.
+
+    Called where the caller is authenticated
+    (:func:`app.auth.deps.get_principal`), so the error handlers can add
+    :data:`SIGN_IN_HINT` without asking anyone else.
+
+    :param request: The request of an anonymous caller.
+    """
+    setattr(request.state, _ANONYMOUS_STATE, True)
+
+
+def _is_anonymous(request: Request) -> bool:
+    """
+    Tell whether :func:`mark_anonymous` marked a request.
+
+    :param request: The request.
+    :returns: ``True`` for an anonymous caller.
+    """
+    return getattr(request.state, _ANONYMOUS_STATE, False) is True
+
+
+def _error_body(exc: AdrianoError, request: Request) -> dict[str, JsonValue]:
+    """
+    Build the JSON body of an error for the caller of a request.
+
+    :param exc: The error.
+    :param request: The request that raised it.
+    :returns: :meth:`AdrianoError.body`, with :data:`SIGN_IN_HINT` as
+        the hint of an :class:`UnknownOrHiddenError` for an anonymous
+        caller.
+    """
+    content = exc.body()
+    if isinstance(exc, UnknownOrHiddenError) and _is_anonymous(request):
+        content["hint"] = SIGN_IN_HINT
+    return content
+
+
 def register_handlers(app: FastAPI) -> None:
     """Register exception handlers for every domain error class.
 
@@ -212,10 +279,10 @@ def _make_handler(
     :returns: An async FastAPI exception handler.
     """
 
-    async def _handler(_request: Request, exc: Exception) -> JSONResponse:
+    async def _handler(request: Request, exc: Exception) -> JSONResponse:
         """Map a domain exception to a JSON error response.
 
-        :param _request: The incoming request (unused).
+        :param request: The incoming request (who the caller is).
         :param exc: The raised domain exception.
         :returns: A JSON response carrying the error detail.
         """
@@ -225,7 +292,7 @@ def _make_handler(
             )
         return JSONResponse(
             status_code=status_code,
-            content=exc.body(),
+            content=_error_body(exc, request),
             headers=dict(exc.headers),
         )
 

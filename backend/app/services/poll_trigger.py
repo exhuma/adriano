@@ -30,7 +30,7 @@ from collections.abc import Sequence
 from app.auth.access import CallerAccess
 from app.catalog_config import CatalogConfig, SourceRegistration
 from app.domain.frontmatter import JsonValue
-from app.errors import ConflictError, ForbiddenError, NotFoundError
+from app.errors import ConflictError, ForbiddenError, UnknownOrHiddenError
 from app.services.polling import PollingService
 
 __all__ = ["run_polls", "select_poll_targets"]
@@ -48,13 +48,13 @@ def _operated_source(
     :param source_id: Registration id.
     :param access: What the caller may read and operate.
     :returns: The registration.
-    :raises NotFoundError: If it is not configured, or the caller can
-        neither read nor operate its namespace (same answer).
+    :raises UnknownOrHiddenError: If it is not configured, or the
+        caller can neither read nor operate its namespace (same answer).
     :raises ForbiddenError: If the caller can only read its namespace.
     """
     source = config.get_source(source_id)
     if source is None or source.namespace not in access.namespaces:
-        raise NotFoundError(
+        raise UnknownOrHiddenError(
             f"no source registration {source_id!r}", code="unknown_source"
         )
     if not access.can_operate(source.namespace):
@@ -77,8 +77,8 @@ def select_poll_targets(
         registration of the namespaces the caller operates.
     :param access: What the caller may read and operate.
     :returns: Pollable registration ids, in configuration order.
-    :raises NotFoundError: If *source_id* is not configured or hidden
-        from the caller.
+    :raises UnknownOrHiddenError: If *source_id* is not configured or
+        hidden from the caller.
     :raises ForbiddenError: If the caller may read but not operate the
         namespace of *source_id*.
     :raises ConflictError: If nothing requested can be polled

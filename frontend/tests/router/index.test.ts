@@ -66,4 +66,15 @@ describe("record routes", () => {
     ).toBe(`/ns/platform/records/${UUID}`);
     expect(recordPath("platform", UUID)).toBe(`/ns/platform/records/${UUID}`);
   });
+
+  it("marks the pages that show internal state as needing a session", () => {
+    const needsSession = (path: string) =>
+      router.resolve(path).matched.some((r) => r.meta.requiresSession === true);
+
+    expect(needsSession("/sources")).toBe(true);
+    expect(needsSession("/not-indexed")).toBe(true);
+    expect(needsSession("/not-indexed/entry")).toBe(true);
+    expect(needsSession("/")).toBe(false);
+    expect(needsSession(`/ns/platform/records/${UUID}`)).toBe(false);
+  });
 });

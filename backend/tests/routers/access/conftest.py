@@ -11,18 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.access.support import (
-    A_ENTRY,
-    ACCESS,
-    B_ENTRY,
-    GRANTS,
-    A,
-    B,
-    break_sources,
-    not_indexed_entry,
-    seed_records,
-)
-from tests.routers.approval.support import as_user, catalog_yaml
+from tests.routers.access.support import ACCESS, GRANTS, seed_access
+from tests.routers.approval.support import CatalogExtra, as_user, catalog_yaml
 
 
 @pytest.fixture
@@ -37,7 +27,10 @@ def catalog_file(tmp_path: Path) -> Path:
     root.mkdir()
     path = tmp_path / "catalog.yaml"
     text = catalog_yaml(
-        root, second="global", access=ACCESS, namespace_access=GRANTS
+        root,
+        access=ACCESS,
+        namespace_access=GRANTS,
+        extra=CatalogExtra(second="global"),
     )
     path.write_text(text, encoding="utf-8")
     return path
@@ -52,10 +45,6 @@ def seeded(client: TestClient, provider: PostgresStoreProvider) -> TestClient:
     :param provider: Store provider.
     :returns: The client, as ``reader-a``.
     """
-    seed_records(provider)
-    with provider.unit_of_work() as store:
-        store.put_not_indexed(not_indexed_entry(B_ENTRY, B))
-        store.put_not_indexed(not_indexed_entry(A_ENTRY, A))
-    break_sources(provider)
+    seed_access(provider)
     as_user(client, sub="reader", roles=("reader-a",))
     return client

@@ -1,10 +1,12 @@
 """
 What the reader of A sees of B's records, decisions and entries.
 
-Every GET route under ``/api/v1`` is scanned as the reader of A
-(:func:`test_every_get_route_is_scanned` keeps the list complete): no
-answer may contain a canary of B, and B's record, candidate, diff,
-decision target and Not indexed entry answer exactly like unknown ones.
+The GET routes under ``/api/v1`` are scanned as the reader of A, with
+query variants the access matrix does not send
+(:mod:`tests.routers.test_access_matrix` scans every route and keeps
+its table complete): no answer may contain a canary of B, and B's
+record, candidate, diff, decision target and Not indexed entry answer
+exactly like unknown ones.
 The links between A and B reach the reader of A only as placeholders,
 whose exact content is checked here.
 Data and roles: :mod:`tests.routers.access.support`.
@@ -65,34 +67,6 @@ HIDDEN_GETS = (
         f"{record_path(UNKNOWN)}/diff",
     ),
 )
-
-#: Every GET route template under ``/api/v1`` the two lists cover.
-SCANNED_ROUTES = frozenset(
-    {
-        "/api/v1/records",
-        "/api/v1/facets",
-        "/api/v1/sources",
-        "/api/v1/not-indexed",
-        "/api/v1/not-indexed/entry",
-        "/api/v1/me",
-        "/api/v1/ns/{namespace}/records/{adr_uuid}",
-        "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}",
-        "/api/v1/ns/{namespace}/records/{adr_uuid}/diff",
-    }
-)
-
-
-def test_every_get_route_is_scanned(client: TestClient) -> None:
-    """Ensure a new GET route under /api/v1 is added to this module."""
-    paths = client.get("/openapi.json").json()["paths"]
-
-    routes = {
-        path
-        for path, methods in paths.items()
-        if path.startswith("/api/v1/") and "get" in methods
-    }
-
-    assert routes == SCANNED_ROUTES
 
 
 @pytest.mark.parametrize("path", VISIBLE_GETS)
@@ -295,3 +269,36 @@ def test_me_lists_only_granted_namespaces(
     assert [(ns["id"], ns["permissions"]) for ns in body["namespaces"]] == (
         expected
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/records",
+        "/api/v1/facets",
+        record_path(A_PUB),
+        record_path(A_PUB, "feature"),
+        f"{record_path(A_PUB)}/diff",
+    ],
+)
+def test_anonymous_reads_need_a_public_namespace(
+    seeded: TestClient, path: str
+) -> None:
+    """Ensure anonymous reads answer 401 while no namespace is public."""
+    seeded.cookies.clear()
+
+    response = seeded.get(path)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+
+
+def test_me_answers_anonymous_without_public_namespace(
+    seeded: TestClient,
+) -> None:
+    """Ensure /me answers an anonymous caller with no namespace."""
+    seeded.cookies.clear()
+
+    body = seeded.get("/api/v1/me").json()
+
+    assert (body["signed_in"], body["namespaces"]) == (False, [])

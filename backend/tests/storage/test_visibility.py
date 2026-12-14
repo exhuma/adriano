@@ -11,7 +11,8 @@ reveals of ``second``:
   deny tests honest);
 - visibility of ``test`` only, and an empty visibility, see nothing;
 - published-only visibility of ``second`` sees published record rows
-  only.
+  only, and the decisions on them, which come redacted
+  (``test_decision_redaction.py``).
 
 The one deliberate exception, rows of ``second`` that update or
 obsolete a visible record, comes back redacted
@@ -159,8 +160,9 @@ READS: dict[str, Read] = {
     ),
 }
 
-#: Reads that return published record rows, which published-only
-#: visibility reveals; every other read stays empty for it.
+#: Reads that return published record rows, or the decisions on them
+#: (redacted), which published-only visibility reveals; every other read
+#: stays empty for it.
 PUBLISHED_READS = frozenset(
     {
         "get_published",
@@ -172,6 +174,8 @@ PUBLISHED_READS = frozenset(
         "list_facets",
         "search",
         "search_in_second",
+        "list_decisions",
+        "list_decisions_for",
     }
 )
 

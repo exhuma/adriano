@@ -14,6 +14,17 @@ grants nothing. ``operate`` does not imply ``read``. Reviewing is not a
 permission; it comes from the namespace's approval policy (see
 :mod:`app.config_policies`), and deciding needs ``read`` as well.
 
+The pseudo-role :data:`SIGNED_IN_ROLE` (``adriano:signed-in``) in a
+``read`` or ``operate`` list stands for every signed-in user; it never
+matches an anonymous caller (see :func:`app.auth.access.caller_access`).
+In ``operate`` it is a warning: every signed-in user could then poll
+the sources and see their errors.
+
+``public: true`` in a namespace's own block makes the namespace public:
+callers who cannot read it see its published records (ADR 0028). In
+the top-level block ``public`` is an error and is ignored, so one line
+cannot open every namespace.
+
 The former top-level ``rbac`` section is an error that names its
 replacement (see :mod:`app.catalog_config`); it is ignored.
 
@@ -22,8 +33,8 @@ no role can read, and a reviewer role of the namespace's policy that
 cannot read it. Reviewer *users* cannot be checked: their roles are
 only known at sign-in.
 
-Public API: :class:`Permission`, :class:`Grants`, :func:`parse_grants`,
-:func:`warn_access`.
+Public API: :data:`SIGNED_IN_ROLE`, :class:`Permission`,
+:class:`Grants`, :func:`parse_grants`, :func:`warn_access`.
 """
 
 from collections.abc import Iterable
@@ -36,7 +47,22 @@ from app.domain.approval import Policy
 from app.source_config import ConfigContext, NonEmptyStr
 from app.validation_messages import describe_validation_error
 
-__all__ = ["Grants", "Permission", "parse_grants", "warn_access"]
+__all__ = [
+    "SIGNED_IN_ROLE",
+    "Grants",
+    "Permission",
+    "parse_grants",
+    "warn_access",
+]
+
+#: The pseudo-role that grants a permission to every signed-in user.
+SIGNED_IN_ROLE = "adriano:signed-in"
+
+#: Why ``public`` is refused in the top-level ``access`` block.
+_PUBLIC_PER_NAMESPACE = (
+    "`public` is set per namespace, in namespaces[].access, never for "
+    "every namespace; it is ignored here"
+)
 
 
 class Permission(StrEnum):
@@ -49,15 +75,20 @@ class Permission(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Grants:
     """
-    The roles granted each permission on a namespace.
+    The roles granted each permission on a namespace, and its openness.
 
-    :param read: Roles that may read the namespace's records.
+    :param read: Roles that may read the namespace's records;
+        :data:`SIGNED_IN_ROLE` stands for every signed-in user.
     :param operate: Roles that may poll the namespace's registrations
         and see their errors.
+    :param public: Whether callers who cannot read the namespace see
+        its published records (only ever set by a namespace's own
+        block).
     """
 
     read: frozenset[str] = frozenset()
     operate: frozenset[str] = frozenset()
+    public: bool = False
 
     @property
     def roles(self) -> frozenset[str]:
@@ -88,10 +119,13 @@ class Grants:
         Combine two grants.
 
         :param other: Further grants.
-        :returns: The roles of both, per permission.
+        :returns: The roles of both, per permission; public if either
+            is.
         """
         return Grants(
-            read=self.read | other.read, operate=self.operate | other.operate
+            read=self.read | other.read,
+            operate=self.operate | other.operate,
+            public=self.public or other.public,
         )
 
 
@@ -102,9 +136,12 @@ class _AccessEntry(BaseModel):
 
     read: list[NonEmptyStr] = []
     operate: list[NonEmptyStr] = []
+    public: bool = False
 
 
-def parse_grants(raw: object, location: str, ctx: ConfigContext) -> Grants:
+def parse_grants(
+    raw: object, location: str, ctx: ConfigContext, *, top_level: bool = False
+) -> Grants:
     """
     Validate one ``access`` block.
 
@@ -112,6 +149,8 @@ def parse_grants(raw: object, location: str, ctx: ConfigContext) -> Grants:
     :param location: Where in the file, e.g. ``access`` or
         ``namespaces[0] (platform).access``.
     :param ctx: Parse context.
+    :param top_level: Whether it is the top-level block, where
+        ``public`` is an error and is ignored.
     :returns: The grants; none when the block is missing or invalid.
     """
     if raw is None:
@@ -124,7 +163,21 @@ def parse_grants(raw: object, location: str, ctx: ConfigContext) -> Grants:
             "invalid, it grants nothing: " + describe_validation_error(exc),
         )
         return Grants()
-    return Grants(read=frozenset(entry.read), operate=frozenset(entry.operate))
+    public = entry.public
+    if top_level and "public" in entry.model_fields_set:
+        ctx.error(location, _PUBLIC_PER_NAMESPACE)
+        public = False
+    if SIGNED_IN_ROLE in entry.operate:
+        ctx.warning(
+            location,
+            f"{SIGNED_IN_ROLE} in operate lets every signed-in user poll "
+            "the sources and see their errors",
+        )
+    return Grants(
+        read=frozenset(entry.read),
+        operate=frozenset(entry.operate),
+        public=public,
+    )
 
 
 def warn_access(
@@ -137,6 +190,9 @@ def warn_access(
     """
     Warn about a namespace whose grants leave it unusable.
 
+    A reviewer role needs no read grant of its own where
+    :data:`SIGNED_IN_ROLE` reads the namespace.
+
     :param namespace_id: Namespace id.
     :param location: Where in the file the namespace's ``access``
         block is (or would be).
@@ -145,12 +201,15 @@ def warn_access(
     :param ctx: Parse context.
     """
     if not grants.read:
-        ctx.warning(
-            location,
-            "no role can read this namespace; its records are "
-            "visible to nobody",
+        seen = (
+            "only its published records are visible, to everyone"
+            if grants.public
+            else "its records are visible to nobody"
         )
+        ctx.warning(location, f"no role can read this namespace; {seen}")
     reviewer_roles = policy.reviewer_roles if policy is not None else ()
+    if SIGNED_IN_ROLE in grants.read:
+        reviewer_roles = ()
     for role in sorted(set(reviewer_roles) - grants.read):
         ctx.warning(
             location,

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.errors import NotFoundError
+from app.errors import UnknownOrHiddenError
 from app.storage.port import CatalogStore, StoredRecord
 
 
@@ -76,13 +76,13 @@ def require_record(
     :param address: The ADR and optional ref.
     :param visibility: What the caller may see.
     :returns: The row (see :func:`find_record`).
-    :raises NotFoundError: ``record_not_found`` if no visible row
-        matches.
+    :raises UnknownOrHiddenError: ``record_not_found`` if no visible
+        row matches.
     """
     record = find_record(store, address, visibility=visibility)
     if record is None:
         where = f" at ref {address.ref!r}" if address.ref is not None else ""
-        raise NotFoundError(
+        raise UnknownOrHiddenError(
             f"record {address.adr}{where} not found", code="record_not_found"
         )
     return record

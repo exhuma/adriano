@@ -4,19 +4,19 @@ HTTP route for search filter options.
 ``GET /api/v1/facets`` lists namespaces (with their configured
 titles), sources and their projects with record counts, for the search
 landing page's namespace/source/project selects. Only namespaces the
-caller can read are counted and listed.
+caller can see are counted and listed; anonymous callers see the
+public ones (ADR 0028).
 """
 
 from fastapi import APIRouter, Depends
 
 from app.auth.access import CallerAccess
-from app.auth.deps import get_access, require_any
+from app.auth.deps import get_access, require_visible
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
-from app.config_access import Permission
 from app.schemas.sources import FacetsOut
 from app.services import sources_view
 from app.storage.port import CatalogStoreProvider
@@ -24,7 +24,7 @@ from app.storage.port import CatalogStoreProvider
 router = APIRouter(
     prefix="/api/v1",
     tags=["facets"],
-    dependencies=[Depends(require_any(Permission.READ))],
+    dependencies=[Depends(require_visible)],
 )
 
 
@@ -39,8 +39,8 @@ def get_facets(
 
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (namespace titles).
-    :param access: What the caller may read.
-    :returns: The facets of the namespaces the caller can read.
+    :param access: What the caller may see.
+    :returns: The facets of the namespaces the caller can see.
     """
     with provider.unit_of_work() as store:
         facets = sources_view.get_facets(

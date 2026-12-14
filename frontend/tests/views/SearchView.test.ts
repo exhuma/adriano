@@ -14,7 +14,7 @@ import SearchView from "@/views/SearchView.vue";
 import type { FacetsOut } from "@/types/sources";
 import type { SearchPage } from "@/types/records";
 
-import { meWith } from "../support/me";
+import { meWith, meWithPublic } from "../support/me";
 
 const searchRecords = vi.fn();
 const getMe = vi.fn();
@@ -804,6 +804,33 @@ describe("SearchView", () => {
       const { wrapper } = await mountSearchView("/");
 
       expect(hasNamespaceSelect(wrapper)).toBe(true);
+    });
+
+    it("counts a public namespace the caller cannot read, and marks it", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getMe.mockResolvedValue(meWithPublic(["platform"], ["payments"]));
+      await useMe().load();
+      getFacets.mockResolvedValue({ namespaces: [], sources: [] });
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(hasNamespaceSelect(wrapper)).toBe(true);
+      const select = wrapper.findComponent({ name: "NamespaceSelect" });
+      expect(select.props("options")).toEqual([
+        { title: "Platform engineering", value: "platform" },
+        { title: "Payments", value: "payments", props: { subtitle: "Public" } },
+      ]);
+    });
+
+    it("is hidden when the only namespace the caller sees is public", async () => {
+      searchRecords.mockResolvedValue(emptyPage);
+      getMe.mockResolvedValue(meWithPublic([], ["payments"]));
+      await useMe().load();
+      getFacets.mockResolvedValue(TWO_NAMESPACES);
+
+      const { wrapper } = await mountSearchView("/");
+
+      expect(hasNamespaceSelect(wrapper)).toBe(false);
     });
 
     it("offers the titles of /me and adds a facet count where there is one", async () => {

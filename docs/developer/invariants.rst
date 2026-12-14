@@ -307,15 +307,128 @@ Legacy sign-off is never approval
 Access
 ------
 
-Every API route needs a token, except health and docs
-   ``/api/v1`` routes depend on ``require_any``, ``get_caller`` (which
-   checks the namespace of the addressed object) or the push-token
-   check; ``/healthz``, ``/openapi.json`` and ``/api/docs`` are public
-   and expose no record data.
+Every API route is classified in the access matrix
+   Each ``/api/v1`` route is an anonymous read route
+   (``require_visible``, and ``require_comparable`` for the diff), a
+   session-only route (``require_session`` or ``require_any``) or push
+   intake (the push-token check), except ``/api/v1/me``: it has no
+   guard and answers 200 whatever the caller sees.
+   ``tests/routers/access_matrix/routes.py`` has one row per route
+   with its class and what every caller gets, so a new route cannot
+   be added without choosing.
+   Without a session only the anonymous read routes answer, to ``GET``
+   and ``HEAD``, and only with the published rows of public namespaces
+   (:doc:`decisions/0028-public-namespaces`).
+   ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in
+   routes under ``/auth`` need no session and expose no record data.
 
-   *Tests:* ``routers/test_auth.py``
-   (``test_every_api_route_requires_authentication`` sweeps the OpenAPI
-   schema, ``test_healthz_and_docs_stay_public``).
+   *Enforced in:* :mod:`app.auth.deps` (``require_visible``,
+   ``require_session``, ``require_any``, ``require_comparable``).
+
+   *Tests:* ``routers/test_access_matrix.py``
+   (``test_every_operation_is_classified`` fails for a route without a
+   class, ``test_every_classified_route_exists``,
+   ``test_each_route_has_one_row``, ``test_classes_fix_the_refusals``,
+   ``test_status`` pins what each route answers every caller),
+   ``routers/sessions/test_cookie_auth.py``
+   (``test_healthz_and_docs_stay_public``).
+
+An anonymous caller sees only the published level of public namespaces
+   A ``GET`` or ``HEAD`` without a session cookie reads the
+   namespaces that are public, at the published level: published
+   rows, their links and their approval outcomes.
+   Candidates, Not indexed entries, registrations, source state and
+   the diff stay out of reach, and a signed-in caller without a grant
+   gets the same level.
+   When nothing is visible, the answer is 401 for an anonymous caller
+   and 403 for a signed-in one.
+
+   *Enforced in:* :func:`app.auth.deps.get_principal` (anonymous
+   caller), :func:`app.auth.access.caller_access` (the ``published``
+   set), :func:`app.storage.postgres.visibility_sql.rows_visible` (in
+   SQL), :func:`app.auth.deps.require_visible`.
+
+   *Tests:* ``routers/access/public/test_public.py``
+   (``test_anonymous_sees_nothing_private``,
+   ``test_caller_without_grant_sees_nothing_private``,
+   ``test_published_level_shows_the_published_record``),
+   ``routers/test_access_matrix.py``
+   (``test_no_canary_reaches_the_caller``,
+   ``test_caller_who_sees_nothing``),
+   ``routers/access/public/test_detail.py``
+   (``test_siblings_and_errata_are_published_rows``,
+   ``test_freshness_is_internal_at_the_published_level``,
+   ``test_source_location_is_internal_at_the_published_level``),
+   ``test_config_access.py``
+   (``test_public_in_top_level_block_is_an_error``).
+
+Session-only routes refuse anonymous callers first
+   The sources list and both poll triggers, Not indexed (list and
+   entry) and ``POST .../decisions`` answer an anonymous caller 401
+   before anything else, whatever the namespace in the path, and a
+   caller with no grant on a public namespace cannot decide there.
+   A request with an unknown cookie and without the CSRF header is
+   403 ``csrf_failed``: the CSRF check comes before the session lookup.
+
+   *Enforced in:* :func:`app.auth.deps.require_session` and
+   :func:`~app.auth.deps.require_any` (``require_any`` calls
+   ``require_session`` first), :func:`app.auth.deps.get_principal`
+   (CSRF check, then session).
+
+   *Tests:* ``routers/access/public/test_public.py``
+   (``test_session_only_routes_refuse_anonymous``,
+   ``test_session_only_reads_refuse_caller_without_grant``,
+   ``test_caller_without_grant_cannot_decide_a_public_record``,
+   ``test_reader_elsewhere_cannot_decide_a_public_record``),
+   ``routers/test_access_matrix.py``
+   (``test_bare_requests_need_a_session``),
+   ``routers/sessions/test_csrf.py``
+   (``test_unsafe_api_requests_without_csrf_header_are_403``).
+
+Decision actors and comments never leave SQL at the published level
+   At the published level the decision events of a public namespace
+   come back with ``actor_*``, ``comment`` and ``provenance`` as SQL
+   ``NULL``, selected through a ``CASE`` on full visibility, not
+   blanked in Python.
+   The outcome stays, so the approval state is the same as for
+   readers; the decisions of an ADR that is only proposed stay hidden.
+   The policy summary names no reviewer.
+
+   *Enforced in:* :mod:`app.storage.postgres.events`,
+   :func:`app.storage.postgres.visibility_sql.shown_if` and
+   :func:`~app.storage.postgres.visibility_sql.decisions_visible`,
+   :mod:`app.services.approval_view`.
+
+   *Tests:* ``storage/test_decision_redaction.py``
+   (``test_published_level_receives_null_reviewer_columns``,
+   ``test_published_level_keeps_the_outcome``,
+   ``test_redaction_follows_the_level_of_each_namespace``,
+   ``test_published_level_hides_decisions_of_proposed_adrs``),
+   ``routers/access/public/test_approval.py``
+   (``test_published_level_gets_the_outcome_without_who``,
+   ``test_published_level_names_no_reviewer``,
+   ``test_reader_sees_who_decided_and_why``,
+   ``test_search_shows_the_outcome_of_a_public_record``).
+
+API responses are never cached
+   Every response under ``/api/`` and ``/auth/``, errors included,
+   carries ``Cache-Control: no-store`` and ``Vary: Cookie``, because
+   one address answers by cookie.
+   A NUL character in a path or query parameter is refused with 422
+   ``invalid_parameter`` inside that middleware, so even that answer
+   carries them.
+
+   *Enforced in:* :class:`app.http_headers.CacheHeadersMiddleware`,
+   :class:`app.nul_bytes.NulBytesMiddleware`.
+
+   *Tests:* ``test_http_headers.py``
+   (``test_api_and_auth_answers_are_never_stored``,
+   ``test_private_answer_is_never_stored``,
+   ``test_other_paths_keep_their_headers``),
+   ``routers/test_access_matrix.py``
+   (``test_answers_are_never_cached`` for every route and caller),
+   ``routers/test_nul_bytes.py``
+   (``test_nul_is_an_invalid_parameter``).
 
 Read never implies review
    Eligibility comes from the policy of the namespace only; deciding
@@ -325,6 +438,7 @@ Read never implies review
    (``routers/approval/test_decisions.py``).
 
 Nothing is visible without a grant on its namespace
+   Except the published rows of a public namespace.
    Every read of the storage port takes a required ``visibility``
    and filters by it in SQL.
    A guard test checks the signature of every port method; an
@@ -340,10 +454,11 @@ Anything hidden answers 404, like an unknown object
    indexed entry in a namespace the caller cannot read, and an unknown
    namespace, answer with the same code and body as one that does not
    exist.
-   A sweep requests every GET route under ``/api/v1`` as the reader of
-   one namespace and checks that no answer contains a canary of
-   another (``test_every_get_route_is_scanned`` keeps the list of
-   routes complete).
+   An anonymous caller's 404 carries the same hint, "sign in to see
+   more", for both; a signed-in caller's has none.
+   The access matrix requests every route as the reader of one
+   namespace and checks that no answer contains a canary of another
+   (``test_every_operation_is_classified`` keeps its table complete).
 
    *Tests:* ``routers/access/test_records.py``
    (``test_reader_of_a_sees_nothing_of_b``,
@@ -351,7 +466,16 @@ Anything hidden answers 404, like an unknown object
    ``test_hidden_decision_target_is_an_unknown_record``,
    ``test_hidden_not_indexed_entry_is_an_unknown_entry``),
    ``test_unknown_namespace_answers_like_an_unknown_record``
-   (``routers/approval/test_namespaces.py``).
+   (``routers/approval/test_namespaces.py``),
+   ``routers/test_access_matrix.py``
+   (``test_no_canary_reaches_the_caller``,
+   ``test_hidden_404_is_an_unknown_404``,
+   ``test_only_anonymous_404s_say_to_sign_in``),
+   ``routers/access/public/test_not_found.py``
+   (``test_anonymous_404_says_to_sign_in``,
+   ``test_signed_in_404_has_no_hint``),
+   ``test_errors.py``
+   (``test_hidden_object_tells_anonymous_callers_to_sign_in``).
 
 A hidden linker reveals only its namespace
    A hidden ADR in a configured namespace that updates or obsoletes a
@@ -394,14 +518,26 @@ A link never reveals which namespaces exist
    alike.
    ``unknown_namespace`` is reported only to a reader of every
    configured namespace, who knows the list anyway
-   (:class:`~app.domain.relationships.LinkScope`).
+   (:class:`~app.domain.relationships.LinkScope`); the published
+   level does not count as reading.
+   At the published level the placeholder of an inbound hidden link
+   carries no namespace, though it keeps its link type and effect;
+   an outbound one keeps the target namespace, which the published
+   document names itself.
 
    *Tests:* ``domain/test_relationships.py``
    (``test_link_to_an_unknown_namespace_is_flagged``,
    ``test_unknown_namespace_looks_hidden_to_a_reader_of_some``),
    ``routers/access/test_links.py``
    (``test_unknown_namespace_is_a_read_time_issue``,
-   ``test_reader_of_a_cannot_tell_unknown_from_hidden_namespaces``).
+   ``test_reader_of_a_cannot_tell_unknown_from_hidden_namespaces``),
+   ``routers/access/public/test_unknown_namespace.py``
+   (``test_published_level_never_learns_of_an_unknown_namespace``,
+   ``test_full_reader_of_every_namespace_gets_the_issue``),
+   ``routers/access/public/test_detail.py``
+   (``test_published_level_names_no_linker_namespace``,
+   ``test_reader_of_a_gets_no_namespace_of_b_at_the_published_level``,
+   ``test_outbound_placeholder_keeps_the_target_namespace``).
 
 Operate does not imply read
    An operator sees the sources of their namespace and its problem
@@ -413,18 +549,24 @@ Operate does not imply read
    ``test_reader_sees_sources_without_errors``).
 
 Push tokens only write candidates
-   They are refused by read routes, and JWTs are refused by intake.
+   A push token grants nothing beyond an anonymous caller: user routes
+   ignore the ``Authorization`` header.
+   Intake accepts nothing but a push token, never a session.
 
-   *Tests:* ``test_push_token_cannot_read``,
-   ``test_dev_jwt_is_refused_for_intake``
-   (``routers/approval/test_candidates.py``).
+   *Tests:* ``routers/approval/test_candidates.py``
+   (``test_push_token_cannot_read``,
+   ``test_push_token_signs_nobody_in``,
+   ``test_session_cookie_is_refused_as_push_token``,
+   ``test_session_alone_cannot_push``),
+   ``routers/access/public/test_public.py``
+   (``test_push_token_grants_nothing_beyond_anonymous``).
 
 The dev bypass needs both gates, and never reaches production builds
    See :doc:`security`.
 
-   *Tests:* ``routers/test_auth.py``
-   (``test_hs256_is_rejected_without_the_dev_secret``,
-   ``test_rs256_token_is_accepted_and_never_routed_to_dev``,
+   *Tests:* ``routers/sessions/test_cookie_auth.py``
+   (``test_bearer_token_is_ignored_on_user_routes``,
+   ``test_dev_session_is_refused_once_dev_auth_is_off``,
    ``test_dev_router_is_absent_when_disabled``,
    ``test_dev_router_needs_the_secret``),
    ``routers/test_dev_roles.py``,

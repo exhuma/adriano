@@ -19,7 +19,9 @@ they come back as :class:`~app.domain.relationships.HiddenLink`, apart
 from the summaries, so nothing can mistake them for a link target. The
 store does not know the configuration, so this includes linkers of
 namespaces that are no longer configured; the relationship index drops
-those (:meth:`~app.domain.relationships.LinkScope.admits`).
+those (:meth:`~app.domain.relationships.LinkScope.admits`), which is
+why the namespace leaves the database. The service withholds it from a
+caller at the published level (:mod:`app.services.record_relationships`).
 
 Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """
@@ -27,13 +29,10 @@ Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 from collections.abc import Collection
 
 from sqlalchemy import (
-    ColumnElement,
     RowMapping,
     Select,
     and_,
-    case,
     func,
-    null,
     or_,
     select,
     tuple_,
@@ -46,7 +45,7 @@ from app.domain.values import Links, LinkType, RecordKind
 from app.domain.visibility import Visibility
 from app.storage.port import FacetEntry
 from app.storage.postgres.records import PUBLISHED, RECORD, is_adr
-from app.storage.postgres.visibility_sql import rows_visible
+from app.storage.postgres.visibility_sql import rows_visible, shown_if
 
 #: Columns a redacted row returns as ``NULL``.
 _SHOWN_COLUMNS = ("adr_uuid", "links", "record_kind")
@@ -87,17 +86,6 @@ def _hidden_links(row: RowMapping, self_id: AdrId) -> list[HiddenLink]:
     ]
 
 
-def _shown(visible: ColumnElement[bool], column: str) -> ColumnElement[object]:
-    """
-    Select a column of visible rows only.
-
-    :param visible: The visibility condition.
-    :param column: Column name.
-    :returns: The column, or SQL ``NULL`` for a hidden row.
-    """
-    return case((visible, RECORD.c[column]), else_=null()).label(column)
-
-
 def _relationship_rows(
     self_id: AdrId, link_targets: Collection[AdrId], visibility: Visibility
 ) -> Select[tuple[object, ...]]:
@@ -129,7 +117,7 @@ def _relationship_rows(
         select(
             RECORD.c.namespace,
             shown,
-            *(_shown(visible, name) for name in _SHOWN_COLUMNS),
+            *(shown_if(visible, RECORD.c[name]) for name in _SHOWN_COLUMNS),
             updates.label("updates_self"),
             obsoletes.label("obsoletes_self"),
             RECORD.c.draft,

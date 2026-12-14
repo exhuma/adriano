@@ -18,11 +18,24 @@ under ``/ns/{namespace}/records/{uuid}``:
   ref, so they take it as the optional ``ref`` query parameter instead
   (omitted: the same row as the first route).
 
-An unknown namespace, and a record the caller may not see, answer like
-an unknown record (404 ``record_not_found``, same body). Search (``GET
-/records``) spans every namespace the caller can read unless filtered
-with the repeatable ``namespace`` parameter; a hidden namespace in the
-filter matches nothing. Every read passes the caller's visibility
+These routes answer anonymous callers too (ADR 0028), at the published
+level of the public namespaces; a caller who sees no namespace at all
+gets 401 when anonymous and 403 when signed in
+(:func:`~app.auth.deps.require_visible`). An unknown namespace, and a
+record the caller may not see, answer like an unknown record (404
+``record_not_found``, same body; an anonymous caller also gets the hint
+to sign in, :class:`~app.errors.UnknownOrHiddenError`). Comparing
+revisions needs ``read``: the diff route answers 401 to an anonymous
+caller and 403 to a signed-in one who sees the namespace only at the
+published level, before looking the record up, so neither answer tells
+whether it exists (:func:`~app.auth.deps.require_comparable`); the
+detail says whether a diff is available (``diff_available``): exactly
+when the caller reads the namespace fully, which is where
+:meth:`~app.auth.access.CallerAccess.can_compare` holds. Search
+(``GET /records``) spans every
+namespace the caller can see unless filtered with the repeatable
+``namespace`` parameter; a hidden namespace in the filter matches
+nothing. Every read passes the caller's visibility
 (:attr:`app.auth.access.CallerAccess.visibility`) to the services.
 The address and query parameters are declared in
 :mod:`app.routers.request_params`.
@@ -43,7 +56,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.auth.access import CallerAccess
-from app.auth.deps import Caller, get_access, require_any
+from app.auth.deps import (
+    Caller,
+    get_access,
+    require_comparable,
+    require_visible,
+)
 from app.catalog_config import PolicyConfig
 from app.composition import (
     CatalogRuntime,
@@ -51,7 +69,6 @@ from app.composition import (
     get_store_provider,
 )
 from app.config import Settings, get_settings
-from app.config_access import Permission
 from app.domain.approval import PolicyStatus
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
@@ -71,10 +88,8 @@ from app.storage.port import CatalogStoreProvider, SearchFilters
 router = APIRouter(
     prefix="/api/v1",
     tags=["records"],
-    dependencies=[Depends(require_any(Permission.READ))],
+    dependencies=[Depends(require_visible)],
 )
-
-_read = require_any(Permission.READ)
 
 
 def _policy(runtime: CatalogRuntime | None, namespace: str) -> PolicyConfig:
@@ -99,7 +114,7 @@ def list_records(
     access: CallerAccess = Depends(get_access),
 ) -> SearchPageOut:
     """
-    Search the records the caller can read, with the Phase 1 filters.
+    Search the records the caller can see, with the Phase 1 filters.
 
     :param params: Free text (titles, bodies, UUIDs, paths; blank or
         omitted matches everything), filters (namespaces, registration,
@@ -150,18 +165,21 @@ def _detail(
     :param provider: Storage provider.
     :param runtime: Startup configuration state.
     :param settings: Application settings.
-    :param caller: The authenticated caller and their access.
+    :param caller: The caller and their access; nobody decides
+        without a session, and only a reader compares revisions.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the row does not exist or the
         caller may not see it (also for an unknown namespace, with the
         same code and message form).
     """
+    principal = caller.principal
+    namespace = address.adr.namespace
     context = DetailContext(
-        policy=_policy(runtime, address.adr.namespace),
+        policy=_policy(runtime, namespace),
         now=datetime.datetime.now(datetime.UTC),
         stale_after_minutes=settings.stale_after_minutes,
         namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
-        reviewer=reviewer_from(caller.principal),
+        reviewer=None if principal is None else reviewer_from(principal),
         config_sources=runtime.config.sources if runtime else (),
     )
     with provider.unit_of_work() as store:
@@ -179,7 +197,7 @@ def get_record(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    caller: Caller = Depends(_read),
+    caller: Caller = Depends(require_visible),
 ) -> RecordDetailOut:
     """
     Fetch an ADR's detail page.
@@ -193,7 +211,7 @@ def get_record(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
-    :param caller: The authenticated caller and their access.
+    :param caller: The caller, signed in or anonymous, and their access.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the record does not exist or
         the caller may not see it.
@@ -210,7 +228,7 @@ def get_candidate(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    caller: Caller = Depends(_read),
+    caller: Caller = Depends(require_visible),
 ) -> RecordDetailOut:
     """
     Fetch the detail page of the candidate of an ADR read from *ref*.
@@ -220,7 +238,7 @@ def get_candidate(
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
-    :param caller: The authenticated caller and their access.
+    :param caller: The caller, signed in or anonymous, and their access.
     :returns: The detail.
     :raises app.errors.NotFoundError: If there is no row at *ref* the
         caller may see.
@@ -247,12 +265,15 @@ def get_record_diff(
         description="Target digest; default: the current digest.",
     ),
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    access: CallerAccess = Depends(get_access),
+    caller: Caller = Depends(require_comparable),
 ) -> RecordDiffOut:
     """
     Diff two stored snapshots of the record's ADR.
 
-    Only digests related to the record are accepted (404
+    Needs ``read`` on the namespace
+    (:func:`~app.auth.deps.require_comparable`), and reads with
+    :attr:`~app.auth.access.CallerAccess.compare_visibility`. Only
+    digests related to the record are accepted (404
     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
     record the caller may not see answers like an unknown one.
 
@@ -261,7 +282,7 @@ def get_record_diff(
     :param from_digest: Base digest (query ``from``).
     :param to_digest: Target digest (query ``to``).
     :param provider: Storage provider (overridden by tests).
-    :param access: What the caller may read.
+    :param caller: The caller and their access.
     :returns: The diff, or ``base: null`` with ``reason:
         "no_prior_revision"``.
     """
@@ -271,6 +292,6 @@ def get_record_diff(
             address,
             from_digest=from_digest,
             to_digest=to_digest,
-            visibility=access.visibility,
+            visibility=caller.access.compare_visibility,
         )
     return RecordDiffOut.model_validate(diff)

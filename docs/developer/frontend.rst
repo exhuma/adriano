@@ -117,16 +117,26 @@ Namespaces and permissions
 --------------------------
 
 ``useMe`` holds the caller's ``GET /api/v1/me`` answer: the
-namespaces the caller has a grant on, with their permissions and
-reviewer eligibility there.
+namespaces the caller has a grant on and the public ones, with
+the caller's permissions and reviewer eligibility there.
+A public namespace without a grant has ``public: true`` and no
+permissions; a signed-out visitor gets only those (``signed_in`` is
+false and the identity fields are ``null``).
 Components ask ``can(permission, namespace)`` for an object of one
 namespace (for example the "Poll now" button of a registration) and
 ``canAnywhere(permission)`` for page-level controls (for example
 "Poll all").
-``readableNamespaces()`` feeds the namespace filters of the search and
-Not indexed pages, and ``namespaceTitle(id)`` every namespace title.
-Both pages show the filter when the caller can read more than one
+Two lists answer "which namespaces":
+``visibleNamespaces()`` holds the namespaces the caller can read and
+the public ones, and feeds the search filter; ``readableNamespaces()``
+holds only those the caller can read in full, and feeds the Not
+indexed filter, whose entries are never public.
+``namespaceTitle(id)`` names every namespace.
+Each page shows its filter when its list holds more than one
 namespace.
+The search filter marks a public namespace the caller cannot read
+with the subtitle "Public" in its options (the ``props.subtitle`` of
+the option), since only its published records can match.
 The search filter adds the facet count to the options the facets list;
 the facets never decide which options or titles appear.
 These checks only decide what to show; the backend enforces access
@@ -137,7 +147,9 @@ Links into a namespace the caller cannot read arrive as
 An outbound placeholder carries the UUID the visible document already
 names; an inbound one has no UUID.
 The record page shows them as a lock icon and the namespace id, never
-as a link.
+as a link; where the API withholds the id (the caller sees the
+record's namespace only at the published level), the text says
+"another namespace".
 The Sources page shows problem details only for registrations of
 namespaces the caller operates, and otherwise the text "Problem
 details are shown to operators of this namespace."
@@ -160,6 +172,25 @@ before anything can issue a request.
 It restores the session with ``GET /auth/session`` and wires the API
 client's 401 handler.
 
+Signed-out visitors
+   After the session check, a visitor without a session loads
+   ``GET /api/v1/me`` anonymously.
+   When it lists at least one namespace (the public ones), the app
+   shows the catalog, the search and record pages, with a Sign in
+   button (``SignInButtons``) in the app bar where the user menu is
+   for signed-in users; below ``md`` the collapsed menu holds the
+   same entries.
+   The navigation lists only Catalog: there is no link to Sources or
+   Not indexed, and no configuration-problem chip, since that links to
+   Sources.
+   When ``/me`` lists no namespace, ``SignInScreen`` is shown.
+   Sign-in works as for the sign-in screen: OIDC through
+   ``/auth/login?return_to=<path>``, and the dev sign-in dialog where
+   the build allows it (``useAuth().openDevLogin``).
+   A record page at the published level shows "Sign in to compare
+   revisions" instead of the diff, and a Sign in button next to the
+   note that reviewer names and comments are only shown to readers.
+
 Session
    The backend is the OIDC client; the SPA holds no tokens, only an
    HttpOnly cookie it cannot read.
@@ -181,9 +212,28 @@ Dev sign-in (``auth/devAuth.ts``, ``auth/devPresets.ts``)
    ``scripts/check-no-dev-auth.sh``, which fails the build when
    dev-login markers appear in ``dist/``.
 
+Pages that need a session (``meta.requiresSession``)
+   The routes Sources, Not indexed and a Not indexed entry carry
+   ``meta: { requiresSession: true }``: they show internal state that
+   is never public.
+   The app shell does not mount them for a signed-out visitor but
+   shows ``SignInScreen`` with a sentence on why, and the sign-in
+   returns to the URL that was asked for (``return_to`` is the current
+   path and query).
+   A new page that shows source configuration, errors or other
+   internal state needs the flag too.
+
 Re-authentication guard (``auth/reauthGuard.ts``)
-   A 401 normally means the session ended and one redirect to
-   sign-in fixes it.
+   A 401 only means "the session ended" when the app believed the user
+   was signed in.
+   ``useAuth`` knows this from the startup check (or a dev login) and
+   passes it to the guard; for a visitor without a session the guard
+   ignores the 401: it never redirects, never counts an attempt and
+   never shows the blocking error, so it cannot loop.
+   The view that made the request shows the server's ``detail``
+   instead (for example the diff's "sign in to compare").
+   For a signed-in user a 401 normally means the session ended and
+   one redirect to sign-in fixes it.
    A session can also be valid yet rejected by the backend, for example
    because of the token's audience, and redirecting again would loop.
    The guard allows one redirect per failure episode, counted in

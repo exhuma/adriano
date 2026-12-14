@@ -1,10 +1,11 @@
 """
 ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``: decide content.
 
-Needs a signed-in caller with ``read``; reviewing itself is decided by
-the approval policy of the ADR's namespace, not by a permission. All
-checks and error codes
-live in :mod:`app.services.decisions`. A candidate is decided by
+Session-only (401 for an anonymous caller), and needs ``read`` on the
+ADR's namespace: the published level of a public namespace never
+decides. Reviewing itself is decided by the approval policy of the
+ADR's namespace, not by a permission. All checks and error codes live
+in :mod:`app.services.decisions`. A candidate is decided by
 its ``ref`` query parameter (a ref may contain slashes and cannot end
 a path that continues with ``/decisions``); the response is the stored,
 append-only event (201) with server-set id and timestamp. An unknown
@@ -16,7 +17,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import Caller, Principal, require_any
+from app.auth.claims import Principal
+from app.auth.deps import SignedInCaller, require_any
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
@@ -68,7 +70,7 @@ def reviewer_from(principal: Principal) -> Reviewer:
 def post_decision(
     body: DecisionIn,
     address: RecordAddress = Depends(ref_address),
-    caller: Caller = Depends(_read),
+    caller: SignedInCaller = Depends(_read),
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
 ) -> DecisionSummaryOut:
@@ -78,11 +80,15 @@ def post_decision(
     :param body: Action, optional comment and expected digest.
     :param address: The ADR and the optional ``ref`` query parameter of
         the candidate to decide (omitted for the published row).
-    :param caller: The authenticated caller (``read`` required) and
-        their access.
+    :param caller: The signed-in caller (``read`` required) and their
+        access.
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (approval policies).
-    :returns: The stored event.
+    :returns: The stored event. It is never redacted: the record and
+        its decisions are read with
+        :attr:`~app.auth.access.CallerAccess.decide_visibility`, which
+        sees only the namespaces the caller reads fully, so its
+        ``actor_*``, ``comment`` and ``provenance`` are always set.
     """
     namespace = address.adr.namespace
     request = DecisionRequest(

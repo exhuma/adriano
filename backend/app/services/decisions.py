@@ -371,6 +371,7 @@ def record_decision(
     :param visibility: Where the caller may decide: a user's is
         :attr:`~app.auth.access.CallerAccess.decide_visibility` (full
         visibility of the namespaces they read; deciding needs read).
+        Being full only, it never reads a redacted decision event.
     :returns: The stored event.
     :raises app.errors.NotFoundError: ``record_not_found`` (see
         :func:`~app.services.record_lookup.require_record`).

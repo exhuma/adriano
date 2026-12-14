@@ -13,8 +13,10 @@ vi.mock("@/api/auth", () => ({
 
 import { useMe } from "@/composables/useMe";
 import type { MeOut } from "@/types/auth";
+import { anonymousMe } from "../support/me";
 
 const ME: MeOut = {
+  signed_in: true,
   issuer: "adriano-dev",
   subject: "alice",
   display: "Alice",
@@ -24,12 +26,14 @@ const ME: MeOut = {
     {
       id: "platform",
       title: "Platform engineering",
+      public: false,
       permissions: ["read", "operate"],
       reviewer: { eligible: true, reason: "listed" },
     },
     {
       id: "payments",
       title: "Payments",
+      public: false,
       permissions: ["read"],
       reviewer: { eligible: false, reason: "not listed" },
     },
@@ -86,5 +90,54 @@ describe("useMe permissions", () => {
 
     expect(namespaceTitle("platform")).toBe("Platform engineering");
     expect(namespaceTitle("elsewhere")).toBe("elsewhere");
+  });
+
+  it("lists the namespaces the caller can see: read or public", async () => {
+    getMe.mockResolvedValue({
+      ...ME,
+      namespaces: [
+        ...ME.namespaces,
+        {
+          id: "docs",
+          title: "Docs",
+          public: true,
+          permissions: [],
+          reviewer: { eligible: false, reason: "not listed" },
+        },
+        {
+          id: "wiki",
+          title: "Wiki",
+          public: true,
+          permissions: ["read"],
+          reviewer: { eligible: false, reason: "not listed" },
+        },
+      ],
+    });
+    const { load, visibleNamespaces, readableNamespaces } = useMe();
+    await load();
+
+    expect(visibleNamespaces()).toEqual([
+      { id: "platform", title: "Platform engineering", publicOnly: false },
+      { id: "payments", title: "Payments", publicOnly: false },
+      { id: "docs", title: "Docs", publicOnly: true },
+      { id: "wiki", title: "Wiki", publicOnly: false },
+    ]);
+    // Reading in full is a narrower question than seeing.
+    expect(readableNamespaces().map((ns) => ns.id)).toEqual([
+      "platform",
+      "payments",
+      "wiki",
+    ]);
+  });
+
+  it("answers an anonymous caller from the public namespaces alone", async () => {
+    getMe.mockResolvedValue(anonymousMe("docs"));
+    const { load, signedIn, visibleNamespaces, can, canAnywhere } = useMe();
+    await load();
+
+    expect(signedIn.value).toBe(false);
+    expect(visibleNamespaces()).toHaveLength(1);
+    expect(can("read", "docs")).toBe(false);
+    expect(canAnywhere("operate")).toBe(false);
   });
 });

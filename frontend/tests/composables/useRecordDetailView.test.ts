@@ -18,80 +18,7 @@ import {
   useRecordDetailView,
 } from "@/composables/useRecordDetailView";
 import type { RecordDetail } from "@/types/records";
-
-function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
-  return {
-    metadata: {
-      namespace: "platform",
-      adr_uuid: "22222222-2222-2222-2222-222222222222",
-      decision_date: "2024-12-24",
-      decision_date_inferred: false,
-      kind: "candidate",
-      record_kind: "decision",
-      draft: false,
-      title: "Use PostgreSQL",
-      title_source: "frontmatter",
-      digest: "sha256-v1:abc",
-      previous_digest: null,
-    },
-    issues: [],
-    rendered_html: "<p>Body</p>",
-    provenance: {
-      source_id: "central",
-      project: "platform",
-      path: "doc/decisions/2024-12-24-use-postgres.md",
-      ref: "feature/x",
-      source_url: null,
-      updated_at: "2026-02-03T10:00:00Z",
-    },
-    freshness: {
-      last_attempt_at: null,
-      last_success_at: "2026-01-01T00:00:00Z",
-      last_status: "ok",
-      stale: false,
-      intake: ["poll"],
-    },
-    outbound_links: [],
-    inbound_links: [],
-    errata: [],
-    errata_summary: {
-      total: 0,
-      verified: 0,
-      reported: 0,
-      rejected: 0,
-      changed: 0,
-      proposed: 0,
-      draft: 0,
-    },
-    erratum: null,
-    erratum_for: null,
-    status: "active",
-    siblings: [],
-    legacy_signoff_unverified: [],
-    approval: {
-      state: "pending",
-      needs_approval: true,
-      digest: "sha256-v1:abc",
-      policy: {
-        status: "configured",
-        id: "global",
-        version: 1,
-        required: true,
-        allow_self_approval: false,
-      },
-      history: [],
-      approvable: true,
-      approval_blocker: null,
-      last_accepted_digest: null,
-      can_decide: true,
-      decide_blocked_code: null,
-      decide_blocked_reason: null,
-      divergence: null,
-      competing_candidates: [],
-    },
-    ...overrides,
-  };
-}
+import { baseDetail } from "../support/recordDetail";
 
 /** Mount a probe component so the composable's `computed`s run
  *  inside Vue's reactivity system. */
@@ -301,5 +228,46 @@ describe("useRecordDetailView chip visibility (R-05) and errata link (R-04)", ()
     const { view } = mountView(baseDetail());
 
     expect(view.errataLinkText.value).toBeNull();
+  });
+});
+
+describe("useRecordDetailView diff visibility", () => {
+  function withPrevious(diffAvailable: boolean): RecordDetail {
+    const detail = baseDetail();
+    detail.metadata.previous_digest = "sha256-v1:old";
+    detail.diff_available = diffAvailable;
+    return detail;
+  }
+
+  it("shows the diff when there is a revision to compare and the caller may", () => {
+    const { view } = mountView(withPrevious(true));
+
+    expect(view.comparable.value).toBe(true);
+    expect(view.showDiff.value).toBe(true);
+  });
+
+  it("hides the diff, but keeps it comparable, when the caller may not compare", () => {
+    const { view } = mountView(withPrevious(false));
+
+    expect(view.comparable.value).toBe(true);
+    expect(view.showDiff.value).toBe(false);
+  });
+
+  it("hides the diff when there is nothing to compare, whoever asks", () => {
+    const detail = baseDetail();
+    detail.diff_available = true;
+    const { view } = mountView(detail);
+
+    expect(view.comparable.value).toBe(false);
+    expect(view.showDiff.value).toBe(false);
+  });
+
+  it("shows no freshness banner without freshness", () => {
+    const detail = baseDetail();
+    detail.metadata.kind = "published";
+    detail.freshness = null;
+    const { view } = mountView(detail);
+
+    expect(view.freshnessBanner.value).toBeNull();
   });
 });

@@ -1,11 +1,15 @@
 """
-``GET /api/v1/me``: caller identity and what they may do per namespace.
+``GET /api/v1/me``: who the caller is and what they may do per namespace.
 
-Needs authentication only (no permission), so a signed-in user without
-any grant can still see why they cannot browse. It lists only the
-namespaces the caller has a grant on, each with the caller's
-permissions there and whether they may decide in it: each namespace is
-decided under its own approval policy, and deciding needs ``read``.
+Needs no permission and no session (ADR 0028): a signed-in user without
+any grant can still see why they cannot browse, and a signed-out
+visitor learns which namespaces are public. It lists the namespaces the
+caller has a grant on and the public ones, in configuration order, each
+with the caller's permissions there, whether it is public and whether
+the caller may decide in it: each namespace is decided under its own
+approval policy, and deciding needs ``read``. An anonymous caller
+(``signed_in: false``) has no identity and no roles, and decides
+nowhere.
 """
 
 from fastapi import APIRouter, Depends
@@ -26,25 +30,43 @@ def _namespace(
     Describe one namespace for the caller.
 
     :param config: The loaded configuration.
-    :param namespace: A namespace the caller has a grant on.
-    :param caller: The authenticated caller and their access.
-    :returns: Its id, title, the caller's permissions and reviewer
-        eligibility.
+    :param namespace: A namespace the caller has a grant on, or a
+        public one.
+    :param caller: The caller and their access.
+    :returns: Its id, title, whether it is public, the caller's
+        permissions and reviewer eligibility.
     """
-    principal = caller.principal
-    reviewer = reviewer_eligibility(
-        config,
-        namespace.id,
-        issuer=principal.issuer,
-        subject=principal.subject,
-        roles=principal.roles,
-    )
     return MeNamespaceOut(
         id=namespace.id,
         title=namespace.title,
+        public=namespace.grants.public,
         permissions=list(caller.access.permissions_on(namespace.id)),
-        reviewer=ReviewerOut.model_validate(reviewer),
+        reviewer=ReviewerOut.model_validate(
+            reviewer_eligibility(
+                config, namespace.id, caller.principal, caller.access
+            )
+        ),
     )
+
+
+def _namespaces(
+    config: CatalogConfig | None, caller: Caller
+) -> list[MeNamespaceOut]:
+    """
+    Describe the namespaces the caller has a grant on, and public ones.
+
+    :param config: The loaded configuration, if any.
+    :param caller: The caller and their access.
+    :returns: One entry per namespace, in configuration order.
+    """
+    if config is None:
+        return []
+    listed = caller.access.namespaces | caller.access.published
+    return [
+        _namespace(config, namespace, caller)
+        for namespace in config.namespaces
+        if namespace.id in listed
+    ]
 
 
 @router.get("/me", response_model=MeOut)
@@ -55,23 +77,30 @@ def get_me(
     """
     Describe the caller.
 
-    :param caller: The authenticated caller and their access.
+    :param caller: The caller, signed in or anonymous, and their access.
     :param runtime: Startup state (namespaces, grants and policies).
-    :returns: Identity, and per granted namespace the permissions and
-        reviewer eligibility.
+    :returns: Identity, and per listed namespace the permissions,
+        whether it is public and reviewer eligibility.
     """
     config = runtime.config if runtime is not None else None
-    namespaces = config.namespaces if config is not None else ()
+    namespaces = _namespaces(config, caller)
     principal = caller.principal
+    if principal is None:
+        return MeOut(
+            signed_in=False,
+            issuer=None,
+            subject=None,
+            display=None,
+            email=None,
+            roles=[],
+            namespaces=namespaces,
+        )
     return MeOut(
+        signed_in=True,
         issuer=principal.issuer,
         subject=principal.subject,
         display=principal.display,
         email=principal.email,
         roles=list(principal.roles),
-        namespaces=[
-            _namespace(config, ns, caller)
-            for ns in namespaces
-            if config is not None and ns.id in caller.access.namespaces
-        ],
+        namespaces=namespaces,
     )

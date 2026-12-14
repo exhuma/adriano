@@ -50,7 +50,8 @@ or a migration fails.
 
 Validates the catalog file and the sign-in settings.
 It prints the namespaces with their sources count, approval policy and
-the roles granted each permission (top-level grants included), the
+the roles granted each permission (top-level grants included), whether
+each is public, the
 roles granted on every namespace, the approval policies and the
 registrations with their namespace.
 Needs no database, so it works before the first start.
@@ -60,9 +61,9 @@ Needs no database, so it works before the first start.
    Configuration file: /app/catalog.yaml (ok)
    Namespaces (2):
      platform: Platform engineering (1 sources; policy: architecture-board v1)
-       access: read: adr-admin, adr-reader; operate: adr-admin
+       access: read: adr-admin, adr-reader; operate: adr-admin; public=true
      payments: Payments (1 sources; policy: architecture-board v1)
-       access: read: adr-admin, adr-reader; operate: adr-admin
+       access: read: adr-admin, adr-reader; operate: adr-admin; public=false
    Access on every namespace: read: adr-admin; operate: adr-admin
    Approval policies (1):
      architecture-board v1, required=true
@@ -79,8 +80,8 @@ Each problem is an ``error`` (something is disabled or blocked) or a
 ``warning`` (works, but probably not as intended, such as an unset
 push token).
 Warnings also cover an approval policy that no namespace uses, a
-namespace without sources, a namespace that no role can read, and a
-reviewer role that cannot read a namespace its policy covers.
+namespace without sources, a namespace that no role can read,
+``adriano:signed-in`` in an ``operate`` list, and a reviewer role that cannot read a namespace its policy covers.
 
 Exit codes: ``0`` without errors (warnings allowed), ``1`` with at
 least one error.

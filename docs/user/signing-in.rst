@@ -1,9 +1,12 @@
 Signing in
 ==========
 
-You need to sign in before you can browse the catalog.
-This page explains what you can do once you are in, and how to
-change the look of the application.
+Where your administrators made a namespace public, you can browse its
+published decisions without signing in.
+You need to sign in for everything else, and for any namespace that
+is not public.
+This page explains what you can do signed out and signed in, and how
+to change the look of the application.
 
 .. figure:: /_static/screenshots/signin-dev-signin.png
    :alt: The adriano sign-in screen with a shield icon, the heading
@@ -12,6 +15,8 @@ change the look of the application.
    :width: 90%
 
    The sign-in screen.
+   You see it when nothing in the catalog is public, or when you open
+   a page that needs a session.
 
 .. note::
 
@@ -19,6 +24,30 @@ change the look of the application.
    top bar.
    It only appears on test installations and does not appear on
    yours.
+
+Browsing without signing in
+---------------------------
+
+If your administrators made a namespace public, the catalog opens
+without a login.
+You can search, open published decisions and corrections, and follow
+the links between them.
+You see what a decision says and whether it was accepted or rejected,
+and when.
+You do not see who decided it, or the comment they gave.
+A **Sign in** button sits in the top bar, and next to anything that
+needs a session: "Sign in to compare revisions" on a decision, and
+the "Sign in to see more" hint when a page is not found.
+It means the page does not exist for you now; it may exist for you
+once you sign in.
+
+Some pages always need a session: the **Sources** page and the
+**Not indexed** page (:doc:`sources-page`, :doc:`not-indexed`).
+Signed out, they show the sign-in screen.
+Candidates (proposals) and the buttons to decide are for signed-in
+readers and reviewers.
+If nothing is public, you see the sign-in screen on every page, and
+nothing else.
 
 Sign in
 -------
@@ -40,6 +69,8 @@ What you are allowed to do
 
 Your role decides what you can do.
 There are three roles, and one person can hold several.
+Without a role, or in a namespace your roles do not cover, you see
+the public namespaces only, as a signed-out visitor does.
 
 Reader
    You can search and read every decision and erratum of the

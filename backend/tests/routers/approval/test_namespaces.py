@@ -22,6 +22,7 @@ from app.storage.port import IntakeKind, NotIndexedKey, NotIndexedWrite
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     OTHER_TOKEN,
+    CatalogExtra,
     adr_text,
     as_user,
     candidate,
@@ -50,7 +51,10 @@ def catalog_file(
     """
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
     path = tmp_path / "catalog.yaml"
-    path.write_text(catalog_yaml(root, second="global"), encoding="utf-8")
+    path.write_text(
+        catalog_yaml(root, extra=CatalogExtra(second="global")),
+        encoding="utf-8",
+    )
     return path
 
 

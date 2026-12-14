@@ -8,6 +8,8 @@ missing.
 It lists the files of the namespaces you may read.
 
 Select **Not indexed** in the top bar (on a phone, in the menu).
+The link appears only if you hold the ``read`` permission on some
+namespace.
 
 Why a file is listed
 --------------------

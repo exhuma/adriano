@@ -22,7 +22,10 @@ const infoCardDefaults = {
   VList: { density: "compact", lines: false },
 } as const;
 
-function mountCard(sourceUrl: string | null = "/srv/repos/payments/x") {
+function mountCard(
+  sourceUrl: string | null = "/srv/repos/payments/x",
+  withFreshness = true,
+) {
   const provenance = {
     source_id: "central",
     project: "payments",
@@ -41,7 +44,10 @@ function mountCard(sourceUrl: string | null = "/srv/repos/payments/x") {
   const Wrapper = defineComponent({
     render() {
       return h(VDefaultsProvider, { defaults: infoCardDefaults }, () =>
-        h(RecordProvenanceCard, { provenance, freshness }),
+        h(RecordProvenanceCard, {
+          provenance,
+          freshness: withFreshness ? freshness : null,
+        }),
       );
     },
   });
@@ -111,5 +117,16 @@ describe("RecordProvenanceCard", () => {
     const wrapper = mountCard();
 
     expect(wrapper.find(".v-list").attributes("tabindex")).toBe("-1");
+  });
+
+  it("shows the freshness of the owning registration", () => {
+    expect(mountCard().text()).toContain("Freshness");
+  });
+
+  it("leaves out the freshness block when the caller may not see source state", () => {
+    const wrapper = mountCard("/srv/repos/payments/x", false);
+
+    expect(wrapper.text()).not.toContain("Freshness");
+    expect(wrapper.text()).toContain("Path & ref");
   });
 });

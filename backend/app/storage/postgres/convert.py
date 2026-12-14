@@ -260,8 +260,10 @@ def decision_event(row: RowMapping) -> DecisionEvent:
     """
     Convert a ``decision_event`` row.
 
-    :param row: The row.
-    :returns: The event.
+    :param row: The row; its reviewer, comment and provenance columns
+        are ``NULL`` when the read redacted them
+        (:mod:`app.storage.postgres.events`).
+    :returns: The event, ``None`` where the row was redacted.
     """
     return DecisionEvent(
         id=row["id"],

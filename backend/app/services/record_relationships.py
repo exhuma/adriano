@@ -50,7 +50,7 @@ Design decisions worth recording:
   (namespace and UUID, which the viewed document already shows), and
   no title, resolution or ``missing_target`` issue. A link into a
   namespace that is not configured gets the ``unknown_namespace``
-  issue only for a caller who can read every configured namespace;
+  issue only for a caller who reads every configured namespace fully;
   anyone else could learn from it which namespace ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
   namespace the caller cannot read still changes the display status
@@ -61,6 +61,15 @@ Design decisions worth recording:
   and the namespace (no UUID, title or draft flag), and a dormant one
   is not listed. Links from a namespace that is no longer configured
   have no effect at all: its rows are invisible to everyone.
+- **No namespace at the published level.** A caller who sees the
+  viewed record's namespace only at the published level gets these
+  placeholders without the namespace, ordered by link type alone, so
+  neither their content nor their order names a namespace the caller
+  cannot read (ADR 0028). The namespace is dropped here, not in SQL
+  like the linker's other columns: the store does not know the
+  configuration, and :meth:`~app.domain.relationships.LinkScope.admits`
+  needs the namespace to drop the linkers of namespaces that are no
+  longer configured. It never leaves this module.
 
 Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
 :class:`ErratumForInfo`, :class:`RecordRelationships`,
@@ -130,7 +139,9 @@ class InboundLinkInfo:
     A link from another record to the one being viewed.
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
-    :param source_namespace: Namespace of the linking record.
+    :param source_namespace: Namespace of the linking record; ``None``
+        when :attr:`restricted` and the caller sees the viewed record's
+        namespace only at the published level.
     :param source_uuid: UUID of the linking record (a published ADR);
         ``None`` when :attr:`restricted`.
     :param source_title: Title of the linking record; ``None`` when
@@ -138,12 +149,12 @@ class InboundLinkInfo:
     :param draft: Whether the linking record is a draft: the link has no
         effect on the status yet (never for a restricted link).
     :param restricted: Whether the caller cannot read the linking
-        record: a placeholder that only names the link type and the
-        namespace.
+        record: a placeholder that only names the link type and, to a
+        reader of the viewed record's namespace, the namespace.
     """
 
     link_type: InboundType
-    source_namespace: str
+    source_namespace: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool
@@ -318,20 +329,32 @@ def _inbound_link(
     )
 
 
-def _restricted_inbound_link(link: HiddenLink) -> InboundLinkInfo:
+def _restricted_inbound_links(
+    links: Iterable[HiddenLink], named: bool
+) -> tuple[InboundLinkInfo, ...]:
     """
-    Convert an inbound link from a hidden linker to a placeholder.
+    Convert the inbound links from hidden linkers to placeholders.
 
-    :param link: The link of a record the caller cannot read.
-    :returns: The link with only its type and the linker's namespace.
+    :param links: The links of records the caller cannot read, in store
+        order (by namespace).
+    :param named: Whether the caller may learn the linkers' namespaces
+        (:meth:`~app.domain.relationships.LinkScope.names_linkers`).
+    :returns: The links with only their type and, if *named*, the
+        linker's namespace; otherwise ordered by type alone (module
+        docstring).
     """
-    return InboundLinkInfo(
-        link_type=link.link_type,
-        source_namespace=link.namespace,
-        source_uuid=None,
-        source_title=None,
-        draft=False,
-        restricted=True,
+    if not named:
+        links = sorted(links, key=lambda link: link.link_type)
+    return tuple(
+        InboundLinkInfo(
+            link_type=link.link_type,
+            source_namespace=link.namespace if named else None,
+            source_uuid=None,
+            source_title=None,
+            draft=False,
+            restricted=True,
+        )
+        for link in links
     )
 
 
@@ -375,7 +398,8 @@ def build_relationships(
         read with it, and links into namespaces it does not show are
         placeholders.
     :param namespaces: Ids of the configured namespaces; a link into
-        any other is ``unknown_namespace`` for a reader of all of them.
+        any other is ``unknown_namespace`` for a full reader of all of
+        them.
     :returns: Links, errata, status and read-time issues.
     """
     summaries, hidden = _summaries(store, record, visibility)
@@ -393,7 +417,9 @@ def build_relationships(
         outbound_links=outbound,
         inbound_links=(
             *(_inbound_link(link, titles) for link in view.inbound),
-            *map(_restricted_inbound_link, view.restricted_inbound),
+            *_restricted_inbound_links(
+                view.restricted_inbound, scope.names_linkers(record.namespace)
+            ),
         ),
         errata=_errata(store, record, visibility),
         erratum_for=erratum_for,

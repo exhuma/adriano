@@ -27,17 +27,28 @@ does not change the state; it only controls
 :attr:`ApprovalState.can_decide`. A record with bad encoding therefore
 shows ``pending`` and cannot be decided.
 
-Public API: :class:`PolicyStatus`, :class:`Policy`,
-:class:`DecisionAction`, :class:`DecisionEventView`,
-:class:`ApprovalStateCode`, :class:`ApprovalState`, :func:`evaluate`,
-:func:`last_decided`, :func:`is_eligible`, :func:`principal`,
-:func:`is_self_approval`.
+Before any policy applies, deciding needs a signed-in caller who reads
+the namespace; :data:`NOT_SIGNED_IN_REASON` and :data:`NO_READ_REASON`
+say why a caller cannot decide otherwise. Both name no reviewer, so
+they may be shown to anyone.
+
+Public API: :data:`NOT_SIGNED_IN_REASON`, :data:`NO_READ_REASON`,
+:class:`PolicyStatus`, :class:`Policy`, :class:`DecisionAction`,
+:class:`DecisionEventView`, :class:`ApprovalStateCode`,
+:class:`ApprovalState`, :func:`evaluate`, :func:`last_decided`,
+:func:`is_eligible`, :func:`principal`, :func:`is_self_approval`.
 """
 
 import datetime
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+
+#: Why an anonymous caller cannot decide.
+NOT_SIGNED_IN_REASON = "not signed in: sign in as a reviewer to decide"
+
+#: Why a caller without ``read`` on a namespace cannot decide there.
+NO_READ_REASON = "no read access to this namespace; deciding needs read"
 
 
 class PolicyStatus(StrEnum):

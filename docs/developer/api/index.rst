@@ -25,7 +25,9 @@ Everything that is not part of a package below lives here.
    app.config
    app.database
    app.errors
+   app.http_headers
    app.main
+   app.nul_bytes
    app.source_config
    app.tls
    app.validation_messages
@@ -44,6 +46,7 @@ per-namespace access rules.
    app.auth
    app.auth.access
    app.auth.cipher
+   app.auth.claims
    app.auth.cookies
    app.auth.csrf
    app.auth.deps
@@ -163,6 +166,7 @@ storage port.
    app.services.record_detail
    app.services.record_lookup
    app.services.record_relationships
+   app.services.record_siblings
    app.services.registrations
    app.services.search
    app.services.session_values

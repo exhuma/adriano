@@ -86,20 +86,25 @@ class DecisionSummary:
     """
     One append-only decision event of the ADR.
 
-    The reviewer's email is not exposed to readers.
+    The reviewer's email is not exposed to readers. At the published
+    level (:attr:`ApprovalSummary.redacted`) the reviewer, the comment
+    and the provenance are ``None``: the store never returned them.
 
     :param id: Stable event id.
     :param digest: Digest the decision applies to.
     :param current_digest: Whether *digest* is the viewed record's
         current digest.
     :param action: Accepted or rejected.
-    :param actor_issuer: Reviewer token issuer.
-    :param actor_subject: Reviewer token subject.
-    :param actor_display: Reviewer display name, if known.
-    :param comment: Optional reviewer comment.
+    :param actor_issuer: Reviewer token issuer; ``None`` when redacted.
+    :param actor_subject: Reviewer token subject; ``None`` when
+        redacted.
+    :param actor_display: Reviewer display name, if known and not
+        redacted.
+    :param comment: Reviewer comment, if any and not redacted.
     :param policy_id: Applied policy id.
     :param policy_version: Applied policy version.
-    :param provenance: The decided row at decision time.
+    :param provenance: The decided row at decision time; ``None`` when
+        redacted.
     :param created_at: Server timestamp of the decision.
     """
 
@@ -107,13 +112,13 @@ class DecisionSummary:
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str
-    actor_subject: str
+    actor_issuer: str | None
+    actor_subject: str | None
     actor_display: str | None
     comment: str | None
     policy_id: str
     policy_version: int
-    provenance: DecisionProvenance
+    provenance: DecisionProvenance | None
     created_at: datetime.datetime
 
 
@@ -205,6 +210,9 @@ class ApprovalSummary:
     :param divergence: Published/accepted divergence, if any.
     :param competing_candidates: Other candidates of the ADR with
         different content.
+    :param redacted: Whether the caller sees the record's namespace
+        only at the published level: the history names no reviewer and
+        holds no comment or provenance, and nobody decides.
     """
 
     state: ApprovalStateCode
@@ -220,3 +228,4 @@ class ApprovalSummary:
     decide_blocked_reason: str | None
     divergence: DivergenceInfo | None
     competing_candidates: tuple[CompetingCandidate, ...]
+    redacted: bool

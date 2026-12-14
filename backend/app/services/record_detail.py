@@ -10,9 +10,9 @@ imports FastAPI or a source adapter. Routers convert it with
 The relationship part comes from
 :mod:`app.services.record_relationships`, the errata part from
 :mod:`app.services.errata_view`, the approval part from
-:mod:`app.services.approval_view`; this module adds metadata,
-provenance, freshness, the other rows of the ADR (siblings) and
-legacy sign-offs. The row is found with
+:mod:`app.services.approval_view`, the other rows of the ADR
+(siblings) from :mod:`app.services.record_siblings`; this module adds
+metadata, provenance, freshness and legacy sign-offs. The row is found with
 :func:`app.services.record_lookup.require_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
 policy of the record's namespace: the other rows of an ADR and its
@@ -20,30 +20,34 @@ errata share its namespace. Every read uses the caller's visibility,
 so the page never shows a row, decision or registration the caller may
 not see.
 
+At the published level of a public namespace (ADR 0028) the reads
+return published rows only, so the siblings and errata are published
+rows, there are no competing candidates and divergence names no
+candidate row; the decisions come redacted, the freshness and the
+provenance's ``source_url`` are ``None`` (source state and location
+are internal) and no diff is available. Whether the caller reads the
+record's namespace fully is asked once
+(:meth:`~app.domain.visibility.Visibility.reads_fully`) and drives all
+four.
+
 Public API: :class:`DetailContext`, :class:`RecordMetadata`,
 :class:`RecordProvenance`, :class:`RecordFreshness`,
-:class:`SiblingInfo`, :class:`RecordDetail`, :func:`get_record_detail`.
+:class:`RecordDetail`, :func:`get_record_detail`.
 """
 
 import datetime
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.catalog_config import PolicyConfig, SourceRegistration
 from app.domain import fields as domain_fields
-from app.domain.approval import (
-    ApprovalStateCode,
-    DecisionEventView,
-    Policy,
-    evaluate,
-)
 from app.domain.issues import Issue
 from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
 from app.domain.visibility import Visibility
 from app.services.approval_summary import ApprovalSummary
-from app.services.approval_view import build_approval, is_approvable
+from app.services.approval_view import ApprovalViewer, build_approval
 from app.services.decisions import Reviewer
 from app.services.errata_view import (
     ErrataSummary,
@@ -59,10 +63,10 @@ from app.services.record_relationships import (
     OutboundLinkInfo,
     build_relationships,
 )
+from app.services.record_siblings import SiblingInfo, build_siblings
 from app.services.sources_view import is_stale
 from app.storage.port import (
     CatalogStore,
-    DecisionEvent,
     IntakeKind,
     JsonObject,
     PollStatus,
@@ -77,7 +81,6 @@ __all__ = [
     "RecordFreshness",
     "RecordMetadata",
     "RecordProvenance",
-    "SiblingInfo",
     "get_record_detail",
 ]
 
@@ -151,7 +154,10 @@ class RecordProvenance:
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param source_url: Link to the content at the source, if any.
+    :param source_url: Link to the content at the source, if any;
+        ``None`` when the caller sees the namespace only at the
+        published level, since it can name a server path or an internal
+        host.
     :param updated_at: When this row's content digest last changed
         (for a candidate, effectively when it was last submitted).
     """
@@ -190,44 +196,6 @@ class RecordFreshness:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SiblingInfo:
-    """
-    One published or candidate row of the same ADR.
-
-    Rows of one ADR share its namespace and UUID.
-
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
-        :attr:`kind` and :attr:`ref`, the row key).
-    :param kind: Published or candidate.
-    :param source_id: Registration id.
-    :param project: Project path.
-    :param path: File path inside the project.
-    :param ref: Branch/ref of the content.
-    :param digest: Content digest.
-    :param title: Display title.
-    :param decision_date: Displayed decision date.
-    :param decision_date_inferred: Whether the date is only inferred.
-    :param approval_state: Approval state of this sibling's digest.
-    :param approvable: Whether this sibling's content can be decided.
-    """
-
-    namespace: str
-    adr_uuid: uuid.UUID
-    kind: RecordState
-    source_id: str
-    project: str
-    path: str
-    ref: str
-    digest: str
-    title: str
-    decision_date: datetime.date | None
-    decision_date_inferred: bool
-    approval_state: ApprovalStateCode
-    approvable: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class RecordDetail:
     """
     Everything the record detail page shows.
@@ -238,7 +206,8 @@ class RecordDetail:
         ``erratum_target_is_erratum``).
     :param rendered_html: Sanitized HTML rendering of the body.
     :param provenance: Where the content came from.
-    :param freshness: Freshness of the owning registration.
+    :param freshness: Freshness of the owning registration; ``None``
+        when the caller sees the namespace only at the published level.
     :param outbound_links: Resolved outbound links, authored order;
         placeholders for targets the caller cannot read.
     :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links;
@@ -254,13 +223,15 @@ class RecordDetail:
     :param legacy_signoff_unverified: Unverified legacy
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
+    :param diff_available: Whether the caller may compare revisions:
+        only a caller who reads the namespace fully may (ADR 0028).
     """
 
     metadata: RecordMetadata
     issues: tuple[Issue, ...]
     rendered_html: str
     provenance: RecordProvenance
-    freshness: RecordFreshness
+    freshness: RecordFreshness | None
     outbound_links: tuple[OutboundLinkInfo, ...]
     inbound_links: tuple[InboundLinkInfo, ...]
     errata: tuple[ErratumInfo, ...]
@@ -271,6 +242,7 @@ class RecordDetail:
     siblings: tuple[SiblingInfo, ...]
     legacy_signoff_unverified: tuple[str, ...]
     approval: ApprovalSummary
+    diff_available: bool
 
 
 def _metadata(record: StoredRecord) -> RecordMetadata:
@@ -290,14 +262,24 @@ def _metadata(record: StoredRecord) -> RecordMetadata:
     )
 
 
-def _provenance(record: StoredRecord) -> RecordProvenance:
-    """Build :class:`RecordProvenance` from a stored row."""
+def _provenance(record: StoredRecord, *, full: bool) -> RecordProvenance:
+    """
+    Build :class:`RecordProvenance` from a stored row.
+
+    The registration id, project, path and ref are catalog labels; the
+    source URL is source configuration, internal at the published level
+    (ADR 0028).
+
+    :param record: The viewed row.
+    :param full: Whether the caller reads the row's namespace fully.
+    :returns: The provenance.
+    """
     return RecordProvenance(
         source_id=record.source_id,
         project=record.project,
         path=record.path,
         ref=record.ref,
-        source_url=record.source_url,
+        source_url=record.source_url if full else None,
         updated_at=record.updated_at,
     )
 
@@ -321,53 +303,6 @@ def _freshness(
             if config_source
             else ()
         ),
-    )
-
-
-def _siblings(
-    record: StoredRecord,
-    rows: Iterable[StoredRecord],
-    policy: Policy | None,
-    events: Iterable[DecisionEvent],
-) -> tuple[SiblingInfo, ...]:
-    """
-    Build :class:`SiblingInfo` rows, each with its own approval state.
-
-    :param record: The viewed row, which is not its own sibling.
-    :param rows: Every row of the record's ADR.
-    :param policy: The policy of the record's namespace, or ``None``.
-    :param events: The ADR's decisions.
-    :returns: The other rows.
-    """
-    views = [event.as_view() for event in events]
-    return tuple(
-        _sibling(row, policy, views) for row in rows if not row.is_row(record)
-    )
-
-
-def _sibling(
-    sibling: StoredRecord,
-    policy: Policy | None,
-    events: Sequence[DecisionEventView],
-) -> SiblingInfo:
-    """Build one :class:`SiblingInfo` with its approval state."""
-    approvable = is_approvable(sibling)
-    return SiblingInfo(
-        namespace=sibling.namespace,
-        adr_uuid=sibling.adr_uuid,
-        kind=sibling.kind,
-        source_id=sibling.source_id,
-        project=sibling.project,
-        path=sibling.path,
-        ref=sibling.ref,
-        digest=sibling.digest,
-        title=sibling.title,
-        decision_date=sibling.decision_date,
-        decision_date_inferred=sibling.decision_date_inferred,
-        approval_state=evaluate(
-            policy, events, sibling.digest, approvable, draft=sibling.draft
-        ).state,
-        approvable=approvable,
     )
 
 
@@ -396,16 +331,25 @@ def _record_freshness(
     record: StoredRecord,
     context: DetailContext,
     visibility: Visibility,
-) -> RecordFreshness:
+    full: bool,
+) -> RecordFreshness | None:
     """
     Describe the freshness of the record's registration.
+
+    Registrations are visible only to readers of their namespace, and
+    source state stays internal at the published level (ADR 0028): a
+    caller who sees the namespace only there gets no freshness, rather
+    than one computed from a registration they cannot see.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row.
     :param context: The current time, threshold and configuration.
     :param visibility: What the caller may see.
-    :returns: The freshness.
+    :param full: Whether the caller reads the row's namespace fully.
+    :returns: The freshness; ``None`` at the published level.
     """
+    if not full:
+        return None
     registration = store.get_registration(
         record.source_id, visibility=visibility
     )
@@ -442,6 +386,7 @@ def get_record_detail(
         :func:`~app.services.record_lookup.require_record`).
     """
     record = require_record(store, address, visibility=visibility)
+    full = visibility.reads_fully(record.namespace)
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(
@@ -455,8 +400,8 @@ def get_record_detail(
         metadata=_metadata(record),
         issues=tuple(record.issues) + relationships.issues,
         rendered_html=record.rendered_html,
-        provenance=_provenance(record),
-        freshness=_record_freshness(store, record, context, visibility),
+        provenance=_provenance(record, full=full),
+        freshness=_record_freshness(store, record, context, visibility, full),
         outbound_links=relationships.outbound_links,
         inbound_links=relationships.inbound_links,
         errata=errata.errata,
@@ -464,13 +409,14 @@ def get_record_detail(
         erratum=erratum_content(record.erratum),
         erratum_for=relationships.erratum_for,
         status=relationships.status,
-        siblings=_siblings(record, siblings, policy, events),
+        siblings=build_siblings(record, siblings, policy, events),
         legacy_signoff_unverified=_legacy_signoff(record.metadata),
         approval=build_approval(
             record=record,
             siblings=siblings,
             events=events,
             policy=context.policy,
-            reviewer=context.reviewer,
+            viewer=ApprovalViewer(reviewer=context.reviewer, full=full),
         ),
+        diff_available=full,
     )

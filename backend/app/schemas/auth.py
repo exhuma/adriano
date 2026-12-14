@@ -30,10 +30,14 @@ class ReviewerOut(BaseModel):
 
 
 class MeNamespaceOut(BaseModel):
-    """A namespace the caller has a grant on, and what they may do."""
+    """A namespace the caller has a grant on or that is public."""
 
     id: str
     title: str
+    public: bool = Field(
+        description="Whether callers who cannot read it, signed-out "
+        "visitors included, see its published records."
+    )
     permissions: list[Permission] = Field(
         description="The caller's permissions on this namespace."
     )
@@ -44,16 +48,22 @@ class MeNamespaceOut(BaseModel):
 
 
 class MeOut(BaseModel):
-    """The authenticated caller and what they may do."""
+    """The caller, signed in or anonymous, and what they may do."""
 
-    issuer: str
-    subject: str
-    display: str
-    email: str | None
+    signed_in: bool = Field(
+        description="False for an anonymous caller (no session): no "
+        "identity, no roles, and only the public namespaces."
+    )
+    issuer: str | None = Field(description="Null when not signed in.")
+    subject: str | None = Field(description="Null when not signed in.")
+    display: str | None = Field(description="Null when not signed in.")
+    email: str | None = Field(
+        description="Verified email; null when not signed in or unknown."
+    )
     roles: list[str]
     namespaces: list[MeNamespaceOut] = Field(
-        description="Every namespace the caller has a grant on, in "
-        "configuration order."
+        description="Every namespace the caller has a grant on, and "
+        "every public one, in configuration order."
     )
 
 

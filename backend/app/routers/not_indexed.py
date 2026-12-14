@@ -1,9 +1,12 @@
 """
 HTTP routes of the not-indexed list (documents intake cannot index).
 
-Both routes need ``read`` and show only entries of namespaces the
-caller can read; a hidden entry answers like a missing one. The list is
-read-only: entries are cleared only by intake, never by hand.
+Both routes are session-only (401 for an anonymous caller) and need
+``read`` (:func:`~app.auth.deps.require_any`); they show only entries
+of namespaces the caller can read, never those of a public namespace
+seen at the published level. A hidden entry answers like a missing
+one. The list is read-only: entries are cleared only by intake, never
+by hand.
 
 - ``GET /not-indexed``: a page, newest ``last_seen_at`` first,
   filterable by ``namespace`` (repeatable), ``source_id``,
@@ -24,7 +27,7 @@ from app.auth.access import CallerAccess
 from app.auth.deps import get_access, require_any
 from app.composition import get_store_provider
 from app.config_access import Permission
-from app.errors import NotFoundError
+from app.errors import UnknownOrHiddenError
 from app.routers.request_params import (
     NotIndexedLocationParams,
     NotIndexedParams,
@@ -90,16 +93,16 @@ def get_not_indexed_entry(
     :param access: What the caller may read.
     :returns: The entry; ``content`` is ``null`` when it could not be
         read.
-    :raises app.errors.NotFoundError: If the location has no entry the
-        caller may see (it may have been cleared since the list was
-        read).
+    :raises app.errors.UnknownOrHiddenError: If the location has no
+        entry the caller may see (it may have been cleared since the
+        list was read).
     """
     with provider.unit_of_work() as store:
         detail = not_indexed_view.get_not_indexed_detail(
             store, location.key(), visibility=access.visibility
         )
     if detail is None:
-        raise NotFoundError(
+        raise UnknownOrHiddenError(
             "no not-indexed entry at this location",
             code="not_indexed_not_found",
         )

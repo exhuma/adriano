@@ -61,6 +61,22 @@ namespaces:
     access: {read: [adr-reviewer, reader]}
 """
 
+#: The pseudo-role of every signed-in user, granted and listed as a
+#: reviewer role next to real roles.
+SIGNED_IN_CATALOG = """
+approval_policies:
+  - id: board
+    version: 1
+    reviewers:
+      roles: [adr-reviewer, "adriano:signed-in"]
+access: {read: [admin, "adriano:signed-in"], operate: [admin]}
+namespaces:
+  - id: platform
+    title: Platform
+    approval_policy: board
+    access: {read: [adr-reader], operate: ["adriano:signed-in"]}
+"""
+
 #: A namespace without an approval policy.
 NO_POLICY_CATALOG = """
 namespaces:
@@ -221,3 +237,17 @@ def test_roles_route_needs_no_token(make_client: ClientFactory) -> None:
     )
 
     assert response.status_code == 200
+
+
+def test_roles_never_offer_the_signed_in_pseudo_role(
+    make_client: ClientFactory,
+) -> None:
+    """Ensure adriano:signed-in is no role to pick, wherever it is named."""
+    client = make_client(SIGNED_IN_CATALOG)
+
+    body = client.get("/auth/dev/roles").json()
+
+    assert [role["name"] for role in body["roles"]] == ["admin", "adr-reader"]
+    assert body["namespaces"] == [
+        {"id": "platform", "reviewer_roles": ["adr-reviewer"]}
+    ]

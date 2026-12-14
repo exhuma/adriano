@@ -7,12 +7,12 @@ Namespace ``test`` (A; registrations ``central``, ``other``,
 grants ``read`` to ``reader-b``. ``admin`` reads and operates both
 through the top-level ``access`` block; ``nobody`` has no grant.
 
-B holds a canary of every kind (:func:`seed_records`,
-:func:`break_sources`): a published record with a candidate, a
-candidate-only draft, a decision, a Not indexed entry and a
-registration with errors. Their UUIDs, titles, paths and error texts
-are recognisable (:data:`CANARIES`), so a response that leaks one of
-them is found by :func:`leaks`.
+B holds a canary of every kind (:func:`seed_access`): a published
+record with a candidate, a candidate-only draft, a decision, a Not
+indexed entry and a registration with errors. Their UUIDs, titles,
+paths, error texts and the decision's reviewer and comment are
+recognisable (:data:`CANARIES`), so a response that leaks one of them,
+in its body or a header, is found by :func:`leaks`.
 
 Links cross the two namespaces: B's published record obsoletes A's,
 another B record updates it and a B draft obsoletes it, and A's
@@ -21,7 +21,9 @@ for these links (``restricted: true``), which name the namespace
 ``second`` and, for A's own link, the UUID written in A's document;
 :func:`leaks` therefore skips those keys of a placeholder
 (:data:`PLACEHOLDER_KEYS`) and scans the rest, and the tests check the
-placeholders' exact content.
+placeholders' exact content. A caller at the published level learns
+the namespace of an outbound link's target only, which the document
+names (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 
 The fixtures live in ``tests/routers/access/conftest.py``.
 """
@@ -29,7 +31,7 @@ The fixtures live in ``tests/routers/access/conftest.py``.
 import datetime
 import json
 import uuid
-from typing import Any
+from typing import Any, Unpack
 
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -48,7 +50,7 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, seed
-from tests.storage.conftest import new_decision
+from tests.storage.conftest import DecisionOverrides, new_decision
 
 A, B = "test", "second"
 A_PUB = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
@@ -63,6 +65,10 @@ UNKNOWN = uuid.UUID("c0c0c0c0-0000-4000-8000-000000000003")
 CANARY = "CANARY-B"
 A_ERROR = "A-ERROR central is broken"
 B_ERROR = f"{CANARY} remote is broken"
+#: Who decided B's record and why.
+B_REVIEWER = f"{CANARY}-reviewer"
+B_REVIEWER_NAME = f"{CANARY} Reviewer"
+B_COMMENT = f"{CANARY} comment"
 
 #: Strings that must never reach a caller who cannot read B.
 CANARIES = (
@@ -124,11 +130,49 @@ def seed_records(provider: PostgresStoreProvider) -> None:
             kind=RecordState.CANDIDATE,
             content=adr(B_DRAFT, title=f"{CANARY} draft"),
         )
-        published = store.get_published(
-            AdrId(B, B_PUB), visibility=Visibility.internal([B])
+        accept_published(
+            store,
+            AdrId(B, B_PUB),
+            actor_subject=B_REVIEWER,
+            actor_display=B_REVIEWER_NAME,
+            comment=B_COMMENT,
         )
-        assert published is not None
-        store.append_decision(new_decision(published.id, published.digest))
+
+
+def accept_published(
+    store: CatalogStore,
+    adr_id: AdrId,
+    **overrides: Unpack[DecisionOverrides],
+) -> None:
+    """
+    Accept the published row of an ADR.
+
+    :param store: Store of a locked unit of work of the ADR's
+        registration.
+    :param adr_id: The ADR.
+    :param overrides: Who decided and why, instead of the defaults of
+        :func:`~tests.storage.conftest.new_decision`.
+    """
+    published = store.get_published(
+        adr_id, visibility=Visibility.internal([adr_id.namespace])
+    )
+    assert published is not None
+    store.append_decision(
+        new_decision(published.id, published.digest, **overrides)
+    )
+
+
+def seed_access(provider: PostgresStoreProvider) -> None:
+    """
+    Store every row of A and B: records, entries and broken sources.
+
+    :param provider: Store provider.
+    """
+    seed_records(provider)
+    with provider.unit_of_work() as store:
+        store.put_not_indexed(not_indexed_entry(B_ENTRY, B))
+        store.put_not_indexed(not_indexed_entry(A_ENTRY, A))
+    break_sources(provider)
 
 
 def _seed_b_links(store: CatalogStore) -> None:
@@ -150,15 +194,22 @@ def _seed_b_links(store: CatalogStore) -> None:
         )
 
 
-def not_indexed_entry(key: NotIndexedKey, namespace: str) -> NotIndexedWrite:
+def not_indexed_entry(
+    key: NotIndexedKey,
+    namespace: str,
+    holder: uuid.UUID | None = None,
+) -> NotIndexedWrite:
     """
-    Build a Not indexed entry that names the ADR of its namespace.
+    Build a Not indexed entry that names the ADR holding its UUID.
 
     :param key: Location.
     :param namespace: Namespace of its registration.
+    :param holder: The holding ADR; default: the published record of A
+        or, in namespace B, of B.
     :returns: The entry.
     """
-    holder = B_PUB if namespace == B else A_PUB
+    if holder is None:
+        holder = B_PUB if namespace == B else A_PUB
     return NotIndexedWrite(
         key=key,
         namespace=namespace,
@@ -212,56 +263,83 @@ def entry_path(key: NotIndexedKey) -> str:
     )
 
 
-#: The keys a placeholder (``restricted: true``) may carry about B.
+#: The keys a placeholder (``restricted: true``) may carry about B, for
+#: a reader of the viewed record's namespace.
 PLACEHOLDER_KEYS = frozenset({"source_namespace", "target_namespace"})
 
+#: The keys a placeholder may carry about B at the published level:
+#: only an outbound link's target namespace, which the document names.
+PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_namespace"})
 
-def without_placeholder_keys(value: Any) -> Any:
+
+def without_placeholder_keys(
+    value: Any, allowed: frozenset[str] = PLACEHOLDER_KEYS
+) -> Any:
     """
     Drop the allowed keys of every placeholder object from JSON.
 
     A placeholder (``restricted: true``) may name the hidden record's
-    namespace (:data:`PLACEHOLDER_KEYS`). Everything else in it stays in
-    the result, so a filled title or UUID is still found by the scan.
+    namespace (*allowed*). Everything else in it stays in the result,
+    so a filled title or UUID is still found by the scan.
 
     :param value: A decoded JSON value.
+    :param allowed: The keys to drop from a placeholder.
     :returns: The value without those keys.
     """
     if isinstance(value, dict):
-        hidden = PLACEHOLDER_KEYS if value.get("restricted") is True else ()
+        hidden = allowed if value.get("restricted") is True else ()
         return {
-            key: without_placeholder_keys(item)
+            key: without_placeholder_keys(item, allowed)
             for key, item in value.items()
             if key not in hidden
         }
     if isinstance(value, list):
-        return [without_placeholder_keys(item) for item in value]
+        return [without_placeholder_keys(item, allowed) for item in value]
     return value
 
 
-def leaks(response: Response) -> list[str]:
+def leaks(
+    response: Response,
+    canaries: tuple[str, ...] = CANARIES,
+    allowed: frozenset[str] = PLACEHOLDER_KEYS,
+) -> list[str]:
     """
-    Find the canaries of B in a response, outside a placeholder's allowed keys.
+    Find canaries in a response, outside a placeholder's allowed keys.
+
+    The body and every header are scanned.
 
     :param response: The response.
+    :param canaries: The strings to look for; default: those of B.
+    :param allowed: The keys of a placeholder that may name a hidden
+        namespace; default: those a reader of the viewed record's
+        namespace gets (:data:`PLACEHOLDER_KEYS`).
     :returns: The canaries it contains.
     """
     text = response.text
     if response.headers.get("content-type") == "application/json":
-        text = json.dumps(without_placeholder_keys(response.json()))
-    return [canary for canary in CANARIES if canary in text]
+        text = json.dumps(without_placeholder_keys(response.json(), allowed))
+    text += "".join(
+        f"\n{name}: {value}" for name, value in response.headers.multi_items()
+    )
+    return [canary for canary in canaries if canary in text]
 
 
-def swapped(response: Response, unknown: uuid.UUID, hidden: str) -> str:
+def swapped(
+    response: Response,
+    unknown: uuid.UUID,
+    hidden: str,
+    namespace: str = A,
+) -> str:
     """
     Rewrite an unknown record's 404 body as if it named a hidden one.
 
-    :param response: The 404 for :data:`UNKNOWN` in namespace A.
+    :param response: The 404 for *unknown* in *namespace*.
     :param unknown: The unknown UUID.
     :param hidden: The hidden record's ``namespace:uuid``.
+    :param namespace: The namespace the unknown record was asked in.
     :returns: The body with the id swapped.
     """
-    return response.text.replace(f"{A}:{unknown}", hidden)
+    return response.text.replace(f"{namespace}:{unknown}", hidden)
 
 
 def sources(client: TestClient) -> dict[str, dict[str, Any]]:

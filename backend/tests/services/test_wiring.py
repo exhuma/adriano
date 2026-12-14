@@ -137,9 +137,43 @@ def test_check_config_lists_namespaces_and_source_namespaces(
     assert (
         "  payments: Payments (1 sources; policy: architecture-board v1)"
     ) in text
+    assert "public=false" in text
+    assert "public=true" not in text
     assert "central [filesystem] (namespace: platform)" in text
     assert "gitlab-platform [gitlab] (namespace: platform)" in text
     assert "gitlab-payments [gitlab] (namespace: payments)" in text
+
+
+def test_check_config_shows_public_flags_and_signed_in_operate(
+    tmp_path: Path, test_settings: Settings
+) -> None:
+    """Ensure check-config lists public flags and warns on operate."""
+    path = tmp_path / "catalog.yaml"
+    path.write_text(
+        POLICY_ONLY.replace(
+            "approval_policy: global}",
+            "approval_policy: global, access: {public: true, "
+            "operate: [adriano:signed-in]}}",
+        ),
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+
+    code = main(
+        ["check-config"], settings=with_config(test_settings, path), out=out
+    )
+
+    text = out.getvalue()
+    assert code == 0
+    assert (
+        "    access: read: admin; operate: admin, adriano:signed-in; "
+        "public=true"
+    ) in text
+    assert (
+        "  warning: namespaces[0] (ns).access: adriano:signed-in in "
+        "operate lets every signed-in user poll the sources and see "
+        "their errors"
+    ) in text
 
 
 def test_poll_command_handles_nothing_to_poll_and_unknown_ids(

@@ -97,3 +97,23 @@ does not serve.
    privileges of the owner) and start the new release again.
 #. If the release itself cannot be applied, restore the backup and
    go back to the previous version.
+
+Upgrading to public namespaces
+------------------------------
+
+The release that introduced public namespaces (ADR 0028) changes
+nothing until you mark a namespace public:
+without one, signed-out visitors still get the sign-in screen.
+Two things change for everyone:
+
+- Every response under ``/api/`` and ``/auth/`` now carries
+  ``Cache-Control: no-store`` and ``Vary: Cookie``, so the API is no
+  longer cacheable.
+  Check that a caching proxy in front of Adriano does not override
+  them (:doc:`authentication`).
+- ``adriano check-config`` prints ``public=`` for each namespace and
+  rejects ``public`` in the top-level ``access`` block.
+  Run it before rolling out (:doc:`catalog-file`).
+
+To open a namespace, set ``public: true`` in its own ``access`` block
+and restart the container.

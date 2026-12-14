@@ -32,6 +32,11 @@ these images predate namespaces and no longer match the UI.
   the namespace before each entry's source and a **Namespace** filter.
 - The dev sign-in dialog (listed under "Missing screens") has a new
   roles hint that mentions ``access`` and ``namespaces[].access``.
+- The app bar of every kept image predates public namespaces: a
+  signed-out visitor sees a **Sign in** button where signed-in users
+  see the user menu.
+  ``signin-dev-signin.png`` matches the screen shown when no
+  namespace is public.
 
 Every other kept image matches the current frontend (checked against
 the app bar, decision dialogs and the sign-in screen in
@@ -379,6 +384,13 @@ No screenshot exists for these; recapture them if a guide needs them:
 - Empty search result ("no results") in the current UI; only an
   old pre-fix shot existed and it was not kept.
 - Sources page as a reader (the note about who can poll).
+- The catalog signed out, with a public namespace and the **Sign in**
+  button in the app bar (used by ``user/signing-in.rst``).
+- A record at the published level: the approval card without reviewer
+  names, and "Sign in to compare revisions" (used by
+  ``user/reading-a-record.rst``).
+- The not-found page of a signed-out visitor with "sign in to see
+  more".
 - A source with status "partial" and a multi-item problem list.
 - Light-theme search with sort set to "Recently changed".
 - A sign-in with a GitLab or OIDC-backed deployment (operator view of

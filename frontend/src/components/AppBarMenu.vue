@@ -10,20 +10,29 @@
  * sign-out) so the two never drift into duplicate or conflicting
  * controls.
  *
- * Pure: everything it shows comes from props, and the only side
- * effect it causes is emitting `signOut` for the parent to handle --
- * it owns no auth or health state itself (the theme choice is the
- * one exception, via the shared `useThemePreference` singleton
- * `ThemeMenuItems` calls directly). `v-menu`/`v-overlay` already
+ * Everything it shows comes from props, and the only side effect it
+ * causes is emitting `signOut` for the parent to handle, apart from
+ * the two signed-out entries: like `SignInButtons`, they read their
+ * availability and actions from `useAuth` (and the theme choice goes
+ * through the shared `useThemePreference` singleton `ThemeMenuItems`
+ * calls directly). `v-menu`/`v-overlay` already
  * close on Escape and return focus to the activator button, so no
  * extra focus-management code is needed here.
  */
 import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
+import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
-  /** Whether the primary nav (Catalog, Sources, Not indexed) should be
-   *  listed. */
-  showNav: boolean;
+  /** Which of the primary nav to list: nothing ("none"), the Catalog
+   *  link alone ("catalog", a signed-out visitor), or Catalog plus
+   *  the links the two flags below allow ("full"). */
+  nav: "none" | "catalog" | "full";
+  /** With `nav` "full": list Sources (the caller may read or operate
+   *  on some namespace). */
+  showSources: boolean;
+  /** With `nav` "full": list Not indexed (the caller may read some
+   *  namespace). */
+  showNotIndexed: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -38,6 +47,9 @@ defineEmits<{
   /** The user chose "Sign out" from the menu. */
   signOut: [];
 }>();
+
+const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
+  useAuth();
 </script>
 
 <template>
@@ -52,10 +64,16 @@ defineEmits<{
     </template>
 
     <v-list density="comfortable" nav>
-      <template v-if="showNav">
+      <template v-if="nav !== 'none'">
         <v-list-item to="/" title="Catalog" />
-        <v-list-item to="/sources" title="Sources" />
-        <v-list-item to="/not-indexed" title="Not indexed" />
+        <template v-if="nav === 'full'">
+          <v-list-item v-if="showSources" to="/sources" title="Sources" />
+          <v-list-item
+            v-if="showNotIndexed"
+            to="/not-indexed"
+            title="Not indexed"
+          />
+        </template>
         <v-divider class="my-1" />
       </template>
 
@@ -77,7 +95,21 @@ defineEmits<{
         <v-list-item-title>{{ health.text }}</v-list-item-title>
       </v-list-item>
 
-      <template v-if="userDisplay !== null">
+      <template v-if="userDisplay === null">
+        <v-list-item
+          v-if="nav !== 'none' && oidcEnabled"
+          prepend-icon="mdi-login"
+          title="Sign in"
+          @click="signInWithOidc"
+        />
+        <v-list-item
+          v-if="nav !== 'none' && devAuthEnabled"
+          prepend-icon="mdi-flask-outline"
+          title="Dev sign-in"
+          @click="openDevLogin"
+        />
+      </template>
+      <template v-else>
         <v-divider class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />
         <ThemeMenuItems />

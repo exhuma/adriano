@@ -15,29 +15,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, get_detail, record_path, seed
+from tests.routers.conftest import (
+    adr,
+    erratum,
+    get_detail,
+    record_path,
+    seed,
+)
 
 DECISION = uuid.UUID("5b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 FIRST = uuid.UUID("6b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 SECOND = uuid.UUID("7b0c2f4e-1a2b-4c3d-8e9f-001122334455")
-
-
-def erratum(
-    adr_uuid: uuid.UUID, target: uuid.UUID, *, title: str, extra: str = ""
-) -> bytes:
-    """
-    Render a small erratum document.
-
-    :param adr_uuid: The erratum's own UUID.
-    :param target: Its ``erratum-for`` UUID.
-    :param title: Title.
-    :param extra: Extra raw frontmatter lines.
-    :returns: The document bytes.
-    """
-    return (
-        f"---\nuuid: {adr_uuid}\ntitle: {title}\nerratum-for: {target}\n"
-        f"type: editorial\n{extra}---\n## Corrected text\n\nFixed.\n"
-    ).encode()
 
 
 def _codes(body: dict[str, object]) -> set[str]:

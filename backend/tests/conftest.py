@@ -59,10 +59,19 @@ def _isolate_source_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_settings() -> Settings:
     """Build settings pointed at the test database.
 
+    :returns: The settings of :func:`build_test_settings`.
+    """
+    return build_test_settings()
+
+
+def build_test_settings() -> Settings:
+    """Build settings pointed at the test database.
+
     The configuration file points at a path that does not exist, so the
     app lifespan never syncs a developer's ``catalog.yaml`` into the
     test database. Auth settings are pinned (whatever the developer's
     environment says): no OIDC, dev auth enabled with the test secret.
+    Fixtures wider than a test (module-scoped apps) call it directly.
 
     :returns: A :class:`Settings` instance whose ``database_url`` is
         read from ``ADRIANO_TEST_DATABASE_URL``.

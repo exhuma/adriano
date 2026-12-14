@@ -11,13 +11,14 @@
  * "UI modes" + "Fitt's/Hick's law").
  */
 import { flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import type { HealthPayload } from "@/types/health";
 import type { MeOut } from "@/types/auth";
+import { anonymousMe, meGranted, meWithPublic } from "./support/me";
 
 // `App.vue` reads the breakpoint via Vuetify's `useDisplay()`, which
 // under jsdom always resolves against a real `window` size rather
@@ -45,6 +46,7 @@ const authModeRef = ref<"oidc" | "dev" | null>(null);
 const authErrorRef = ref<string | null>(null);
 const sessionCheckedRef = ref(true);
 
+const devDialogOpenRef = ref(false);
 const signInWithOidc = vi.fn();
 const signOut = vi.fn();
 const initAuth = vi.fn();
@@ -60,13 +62,21 @@ vi.mock("@/composables/useHealth", () => ({
 vi.mock("@/composables/useAuth", () => ({
   useAuth: () => ({
     me: meRef,
+    signedIn: computed(() => meRef.value?.signed_in === true),
+    canAnywhere: (permission: string) =>
+      meRef.value?.namespaces.some((ns) =>
+        (ns.permissions as string[]).includes(permission),
+      ) ?? false,
     meError: meErrorRef,
     authMode: authModeRef,
     authError: authErrorRef,
     sessionChecked: sessionCheckedRef,
     oidcEnabled: true,
+    devAuthEnabled: false,
+    devDialogOpen: devDialogOpenRef,
     initAuth,
     signInWithOidc,
+    openDevLogin: vi.fn(),
     signOut,
   }),
 }));
@@ -76,16 +86,22 @@ async function mountApp(
   // (Vuetify `v-menu`/`v-overlay`), and focus returns to a real DOM
   // node on Escape -- both only observable once attached.
   attachTo?: Element,
+  path = "/",
 ): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
   const App = (await import("@/App.vue")).default;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "search", component: { template: "<div>catalog</div>" } },
-      { path: "/sources", name: "sources", component: { template: "<div>sources</div>" } },
+      {
+        path: "/sources",
+        name: "sources",
+        component: { template: "<div>sources page</div>" },
+        meta: { requiresSession: true },
+      },
     ],
   });
-  await router.push("/");
+  await router.push(path);
   await router.isReady();
   const wrapper = mount(App, {
     global: { plugins: [router, vuetify] },
@@ -147,21 +163,7 @@ describe("App", () => {
   it("renders the app, not the sign-in screen, when startup restores a session", async () => {
     sessionCheckedRef.value = false;
     const { wrapper } = await mountApp();
-    meRef.value = {
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     sessionCheckedRef.value = true;
     await flushPromises();
 
@@ -179,21 +181,7 @@ describe("App", () => {
   });
 
   it("shows the normal shell once signed in", async () => {
-    meRef.value = {
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     // The display name/Sign-out pair now lives behind the `UserMenu`
     // activator (Task 2); attach to the document so its teleported
     // `v-menu` content can be found and opened.
@@ -212,21 +200,7 @@ describe("App", () => {
   });
 
   describe("backend health chip", () => {
-    const alice: MeOut = {
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    const alice: MeOut = meGranted(["read", "operate"], "platform");
 
     it("hides the health chip while the backend is healthy (decision 1)", async () => {
       meRef.value = alice;
@@ -256,21 +230,7 @@ describe("App", () => {
   });
 
   it("puts the brand before the nav links, left-aligned after it", async () => {
-    meRef.value = {
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    meRef.value = meGranted(["read", "operate"], "platform");
     const { wrapper } = await mountApp();
 
     const text = wrapper.text();
@@ -285,6 +245,120 @@ describe("App", () => {
     expect(text.indexOf("Not indexed")).toBeGreaterThan(sourcesIndex);
   });
 
+  describe("navigation by permission (signed in)", () => {
+    const cases = [
+      { name: "no grant", me: meWithPublic([], ["docs"]), sources: false, notIndexed: false },
+      { name: "read only", me: meGranted(["read"], "docs"), sources: true, notIndexed: true },
+      { name: "operate only", me: meGranted(["operate"], "docs"), sources: true, notIndexed: false },
+      { name: "read and operate", me: meGranted(["read", "operate"], "docs"), sources: true, notIndexed: true },
+    ];
+
+    beforeEach(() => {
+      healthPayload.value = {
+        status: "degraded",
+        database: "ok",
+        auth: "dev",
+        config: "invalid",
+      };
+    });
+
+    it.each(cases)("app bar links for $name", async (c) => {
+      meRef.value = c.me;
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Catalog");
+      expect(wrapper.text().includes("Sources")).toBe(c.sources);
+      expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
+      expect(wrapper.text().includes("Configuration issue")).toBe(c.sources);
+    });
+
+    it.each(cases)("collapsed menu links for $name", async (c) => {
+      mdAndUpRef.value = false;
+      meRef.value = c.me;
+      await mountApp(document.body);
+
+      (document.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement).click();
+      await flushPromises();
+
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("Catalog");
+      expect(text.includes("Sources")).toBe(c.sources);
+      expect(text.includes("Not indexed")).toBe(c.notIndexed);
+      expect(text.includes("Configuration issue")).toBe(c.sources);
+    });
+  });
+
+  describe("signed-out visitor on a catalog with a public namespace", () => {
+    const visitor = anonymousMe("docs");
+
+    beforeEach(() => {
+      meRef.value = visitor;
+      healthPayload.value = {
+        status: "degraded",
+        database: "ok",
+        auth: "dev",
+        config: "invalid",
+      };
+    });
+
+    it("shows the catalog with a Sign in button, not the sign-in screen", async () => {
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("catalog");
+      expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
+      const signIn = wrapper.findAll("button").find((b) => b.text() === "Sign in");
+      expect(signIn).toBeDefined();
+      await signIn!.trigger("click");
+      expect(signInWithOidc).toHaveBeenCalledOnce();
+    });
+
+    it("links only the catalog, and hides the config-problem chip", async () => {
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Catalog");
+      expect(wrapper.text()).not.toContain("Sources");
+      expect(wrapper.text()).not.toContain("Not indexed");
+      expect(wrapper.text()).not.toContain("Configuration issue");
+      expect(wrapper.find("[aria-label^='Configuration issue']").exists()).toBe(false);
+    });
+
+    it("shows a sign-in prompt, not the page, on a route that needs a session", async () => {
+      const { wrapper } = await mountApp(undefined, "/sources");
+
+      expect(wrapper.text()).toContain("Sign in to see this page");
+      expect(wrapper.text()).not.toContain("sources page");
+    });
+
+    it("shows the page on a route that needs a session once signed in", async () => {
+      meRef.value = meWithPublic([], ["docs"]);
+      const { wrapper } = await mountApp(undefined, "/sources");
+
+      expect(wrapper.text()).toContain("sources page");
+      expect(wrapper.text()).not.toContain("Sign in to see this page");
+    });
+
+    it("offers Sign in and the catalog link, but no Sources, in the collapsed menu", async () => {
+      mdAndUpRef.value = false;
+      await mountApp(document.body);
+
+      (document.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement).click();
+      await flushPromises();
+
+      expect(document.body.textContent).toContain("Catalog");
+      expect(document.body.textContent).toContain("Sign in");
+      expect(document.body.textContent).not.toContain("Sources");
+      expect(document.body.textContent).not.toContain("Configuration issue");
+    });
+
+    it("falls back to the sign-in screen when no namespace is public", async () => {
+      meRef.value = { ...visitor, namespaces: [] };
+      const { wrapper } = await mountApp();
+
+      expect(wrapper.text()).toContain("Sign in to browse the decision catalog");
+      expect(wrapper.text()).not.toContain("Catalog");
+    });
+  });
+
   it("shows a blocking dialog instead of looping when the re-auth guard fails", async () => {
     authErrorRef.value = "Your session could not be authenticated.";
     const { wrapper } = await mountApp();
@@ -294,21 +368,7 @@ describe("App", () => {
   });
 
   describe("small-screen app bar (xs/sm)", () => {
-    const alice: MeOut = {
-      issuer: "adriano-dev",
-      subject: "alice",
-      display: "Alice",
-      email: null,
-      roles: ["admin"],
-      namespaces: [
-        {
-          id: "platform",
-          title: "Platform",
-          permissions: ["read", "operate"],
-          reviewer: { eligible: false, reason: "n/a" },
-        },
-      ],
-    };
+    const alice: MeOut = meGranted(["read", "operate"], "platform");
 
     beforeEach(() => {
       mdAndUpRef.value = false;

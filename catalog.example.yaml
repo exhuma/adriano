@@ -62,6 +62,12 @@ approval_policies:
 # Permissions do not imply each other: give operators both. Reviewing
 # is NOT a permission; it comes from the reviewers of a namespace's
 # approval policy, and deciding needs read on the namespace as well.
+# The pseudo-role adriano:signed-in stands for every signed-in user:
+# `read: [adriano:signed-in]` lets everyone with an account read a
+# namespace. It never matches a signed-out visitor, and an IdP role of
+# that name cannot be told apart from it. Keep it out of `operate`
+# (check-config warns): every signed-in user could then poll the
+# sources and see their errors.
 # This top-level block grants on every namespace (administrators);
 # `access` under a namespace grants on that namespace only.
 # Deny by default: a role not listed, or a missing or invalid block,
@@ -79,6 +85,12 @@ access:
 # names its approval policy (an id from approval_policies above) and
 # the roles that may read and operate it, besides the ones granted
 # above on every namespace.
+# `public: true` in a namespace's own `access` block makes it public:
+# signed-out visitors, and signed-in users without a read grant, see
+# its published ADRs and errata, their links and approval outcomes,
+# but never its candidates, sources, Not indexed list or who decided
+# and why. `public` is an error in the top-level `access` block, so no
+# single line can open every namespace.
 namespaces:
   - id: platform
     title: Platform engineering

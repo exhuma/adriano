@@ -15,6 +15,8 @@ with the same ``approvable`` rule as the record detail
 of all errata are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.list_decisions_for`), so the
 detail endpoint's query count does not grow with the number of errata.
+At the published level of a public namespace they come redacted
+(ADR 0028); the states need only their digests, actions and times.
 
 Summary counts (drafts are counted in ``draft``, whether published or
 proposed; of the others, candidates are proposals and are counted in

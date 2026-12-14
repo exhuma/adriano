@@ -10,10 +10,12 @@ registrations ``central`` and ``other`` in namespace ``test``; the
 ``second``.
 """
 
+import dataclasses
 import datetime
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 from alembic.config import Config
@@ -30,6 +32,7 @@ from app.domain.values import Links, RecordKind, TitleSource
 from app.domain.visibility import Visibility
 from app.storage.port import (
     CatalogStore,
+    JsonObject,
     NewDecision,
     RecordWrite,
     RegistrationConfig,
@@ -46,7 +49,12 @@ SOURCES = ("central", "other")
 #: Namespace of every test registration (``remote`` exists only with
 #: the :func:`second_namespace` fixture). Records follow their
 #: registration's namespace, as in intake.
-NAMESPACES = {"central": "test", "other": "test", "remote": "second"}
+NAMESPACES = {
+    "central": "test",
+    "other": "test",
+    "remote": "second",
+    "opensrc": "open",
+}
 
 #: Sees every namespace the tests store rows in. Storage tests that are
 #: not about access read with it; the deny paths are in
@@ -261,10 +269,28 @@ def put_record(
     )
 
 
+class DecisionOverrides(TypedDict, total=False):
+    """
+    Fields of :func:`new_decision` a test may set instead of the defaults.
+
+    Who decided, why and under which policy version, e.g. canaries that
+    must not reach a caller who sees the decision redacted.
+    """
+
+    actor_issuer: str
+    actor_subject: str
+    actor_display: str | None
+    actor_email: str | None
+    comment: str | None
+    policy_version: int
+    provenance: JsonObject
+
+
 def new_decision(
     adr: AdrId,
     digest: str,
     action: DecisionAction = DecisionAction.ACCEPTED,
+    **overrides: Unpack[DecisionOverrides],
 ) -> NewDecision:
     """
     Build a decision by ``iss``/``sub`` under policy ``global`` v1.
@@ -272,9 +298,11 @@ def new_decision(
     :param adr: Decided ADR.
     :param digest: Decided digest.
     :param action: Accepted or rejected.
+    :param overrides: Reviewer, comment, policy version and provenance
+        to use instead of the defaults.
     :returns: The decision.
     """
-    return NewDecision(
+    decision = NewDecision(
         namespace=adr.namespace,
         adr_uuid=adr.uuid,
         digest=digest,
@@ -287,6 +315,7 @@ def new_decision(
         policy_id="global",
         policy_version=1,
     )
+    return dataclasses.replace(decision, **overrides)
 
 
 def accepted_decision(write: RecordWrite) -> NewDecision:

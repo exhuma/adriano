@@ -318,6 +318,25 @@ def test_link_to_an_unknown_namespace_is_flagged() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "visibility",
+    [
+        Visibility(published=NAMESPACES),
+        Visibility(full=frozenset({NS}), published=frozenset({"elsewhere"})),
+    ],
+    ids=["published-only", "mixed"],
+)
+def test_unknown_namespace_needs_full_read_of_every_namespace(
+    visibility: Visibility,
+) -> None:
+    """Ensure the published level never learns that a namespace is unknown."""
+    new = summary(NEW, links=Links(updates=(AdrId("nowhere", GONE.uuid),)))
+
+    view = resolve([new], NEW, LinkScope(visibility, NAMESPACES))
+
+    assert view.issues == ()
+
+
 def test_unknown_namespace_looks_hidden_to_a_reader_of_some() -> None:
     """Ensure a link never tells such a reader which namespaces exist."""
     unknown = AdrId("nowhere", GONE.uuid)
@@ -364,6 +383,15 @@ def test_hidden_link_only_affects_its_target() -> None:
 
     assert view.restricted_inbound == ()
     assert view.status is DisplayStatus.ACTIVE
+
+
+def test_only_a_reader_of_the_record_learns_its_linkers_namespaces() -> None:
+    """Ensure the published level of a record names no linker namespace."""
+    published = LinkScope(Visibility(published=frozenset({NS})), NAMESPACES)
+
+    named = (READER_OF_NS.names_linkers(NS), published.names_linkers(NS))
+
+    assert named == (True, False)
 
 
 @pytest.mark.parametrize(

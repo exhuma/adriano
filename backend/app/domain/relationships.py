@@ -35,7 +35,10 @@ leave the target's display status unchanged until the flag is removed.
   or its namespace exists;
 - an outbound link into a namespace that is not configured yields
   ``unknown_namespace`` instead of ``missing_target``, but only for a
-  reader of every configured namespace, who knows their ids anyway;
+  reader of every configured namespace, who knows their ids anyway.
+  The published level does not count as reading: otherwise the issue
+  would tell an anonymous caller whether a hidden namespace exists
+  (ADR 0028);
 - an ``updates``/``obsoletes`` link from a linker the reader cannot
   read arrives already redacted by the store, which alone decides
   which linkers those are, as a :class:`HiddenLink`. It has no
@@ -44,7 +47,9 @@ leave the target's display status unchanged until the flag is removed.
   the display status and is listed as a restricted inbound link
   (:attr:`RelationshipView.restricted_inbound`); a dormant one has no
   effect and is not listed at all, so a placeholder never reveals a
-  draft;
+  draft. Only a reader of the viewed record's namespace learns the
+  linker's namespace (:meth:`LinkScope.names_linkers`): the published
+  level names no namespace it cannot read (ADR 0028);
 - a hidden link from a namespace that is no longer configured has no
   effect for any reader (:meth:`LinkScope.admits`): such rows stay in
   the database but are invisible to everyone.
@@ -93,8 +98,8 @@ class LinkScope:
     What one reader may learn about the ADRs linked to and from a record.
 
     The only place that decides, per namespace, what a link shows (see
-    the module docstring): :meth:`restricts`, :meth:`reports_unknown`
-    and :meth:`admits`.
+    the module docstring): :meth:`restricts`, :meth:`reports_unknown`,
+    :meth:`admits` and :meth:`names_linkers`.
 
     :param visibility: What the reader may see.
     :param configured: Ids of the configured namespaces.
@@ -120,12 +125,12 @@ class LinkScope:
         Tell whether a link into a namespace is ``unknown_namespace``.
 
         :param namespace: Namespace of a link target.
-        :returns: ``True`` if it is not configured and the reader can
-            read every configured namespace.
+        :returns: ``True`` if it is not configured and the reader sees
+            every configured namespace fully.
         """
         if namespace in self.configured:
             return False
-        return all(self.visibility.can_read(known) for known in self.configured)
+        return all(map(self.visibility.reads_fully, self.configured))
 
     def admits(self, link: HiddenLink) -> bool:
         """
@@ -139,6 +144,20 @@ class LinkScope:
         :returns: ``True`` if the linker's namespace is configured.
         """
         return link.namespace in self.configured
+
+    def names_linkers(self, namespace: str) -> bool:
+        """
+        Tell whether a record's restricted inbound links name a namespace.
+
+        A reader of the record's namespace learns which namespace an
+        ADR it cannot read links from (ADR 0027). At the published
+        level it does not: the id of a namespace the reader cannot read
+        is not theirs to learn (ADR 0028).
+
+        :param namespace: Namespace of the viewed record.
+        :returns: ``True`` if the reader sees *namespace* fully.
+        """
+        return self.visibility.reads_fully(namespace)
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +267,8 @@ class RelationshipView:
         from records the reader can read.
     :param restricted_inbound: Inbound links from records the reader
         cannot read, none dormant: placeholders that may only show the
-        link type and the linker's namespace.
+        link type and, to a reader of the record's namespace, the
+        linker's namespace.
     :param errata: Identities of errata correcting this record.
     :param status: Derived display status.
     :param issues: ``missing_target`` and ``unknown_namespace`` issues

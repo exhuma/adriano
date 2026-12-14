@@ -92,7 +92,13 @@ class MetadataOut(BaseModel):
 
 
 class ProvenanceOut(BaseModel):
-    """Where a record's content came from."""
+    """
+    Where a record's content came from.
+
+    ``source_url`` is ``null`` at the published level: it can name a
+    server path or an internal host, and source configuration is
+    internal (ADR 0028).
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -146,13 +152,15 @@ class InboundLinkOut(BaseModel):
     counts for ``status`` and only names its type and
     ``source_namespace``; ``source_uuid`` and ``source_title`` are null
     and ``draft`` is false (a dormant link the caller cannot read is not
-    listed).
+    listed). ``source_namespace`` is null too when the caller sees the
+    viewed record's namespace only at the published level: it names no
+    namespace the caller cannot read.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
-    source_namespace: str
+    source_namespace: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool
@@ -287,7 +295,13 @@ class DecisionProvenanceOut(BaseModel):
 
 
 class DecisionSummaryOut(BaseModel):
-    """One append-only decision event of the record's ADR."""
+    """
+    One append-only decision event of the record's ADR.
+
+    ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
+    caller sees the namespace only at the published level
+    (``ApprovalOut.redacted``).
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -295,13 +309,13 @@ class DecisionSummaryOut(BaseModel):
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str
-    actor_subject: str
+    actor_issuer: str | None
+    actor_subject: str | None
     actor_display: str | None
     comment: str | None
     policy_id: str
     policy_version: int
-    provenance: DecisionProvenanceOut
+    provenance: DecisionProvenanceOut | None
     created_at: datetime.datetime
 
 
@@ -342,7 +356,13 @@ class CompetingCandidateOut(BaseModel):
 
 
 class ApprovalOut(BaseModel):
-    """Approval state of a record's current content, for the caller."""
+    """
+    Approval state of a record's current content, for the caller.
+
+    ``redacted`` is true when the caller sees the record's namespace
+    only at the published level: the history names no reviewer and
+    holds no comment or provenance, and ``can_decide`` is false.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -359,10 +379,18 @@ class ApprovalOut(BaseModel):
     decide_blocked_reason: str | None
     divergence: DivergenceOut | None
     competing_candidates: list[CompetingCandidateOut]
+    redacted: bool
 
 
 class RecordDetailOut(BaseModel):
-    """Everything the record detail page shows."""
+    """
+    Everything the record detail page shows.
+
+    At the published level (the caller sees the namespace only there)
+    ``freshness`` and ``provenance.source_url`` are ``null``, since
+    source state and location are internal, and ``diff_available`` is
+    false, since the diff route refuses them.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -370,7 +398,7 @@ class RecordDetailOut(BaseModel):
     issues: list[IssueOut]
     rendered_html: str
     provenance: ProvenanceOut
-    freshness: FreshnessOut
+    freshness: FreshnessOut | None
     outbound_links: list[OutboundLinkOut]
     inbound_links: list[InboundLinkOut]
     errata: list[ErratumOut]
@@ -381,6 +409,7 @@ class RecordDetailOut(BaseModel):
     siblings: list[SiblingOut]
     legacy_signoff_unverified: list[str]
     approval: ApprovalOut
+    diff_available: bool
 
 
 class DiffEndpointOut(BaseModel):

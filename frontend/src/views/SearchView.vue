@@ -106,11 +106,11 @@ const {
   project,
 );
 
-const { readableNamespaces, namespaceTitle } = useMe();
+const { visibleNamespaces, namespaceTitle } = useMe();
 
 /** A hit's namespace is only worth a line when the caller can see
  *  more than one namespace; otherwise it would repeat on every row. */
-const showNamespaces = computed(() => readableNamespaces().length > 1);
+const showNamespaces = computed(() => visibleNamespaces().length > 1);
 
 type LoadState = "loading" | "loaded" | "error";
 

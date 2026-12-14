@@ -89,4 +89,56 @@ describe("DecisionHistoryTable", () => {
     expect(wrapper.text()).toContain("Rejected");
     expect(wrapper.text()).not.toContain("Verified");
   });
+
+  it("shows reviewer, comment and provenance for a full-level reader", () => {
+    const wrapper = mount(DecisionHistoryTable, {
+      props: { history: [decisionEvent("accepted")] },
+      global: { plugins: [vuetify] },
+    });
+
+    const headers = wrapper.findAll("th").map((th) => th.text());
+    expect(headers).toEqual([
+      "Action",
+      "Reviewer",
+      "When",
+      "Comment",
+      "Content",
+      "Provenance",
+    ]);
+    expect(wrapper.text()).toContain("Jane Reviewer");
+    expect(wrapper.text()).not.toContain("readers of the namespace");
+  });
+
+  it("leaves out the redacted columns and tolerates null fields", () => {
+    const event: DecisionSummaryOut = {
+      ...decisionEvent("rejected"),
+      actor_issuer: null,
+      actor_subject: null,
+      actor_display: null,
+      provenance: null,
+    };
+    const wrapper = mount(DecisionHistoryTable, {
+      props: { history: [event], redacted: true },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual([
+      "Action",
+      "When",
+      "Content",
+    ]);
+    expect(wrapper.text()).toContain("Rejected");
+    expect(wrapper.text()).toContain(
+      "Reviewer names and comments are shown to readers of the namespace.",
+    );
+  });
+
+  it("says nothing about reviewers when there is no history", () => {
+    const wrapper = mount(DecisionHistoryTable, {
+      props: { history: [], redacted: true },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.text()).toBe("No formal decisions recorded yet.");
+  });
 });

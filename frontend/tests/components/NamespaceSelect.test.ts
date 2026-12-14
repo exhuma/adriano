@@ -2,7 +2,7 @@
  * Ensure the namespace select appears only when there is more than one
  * namespace to choose from, and offers titles while the model holds ids.
  */
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import NamespaceSelect from "@/components/NamespaceSelect.vue";
@@ -48,5 +48,30 @@ describe("NamespaceSelect", () => {
     const wrapper = mountSelect(TWO, ["payments"]);
 
     expect(wrapper.text()).toContain("Payments (1)");
+  });
+
+  it("marks a public namespace in the options", async () => {
+    const wrapper = mount(NamespaceSelect, {
+      props: {
+        modelValue: [],
+        options: [
+          TWO[0],
+          { ...TWO[1], props: { subtitle: "Public" } },
+        ],
+      },
+      global: { plugins: [vuetify] },
+      attachTo: document.body,
+    });
+
+    await wrapper.find(".v-field").trigger("mousedown");
+    await flushPromises();
+
+    const items = Array.from(document.body.querySelectorAll(".v-list-item"));
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      "Platform engineering (3)",
+      "Payments (1)Public",
+    ]);
+    wrapper.unmount();
+    document.body.innerHTML = "";
   });
 });

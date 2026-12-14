@@ -17,10 +17,16 @@ What needs protecting
    GitLab tokens and CI push tokens.
 
 Who acts
-   Readers and reviewers (browser, session cookie),
+   Anonymous visitors (browser, no cookie), who read the public
+   namespaces at the published level (``GET`` and ``HEAD`` only),
+   readers and reviewers (browser, session cookie),
    operators (session with ``operate``),
    CI pipelines (push token),
    and anyone on the network who can reach the frontend.
+   An anonymous caller is an ordinary actor with no principal:
+   :class:`~app.auth.deps.Caller` holds ``principal=None``, and its
+   access lists the public namespaces as published
+   (:doc:`decisions/0028-public-namespaces`).
 
 Trust boundaries
    The browser, CI and the sources are untrusted input.
@@ -39,25 +45,30 @@ Authentication paths
      intake{"/api/v1/candidates?"}
      push["push-token check<br/>app.auth.push"]
      cookie{"session cookie?"}
+     anon{"GET or HEAD?"}
+     anonymous["anonymous caller<br/>public namespaces only"]
      csrf{"unsafe method:<br/>CSRF header, Origin"}
      sess["server-side session<br/>refresh if expiring"]
      deny["401"]
      forbid["403 csrf_failed"]
      principal["Principal<br/>issuer, subject, email, roles"]
-     perm["require_any<br/>read or operate"]
+     guard["route guard<br/>require_visible, require_session<br/>or require_any"]
 
      req --> pub
      pub -- "yes" --> pubok["public, no record data"]
      pub -- "no" --> intake
      intake -- "yes" --> push
      intake -- "no" --> cookie
-     cookie -- "none, unknown or ended" --> deny
+     cookie -- "none" --> anon
+     anon -- "yes" --> anonymous
+     anon -- "no" --> deny
      cookie -- "yes" --> csrf
      csrf -- "fails" --> forbid
      csrf -- "ok" --> sess
      sess -- "valid" --> principal
-     sess -- "refused by IdP" --> deny
-     principal --> perm
+     sess -- "unknown, ended or refused by IdP" --> deny
+     anonymous --> guard
+     principal --> guard
 
 Sessions (people)
    The backend is a confidential OIDC client
@@ -69,8 +80,13 @@ Sessions (people)
    ``nbf``, ``aud`` and ``iss`` with PyJWT; no custom crypto).
    :mod:`app.services.auth_sessions` stores the result as a session
    row.
-   An unacceptable session is 401; an unreachable IdP or no configured
-   mechanism is 503.
+   A cookie that does not lead to a session is 401 on any method, so
+   the web UI can sign in again; so is a request without a cookie
+   that is not a ``GET`` or ``HEAD``.
+   The CSRF check comes before the session lookup, so an unsafe
+   request with an unknown cookie and no header is 403.
+   An unreachable IdP or no configured mechanism is 503, for
+   anonymous callers too.
    Token values are never logged or echoed.
 
 Token storage
@@ -118,7 +134,7 @@ Logout
    ``id_token_hint``) for RP-initiated logout.
 
 Claims to principal
-   :py:obj:`app.auth.deps.principal_from_claims` maps ``iss`` and ``sub`` to
+   :py:obj:`app.auth.claims.principal_from_claims` maps ``iss`` and ``sub`` to
    the identity, ``name`` or ``preferred_username`` to the display name,
    ``email`` (dropped when ``email_verified`` is false) and the roles
    at ``ADRIANO_OIDC_ROLES_CLAIM``.
@@ -150,7 +166,8 @@ Namespaces
    (:doc:`decisions/0027-namespaces`).
    An ADR is identified by ``(namespace, uuid)``, and every
    registration belongs to exactly one namespace.
-   Nothing is visible without a grant.
+   Nothing is visible without a grant, except what a public
+   namespace publishes.
 
 Grants
    ``read`` and ``operate`` are granted to IdP roles per namespace,
@@ -159,16 +176,62 @@ Grants
    :mod:`app.config_access`).
    A missing or invalid block grants nothing (deny by default).
    ``operate`` does not imply ``read``.
+   The pseudo-role ``adriano:signed-in`` grants a permission to every
+   signed-in caller and never matches an anonymous one.
    :func:`app.auth.access.caller_access` turns a caller's roles into a
-   :class:`~app.auth.access.CallerAccess`, the namespaces the caller
-   can read and operate.
-   Routes first check that the caller holds the permission on some
-   namespace (:func:`app.auth.deps.require_any`, 403
-   ``permission_required``).
-   The grant on the addressed object's namespace is then enforced in
-   the storage port, as below.
-   ``/api/v1/me`` needs only a signed-in session and lists the
-   namespaces the caller has a grant on.
+   :class:`~app.auth.access.CallerAccess`: the namespaces the caller
+   can read and operate, and the public namespaces it cannot read
+   (``published``).
+
+Published level
+   A namespace with ``public: true`` in its own ``access`` block
+   (an error at the top level) is visible to every caller who cannot
+   read it, anonymous or not, at the *published level*
+   (:attr:`Visibility.published
+   <app.domain.visibility.Visibility.published>`).
+   At that level a caller sees the published rows of ADRs and errata,
+   their links and their approval outcomes.
+   It never sees candidates, Not indexed entries, registrations,
+   source state and location (``freshness`` and the provenance's
+   ``source_url`` are null) or what authors did not publish: the
+   actor, comment and provenance of a decision.
+   What a published ADR's frontmatter names, such as ``signed-off-by``
+   or an erratum's ``reported_by``, is published content and stays.
+   Deciding and comparing revisions need ``read``
+   (:meth:`~app.auth.access.CallerAccess.can_compare`):
+   an anonymous caller gets 401 for a diff, a signed-in one 403, and
+   both before the record is looked up, so the answer is the same for
+   every UUID of the namespace.
+   The record detail tells the UI whether a diff is available
+   (``diff_available``).
+
+Route classes
+   Every ``/api/v1`` route but ``/api/v1/me`` has one of three classes,
+   and a guard that enforces it (:mod:`app.auth.deps`):
+
+   * *Anonymous read*: :func:`~app.auth.deps.require_visible`.
+     Anonymous callers pass when they see at least one namespace; a
+     caller who sees nothing gets 401 (anonymous) or 403
+     ``permission_required`` (signed in).
+     Search, facets, and the record, candidate and diff routes.
+   * *Session only*: :func:`~app.auth.deps.require_session`, or
+     :func:`~app.auth.deps.require_any` which builds on it and then
+     needs ``read`` or ``operate`` on some namespace (403
+     ``permission_required``).
+     An anonymous caller gets 401 before anything else.
+     Sources and both poll triggers, Not indexed, and recording a
+     decision.
+   * *Push*: the push-token check, no session.
+
+   ``/api/v1/me`` has no guard: it depends only on
+   :func:`~app.auth.deps.get_caller` and answers 200 whatever the
+   caller sees, with ``signed_in: false`` without a session cookie.
+   Only the session check that every route shares refuses it: an
+   expired or unknown cookie answers 401.
+
+   The grant on the addressed object's namespace is enforced in the
+   storage port, as below.
+   ``tests/routers/test_access_matrix.py`` classifies every route.
 
 The access choke point
    Every read method of the storage port
@@ -206,6 +269,11 @@ Uniform 404
    caller cannot read answers 404 with the same code and body as one
    that does not exist, as does an unknown namespace in a path.
    An answer must never tell the two apart.
+   For an anonymous caller, every such 404 carries the same hint,
+   "sign in to see more", whether the object is hidden or unknown
+   (:func:`app.errors.mark_anonymous`, set where the caller is
+   authenticated).
+   Signed-in callers get no hint.
 
 Hidden linkers
    A hidden ADR in a configured namespace that updates or obsoletes a
@@ -216,7 +284,12 @@ Hidden linkers
    which link type it holds and its draft flag leave the database.
    It comes back as a :class:`~app.domain.relationships.HiddenLink`,
    apart from the record summaries, so no link can resolve to it.
-   The page shows it as a placeholder naming the namespace.
+   The page shows it as a placeholder naming the namespace, except to
+   a caller who sees the viewed record only at the published level:
+   its placeholder carries no namespace, so a hidden namespace is not
+   named (decision 0028).
+   A published linker of a public namespace is not hidden: it is a
+   visible row.
    A draft linker is dormant and not listed at all.
    The storage does not know the configuration, so it also returns
    linkers of namespaces that are no longer configured.
@@ -231,6 +304,23 @@ Hidden linkers
    neither whether the target exists nor whether the namespace does;
    only a reader of every configured namespace gets the
    ``unknown_namespace`` issue.
+   The published level does not count as reading, or the issue would
+   tell an anonymous caller whether a hidden namespace exists.
+
+Decisions at the published level
+   The decision events of a public namespace's published ADRs leave
+   the database with ``actor_*``, ``comment`` and ``provenance`` set to
+   null: the reads select them through
+   :func:`~app.storage.postgres.visibility_sql.shown_if`, a ``CASE``
+   on :func:`~app.storage.postgres.visibility_sql.fully_visible`
+   (:mod:`app.storage.postgres.events`), the same way hidden linkers
+   are redacted.
+   The decisions of an ADR that is only proposed stay hidden with it
+   (:func:`~app.storage.postgres.visibility_sql.decisions_visible`).
+   The approval state is derived exactly as for readers, because
+   the outcome and the digest are public; the approval block says
+   ``redacted: true``.
+   The policy summary names no reviewer, neither user nor role.
 
 Revisions
    Content snapshots are addressed by digest and shared across
@@ -238,7 +328,9 @@ Revisions
    ``get_revision`` is exempt from the visibility check; callers pass
    only digests taken from rows they can see.
    The diff endpoint answers only for digests related to the record,
-   so it cannot be used to read arbitrary snapshots.
+   so it cannot be used to read arbitrary snapshots, and only to
+   callers who read the namespace in full (see "Published level"
+   above).
 
 Sources
    Registrations are listed to callers who read or operate their
@@ -269,7 +361,11 @@ Known limits
    All registrations share one database login, so isolation between
    namespaces is enforced by the application, not by the database.
    A cross-namespace link reveals that a link exists and which
-   namespace it points to.
+   namespace it points to, except to a caller at the published level,
+   whose placeholder for an inbound link names no namespace.
+   ``/api/v1/me`` and ``/healthz`` together tell an anonymous visitor
+   how many namespaces are configured and which are public, so how
+   many are private, but not their ids.
 
 Untrusted content
 -----------------
@@ -317,6 +413,17 @@ The backend adds these headers to every response
 
 The browser never contacts the identity provider from JavaScript, so
 the policy does not name it.
+
+What the API answers depends on the session cookie, so
+:class:`~app.http_headers.CacheHeadersMiddleware` also puts
+``Cache-Control: no-store`` and ``Vary: Cookie`` on every response
+under ``/api/`` and ``/auth/``, errors included.
+``/healthz``, ``/openapi.json``, the SPA and its assets keep their own
+headers.
+:class:`~app.nul_bytes.NulBytesMiddleware` sits inside it and answers
+422 ``invalid_parameter`` for a NUL character in a path or a query
+parameter, since PostgreSQL text cannot hold one; the answer carries
+the cache headers.
 
 The development bypass
 ----------------------

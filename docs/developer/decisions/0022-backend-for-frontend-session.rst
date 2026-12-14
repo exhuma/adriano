@@ -1,7 +1,9 @@
 0022: Backend-for-Frontend session with a confidential OIDC client
 ==================================================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0028-public-namespaces`.
+   ``GET`` and ``HEAD`` requests without a session read the public
+   namespaces.
 :Date: 2026-10-22
 
 Context

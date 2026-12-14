@@ -240,6 +240,24 @@ def adr(
     ).encode()
 
 
+def erratum(
+    adr_uuid: uuid.UUID, target: uuid.UUID, *, title: str, extra: str = ""
+) -> bytes:
+    """
+    Render a small erratum document.
+
+    :param adr_uuid: The erratum's own UUID.
+    :param target: Its ``erratum-for`` UUID.
+    :param title: Title.
+    :param extra: Extra raw frontmatter lines.
+    :returns: The document bytes.
+    """
+    return (
+        f"---\nuuid: {adr_uuid}\ntitle: {title}\nerratum-for: {target}\n"
+        f"type: editorial\n{extra}---\n## Corrected text\n\nFixed.\n"
+    ).encode()
+
+
 def mark_poll_ok(
     provider: PostgresStoreProvider,
     source_id: str,

@@ -17,8 +17,23 @@ vi.mock("@/composables/useThemePreference", () => ({
   }),
 }));
 
+const auth = { oidc: false, dev: false };
+const signInWithOidc = vi.fn();
+const openDevLogin = vi.fn();
+
+vi.mock("@/composables/useAuth", () => ({
+  useAuth: () => ({
+    oidcEnabled: auth.oidc,
+    devAuthEnabled: auth.dev,
+    signInWithOidc,
+    openDevLogin,
+  }),
+}));
+
 async function openMenu(props: {
-  showNav: boolean;
+  nav: "none" | "catalog" | "full";
+  showSources: boolean;
+  showNotIndexed: boolean;
   hasConfigProblem: boolean;
   health: { icon: string; text: string; color?: string } | null;
   userDisplay: string | null;
@@ -43,7 +58,9 @@ describe("AppBarMenu", () => {
 
   it("lists Catalog before Sources when nav is shown", async () => {
     await openMenu({
-      showNav: true,
+      nav: "full",
+      showSources: true,
+      showNotIndexed: true,
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -57,7 +74,9 @@ describe("AppBarMenu", () => {
 
   it("omits the backend-status row when health is null (healthy)", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
+      showSources: false,
+      showNotIndexed: false,
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -68,7 +87,9 @@ describe("AppBarMenu", () => {
 
   it("shows the backend-status row when given one (degraded/offline)", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
+      showSources: false,
+      showNotIndexed: false,
       hasConfigProblem: false,
       health: {
         icon: "mdi-alert-circle",
@@ -83,7 +104,9 @@ describe("AppBarMenu", () => {
 
   it("merges the theme choice into the signed-in user's section, once", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
+      showSources: false,
+      showNotIndexed: false,
       hasConfigProblem: false,
       health: null,
       userDisplay: "Alice",
@@ -102,7 +125,9 @@ describe("AppBarMenu", () => {
 
   it("omits the user section entirely when signed out", async () => {
     await openMenu({
-      showNav: false,
+      nav: "none",
+      showSources: false,
+      showNotIndexed: false,
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
@@ -112,9 +137,55 @@ describe("AppBarMenu", () => {
     expect(document.body.textContent).not.toContain("Sign out");
   });
 
+  it("lists only the Catalog link for a signed-out visitor, with Sign in", async () => {
+    auth.oidc = true;
+    auth.dev = false;
+    await openMenu({
+      nav: "catalog",
+      showSources: false,
+      showNotIndexed: false,
+      hasConfigProblem: false,
+      health: null,
+      userDisplay: null,
+    });
+
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Catalog");
+    expect(text).not.toContain("Sources");
+    expect(text).not.toContain("Not indexed");
+    expect(text).toContain("Sign in");
+    expect(text).not.toContain("Dev sign-in");
+  });
+
+  it("starts the sign-in and the dev login from the signed-out entries", async () => {
+    auth.oidc = true;
+    auth.dev = true;
+    signInWithOidc.mockReset();
+    openDevLogin.mockReset();
+    await openMenu({
+      nav: "catalog",
+      showSources: false,
+      showNotIndexed: false,
+      hasConfigProblem: false,
+      health: null,
+      userDisplay: null,
+    });
+    const items = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".v-list-item"),
+    );
+
+    items.find((item) => item.textContent?.trim() === "Sign in")!.click();
+    items.find((item) => item.textContent?.includes("Dev sign-in"))!.click();
+
+    expect(signInWithOidc).toHaveBeenCalledOnce();
+    expect(openDevLogin).toHaveBeenCalledOnce();
+  });
+
   it("emits signOut when 'Sign out' is clicked", async () => {
     const wrapper = await openMenu({
-      showNav: false,
+      nav: "none",
+      showSources: false,
+      showNotIndexed: false,
       hasConfigProblem: false,
       health: null,
       userDisplay: "Alice",

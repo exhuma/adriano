@@ -119,6 +119,13 @@ project (registration ``payments``).
 The role ``reader`` reads ``platform`` only, ``adr-reviewer`` reads
 both and ``admin`` reads and operates both, so signing in as the
 Reader shows placeholders for everything linked into ``payments``.
+``platform`` is public and ``payments`` is private.
+A signed-out visitor therefore sees the published ``platform`` ADRs
+with their outcomes but no reviewer names, and a placeholder
+("ADR in another namespace (no access)") for the ``payments`` ADR that
+updates the PostgreSQL decision.
+It sees no ``payments`` record, no candidate, and neither the Sources
+nor the Not indexed page.
 
 Legacy file
    ``platform/doc/decisions/2024-01-10-use-postgresql.md`` has only

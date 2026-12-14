@@ -14,16 +14,44 @@ Base path
    ``/healthz`` is the only unversioned route and is public.
 
 Authentication
-   Every ``/api/v1`` user route needs the ``__Host-adriano-session``
-   cookie, set by the sign-in flow below.
-   Requests with an unsafe method also need the header
+   Routes come in three classes (:doc:`security`):
+
+   * *Anonymous read* routes answer a ``GET`` or ``HEAD`` without a
+     session cookie at the published level of the public namespaces:
+     search, facets, a record, a candidate and the diff (which refuses
+     with 401 or 403, see below).
+   * *Session only* routes need the ``__Host-adriano-session``
+     cookie, set by the sign-in flow below: the sources list and poll
+     triggers, Not indexed, and ``POST .../decisions``.
+     A request without a session answers 401 before anything else.
+   * *Push* routes take a push token (see below).
+
+   ``GET /api/v1/me`` has none of these guards: it answers 200 with
+   or without a session, whatever the caller sees.
+
+   Requests with an unsafe method and a cookie also need the header
    ``X-Adriano-CSRF: 1``; an ``Origin`` header, if present, must match
    the request's own origin (403 ``csrf_failed`` otherwise).
-   An ``Authorization`` header is ignored on these routes.
-   A missing, unknown or ended session answers 401.
+   This check comes before the session lookup.
+   An ``Authorization`` header is ignored on user routes.
+   An unsafe request without a cookie, and any request with an unknown
+   or ended session, answers 401.
+   When an anonymous caller or a signed-in caller without a grant
+   sees no namespace, the anonymous read routes answer 401 or 403
+   ``permission_required``, while ``/api/v1/me`` answers 200.
    See :mod:`app.auth.deps`.
    Without any configured sign-in mechanism (:mod:`app.auth.status`),
    every ``/api/v1`` route answers 503.
+
+Caching
+   Every response under ``/api/`` and ``/auth/``, errors included,
+   carries ``Cache-Control: no-store`` and ``Vary: Cookie``, because
+   an answer depends on the cookie (:mod:`app.http_headers`).
+
+Parameters
+   A NUL character in a path or a query parameter answers 422
+   ``invalid_parameter`` before any route runs
+   (:mod:`app.nul_bytes`).
 
 Namespaces
    An ADR is addressed by its namespace and UUID:
@@ -34,8 +62,12 @@ Namespaces
    every namespace the caller can read; ``namespace`` (repeatable) is
    a filter of search and of ``GET /api/v1/not-indexed``.
    Every object that points at a record carries its ``namespace``.
-   ``GET /api/v1/me`` lists, per namespace the caller has a grant on,
-   the caller's permissions and reviewer eligibility there.
+   ``GET /api/v1/me`` lists the namespaces the caller sees: the
+   permissions and reviewer eligibility of each namespace the caller
+   has a grant on, and the public namespaces without any
+   (``permissions: []``, ``public: true``).
+   For an anonymous caller it answers 200 with ``signed_in: false``,
+   no identity and no roles.
    See :doc:`security` for the access model.
 
 Hidden is not found
@@ -44,6 +76,16 @@ Hidden is not found
    404 with the same code and body as an object that does not exist.
    A caller who holds the needed permission on no namespace at all
    gets 403 ``permission_required``.
+   For an anonymous caller, such a 404 carries the hint "sign in to
+   see more", the same for a hidden and an unknown object.
+   At the published level a record's approval block is ``redacted``:
+   decision events carry null for the actor, the comment and the
+   provenance, and ``freshness`` and ``provenance.source_url`` are
+   null.
+   The diff refuses an anonymous caller with 401 (detail: sign in to
+   compare) and a signed-in caller without ``read`` with 403, before
+   it looks the record up; the record's ``diff_available`` says
+   whether the caller may compare.
    Registration errors (``config_error``, ``last_error``) are
    returned only for namespaces the caller operates and are ``null``
    otherwise.

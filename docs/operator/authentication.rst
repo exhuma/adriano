@@ -7,6 +7,8 @@ Adriano itself is the OIDC client: it signs the user in, keeps the
 provider's tokens on the server, and gives the browser only a session
 cookie.
 The user's roles come from the access token.
+Signed-out visitors can read the namespaces you mark public, and
+nothing else (:ref:`signed-out-visitors`).
 CI jobs use separate *push tokens* that can only submit candidates.
 
 .. danger::
@@ -158,6 +160,62 @@ Generate the session key once and keep it secret:
 
 All settings are described in :doc:`configuration`.
 
+.. _signed-out-visitors:
+
+Signed-out visitors
+-------------------
+
+A browser without a session cookie is not turned away, as long as
+one namespace is public (:ref:`catalog-public`).
+Its ``GET`` and ``HEAD`` requests are *anonymous*: they read the
+public namespaces at the published level, and nothing else.
+Every other request without a session answers 401
+``not_authenticated``.
+
+These routes answer anonymous callers, at the published level:
+
+- the record search and its filters;
+- a record, with its links and approval outcome;
+- ``/api/v1/me``, which says ``signed_in: false`` and lists the public
+  namespaces;
+- ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in flow
+  under ``/auth/``.
+
+These routes need a session, and answer an anonymous caller with 401
+before anything else:
+
+- the Sources page and its poll triggers;
+- the Not indexed list and its entries;
+- recording a decision.
+
+Comparing two revisions of a record needs ``read`` on its namespace:
+an anonymous caller gets 401 and a signed-in user without ``read``
+gets 403, so a public namespace shows no diff to its visitors.
+
+Push intake needs neither: it takes only a push token (see
+:doc:`ci-push`).
+
+When no namespace is public, an anonymous caller sees nothing: the
+record search, its filters and the record routes answer 401 as for any
+signed-out request, ``/api/v1/me`` lists no namespace, and the web UI
+shows the sign-in screen.
+A signed-in user who can see no namespace at all gets 403
+``permission_required``.
+A record in a namespace the caller cannot see answers the same 404
+as a record that does not exist; for a signed-out visitor the answer
+carries the hint "sign in to see more", whichever the case.
+Neither answer tells a visitor whether a hidden namespace exists.
+
+Without a configured sign-in method (no
+:envvar:`ADRIANO_OIDC_AUTHORITY`), every API route answers 503,
+signed-out reads included.
+
+Signed-out visitors can learn the id and title of each public
+namespace, and, through :doc:`health-and-logging`, how many
+namespaces are configured.
+From that and ``/api/v1/me`` they can tell how many are private, but
+not what they are called.
+
 Who may do what
 ---------------
 
@@ -171,6 +229,8 @@ Three separate grants control access:
    Without ``read`` on a namespace, its records, candidates,
    decisions and Not indexed entries do not exist for the user:
    every address answers 404, as for something that does not exist.
+   The exception is a public namespace, where everybody sees the
+   published records (:ref:`signed-out-visitors`).
 ``operate`` on a namespace
    Start polls of its registrations and see their problem details.
 Reviewer
@@ -183,6 +243,8 @@ None of them implies another.
 A reviewer needs ``read`` on the namespace to decide there;
 a reviewer role without ``read`` cannot even open the record.
 A role that the catalog file does not list grants nothing.
+The pseudo-role ``adriano:signed-in`` stands for every signed-in
+user (:ref:`catalog-signed-in`).
 See :doc:`catalog-file` for the syntax.
 
 .. tip::
@@ -209,7 +271,11 @@ What the API answers
 --------------------
 
 ``401`` with ``not_authenticated``
-   The request carried no session cookie.
+   The request carried no session cookie and asked for something a
+   signed-out visitor may not have: anything but a read of a public
+   namespace, or any read when no namespace is public.
+   A comparison of revisions carries a detail that says to sign in
+   to compare.
 ``401`` with ``session_expired``
    The session is unknown or ended (idle or maximum lifetime,
    sign-out, or the provider refused renewal).
@@ -220,11 +286,16 @@ What the API answers
 ``403`` with ``csrf_failed``
    A state-changing request lacked the ``X-Adriano-CSRF`` header or
    came from another origin (:doc:`troubleshooting`).
+   Adriano checks this before the session, so a request with an
+   unknown cookie and no header answers 403, not 401.
 ``403`` with ``permission_required``
    The user is signed in, but none of their roles grants the needed
-   permission on any namespace.
+   permission on any namespace (reading counts public namespaces).
    A record, source or Not indexed entry in a namespace the user
    cannot read answers ``404`` instead.
+``422`` with ``invalid_parameter``
+   The path or a query parameter contains a NUL character, which the
+   database cannot store.
 ``503`` with ``auth_unconfigured``
    No sign-in method is configured; nobody can sign in.
 ``503`` with ``auth_unavailable``
@@ -232,6 +303,27 @@ What the API answers
 
 The health endpoint and the API reference page (``/api/docs``) need
 no sign-in; they contain no records and no secrets.
+
+Caching and reverse proxies
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+What the API answers depends on the session cookie: one address shows
+a signed-out visitor the public namespaces and a signed-in user
+everything they may read.
+Adriano therefore sends ``Cache-Control: no-store`` and
+``Vary: Cookie`` on every response under ``/api/`` and ``/auth/``,
+errors included.
+Leave them alone:
+
+- A caching reverse proxy or CDN must honour them, and must not be
+  configured to cache ``/api/`` or ``/auth/`` regardless of
+  ``Cache-Control`` (nginx ``proxy_ignore_headers Cache-Control``,
+  Varnish ``beresp.ttl`` overrides and similar).
+  One caller would otherwise get another's answer.
+- Do not strip the ``Cookie`` header from requests to ``/api/``,
+  and do not add ``Cache-Control`` for them.
+- The web UI's own files, ``/config.js`` and ``/healthz`` keep their
+  own headers and may be cached.
 
 .. _verify-dev-auth-off:
 
