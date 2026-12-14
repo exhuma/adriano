@@ -108,7 +108,7 @@ Start one per namespace, each in its own terminal:
    task runner -- --namespace platform
    task runner -- --namespace payments
 
-``task poll`` stays the one-shot way to index the samples; ``task dev``
+``task poll`` is the one-shot way to index the samples; ``task dev``
 starts no runner.
 
 Open http://localhost:5173.

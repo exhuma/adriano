@@ -105,8 +105,8 @@ secret and the session key, and refuses to start without them.
 .. literalinclude:: ../../../deploy/kubernetes/configmap.yaml
    :language: yaml
 
-``ADRIANO_FORWARDED_ALLOW_IPS`` (in ``adriano-web``) is ``*`` because the addresses of
-ingress controller pods change.
+``ADRIANO_FORWARDED_ALLOW_IPS`` (in ``adriano-web``) is ``*`` because the
+addresses of ingress controller pods change.
 Adriano then trusts the ``X-Forwarded-*`` headers of every peer, so
 let only the ingress controller reach the Service, for example with
 a NetworkPolicy.
