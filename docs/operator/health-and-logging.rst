@@ -68,9 +68,13 @@ bring the database back.
    a stopped runner does not count.
    ``null`` when Adriano cannot tell: the catalog file was not loaded,
    the database could not be read, or start-up did not finish.
-   The endpoint is public, so it never names the namespaces;
-   ``GET /api/v1/sources/runners`` shows a signed-in user the runner
-   of each namespace they can read or operate.
+   The endpoint is public, so it never names the namespaces.
+   The Sources page shows a signed-in user the runner of each
+   namespace they can read or operate, and
+   ``GET /api/v1/sources/runners`` returns the same detail: its state,
+   its last heartbeat, its next poll and its newest jobs.
+   Alert on ``runners`` other than ``ok``, and on ``null`` for longer
+   than a restart takes.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -97,6 +101,9 @@ seconds; the container is unhealthy when it fails (that is, when the
 database is unreachable).
 Kubernetes ignores this check and uses probes instead; the example in
 :doc:`deploy/kubernetes` explains which probe uses which check.
+An ingest runner serves no port, so the Compose file replaces the
+check of its services with one on the heartbeat file the runner
+touches (:doc:`polling`).
 
 Check the state with ``docker compose ps`` or
 ``docker inspect --format='{{.State.Health.Status}}' <container>``.
@@ -110,7 +117,7 @@ Collect them with your container platform's log driver:
 
 .. code-block:: sh
 
-   docker compose logs -f adriano
+   docker compose logs -f adriano runner-platform
 
 Secret values (tokens, passwords) are never logged;
 messages name the environment variable instead.
@@ -131,6 +138,9 @@ Log lines worth alerting on:
    Pushes are refused until a try succeeds
    (``source registrations synced on retry``).
 
-The scheduled ``adriano poll`` prints its results to standard output
-and its warnings and errors to standard error;
-keep both (see :doc:`polling`).
+An ingest runner logs when it starts and stops, which jobs it
+recovered from a lost runner (``job(s) of a lost runner failed``) and
+what went wrong with a poll.
+``adriano poll`` prints its results to standard output and its
+warnings and errors to standard error.
+Keep both (see :doc:`polling`).

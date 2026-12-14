@@ -11,6 +11,10 @@ Adriano is configured in two places:
 Settings take effect when the container starts.
 Change a value, then recreate the container
 (``docker compose up -d``, or ``kubectl rollout restart``).
+The web and each ingest runner (:doc:`polling`) have their own
+environment: a setting meant for a runner, such as a source access
+token or :envvar:`ADRIANO_POLL_INTERVAL_MINUTES`, goes into that
+runner's environment only.
 
 Where to put settings
 ---------------------
@@ -21,11 +25,14 @@ Docker Compose
    It overrides the defaults shipped in
    ``deploy/compose.defaults.env`` (the bundled database address and
    the catalog path inside the container).
-   :ref:`catalog-secrets` belong in the same file.
+   The push tokens of :ref:`catalog-secrets` belong in the same file.
+   Each runner has its own file, ``.env.runner-<namespace>``, with
+   its database address, its source access tokens and its poll
+   interval.
 Kubernetes
    Put non-secret settings in a ConfigMap and secrets in a Secret,
-   both passed to the container as environment variables
-   (:doc:`deploy/kubernetes`).
+   both passed to the container as environment variables, one pair
+   for the web and one for each runner (:doc:`deploy/kubernetes`).
 ``docker run``
    Pass each setting with ``-e``.
 
@@ -146,6 +153,19 @@ Application settings
    Set it to a few poll intervals.
    A source whose last poll failed or was partial, or that was never
    polled successfully, is always flagged, whatever this value.
+
+.. envvar:: ADRIANO_POLL_INTERVAL_MINUTES
+
+   :Required: no; set it on an ingest runner, not on the web
+   :Default: ``15``
+   :Example: ``30``
+
+   Minutes between two scheduled polls of a namespace, counted from
+   the end of the last poll of the whole namespace.
+   ``0`` polls on request only ("Poll now"), plus the poll when the
+   runner starts.
+   Each runner reads its own value, so namespaces can poll at
+   different rates (:doc:`polling`).
 
 .. envvar:: SSL_CERT_FILE
 
@@ -468,23 +488,31 @@ The catalog file never contains secret values.
 It names environment variables instead,
 for source access tokens (``token_env``, used by the ``gitlab``
 type) and CI push tokens (``push_tokens_env``).
+A source access token belongs to the runner of the source's
+namespace, a push token to the web.
 You choose those names; by convention they start with
 ``ADRIANO_GITLAB_TOKEN_`` and ``ADRIANO_PUSH_TOKEN_``.
 
 .. code-block:: sh
 
-   # only needed for a gitlab source
+   # in the runner's env file (.env.runner-platform), gitlab only
    ADRIANO_GITLAB_TOKEN_PLATFORM=<GitLab access token>
+   # in the web's .env
    ADRIANO_PUSH_TOKEN_PLATFORM=<long random token>
 
-- Define each named variable in the container's environment
-  (the ``.env`` file with Compose, the Secret on Kubernetes).
-  Adding a source never needs a change to the deployment files.
-- They are read once at start-up.
+- Define each named variable in the environment of the process that
+  reads it: a source access token in the runner of the namespace
+  (its ``.env.runner-<namespace>`` file with Compose, its Secret on
+  Kubernetes), a push token in the web's.
+  Adding a source needs a change to the deployment files only for a
+  new variable.
+- A push token is read once, when the web starts.
+  A source access token is read when a runner opens the source, so a
+  new value reaches a running runner only after it restarts.
   After changing or rotating one, recreate the container
-  (``docker compose up -d adriano``, or
-  ``kubectl rollout restart deployment/adriano``; a plain Compose
-  restart keeps the old values).
+  (``docker compose up -d runner-platform``, or
+  ``kubectl rollout restart deployment/adriano-runner-default``; a
+  plain Compose restart keeps the old values).
 - A missing source token (``token_env``) fails the polls of that
   source with the problem ``token_env_missing`` and leaves it enabled;
   a missing push token makes that source refuse every push.

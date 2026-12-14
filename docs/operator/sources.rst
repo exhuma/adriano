@@ -155,14 +155,15 @@ Filesystem
 ``published_ref`` : required
    A free label for the published version, such as ``main``.
 
-Mount the folder read-only into the container, for example in a
-``docker-compose.override.yml`` (on Kubernetes, add a volume to the
-Deployment and to the poll ``CronJob``):
+Mount the folder read-only into the runner of the registration's
+namespace, the only process that reads it, for example in a
+``docker-compose.override.yml`` (on Kubernetes, add a volume to that
+runner's Deployment):
 
 .. code-block:: yaml
 
    services:
-     adriano:
+     runner-platform:
        volumes:
          - /srv/adr:/srv/adr:ro
 

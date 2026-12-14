@@ -17,12 +17,17 @@ Reads never call a source
    Source adapters are opened only through
    ``SourceBinding.open_adapter``, which only :mod:`app.services.polling`
    calls.
+   The web loads the catalog without openers, so it cannot open one,
+   and a runner keeps only its own namespace's.
 
    *Tests:* ``routers/test_no_adapter_calls.py``
    (``test_every_read_route_never_constructs_an_adapter`` patches every
    adapter constructor to raise),
    ``routers/approval/test_candidates.py``
-   (``test_intake_decisions_and_diff_never_open_an_adapter``).
+   (``test_intake_decisions_and_diff_never_open_an_adapter``),
+   ``services/test_no_openers.py``
+   (``test_runner_catalog_holds_its_openers_only_and_no_push_token``,
+   ``test_collection_refuses_a_binding_without_an_opener``).
 
 Push never writes a published row
    :mod:`app.services.intake` always ingests as ``RecordState.CANDIDATE``
@@ -204,8 +209,9 @@ No UUID is ever invented
 
 The not-indexed list is cleared only by intake
    Entries disappear when a poll indexes the location, when a complete
-   listing no longer has it, when the registration is removed, or, for
-   a push entry, when a push or a poll indexes the same file location.
+   listing no longer has it, when the registration is removed from a
+   namespace that is still configured, or, for a push entry, when a
+   push or a poll indexes the same file location.
    A poll never clears a push entry for not listing it.
    There is no route or action that deletes an entry.
 

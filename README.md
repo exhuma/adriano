@@ -38,6 +38,7 @@ cp .env.example .env     # then set, in .env:
 cp catalog.demo.yaml catalog.yaml
 task dev                 # database, migrations, backend and frontend
 # in another terminal: index samples/adr-root, one namespace at a time
+# (a runner per namespace does this in the container stack)
 task poll -- --namespace platform
 task poll -- --namespace payments
 ```
@@ -45,10 +46,10 @@ task poll -- --namespace payments
 Open <http://localhost:5173> and use the "Dev sign-in" chip.
 
 Or run the whole stack in containers (one `adriano` image serving the
-API and the web UI, plus PostgreSQL):
+API and the web UI, one ingest runner per namespace, plus PostgreSQL):
 
 ```sh
-task demo                # build, start, poll; serves http://localhost:8180
+task demo                # build, start with a runner per namespace; serves http://localhost:8180
 task demo:down           # discard it (own compose project: adriano-demo)
 ```
 

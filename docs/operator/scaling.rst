@@ -12,10 +12,13 @@ What is safe
 ------------
 
 Concurrent polls
-   Two polls of the same registration, from any replica, the CLI or
-   "Poll now", never corrupt it: the second one waits until the first
-   has written its result.
+   Two polls of the same registration never corrupt it: the second one
+   waits until the first has written its result.
    Polls of different registrations run independently.
+"Poll now"
+   Any replica accepts the request and stores it as a job; the
+   namespace's runner runs it, whichever replica received it.
+   A replica that restarts loses no request.
 Concurrent decisions
    If two reviewers decide the same revision at the same moment,
    the first decision is recorded and the second reviewer gets an
@@ -40,9 +43,12 @@ What you must take care of
   and each worker keeps its own database connections.
   Keep replicas times workers within your database's connection
   limit.
-- Schedule polls once (one cron entry or one ``CronJob``,
-  see :doc:`polling`), not once per replica.
-- "Poll now" runs inside the replica that received the request.
-  Restarting that replica during a poll stops the poll;
-  the registration keeps its previous content, and the next poll
-  catches up.
+- Run one ingest runner per namespace, not one per replica
+  (:doc:`polling`).
+  A second runner of a namespace only waits as a standby.
+  Runners are a separate scaling dimension: adding web replicas does
+  not add polling capacity, and a runner needs a direct or
+  session-mode database connection.
+- Restarting a runner during a poll stops the poll at the end of its
+  stop timeout; the registration keeps its previous content, the job
+  is recorded as ``runner_lost``, and the next poll catches up.

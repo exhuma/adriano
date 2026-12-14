@@ -154,6 +154,13 @@ The Sources page shows problem details only for registrations of
 namespaces the caller operates, and otherwise the text "Problem
 details are shown to operators of this namespace."
 
+"Poll now" and "Poll all" request poll jobs (``usePollJobs``): the
+request answers 202 and the page follows the job, with a growing delay
+between reads, until it is ``done`` or ``failed``.
+``GET /api/v1/sources/runners`` feeds one chip per namespace with a
+pollable source (``RunnerStatus``) and the warning that a pending
+poll waits for a runner that is not checked in.
+
 State management
 ----------------
 

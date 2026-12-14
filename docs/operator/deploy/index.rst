@@ -2,7 +2,8 @@ Deploying Adriano
 =================
 
 Adriano ships as one container image that serves the web UI and the
-API on port 8000.
+API on port 8000, and runs one ingest runner per namespace that reads
+its sources.
 This section takes you from a published release to a running,
 healthy deployment, on Docker Compose or on Kubernetes.
 
@@ -15,7 +16,8 @@ healthy deployment, on Docker Compose or on Kubernetes.
 What you deploy
 ---------------
 
-You run one image, ``ghcr.io/exhuma/adriano``, and connect it to
+You run one image, ``ghcr.io/exhuma/adriano``, as the web and as one
+runner per namespace (:doc:`/operator/polling`), and connect it to
 three things you provide:
 
 PostgreSQL
@@ -45,22 +47,22 @@ Put a TLS-terminating ingress or load balancer in front of it.
    flowchart LR
      browser(["Browser"]):::cat1
      ci(["CI jobs"]):::cat1
-     cron(["Poll schedule<br/>(cron or CronJob)"]):::cat1
      idp[["OIDC provider<br/>(yours)"]]:::cat2
      sources[["Record sources<br/>(GitLab, folders, ...)<br/>(yours)"]]:::cat2
      db[("PostgreSQL<br/>(yours)")]:::cat4
 
      subgraph adriano["Adriano image"]
        app["web UI and API<br/>port 8000"]:::cat3
+       runner["ingest runner<br/>(one per namespace)"]:::cat3
      end
 
      browser -- "HTTPS via your ingress" --> app
      browser -- "sign-in" --> idp
      ci -- "push candidates<br/>(push token)" --> app
      app -- "verify tokens<br/>(signing keys)" --> idp
-     app -- "read records" --> sources
-     cron -- "runs adriano poll" --> app
+     runner -- "read records<br/>(source tokens)" --> sources
      app -- "reads and writes" --> db
+     runner -- "polls on request<br/>and on a schedule" --> db
 
 Prerequisites
 -------------
@@ -80,9 +82,10 @@ At least one record source
    For example a GitLab instance and an access token, or a folder of
    decision records you can mount into the container
    (:doc:`/operator/sources`).
-A scheduler for polling
-   cron or a systemd timer on the Docker host, or the Kubernetes
-   ``CronJob`` from the example (:doc:`/operator/polling`).
+One ingest runner per namespace
+   A long-running process for every namespace that has a source Adriano
+   polls; the Compose file and the Kubernetes manifests include them
+   (:doc:`/operator/polling`).
 
 Registering the client at your identity provider
 ------------------------------------------------

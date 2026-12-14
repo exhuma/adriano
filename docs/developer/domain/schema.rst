@@ -100,7 +100,9 @@ Tables
      }
 
 ``source_registration``
-   One row per registration in ``catalog.yaml``, synced at startup.
+   One row per registration in ``catalog.yaml``, synced at startup by
+   the web (every namespace) and by each namespace's ingest runner
+   (its own).
    ``namespace`` is part of the unique key ``(id, namespace)``, which
    ``record`` and ``not_indexed`` reference, so a row's namespace is
    its registration's.
@@ -161,6 +163,26 @@ Tables
    ``source_id`` has no foreign key so that refused pushes naming an
    unknown registration are still logged.
 
+``poll_job``
+   One row per poll request of a namespace: ``namespace``,
+   ``source_id`` (null for the whole namespace), ``trigger`` (``api``,
+   ``cli`` or ``schedule``), ``requested_by`` (the display name only),
+   ``state`` (``pending``, ``running``, ``done`` or ``failed``), the
+   timestamps ``requested_at``, ``started_at`` and ``finished_at``,
+   the ``runner_id`` that ran it, its ``outcome`` (per registration)
+   and, for a failed job, its ``error`` (``code`` and ``message``).
+   The namespace's runner claims pending rows and prunes finished
+   ones after seven days.
+   It has no foreign keys, like ``intake_run``.
+
+``ingest_runner``
+   One row per namespace: the runner's heartbeat, start and stop
+   times, its poll interval, the time of its next scheduled poll and
+   what it is doing.
+   The web derives a runner's state (``ok``, ``stale``, ``stopped`` or
+   ``none``) from the heartbeat, computed in SQL by the database
+   clock.
+
 Constraints and indexes
 -----------------------
 
@@ -190,6 +212,12 @@ Constraints and indexes
 ``ix_record_links_corrects``
    Partial expression index on ``links ->> 'corrects'``, only for rows
    that have the link (errata).
+
+``uq_poll_job_pending``
+   Unique ``(namespace, source_id)`` where ``state = 'pending'``,
+   with ``NULLS NOT DISTINCT`` so a whole-namespace request counts
+   once: at most one pending job per namespace and registration.
+   Enqueueing uses it as the ``ON CONFLICT`` arbiter.
 
 ``uq_decision_event_ns_uuid_digest``
    Unique ``(namespace, adr_uuid, digest)``:

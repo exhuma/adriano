@@ -184,7 +184,7 @@ These routes answer anonymous callers, at the published level:
 These routes need a session, and answer an anonymous caller with 401
 before anything else:
 
-- the Sources page and its poll triggers;
+- the Sources page, its runners and its poll jobs;
 - the Not indexed list and its entries;
 - recording a decision.
 

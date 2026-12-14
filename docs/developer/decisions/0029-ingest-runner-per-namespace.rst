@@ -164,8 +164,8 @@ Consequences
 ------------
 
 * A runner's process holds only its namespace's source secrets.
-  A leaked token or a compromised runner no longer reaches the
-  sources of other namespaces, and the web, which faces users, holds
+  A leaked token or a compromised runner reaches only the sources
+  of its own namespace, and the web, which faces users, holds
   no source token at all.
 * Database rights are shared.
   Every runner and the web connect with rights over the whole

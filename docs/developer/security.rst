@@ -474,8 +474,11 @@ Secrets
 
 * ``catalog.yaml`` holds env var **names** (``token_env``,
   ``push_tokens_env``), never values.
-  Values are resolved once at startup by :mod:`app.composition` and held
-  as ``pydantic.SecretStr``.
+  Push tokens are resolved once at startup by :mod:`app.composition`
+  and held as ``pydantic.SecretStr``.
+  A GitLab token is read by the runner of its namespace when it opens
+  an adapter, never when the catalog loads; a missing or empty value
+  is the poll problem ``token_env_missing``.
 * The web process loads the catalog without adapter openers
   (:func:`app.composition.start_catalog`): it never opens a source and
   never reads a source token.
