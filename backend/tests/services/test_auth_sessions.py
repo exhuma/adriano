@@ -7,8 +7,6 @@ for refreshes.
 """
 
 import datetime
-import io
-from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
@@ -16,14 +14,11 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.cipher import SessionCipher
-from app.cli import main
-from app.config import Settings
 from app.errors import AuthenticationError
 from app.services.auth_sessions import (
     SessionPolicy,
     SessionService,
     SessionTokens,
-    purge_expired_sessions,
 )
 from app.storage.postgres.sessions import PostgresSessionStoreProvider
 from app.storage.session_port import SessionKind
@@ -162,41 +157,23 @@ def test_oidc_session_without_refresh_token_ends_at_expiry(
     assert _count(engine) == 0
 
 
-def test_purge_removes_only_expired_rows(
+def test_sign_in_purges_only_expired_rows(
     sessions_provider: PostgresSessionStoreProvider, engine: Engine
 ) -> None:
-    """Ensure the purge deletes expired sessions and keeps live ones."""
+    """Ensure a sign-in deletes expired sessions and keeps live ones."""
     clock = Clock()
     service = _service(sessions_provider, clock)
-    service.create(SessionKind.DEV, CLAIMS)
-    clock.now += POLICY.idle
-    live = service.create(SessionKind.DEV, CLAIMS)  # purges the first
+    expired = service.create(SessionKind.DEV, CLAIMS)
+    clock.now += POLICY.idle / 2
+    live = service.create(SessionKind.DEV, CLAIMS)
+    clock.now += POLICY.idle / 2
 
-    purged = purge_expired_sessions(sessions_provider, clock.now)
+    newest = service.create(SessionKind.DEV, CLAIMS)
 
-    assert purged == 0
-    assert _count(engine) == 1
+    assert _count(engine) == 2
+    assert service.peek(expired) is None
     assert service.peek(live) is not None
-
-
-def test_poll_command_purges_expired_sessions(
-    sessions_provider: PostgresSessionStoreProvider,
-    engine: Engine,
-    test_settings: Settings,
-    tmp_path: Path,
-) -> None:
-    """Ensure ``adriano poll`` deletes expired sessions."""
-    clock = Clock()
-    clock.now = datetime.datetime.now(datetime.UTC) - datetime.timedelta(1)
-    _service(sessions_provider, clock).create(SessionKind.DEV, CLAIMS)
-    config = tmp_path / "catalog.yaml"
-    config.write_text("sources: []\n", encoding="utf-8")
-    settings = test_settings.model_copy(update={"config_file": str(config)})
-
-    code = main(["poll"], settings=settings, out=io.StringIO())
-
-    assert code == 0
-    assert _count(engine) == 0
+    assert service.peek(newest) is not None
 
 
 def test_database_refuses_idle_expiry_after_absolute(

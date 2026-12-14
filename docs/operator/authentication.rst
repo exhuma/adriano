@@ -80,7 +80,7 @@ sends them to sign in again.
 A deleted session cannot be revived; so removing the rows of
 ``auth_session`` signs everyone out.
 Changing :envvar:`ADRIANO_SESSION_KEY` has the same effect.
-Expired sessions are purged by the poll job (:doc:`polling`).
+Every sign-in deletes the sessions that have expired.
 Sessions live in PostgreSQL, so every replica sees them
 (:doc:`scaling`).
 

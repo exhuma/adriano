@@ -16,6 +16,8 @@ administrative tasks you run as one-off commands.
 
 It uses the same environment and catalog file as the running
 container.
+No command cleans up sign-in sessions: every sign-in deletes the
+expired ones (:doc:`authentication`).
 
 ``adriano serve``
 -----------------

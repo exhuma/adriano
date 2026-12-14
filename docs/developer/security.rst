@@ -93,8 +93,8 @@ Token storage
    Claims and the IdP tokens are encrypted with a Fernet key
    (``ADRIANO_SESSION_KEY``) in the ``auth_session`` table.
    The browser never receives a token.
-   A session has an idle and an absolute expiry; ``adriano poll``
-   purges expired rows.
+   A session has an idle and an absolute expiry; every sign-in
+   deletes expired rows.
    Changing the key makes every stored session unreadable, which ends
    them.
 

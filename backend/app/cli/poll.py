@@ -1,12 +1,11 @@
 """
 The ``adriano poll`` command.
 
-``adriano poll [--source ID]`` purges expired sign-in sessions, syncs
-the registrations into the database and polls every pollable
-registration (or one). Exit code 0 when every polled registration is
-``ok``, 1 when any is ``partial``, ``failed`` or ``disabled``, 2 for
-usage errors (unknown ``--source``) or when the registrations cannot
-be synced.
+``adriano poll [--source ID]`` syncs the registrations into the
+database and polls every pollable registration (or one). Exit code 0
+when every polled registration is ``ok``, 1 when any is ``partial``,
+``failed`` or ``disabled``, 2 for usage errors (unknown ``--source``)
+or when the registrations cannot be synced.
 
 Scheduling is external (cron, Kubernetes CronJob); see
 ``docs/developer/decisions/0008-external-poll-job.rst``. This module
@@ -17,7 +16,6 @@ Public API: :func:`add_parser`, :func:`poll`.
 
 import argparse
 import asyncio
-import logging
 import sys
 from typing import TextIO
 
@@ -32,7 +30,6 @@ from app.cli.common import (
 )
 from app.composition import (
     build_polling_service,
-    build_session_store_provider,
     build_store_provider,
     load_catalog,
     log_problems,
@@ -40,7 +37,6 @@ from app.composition import (
 from app.config import Settings
 from app.domain.frontmatter import JsonValue
 from app.errors import NotFoundError
-from app.services.auth_sessions import purge_expired_sessions
 from app.services.polling import PollOutcome
 from app.services.registrations import sync_registrations
 from app.storage.port import PollStatus
@@ -91,10 +87,6 @@ async def _run_poll(
     :returns: The outcomes.
     :raises NotFoundError: If *source_id* is not configured.
     """
-    purged = purge_expired_sessions(build_session_store_provider(settings))
-    logging.getLogger("app.cli").info(
-        "purged %d expired sign-in session row(s)", purged
-    )
     provider = build_store_provider(settings)
     config = sync_registrations(provider, config) or config
     service = build_polling_service(provider, config)

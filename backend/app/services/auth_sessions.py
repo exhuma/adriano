@@ -28,8 +28,8 @@ Dev sessions hold claims only and are accepted only while dev auth is
 active; OIDC sessions only while OIDC is configured.
 
 Public API: :data:`REFRESH_MARGIN`, :data:`TOUCH_INTERVAL`,
-:class:`SessionService`, :func:`purge_expired_sessions`, and the value
-types of :mod:`app.services.session_values` (re-exported here).
+:class:`SessionService`, and the value types of
+:mod:`app.services.session_values` (re-exported here).
 """
 
 import dataclasses
@@ -67,7 +67,6 @@ __all__ = [
     "SessionPolicy",
     "SessionService",
     "SessionTokens",
-    "purge_expired_sessions",
     "session_id_for",
 ]
 
@@ -82,20 +81,6 @@ logger = logging.getLogger(__name__)
 _UNKNOWN = "the session is unknown or has ended; sign in again"
 
 type Clock = Callable[[], datetime.datetime]
-
-
-def purge_expired_sessions(
-    provider: SessionStoreProvider, now: datetime.datetime | None = None
-) -> int:
-    """
-    Delete expired sessions and pending sign-ins.
-
-    :param provider: Session storage.
-    :param now: Current time (default: now).
-    :returns: The number of deleted rows.
-    """
-    with provider.unit_of_work() as store:
-        return store.purge_expired(now or utc_now())
 
 
 def _ended(message: str) -> AuthenticationError:
