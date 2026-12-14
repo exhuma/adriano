@@ -16,6 +16,8 @@ import {
 } from "@/composables/usePollJobs";
 import type { PollJob } from "@/types/sources";
 
+import { pollJob as job } from "../support/pollJob";
+
 const requestPoll = vi.fn();
 const getPollJob = vi.fn();
 
@@ -23,24 +25,6 @@ vi.mock("@/api/sources", () => ({
   requestPoll: (...args: unknown[]) => requestPoll(...args),
   getPollJob: (...args: unknown[]) => getPollJob(...args),
 }));
-
-function job(overrides: Partial<PollJob> = {}): PollJob {
-  return {
-    id: "job-1",
-    namespace: "platform",
-    source_id: null,
-    trigger: "api",
-    state: "pending",
-    requested_at: "2026-01-01T00:00:00Z",
-    started_at: null,
-    finished_at: null,
-    requested_by_display: "Alice",
-    outcome: [],
-    error: null,
-    runner: "ok",
-    ...overrides,
-  };
-}
 
 function setup() {
   const refresh = vi.fn().mockResolvedValue(undefined);

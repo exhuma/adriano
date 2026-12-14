@@ -1,0 +1,182 @@
+/**
+ * Ensure the Sources page requests poll jobs per namespace or per
+ * registration, follows them to a result and refreshes, shows a failed
+ * job with its error, disables Poll now while a request is on its way,
+ * and shows the runner chips with the no-runner alert for a queued job.
+ */
+import { flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PollJob } from "@/types/sources";
+
+import { baseSource, clickButton, mountView } from "../support/mountSourcesView";
+import { namespaceRunner, pollJob } from "../support/pollJob";
+import {
+  getPollJob,
+  listRunners,
+  listSources,
+  requestPoll,
+  resetSourcesMocks,
+  viewState,
+} from "../support/sourcesViewMocks";
+
+vi.mock("@/api/sources", async () =>
+  (await import("../support/sourcesViewMocks")).sourcesApiMock(),
+);
+vi.mock("@/composables/useAuth", async () =>
+  (await import("../support/sourcesViewMocks")).authMock(),
+);
+vi.mock("vuetify", async (importOriginal) =>
+  (await import("../support/sourcesViewMocks")).vuetifyMock(
+    await importOriginal<Record<string, unknown>>(),
+  ),
+);
+
+describe("SourcesView polling", () => {
+  beforeEach(() => {
+    resetSourcesMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  it("requests one whole-namespace job on poll-all, shows it queued, " +
+      "and refreshes once it is done", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockResolvedValue(pollJob());
+    getPollJob.mockResolvedValue(pollJob({ state: "done" }));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
+    expect(wrapper.text()).toContain("Queued");
+    expect(listSources).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushPromises();
+
+    expect(getPollJob).toHaveBeenCalledWith("platform", pollJob().id);
+    expect(wrapper.text()).toContain("Done");
+    expect(listSources).toHaveBeenCalledTimes(3);
+  });
+
+  it("requests the row's namespace id and registration on Poll now", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockResolvedValue(pollJob({ source_id: "central" }));
+    getPollJob.mockResolvedValue(pollJob({ source_id: "central" }));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll now");
+
+    expect(requestPoll).toHaveBeenCalledTimes(1);
+    expect(requestPoll).toHaveBeenCalledWith("platform", "central");
+  });
+
+  it("sends one request per operated namespace with pollable rows", async () => {
+    viewState.readOnlyNamespaces = ["payments"];
+    listSources.mockResolvedValue([
+      baseSource,
+      { ...baseSource, id: "second" },
+      { ...baseSource, id: "ledger", namespace: "payments" },
+    ]);
+    requestPoll.mockResolvedValue(pollJob());
+    getPollJob.mockResolvedValue(pollJob());
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll).toHaveBeenCalledTimes(1);
+    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
+  });
+
+  it("sends a request for each operated namespace on poll-all", async () => {
+    listSources.mockResolvedValue([
+      baseSource,
+      { ...baseSource, id: "ledger", namespace: "payments" },
+    ]);
+    requestPoll.mockImplementation((namespace: string) =>
+      Promise.resolve(pollJob({ id: `job-${namespace}`, namespace })),
+    );
+    getPollJob.mockResolvedValue(pollJob());
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+
+    expect(requestPoll.mock.calls.map((call) => call[0]).sort()).toEqual([
+      "payments",
+      "platform",
+    ]);
+  });
+
+  it("shows a failed job with its error", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockResolvedValue(pollJob());
+    getPollJob.mockResolvedValue(
+      pollJob({
+        state: "failed",
+        error: { code: "runner_lost", message: "The runner stopped mid-job." },
+      }),
+    );
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll now");
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Failed");
+    expect(wrapper.text()).toContain("The runner stopped mid-job.");
+  });
+
+  it("shows the runner chip and the no-runner alert for a queued job", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    listRunners.mockResolvedValue([
+      namespaceRunner("none", [], { namespace: "platform" }),
+    ]);
+    requestPoll.mockResolvedValue(pollJob({ runner: "none" }));
+    getPollJob.mockResolvedValue(pollJob({ runner: "none" }));
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain("Platform engineering: No runner");
+    expect(wrapper.text()).not.toContain("the poll waits");
+
+    listRunners.mockResolvedValue([
+      namespaceRunner("none", [pollJob({ runner: "none" })], {
+        namespace: "platform",
+      }),
+    ]);
+    await clickButton(wrapper, "Poll now");
+
+    expect(wrapper.text()).toContain(
+      "No runner for Platform engineering is checked in; the poll waits " +
+        "until one starts.",
+    );
+  });
+
+  it("disables Poll now on a row while its request is on its way", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    let resolvePoll: (value: PollJob) => void = () => {};
+    requestPoll.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+    getPollJob.mockResolvedValue(pollJob());
+    const wrapper = await mountView();
+
+    const pollNowButton = wrapper
+      .findAll("button")
+      .find((btn) => btn.text().includes("Poll now"));
+    await pollNowButton!.trigger("click");
+    await flushPromises();
+
+    expect(pollNowButton!.attributes("disabled")).not.toBeUndefined();
+
+    resolvePoll(pollJob({ source_id: "central" }));
+    await flushPromises();
+  });
+});

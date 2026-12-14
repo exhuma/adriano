@@ -1,143 +1,41 @@
 /**
  * Ensure "Poll all"/"Poll now" render only for callers with the
- * `operate` permission (otherwise a short explanation), that a
- * successful poll shows a snackbar and refreshes the status a few
- * times, and that poll/list errors (403/404/409/503) are shown with
- * actionable text. Also covers: one status chip per row with staleness as
- * secondary text, a
- * default-size "Poll now", the problem/recovery sub-row, the
- * tooltip/screen-reader-accessible absolute dates, and the "Only
- * operators…" hint sitting below the table rather than above it.
- * Also covers the Batch A4 follow-up (P11-R-11/R-21): the Type/
- * Intake/Published-ref columns folding into the Registration cell
- * below the `sm` breakpoint so the Action column stays reachable
- * without horizontal scroll, and the date tooltips becoming
- * keyboard-focusable.
+ * `operate` permission, list errors are shown with actionable text,
+ * and the table shows one status chip per row, the problem/recovery
+ * sub-row, accessible absolute dates and the operator hint below the
+ * table. Also covers the columns folding below the `sm` breakpoint
+ * (P11-R-11/R-21). Poll jobs and runners are in
+ * `SourcesView.polling.test.ts`.
  */
-import { flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
-import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
 import StatusChip from "@/components/StatusChip.vue";
-import vuetify from "@/plugins/vuetify";
-import SourcesView from "@/views/SourcesView.vue";
-import type { PollJob, SourceOut } from "@/types/sources";
+import type { SourceOut } from "@/types/sources";
 
-const listSources = vi.fn();
-const requestPoll = vi.fn();
-const getPollJob = vi.fn();
-const listRunners = vi.fn();
-let canOperate = true;
-/** Namespaces the caller reads but does not operate (`canOperate` true). */
-let readOnlyNamespaces: string[] = [];
+import { baseSource, mountView } from "../support/mountSourcesView";
+import {
+  listSources,
+  resetSourcesMocks,
+  smAndDownRef,
+  viewState,
+} from "../support/sourcesViewMocks";
 
-vi.mock("@/api/sources", () => ({
-  listSources: (...args: unknown[]) => listSources(...args),
-  requestPoll: (...args: unknown[]) => requestPoll(...args),
-  getPollJob: (...args: unknown[]) => getPollJob(...args),
-  listRunners: (...args: unknown[]) => listRunners(...args),
-}));
-
-vi.mock("@/composables/useAuth", () => ({
-  useAuth: () => ({
-    can: (permission: string, namespace: string) =>
-      permission === "operate" && canOperate && !readOnlyNamespaces.includes(namespace),
-    canAnywhere: (permission: string) => permission === "operate" && canOperate,
-    namespaceTitle: (namespace: string) =>
-      ({ platform: "Platform engineering", payments: "Payments" })[namespace] ??
-      namespace,
-  }),
-}));
-
-// `SourcesView.vue` reads the breakpoint via Vuetify's `useDisplay()`,
-// which under jsdom always resolves against a real `window` size
-// rather than anything a test can easily resize (same approach as
-// `tests/App.test.ts`). Mock only `useDisplay` on the "vuetify"
-// package entry and drive it with a plain ref the narrow-width tests
-// below can flip; every other test leaves it `false`, matching the
-// default (wide) jsdom viewport.
-const smAndDownRef = ref(false);
-vi.mock("vuetify", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("vuetify")>();
-  return { ...actual, useDisplay: () => ({ smAndDown: smAndDownRef }) };
-});
-
-const baseSource: SourceOut = {
-  id: "central",
-  namespace: "platform",
-  not_indexed_count: 0,
-  type: "filesystem",
-  intake: ["poll"],
-  published_ref: "local",
-  enabled: true,
-  config_error: null,
-  config_error_code: null,
-  last_attempt_at: null,
-  last_success_at: null,
-  last_status: "never",
-  last_error: null,
-  stale: true,
-};
-
-function job(overrides: Partial<PollJob> = {}): PollJob {
-  return {
-    id: "00000000-0000-0000-0000-000000000001",
-    namespace: "platform",
-    source_id: null,
-    trigger: "api",
-    state: "pending",
-    requested_at: "2026-01-01T00:00:00Z",
-    started_at: null,
-    finished_at: null,
-    requested_by_display: "Alice",
-    outcome: [],
-    error: null,
-    runner: "ok",
-    ...overrides,
-  };
-}
-
-async function clickButton(
-  wrapper: Awaited<ReturnType<typeof mountView>>,
-  label: string,
-) {
-  await wrapper
-    .findAll("button")
-    .find((btn) => btn.text().includes(label))!
-    .trigger("click");
-  await flushPromises();
-}
-
-async function mountView() {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/not-indexed", component: { template: "<div />" } },
-    ],
-  });
-  const wrapper = mount(SourcesView, {
-    global: { plugins: [vuetify, router] },
-    // The snackbar teleports its content to `document.body`; attach
-    // there so its text is reachable via `document.body.textContent`.
-    attachTo: document.body,
-  });
-  await flushPromises();
-  return wrapper;
-}
+vi.mock("@/api/sources", async () =>
+  (await import("../support/sourcesViewMocks")).sourcesApiMock(),
+);
+vi.mock("@/composables/useAuth", async () =>
+  (await import("../support/sourcesViewMocks")).authMock(),
+);
+vi.mock("vuetify", async (importOriginal) =>
+  (await import("../support/sourcesViewMocks")).vuetifyMock(
+    await importOriginal<Record<string, unknown>>(),
+  ),
+);
 
 describe("SourcesView", () => {
   beforeEach(() => {
-    canOperate = true;
-    readOnlyNamespaces = [];
-    smAndDownRef.value = false;
-    listSources.mockReset();
-    requestPoll.mockReset();
-    getPollJob.mockReset();
-    listRunners.mockReset();
-    listRunners.mockResolvedValue([]);
+    resetSourcesMocks();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -157,7 +55,7 @@ describe("SourcesView", () => {
   });
 
   it("hides poll controls and explains who can poll for a reader", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([baseSource]);
     const wrapper = await mountView();
 
@@ -192,167 +90,13 @@ describe("SourcesView", () => {
       });
 
     it("shows a dash for a caller who cannot operate the row", async () => {
-      readOnlyNamespaces = ["platform"];
+      viewState.readOnlyNamespaces = ["platform"];
       listSources.mockResolvedValue([baseSource, manual]);
       const wrapper = await mountView();
 
       const cells = wrapper.findAll("tbody tr").map((tr) => tr.findAll("td").at(-1)!.text());
       expect(cells).toEqual(["—", "—"]);
     });
-  });
-
-  it("requests one whole-namespace job on poll-all, shows it queued, " +
-      "and refreshes once it is done", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    requestPoll.mockResolvedValue(job());
-    getPollJob.mockResolvedValue(job({ state: "done" }));
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll all");
-
-    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
-    expect(wrapper.text()).toContain("Queued");
-    expect(listSources).toHaveBeenCalledTimes(2);
-
-    await vi.advanceTimersByTimeAsync(1500);
-    await flushPromises();
-
-    expect(getPollJob).toHaveBeenCalledWith("platform", job().id);
-    expect(wrapper.text()).toContain("Done");
-    expect(listSources).toHaveBeenCalledTimes(3);
-  });
-
-  it("requests the row's namespace id and registration on Poll now", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    requestPoll.mockResolvedValue(job({ source_id: "central" }));
-    getPollJob.mockResolvedValue(job({ source_id: "central" }));
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll now");
-
-    expect(requestPoll).toHaveBeenCalledTimes(1);
-    expect(requestPoll).toHaveBeenCalledWith("platform", "central");
-  });
-
-  it("sends one request per operated namespace with pollable rows", async () => {
-    readOnlyNamespaces = ["payments"];
-    listSources.mockResolvedValue([
-      baseSource,
-      { ...baseSource, id: "second" },
-      { ...baseSource, id: "ledger", namespace: "payments" },
-    ]);
-    requestPoll.mockResolvedValue(job());
-    getPollJob.mockResolvedValue(job());
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll all");
-
-    expect(requestPoll).toHaveBeenCalledTimes(1);
-    expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
-  });
-
-  it("sends a request for each operated namespace on poll-all", async () => {
-    listSources.mockResolvedValue([
-      baseSource,
-      { ...baseSource, id: "ledger", namespace: "payments" },
-    ]);
-    requestPoll.mockImplementation((namespace: string) =>
-      Promise.resolve(job({ id: `job-${namespace}`, namespace })),
-    );
-    getPollJob.mockResolvedValue(job());
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll all");
-
-    expect(requestPoll.mock.calls.map((call) => call[0]).sort()).toEqual([
-      "payments",
-      "platform",
-    ]);
-  });
-
-  it("shows a failed job with its error", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    requestPoll.mockResolvedValue(job());
-    getPollJob.mockResolvedValue(
-      job({
-        state: "failed",
-        error: { code: "runner_lost", message: "The runner stopped mid-job." },
-      }),
-    );
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll now");
-    await vi.advanceTimersByTimeAsync(1500);
-    await flushPromises();
-
-    expect(wrapper.text()).toContain("Failed");
-    expect(wrapper.text()).toContain("The runner stopped mid-job.");
-  });
-
-  it("shows the runner chip and the no-runner alert for a queued job", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    listRunners.mockResolvedValue([
-      {
-        namespace: "platform",
-        expected: true,
-        state: "none",
-        runner: null,
-        jobs: [],
-      },
-    ]);
-    requestPoll.mockResolvedValue(job({ runner: "none" }));
-    getPollJob.mockResolvedValue(job({ runner: "none" }));
-    const wrapper = await mountView();
-    expect(wrapper.text()).toContain("Platform engineering: No runner");
-    expect(wrapper.text()).not.toContain("the poll waits");
-
-    listRunners.mockResolvedValue([
-      {
-        namespace: "platform",
-        expected: true,
-        state: "none",
-        runner: null,
-        jobs: [job({ runner: "none" })],
-      },
-    ]);
-    await clickButton(wrapper, "Poll now");
-
-    expect(wrapper.text()).toContain(
-      "No runner for Platform engineering is checked in; the poll waits " +
-        "until one starts.",
-    );
-  });
-
-  it("shows the server detail and hint for a 503 config_unavailable", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    const body = {
-      detail: "the catalog file is not loaded",
-      code: "config_unavailable",
-      hint: "fix the file and restart the backend",
-    };
-    requestPoll.mockRejectedValue(new ApiError(503, body));
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll all");
-    expect(document.body.textContent).toContain(body.detail);
-    expect(document.body.textContent).toContain(
-      "Fix the file and restart the backend",
-    );
-
-    await clickButton(wrapper, "Poll now");
-    expect(document.body.textContent).toContain(body.detail);
-  });
-
-  it("explains a 409 not_pollable with the server's words", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    requestPoll.mockRejectedValue(
-      new ApiError(409, { detail: "nothing is pollable", code: "not_pollable" }),
-    );
-    const wrapper = await mountView();
-
-    await clickButton(wrapper, "Poll all");
-
-    expect(document.body.textContent).toContain("nothing is pollable");
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
@@ -395,7 +139,7 @@ describe("SourcesView", () => {
 
   it("hides problem/recovery detail from a reader, keeping status " +
     "and dates", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([
       {
         ...baseSource,
@@ -441,30 +185,6 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("See server logs (details unavailable).");
     expect(wrapper.text()).not.toContain("{");
     expect(wrapper.text()).not.toContain("weird");
-  });
-
-  it("disables Poll now on a row while its request is on its way", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    let resolvePoll: (value: PollJob) => void = () => {};
-    requestPoll.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePoll = resolve;
-        }),
-    );
-    getPollJob.mockResolvedValue(job());
-    const wrapper = await mountView();
-
-    const pollNowButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll now"));
-    await pollNowButton!.trigger("click");
-    await flushPromises();
-
-    expect(pollNowButton!.attributes("disabled")).not.toBeUndefined();
-
-    resolvePoll(job({ source_id: "central" }));
-    await flushPromises();
   });
 
   it("shows exactly one status chip per row, with staleness as " +
@@ -526,7 +246,7 @@ describe("SourcesView", () => {
   });
 
   it("hides a config error from a reader", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([
       {
         ...baseSource,
@@ -576,7 +296,7 @@ describe("SourcesView", () => {
   });
 
   it("shows the operator hint below the table, not above it (O-04)", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([baseSource]);
     const wrapper = await mountView();
 
@@ -719,7 +439,7 @@ describe("SourcesView", () => {
     });
 
     it("offers Poll now only on rows of a namespace the caller operates", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([baseSource, payments]);
       const wrapper = await mountView();
 
@@ -730,7 +450,7 @@ describe("SourcesView", () => {
     });
 
     it("says the details are withheld for a failed row the caller does not operate", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...payments,
@@ -750,7 +470,7 @@ describe("SourcesView", () => {
     });
 
     it("adds no note for a healthy row the caller does not operate", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         { ...payments, last_status: "success", stale: false },
       ]);
@@ -761,7 +481,7 @@ describe("SourcesView", () => {
     });
 
     it("still shows an operated row's problem next to a withheld one", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...baseSource,
