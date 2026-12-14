@@ -30,7 +30,7 @@ from tests.services.runner.support import jobs
 from tests.services.test_wiring import EXAMPLE, POLICY_ONLY, with_config
 from tests.storage.conftest import database_url_for_tests
 from tests.storage.test_runner_lease import terminate
-from tests.support.jobs import DEADLINE_SECONDS, read_runners
+from tests.support.jobs import DEADLINE_SECONDS, NOWHERE_URL, read_runners
 
 
 @pytest.fixture
@@ -158,6 +158,21 @@ def test_runner_command_exits_1_when_the_lease_is_lost(
     assert (
         "lost the runner lease of namespace 'test'" in capsys.readouterr().err
     )
+
+
+def test_runner_command_exits_1_on_a_database_error(
+    settings: Settings,
+    alive: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure an unreachable database ends the runner with 1."""
+    nowhere = settings.model_copy(update={"database_url": NOWHERE_URL})
+
+    code = runner_cli.runner(nowhere, "test", alive)
+
+    assert code == 1
+    assert "database unavailable" in capsys.readouterr().err
+    assert not alive.exists()
 
 
 def test_runner_command_refuses_an_unknown_namespace(

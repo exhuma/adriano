@@ -16,7 +16,7 @@ from sqlalchemy import Engine
 from app.catalog_config import CatalogConfig
 from app.domain.frontmatter import JsonValue
 from app.errors import LeaseLostError
-from app.runner_composition import job_context
+from app.runner_composition import BestEffortWrites, job_context
 from app.services.ingest_jobs import JobContext
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import IngestScope
@@ -32,7 +32,12 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.services.runner.support import Build, jobs, started
 from tests.storage.conftest import database_url_for_tests
 from tests.storage.test_runner_lease import terminate
-from tests.support.jobs import AN_HOUR, enqueue, read_runners
+from tests.support.jobs import (
+    AN_HOUR,
+    enqueue,
+    nowhere_provider,
+    read_runners,
+)
 
 
 def test_start_waits_for_the_schema_head(build: Build) -> None:
@@ -212,3 +217,17 @@ def test_lost_lease_stops_the_step(build: Build, engine: Engine) -> None:
         with pytest.raises(LeaseLostError):
             runner.step(AN_HOUR)
         runner.close()
+
+
+def test_close_without_a_recorded_stop_still_releases_the_lease(
+    build: Build, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Ensure a stop the database cannot take does not keep the lease."""
+    runner = started(build, best_effort=BestEffortWrites(nowhere_provider()))
+
+    with caplog.at_level(logging.WARNING):
+        runner.close()
+
+    assert "stop not recorded: OperationalError" in caplog.text
+    with RunnerLease(database_url_for_tests(), "test") as lease:
+        assert lease.try_acquire() is True

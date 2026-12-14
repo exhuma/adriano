@@ -8,7 +8,8 @@ deadlines, never fixed sleeps; a stale heartbeat is set back in the
 database, never waited for.
 """
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.pool import NullPool
 
 from app.domain.visibility import Visibility
 from app.services.runner_status import STALE_AFTER
@@ -27,6 +28,9 @@ DEADLINE_SECONDS = 30
 
 #: A wait long enough that only a NOTIFY can end it within the deadline.
 AN_HOUR = 3600.0
+
+#: A database nobody listens on, as a dropped connection looks.
+NOWHERE_URL = "postgresql+psycopg://adriano@127.0.0.1:1/adriano"
 
 #: The instance id of a runner started by :func:`start_runner`.
 INSTANCE = "host:1:aa"
@@ -158,3 +162,14 @@ def read_runners(
     with provider.unit_of_work() as store:
         rows = store.list_runners(STALE_AFTER, visibility=visibility)
     return {row.namespace: row for row in rows}
+
+
+def nowhere_provider() -> PostgresStoreProvider:
+    """
+    Build a provider whose every unit of work fails to connect.
+
+    The error is the ``OperationalError`` a dropped connection raises.
+
+    :returns: The provider.
+    """
+    return PostgresStoreProvider(create_engine(NOWHERE_URL, poolclass=NullPool))

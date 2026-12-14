@@ -15,8 +15,6 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.pool import NullPool
 
 from app.runner_composition import BestEffortWrites
 from app.services.runner_heartbeat import (
@@ -25,43 +23,16 @@ from app.services.runner_heartbeat import (
     LoopHealth,
     RunnerHeartbeat,
 )
-from app.services.runner_status import STALE_AFTER, STALE_AFTER_SECONDS
-from app.storage.port import RunnerActivity, RunnerRecord, RunnerStart
+from app.services.runner_status import STALE_AFTER_SECONDS
+from app.storage.port import RunnerActivity
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import EVERYTHING
-from tests.support.jobs import DEADLINE_SECONDS, FakeClock
-
-
-def record_start(
-    provider: PostgresStoreProvider, instance_id: str = "runner-test"
-) -> None:
-    """
-    Record a runner of namespace ``test``.
-
-    :param provider: Store provider.
-    :param instance_id: The process that owns the row.
-    """
-    with provider.unit_of_work() as store:
-        store.upsert_runner(
-            RunnerStart(
-                namespace="test",
-                instance_id=instance_id,
-                version="1.0",
-                poll_interval_minutes=15,
-            )
-        )
-
-
-def row(provider: PostgresStoreProvider) -> RunnerRecord:
-    """
-    Read the runner row of namespace ``test``.
-
-    :param provider: Store provider.
-    :returns: The row.
-    """
-    with provider.unit_of_work() as store:
-        (found,) = store.list_runners(STALE_AFTER, visibility=EVERYTHING)
-    return found
+from tests.support.jobs import (
+    DEADLINE_SECONDS,
+    FakeClock,
+    nowhere_provider,
+    read_runners,
+    start_runner,
+)
 
 
 def heartbeat(
@@ -83,16 +54,16 @@ def test_beat_records_the_activity_and_touches_the_file(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure a healthy beat writes idle, then the running job."""
-    record_start(provider)
+    start_runner(provider, "test", "runner-test")
     health = LoopHealth(FakeClock())
     beating = heartbeat(provider, health, tmp_path)
     job_id = uuid.uuid4()
 
     idle = beating.beat()
-    idle_row = row(provider)
+    idle_row = read_runners(provider)["test"]
     health.job_started(job_id)
     polling = beating.beat()
-    polling_row = row(provider)
+    polling_row = read_runners(provider)["test"]
 
     assert (idle, polling) == (True, True)
     assert (tmp_path / "alive").exists()
@@ -110,7 +81,7 @@ def test_stalled_loop_withholds_the_heartbeat(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure no row write and no file without progress for a minute."""
-    record_start(provider)
+    start_runner(provider, "test", "runner-test")
     clock = FakeClock()
     health = LoopHealth(clock)
     beating = heartbeat(provider, health, tmp_path)
@@ -120,14 +91,15 @@ def test_stalled_loop_withholds_the_heartbeat(
 
     assert beaten is False
     assert not (tmp_path / "alive").exists()
-    assert row(provider).heartbeat_at == row(provider).started_at
+    unchanged = read_runners(provider)["test"]
+    assert unchanged.heartbeat_at == unchanged.started_at
 
 
 def test_running_job_keeps_the_heartbeat_until_it_counts_as_hung(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure a long job beats for 30 minutes, then the heartbeat stops."""
-    record_start(provider)
+    start_runner(provider, "test", "runner-test")
     clock = FakeClock()
     health = LoopHealth(clock)
     beating = heartbeat(provider, health, tmp_path)
@@ -149,26 +121,21 @@ def test_heartbeat_leaves_the_row_of_another_instance(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure a runner whose row was taken over stops touching the file."""
-    record_start(provider, instance_id="successor")
+    start_runner(provider, "test", "successor")
     beating = heartbeat(provider, LoopHealth(FakeClock()), tmp_path)
 
     beaten = beating.beat()
 
     assert beaten is False
     assert not (tmp_path / "alive").exists()
-    assert row(provider).instance_id == "successor"
+    assert read_runners(provider)["test"].instance_id == "successor"
 
 
 def test_unreachable_database_skips_the_heartbeat(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Ensure a database error is logged and the file left alone."""
-    nowhere = create_engine(
-        "postgresql+psycopg://adriano@127.0.0.1:1/adriano", poolclass=NullPool
-    )
-    beating = heartbeat(
-        PostgresStoreProvider(nowhere), LoopHealth(FakeClock()), tmp_path
-    )
+    beating = heartbeat(nowhere_provider(), LoopHealth(FakeClock()), tmp_path)
 
     with caplog.at_level(logging.WARNING):
         beaten = beating.beat()
@@ -182,7 +149,7 @@ def test_thread_beats_at_once_and_stops(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure the first beat comes at once and the thread ends on stop."""
-    record_start(provider)
+    start_runner(provider, "test", "runner-test")
     beating = heartbeat(provider, LoopHealth(FakeClock()), tmp_path)
     deadline = time.monotonic() + DEADLINE_SECONDS
 
