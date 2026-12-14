@@ -35,9 +35,12 @@ and its approvals.
 Namespaces
 ----------
 
-You see the decisions of the namespaces your role may read, and
-nothing else.
-A decision in a namespace you cannot read does not exist for you:
+You see the decisions of the namespaces your role may read, plus the
+published decisions of public namespaces, and nothing else.
+In a public namespace, signed-out visitors and signed-in users
+without a role there see the outcome of each decision, but not who
+decided it or why.
+A decision in any other namespace does not exist for you:
 it is not in search results, and its address answers "not found",
 exactly like an address that was never used.
 

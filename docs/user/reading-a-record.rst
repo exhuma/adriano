@@ -47,6 +47,9 @@ Banners
    If that decision is in a namespace you cannot read, the banner
    shows "ADR in namespace ... (no access)" instead of a
    link; see `Decisions in other namespaces`_.
+   A visitor who sees this decision only at the published level
+   (`What you see without a grant`_) gets the placeholder without a
+   namespace.
 
 "This decision was updated, see ..."
    A newer decision changed part of this one.
@@ -148,8 +151,10 @@ If you may not, the page shows a placeholder instead: a lock and
 "ADR in namespace ... (no access)".
 It names the namespace and nothing else, no title and no status, and
 it is not a link.
-The placeholder looks the same when no namespace of that name exists,
-for example after a typo in the namespace id.
+The placeholder looks the same when no namespace of that name
+exists, for example after a typo in the namespace id, or because the
+namespace was removed from the catalog file.
+Such a link changes nothing: no status of the page depends on it.
 Only someone who can read every namespace sees a warning about an
 unknown namespace under **Validation issues**.
 
@@ -161,6 +166,42 @@ because it would otherwise look current, and lists the newer one as a
 placeholder under **Referenced by**.
 You cannot open it.
 Ask someone with access to that namespace if you need to know why.
+If you see the decision only at the published level, the placeholder
+reads "ADR in another namespace (no access)" and does not say which
+namespace the newer decision is in.
+
+What you see without a grant
+----------------------------
+
+In a public namespace everybody sees the published level of each
+decision, signed in or not, unless a role of theirs grants more.
+At that level the page shows:
+
+* the document, its errata, its links and its status;
+* the **Approval** card with the outcome of each decision, and when
+  it was recorded, but without the reviewer's name, the comment and
+  where it was recorded;
+* the sign-off lines the author wrote in the file (see
+  `Legacy sign-off`_), because they are part of the document.
+
+It does not show:
+
+* candidates, other proposals, or the notice about competing
+  candidates;
+* when the catalog last refreshed the decision, or any poll problems;
+* buttons to decide, or the comparison of revisions.
+  Signed out, where revisions can be compared, the page says "Sign in
+  to compare revisions" instead.
+  Signed in without ``read`` access, it shows nothing, since signing
+  in would not help.
+
+Where a name or comment would be, the card says that reviewer names
+and comments are shown to readers of the namespace.
+
+A decision that does not exist for you, because it does not exist or
+because its namespace is private, shows the same "not found" page.
+Signed out, the page adds "sign in to see more" with a **Sign in**
+button, in both cases.
 
 Published, candidate and which is current
 -----------------------------------------
