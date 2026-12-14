@@ -88,6 +88,30 @@ least one error.
 Run it after every change to the catalog file and before every
 upgrade.
 
+.. option:: --namespace <id>
+
+   Check what a runner of this namespace needs.
+   It prints the namespace's registrations and, for each, whether every
+   environment variable its source reads is set (names only, never
+   values).
+   Push-token warnings and the problems of other namespaces are left
+   out, because a runner holds no push tokens.
+
+   .. code-block:: text
+
+      Configuration file: /app/catalog.yaml (ok)
+      Namespace: platform (Platform engineering)
+      Registrations (2):
+        central [filesystem] (namespace: platform) enabled (intake: poll, push; ref: local)
+          secrets: none needed
+        gitlab-platform [gitlab] (namespace: platform) enabled (intake: poll, push; ref: @project-default)
+          secrets: ADRIANO_GITLAB_TOKEN_PLATFORM (NOT SET)
+      Problems (0):
+
+   Exit codes: ``1`` when the namespace is not configured, the file has
+   errors, or an enabled registration that can be polled lacks a
+   secret; ``0`` otherwise.
+
 ``adriano poll``
 ----------------
 

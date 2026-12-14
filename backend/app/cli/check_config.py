@@ -10,15 +10,27 @@ namespace), the sign-in mechanisms (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``) and every problem. Needs no database. Exit code 0
 without errors (warnings allowed), 1 otherwise.
 
+``--namespace X`` checks what a runner of namespace ``X`` needs: its
+registrations, and for each whether every environment variable its
+source reads is set (names only, never values). Push-token warnings
+and the problems of other namespaces are left out. Exit code 1 when
+``X`` is not configured, the file has errors, or an enabled pollable
+registration of ``X`` lacks a secret.
+
 Public API: :func:`add_parser`, :func:`check_config`.
 """
 
 import argparse
+import os
+import re
+import sys
+from collections.abc import Mapping
 from typing import TextIO
 
 from app.auth.status import auth_status
 from app.catalog_config import (
     CatalogConfig,
+    ConfigProblem,
     Grants,
     NamespaceConfig,
     PolicyConfig,
@@ -36,8 +48,13 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
 
     :param commands: Subparsers action of the main parser.
     """
-    commands.add_parser(
+    parser = commands.add_parser(
         "check-config", help="validate catalog.yaml and print its status"
+    )
+    parser.add_argument(
+        "--namespace",
+        metavar="ID",
+        help="check what a runner of this namespace needs",
     )
 
 
@@ -162,14 +179,140 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
         )
 
 
-def check_config(settings: Settings, out: TextIO) -> int:
+def _missing_env(
+    source: SourceRegistration, env: Mapping[str, str]
+) -> tuple[str, ...]:
+    """
+    List the environment variables a registration reads but lacks.
+
+    :param source: The registration.
+    :param env: Environment to check.
+    :returns: Names of the unset or empty variables.
+    """
+    if source.binding is None:
+        return ()
+    return tuple(n for n in source.binding.required_env if not env.get(n))
+
+
+def _describe_secrets(
+    source: SourceRegistration, env: Mapping[str, str]
+) -> str:
+    """
+    Phrase whether the variables a registration reads are set.
+
+    :param source: The registration.
+    :param env: Environment to check.
+    :returns: An indented line (names only, never values).
+    """
+    names = source.binding.required_env if source.binding else ()
+    if not names:
+        return "    secrets: none needed"
+    missing = _missing_env(source, env)
+    return "    secrets: " + ", ".join(
+        f"{name} ({'NOT SET' if name in missing else 'set'})" for name in names
+    )
+
+
+def _problem_namespace(
+    problem: ConfigProblem, config: CatalogConfig
+) -> str | None:
+    """
+    Find the namespace a problem is about.
+
+    :param problem: The finding.
+    :param config: Loaded configuration.
+    :returns: The namespace id, or ``None`` when it concerns the file
+        as a whole or cannot be attributed.
+    """
+    found = re.match(r"sources\[(\d+)\]", problem.location)
+    if found:
+        position = int(found.group(1))
+        return next(
+            (s.namespace for s in config.sources if s.position == position),
+            None,
+        )
+    found = re.match(r"namespaces\[\d+\] \(([^)]+)\)", problem.location)
+    return found.group(1) if found else None
+
+
+def _runner_problems(
+    config: CatalogConfig, namespace: str
+) -> list[ConfigProblem]:
+    """
+    Select the findings that matter to a runner of one namespace.
+
+    :param config: Loaded configuration.
+    :param namespace: The runner's namespace.
+    :returns: Findings of the file and of this namespace, without
+        push-token warnings (a runner holds no push tokens).
+    """
+    push_warnings = {
+        (f"sources[{s.position}] ({s.id})", message)
+        for s in config.sources
+        for message in s.warnings
+    }
+    return [
+        p
+        for p in config.problems
+        if (p.location, p.message) not in push_warnings
+        and _problem_namespace(p, config) in (None, namespace)
+    ]
+
+
+def _check_namespace(
+    settings: Settings, namespace: str, out: TextIO, env: Mapping[str, str]
+) -> int:
+    """
+    Run ``check-config --namespace``.
+
+    :param settings: Application settings.
+    :param namespace: The runner's namespace.
+    :param out: Output stream.
+    :param env: Environment to check the secrets in.
+    :returns: Exit code.
+    """
+    config = load_catalog(settings)
+    known = {ns.id: ns for ns in config.namespaces}
+    if namespace not in known:
+        listed = ", ".join(sorted(known)) or "none"
+        print(
+            f"error: namespace {namespace} is not configured "
+            f"(configured: {listed})",
+            file=sys.stderr,
+        )
+        return EXIT_PROBLEMS
+    sources = [s for s in config.sources if s.namespace == namespace]
+    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+    print(f"Namespace: {namespace} ({known[namespace].title})", file=out)
+    print(f"Registrations ({len(sources)}):", file=out)
+    for source in sources:
+        print(_describe_source(source), file=out)
+        print(_describe_secrets(source, env), file=out)
+    problems = _runner_problems(config, namespace)
+    print(f"Problems ({len(problems)}):", file=out)
+    for problem in problems:
+        print(
+            f"  {problem.severity}: {problem.location}: {problem.message}",
+            file=out,
+        )
+    missing = [s for s in sources if s.pollable and _missing_env(s, env)]
+    return EXIT_PROBLEMS if config.has_errors or missing else EXIT_OK
+
+
+def check_config(
+    settings: Settings, out: TextIO, namespace: str | None = None
+) -> int:
     """
     Run ``check-config``.
 
     :param settings: Application settings.
     :param out: Output stream.
+    :param namespace: Check what a runner of this namespace needs
+        instead of printing the whole configuration.
     :returns: Exit code.
     """
+    if namespace is not None:
+        return _check_namespace(settings, namespace, out, os.environ)
     config = load_catalog(settings)
     _print_config(config, out)
     print(f"Authentication: {auth_status(settings)}", file=out)

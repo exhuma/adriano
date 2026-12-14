@@ -3,8 +3,8 @@ The ``adriano`` command line (admin processes run as one-off commands).
 
 Commands, one module each:
 
-- ``adriano check-config`` -- :mod:`app.cli.check_config`; needs no
-  database.
+- ``adriano check-config [--namespace ID]`` --
+  :mod:`app.cli.check_config`; needs no database.
 - ``adriano poll [--source ID]`` -- :mod:`app.cli.poll`.
 - ``adriano seed-synthetic ...`` -- :mod:`app.cli.seed_synthetic`.
 - ``adriano migrate`` -- :mod:`app.cli.migrate`.
@@ -86,7 +86,7 @@ def main(
         if code != EXIT_OK:
             return code
     if args.command == "check-config":
-        return check_config.check_config(settings, stream)
+        return check_config.check_config(settings, stream, args.namespace)
     if args.command == "seed-synthetic":
         return seed_synthetic.seed_synthetic(settings, args, stream)
     if args.command == "migrate":
