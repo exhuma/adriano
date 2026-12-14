@@ -166,6 +166,41 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("Only operators can trigger polling");
   });
 
+  describe("the action cell", () => {
+    const manual: SourceOut = {
+      ...baseSource,
+      id: "manual",
+      intake: ["push"],
+    };
+
+    it("shows Poll now, and not Not pollable, for a pollable row " +
+        "without a job", async () => {
+      listSources.mockResolvedValue([baseSource]);
+      const wrapper = await mountView();
+
+      expect(wrapper.text()).toContain("Poll now");
+      expect(wrapper.text()).not.toContain("Not pollable");
+    });
+
+    it("says Not pollable for an operator on a row that is not polled",
+      async () => {
+        listSources.mockResolvedValue([manual]);
+        const wrapper = await mountView();
+
+        expect(wrapper.text()).toContain("Not pollable");
+        expect(wrapper.text()).not.toContain("Poll now");
+      });
+
+    it("shows a dash for a caller who cannot operate the row", async () => {
+      readOnlyNamespaces = ["platform"];
+      listSources.mockResolvedValue([baseSource, manual]);
+      const wrapper = await mountView();
+
+      const cells = wrapper.findAll("tbody tr").map((tr) => tr.findAll("td").at(-1)!.text());
+      expect(cells).toEqual(["—", "—"]);
+    });
+  });
+
   it("requests one whole-namespace job on poll-all, shows it queued, " +
       "and refreshes once it is done", async () => {
     listSources.mockResolvedValue([baseSource]);

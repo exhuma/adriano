@@ -308,28 +308,29 @@ const columnCount = computed(
                   />
                 </td>
                 <td v-if="canOperateAny">
-                  <v-btn
-                    v-if="row.canOperate && row.pollable"
-                    color="primary"
-                    variant="tonal"
-                    prepend-icon="mdi-cloud-sync-outline"
-                    :loading="jobIsOpen(jobByRow[row.id])"
-                    :disabled="requesting || jobIsOpen(jobByRow[row.id])"
-                    @click="poll(row.namespaceId, row.id)"
-                  >
-                    Poll now
-                  </v-btn>
-                  <div v-if="jobByRow[row.id]" class="mt-1">
-                    <StatusChip
-                      v-bind="jobStateLabel(jobByRow[row.id]!.state)"
-                    />
-                    <div
-                      v-if="jobByRow[row.id]!.error"
-                      class="text-body-small text-medium-emphasis mt-1"
+                  <template v-if="row.canOperate && row.pollable">
+                    <v-btn
+                      color="primary"
+                      variant="tonal"
+                      prepend-icon="mdi-cloud-sync-outline"
+                      :loading="jobIsOpen(jobByRow[row.id])"
+                      :disabled="requesting || jobIsOpen(jobByRow[row.id])"
+                      @click="poll(row.namespaceId, row.id)"
                     >
-                      {{ jobByRow[row.id]!.error!.message }}
+                      Poll now
+                    </v-btn>
+                    <div v-if="jobByRow[row.id]" class="mt-1">
+                      <StatusChip
+                        v-bind="jobStateLabel(jobByRow[row.id]!.state)"
+                      />
+                      <div
+                        v-if="jobByRow[row.id]!.error"
+                        class="text-body-small text-medium-emphasis mt-1"
+                      >
+                        {{ jobByRow[row.id]!.error!.message }}
+                      </div>
                     </div>
-                  </div>
+                  </template>
                   <span v-else class="text-body-small text-medium-emphasis">
                     {{ row.canOperate ? "Not pollable" : "—" }}
                   </span>
