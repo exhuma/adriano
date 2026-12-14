@@ -62,7 +62,6 @@ from dataclasses import dataclass, field
 
 from app.catalog_config import SourceRegistration
 from app.domain.frontmatter import JsonValue
-from app.errors import NotFoundError
 from app.services.poll_apply import (
     PollRun,
     apply_plan,
@@ -204,28 +203,22 @@ class PollingService:
         """
         Poll one registration.
 
-        :param source_id: Registration id.
+        Check the request first
+        (:func:`app.services.ingest_jobs.request_problem`): this only
+        polls a registration that can be polled.
+
+        :param source_id: A pollable registration of the scope.
         :param trigger: Who triggered the poll (stored, no secrets).
-        :returns: The outcome; ``disabled`` (nothing ran) when the
-            registration is invalid or has no ``poll`` intake.
-        :raises NotFoundError: If the scope has no such registration.
+        :returns: The outcome.
+        :raises ValueError: If the scope has no such pollable
+            registration.
         """
-        source = next((s for s in self._sources if s.id == source_id), None)
+        source = next(
+            (s for s in self._sources if s.id == source_id and s.pollable),
+            None,
+        )
         if source is None:
-            raise NotFoundError(
-                f"no source registration {source_id!r} in namespace "
-                f"{self._namespace!r}"
-            )
-        if not source.pollable:
-            reason = source.config_error or "poll intake is not enabled"
-            problem = PollProblem(code="not_pollable", message=reason)
-            return PollOutcome(
-                source_id=source_id,
-                status=PollStatus.DISABLED,
-                run_id=None,
-                counts=PollCounts(),
-                problems=(problem,),
-            )
+            raise ValueError(f"{source_id!r} is not a pollable registration")
         return (await self._poll([source], trigger))[0]
 
     async def _poll(

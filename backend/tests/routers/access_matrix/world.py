@@ -20,12 +20,15 @@ name.
 :data:`PLACEHOLDER_KEYS_FOR` where a placeholder may still name a
 namespace the caller cannot read.
 
-Each of P, A and B also holds a finished poll job (:data:`JOBS`) and a
-live runner. The job's requester and error, and the runner's instance
-and version, carry the namespace's canary (:data:`P_REQUESTER`,
+Each of P, A and B also holds a failed poll job (:data:`JOBS`) and a
+live runner. The job's requester, and the runner's instance and
+version, carry the namespace's canary (:data:`P_REQUESTER`,
 :data:`A_REQUESTER`, :data:`B_REQUESTER`), so a job or runner of a
 namespace the caller can neither read nor operate is found by the
-scans.
+scans; P's and B's job errors carry it too. A's job fails on the
+runner's code path, for a ``central`` whose configuration error is
+:data:`~tests.routers.access.support.A_ERROR`: only A's operators may
+see that error, so the reader of A must not find it in the job.
 
 The callers sign in once; :meth:`World.send` sends their session
 cookie and remembers every answer, so each request of the matrix is
@@ -46,7 +49,11 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import Engine, insert
 
+from app.catalog_config import SourceRegistration
 from app.domain.identity import AdrId
+from app.services.ingest_jobs import JobContext, run_job
+from app.services.polling import PollingService
+from app.services.registrations import IngestScope
 from app.storage.port import RecordState, RunnerStart
 from app.storage.postgres.models import PollJobRow
 from app.storage.postgres.store import PostgresStoreProvider
@@ -63,6 +70,7 @@ from tests.routers.access.public.support import (
     seed_open,
 )
 from tests.routers.access.support import (
+    A_ERROR,
     A_PUB,
     CANARIES,
     CANARY,
@@ -133,7 +141,7 @@ IDENTITIES: Mapping[Caller, tuple[str, tuple[str, ...]]] = {
 CANARIES_FOR: Mapping[Caller, tuple[str, ...]] = {
     Caller.ANONYMOUS: (*PRIVATE, *A_SECRETS, A_REQUESTER),
     Caller.NOBODY: (*PRIVATE, *A_SECRETS, A_REQUESTER),
-    Caller.READER_A: (*CANARIES, *PUBLISHED_LEVEL, str(B_TO_P)),
+    Caller.READER_A: (*CANARIES, *PUBLISHED_LEVEL, str(B_TO_P), A_ERROR),
     Caller.ADMIN: (),
 }
 
@@ -278,6 +286,38 @@ def _seed_a(provider: PostgresStoreProvider) -> None:
         )
 
 
+def _fail_broken_job(engine: Engine, provider: PostgresStoreProvider) -> None:
+    """
+    Run A's job on the runner's code path, ``central`` broken.
+
+    :param engine: Engine of the test database.
+    :param provider: Store provider.
+    """
+    job = {"id": A_JOB, "namespace": A, "source_id": "central"}
+    requested_by = {"display": A_REQUESTER}
+    with engine.begin() as connection:
+        connection.execute(
+            insert(PollJobRow),
+            [{**job, "trigger": "api", "requested_by": requested_by}],
+        )
+    broken = SourceRegistration(
+        id="central",
+        namespace=A,
+        type="filesystem",
+        position=0,
+        config={},
+        enabled=False,
+        config_error=A_ERROR,
+    )
+    scope = IngestScope(A, (broken,))
+    runner_id = f"{A_REQUESTER}-runner"
+    with provider.unit_of_work() as store:
+        claimed = store.claim_poll_job(A_JOB, runner_id)
+    assert claimed is not None
+    polling = PollingService(provider, scope)
+    run_job(JobContext(provider, scope, polling, runner_id), claimed)
+
+
 def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
     """
     Store a failed poll job and a live runner in P, A and B.
@@ -303,9 +343,11 @@ def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
             "error": {"code": "internal_error", "message": requester},
         }
         for namespace, source_id, job_id, requester in JOBS
+        if job_id != A_JOB
     ]
     with engine.begin() as connection:
         connection.execute(insert(PollJobRow), rows)
+    _fail_broken_job(engine, provider)
     with provider.unit_of_work() as store:
         for namespace, _, _, requester in JOBS:
             store.upsert_runner(

@@ -6,13 +6,19 @@ The ingest runner (:mod:`app.services.ingest_runner`) and the one-shot
 the process's own configuration, poll through the namespace's
 :class:`~app.services.polling.PollingService`, finish the job.
 
-A claimed job is checked again before it runs (:func:`request_problem`):
-whoever enqueued it validated it against their configuration, which may
-differ from the runner's. A registration the runner's scope does not
-have fails the job with ``source_not_found``, one it cannot poll with
-``not_pollable``. A whole-namespace job always runs (it may poll
-nothing). A job that ran is ``done``, whatever the poll statuses of its
-registrations; an unexpected error fails it with ``internal_error``.
+A claimed job is checked again before it runs (:func:`request_problem`,
+the one check of a poll request): whoever enqueued it validated it
+against their configuration, which may differ from the runner's. A
+registration the runner's scope does not have fails the job with
+``source_not_found``, one it cannot poll with ``not_pollable``. A
+whole-namespace job always runs (it may poll nothing). A job that ran is
+``done``, whatever the poll statuses of its registrations; an unexpected
+error fails it with ``internal_error``.
+
+Everyone who reads the namespace reads its jobs, so what a job stores
+is fit for all of them: its outcome holds only statuses, and its error a
+code with a fixed message. Neither carries a registration's
+configuration error, which only the namespace's operators see.
 
 The caller holds the namespace's runner lease, so it is the only
 process claiming the namespace's jobs.
@@ -91,6 +97,12 @@ def request_problem(
     """
     Check a poll request against a scope.
 
+    The message names the registration and the namespace only, never
+    why the registration cannot be polled: it is stored in the job,
+    which every reader of the namespace sees, while a configuration
+    error is for the namespace's operators (the Sources page shows it
+    to them).
+
     :param scope: The namespace's registrations.
     :param source_id: The registration asked for, ``None`` for all.
     :returns: Why it cannot run, or ``None``.
@@ -105,9 +117,10 @@ def request_problem(
             f"{scope.namespace!r}",
         )
     if not source.pollable:
-        reason = source.config_error or "poll intake is not enabled"
         return JobError(
-            NOT_POLLABLE, f"source {source_id!r} cannot be polled: {reason}"
+            NOT_POLLABLE,
+            f"source {source_id!r} cannot be polled: it is disabled or has "
+            "no poll intake (see the Sources page)",
         )
     return None
 

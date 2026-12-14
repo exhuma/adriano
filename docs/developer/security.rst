@@ -344,6 +344,9 @@ Sources
    only read it; a job of a namespace the caller can neither read nor
    operate answers 404 like an unknown job.
    The runner checks the job against its own registration sync.
+   A job's ``outcome`` holds statuses only and its ``error`` a code
+   with a fixed message, never a registration's configuration error:
+   everyone who reads the namespace sees its jobs.
    Pushes act only on the configuration of a successful registration
    sync, which keeps each registration in the namespace it was stored
    with; until one has succeeded they answer 503

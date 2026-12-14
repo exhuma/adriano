@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import Engine, text
 
 from app.catalog_config import CatalogConfig
-from app.errors import NotFoundError
 from app.services.polling import PollingService, PollOutcome
 from app.services.registrations import IngestScope, sync_registrations
 from app.sources.registry import default_registry
@@ -348,18 +347,14 @@ async def test_same_location_in_two_registrations_is_two_adrs(
     assert second.counts.created == 1
 
 
-async def test_poll_source_rejects_unknown_and_disabled_sources(
-    tmp_path: Path, provider: PostgresStoreProvider
+@pytest.mark.parametrize("source_id", ["nope", "ghost"])
+async def test_poll_source_needs_a_pollable_registration(
+    tmp_path: Path, provider: PostgresStoreProvider, source_id: str
 ) -> None:
-    """Ensure unknown ids raise and invalid registrations do not run."""
+    """Ensure an unknown or invalid registration is never polled."""
     config = make_config(tmp_path, {}, ["ghost"])
     polling = service(provider, config)
 
-    with pytest.raises(NotFoundError):
-        await polling.poll_source("nope")
-    outcome = await polling.poll_source("ghost")
-
-    assert outcome.status is PollStatus.DISABLED
-    assert outcome.run_id is None
-    assert "unknown world" in outcome.problems[0].message
+    with pytest.raises(ValueError, match="not a pollable registration"):
+        await polling.poll_source(source_id)
     assert await polling.poll_all() == []

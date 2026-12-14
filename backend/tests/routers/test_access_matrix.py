@@ -45,6 +45,7 @@ from tests.routers.access.public.support import (
     P,
 )
 from tests.routers.access.support import (
+    A_ERROR,
     A_PUB,
     B_COMMENT,
     B_PUB,
@@ -408,7 +409,7 @@ def test_bare_requests_need_a_session(
 #: Answers to the admin that hold canaries: proof that the scans can
 #: find them.
 CONTROLS = (
-    ("/api/v1/sources", (P_HIDDEN, CANARY)),
+    ("/api/v1/sources", (P_HIDDEN, CANARY, A_ERROR)),
     ("/api/v1/sources/runners", (P_REQUESTER, A_REQUESTER, B_REQUESTER)),
     ("/api/v1/not-indexed?source_id=opensrc", (P_HIDDEN,)),
     (entry_path(P_ENTRY), (P_HIDDEN,)),

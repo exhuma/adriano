@@ -10,8 +10,8 @@ cleared. While an ``adriano runner`` holds the lease, ``poll`` refuses
 and names the ways to ask the runner instead.
 
 Exit code 0 when every polled registration is ``ok``; 1 when any is
-``partial``, ``failed`` or ``disabled``, when the registration cannot be
-polled, or when the job failed; 2 for usage errors (a catalog file that
+``partial`` or ``failed``, when the registration cannot be polled, or
+when the job failed; 2 for usage errors (a catalog file that
 did not load, a namespace that is not configured, a ``--source`` that is
 not a registration of the namespace), when a runner holds the
 namespace's lease, or when the database cannot be used.

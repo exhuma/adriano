@@ -112,6 +112,10 @@ Poll jobs
    A job goes ``pending``, ``running``, then ``done`` or ``failed``;
    its ``runner`` says whether a runner will run it (``ok``,
    ``stale`` or ``none``).
+   A failed job's ``error`` is a code (``source_not_found``,
+   ``not_pollable``, ``runner_lost`` or ``internal_error``) with a
+   fixed message: why a registration cannot be polled is shown on the
+   Sources page, to the namespace's operators only.
    ``GET /api/v1/sources/runners`` lists, per namespace, its runner
    (``ok``, ``stale``, ``none`` or ``stopped``) and its ten newest
    jobs.
