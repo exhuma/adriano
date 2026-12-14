@@ -10,25 +10,23 @@
  * sign-out) so the two never drift into duplicate or conflicting
  * controls.
  *
- * Pure: everything it shows comes from props, and the only side
- * effect it causes is emitting `signOut` for the parent to handle --
- * it owns no auth or health state itself (the theme choice is the
- * one exception, via the shared `useThemePreference` singleton
- * `ThemeMenuItems` calls directly). `v-menu`/`v-overlay` already
+ * Everything it shows comes from props, and the only side effect it
+ * causes is emitting `signOut` for the parent to handle, apart from
+ * the two signed-out entries: like `SignInButtons`, they read their
+ * availability and actions from `useAuth` (and the theme choice goes
+ * through the shared `useThemePreference` singleton `ThemeMenuItems`
+ * calls directly). `v-menu`/`v-overlay` already
  * close on Escape and return focus to the activator button, so no
  * extra focus-management code is needed here.
  */
 import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
+import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
   /** Which of the primary nav to list: nothing, the Catalog link
    *  alone (a signed-out visitor), or Catalog, Sources and Not
    *  indexed. */
   nav: "none" | "catalog" | "full";
-  /** Whether OIDC sign-in is offered to a signed-out visitor. */
-  oidcAvailable?: boolean;
-  /** Whether the gated dev sign-in is offered to a signed-out visitor. */
-  devAuthAvailable?: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -42,11 +40,10 @@ defineProps<{
 defineEmits<{
   /** The user chose "Sign out" from the menu. */
   signOut: [];
-  /** A signed-out visitor chose "Sign in". */
-  signInOidc: [];
-  /** A signed-out visitor chose "Dev sign-in". */
-  openDevLogin: [];
 }>();
+
+const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
+  useAuth();
 </script>
 
 <template>
@@ -90,16 +87,16 @@ defineEmits<{
 
       <template v-if="userDisplay === null">
         <v-list-item
-          v-if="oidcAvailable"
+          v-if="nav !== 'none' && oidcEnabled"
           prepend-icon="mdi-login"
           title="Sign in"
-          @click="$emit('signInOidc')"
+          @click="signInWithOidc"
         />
         <v-list-item
-          v-if="devAuthAvailable"
+          v-if="nav !== 'none' && devAuthEnabled"
           prepend-icon="mdi-flask-outline"
           title="Dev sign-in"
-          @click="$emit('openDevLogin')"
+          @click="openDevLogin"
         />
       </template>
       <template v-else>

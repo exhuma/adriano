@@ -27,7 +27,6 @@ import SignInButtons from "@/components/SignInButtons.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
-import { devAuthEnabled } from "@/config";
 import { useAuth } from "@/composables/useAuth";
 import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
@@ -77,12 +76,9 @@ const {
   authMode,
   authError,
   sessionChecked,
-  oidcEnabled,
   initAuth,
   signedIn,
   devDialogOpen,
-  signInWithOidc,
-  openDevLogin,
   signOut,
 } = useAuth();
 
@@ -287,14 +283,10 @@ async function handleSignOut(): Promise<void> {
         <AppBarMenu
           v-else
           :nav="navLevel"
-          :oidc-available="showCatalog && oidcEnabled"
-          :dev-auth-available="showCatalog && devAuthEnabled"
           :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"
           @sign-out="handleSignOut"
-          @sign-in-oidc="signInWithOidc"
-          @open-dev-login="openDevLogin"
         />
       </v-container>
 
@@ -338,23 +330,13 @@ async function handleSignOut(): Promise<void> {
           </template>
         </AuthBlockingScreen>
 
-        <SignInScreen
-          v-else-if="!showCatalog"
-          :oidc-available="oidcEnabled"
-          :dev-auth-available="devAuthEnabled"
-          @sign-in-oidc="signInWithOidc"
-          @open-dev-login="openDevLogin"
-        />
+        <SignInScreen v-else-if="!showCatalog" />
 
         <SignInScreen
           v-else-if="needsSession"
           heading="Sign in to see this page"
           text="This page shows source configuration and indexing
             problems, which are not part of the public catalog."
-          :oidc-available="oidcEnabled"
-          :dev-auth-available="devAuthEnabled"
-          @sign-in-oidc="signInWithOidc"
-          @open-dev-login="openDevLogin"
         />
 
         <router-view v-else />

@@ -17,13 +17,24 @@ vi.mock("@/composables/useThemePreference", () => ({
   }),
 }));
 
+const auth = { oidc: false, dev: false };
+const signInWithOidc = vi.fn();
+const openDevLogin = vi.fn();
+
+vi.mock("@/composables/useAuth", () => ({
+  useAuth: () => ({
+    oidcEnabled: auth.oidc,
+    devAuthEnabled: auth.dev,
+    signInWithOidc,
+    openDevLogin,
+  }),
+}));
+
 async function openMenu(props: {
   nav: "none" | "catalog" | "full";
   hasConfigProblem: boolean;
   health: { icon: string; text: string; color?: string } | null;
   userDisplay: string | null;
-  oidcAvailable?: boolean;
-  devAuthAvailable?: boolean;
 }) {
   const wrapper = mount(AppBarMenu, {
     props,
@@ -115,12 +126,13 @@ describe("AppBarMenu", () => {
   });
 
   it("lists only the Catalog link for a signed-out visitor, with Sign in", async () => {
+    auth.oidc = true;
+    auth.dev = false;
     await openMenu({
       nav: "catalog",
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
-      oidcAvailable: true,
     });
 
     const text = document.body.textContent ?? "";
@@ -131,14 +143,16 @@ describe("AppBarMenu", () => {
     expect(text).not.toContain("Dev sign-in");
   });
 
-  it("emits signInOidc and openDevLogin from the signed-out entries", async () => {
-    const wrapper = await openMenu({
+  it("starts the sign-in and the dev login from the signed-out entries", async () => {
+    auth.oidc = true;
+    auth.dev = true;
+    signInWithOidc.mockReset();
+    openDevLogin.mockReset();
+    await openMenu({
       nav: "catalog",
       hasConfigProblem: false,
       health: null,
       userDisplay: null,
-      oidcAvailable: true,
-      devAuthAvailable: true,
     });
     const items = Array.from(
       document.body.querySelectorAll<HTMLElement>(".v-list-item"),
@@ -147,8 +161,8 @@ describe("AppBarMenu", () => {
     items.find((item) => item.textContent?.trim() === "Sign in")!.click();
     items.find((item) => item.textContent?.includes("Dev sign-in"))!.click();
 
-    expect(wrapper.emitted("signInOidc")).toHaveLength(1);
-    expect(wrapper.emitted("openDevLogin")).toHaveLength(1);
+    expect(signInWithOidc).toHaveBeenCalledOnce();
+    expect(openDevLogin).toHaveBeenCalledOnce();
   });
 
   it("emits signOut when 'Sign out' is clicked", async () => {
