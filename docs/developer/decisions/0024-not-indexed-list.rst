@@ -1,7 +1,10 @@
 0024: Documents that cannot be indexed go to a visible list
 ===========================================================
 
-:Status: Accepted (supersedes :doc:`0013-fallback-identity`)
+:Status: Accepted (supersedes :doc:`0013-fallback-identity`);
+   amended by :doc:`0029-ingest-runner-per-namespace`.
+   An entry clears with its registration only while the namespace is
+   configured; a removed namespace is not cleared.
 :Date: 2026-11-27
 
 Context
@@ -37,8 +40,9 @@ Entries clear only automatically:
 * when a complete listing no longer contains the location;
 * for a push entry, when a successful push or a poll indexes a
   document at the same file location, whatever the ref;
-* when its registration is removed from the configuration, whatever
-  the origin of the entry.
+* when its registration is removed from the configuration of a
+  namespace that is still configured, whatever the origin of the
+  entry.
 
 A poll never clears a push entry for not listing it, because a pushed
 branch is not in the listing.

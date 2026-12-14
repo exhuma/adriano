@@ -43,3 +43,4 @@ the status line then says which entry supersedes it.
    0026-draft-flag
    0027-namespaces
    0028-public-namespaces
+   0029-ingest-runner-per-namespace
