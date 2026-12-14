@@ -13,13 +13,14 @@ container's port 8000.
 
    {"status": "ok", "database": "ok", "config": "ok",
     "namespaces": 2, "policies": "ok", "registrations": "synced",
-    "auth": "oidc", "version": "2026.10.1"}
+    "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
 **503** when it is not.
 Only the database decides the HTTP status:
-configuration problems are reported in the body but keep the answer
-at 200, because restarting the container would not fix them.
+configuration problems and missing ingest runners are reported in the
+body but keep the answer at 200, because restarting the web container
+would not fix them.
 Wire readiness checks to the HTTP status, and alert on the body
 fields.
 Do not use it as a liveness check: restarting a container does not
@@ -56,6 +57,20 @@ bring the database back.
    After ``skipped``, fix the file and restart the container.
    The ingest runners and ``adriano poll`` are not affected: they
    store the sources of their namespace themselves.
+``runners``
+   Whether every namespace that has a source to poll has a live
+   ingest runner (``adriano runner --namespace <id>``), which runs
+   its scheduled polls and the polls requested with **Poll now**:
+   ``ok`` when each of them has one (also when no namespace has a
+   source to poll); ``none`` when none of them has one; ``stale``
+   when only some have one.
+   A runner is live while its heartbeat is less than a minute old;
+   a stopped runner does not count.
+   ``null`` when Adriano cannot tell: the catalog file was not loaded,
+   the database could not be read, or start-up did not finish.
+   The endpoint is public, so it never names the namespaces;
+   ``GET /api/v1/sources/runners`` shows a signed-in user the runner
+   of each namespace they can read or operate.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),

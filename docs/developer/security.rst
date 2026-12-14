@@ -369,6 +369,8 @@ Known limits
    ``/api/v1/me`` and ``/healthz`` together tell an anonymous visitor
    how many namespaces are configured and which are public, so how
    many are private, but not their ids.
+   ``/healthz`` also tells whether the ingest runners are live, as one
+   value for all namespaces.
 
 Untrusted content
 -----------------
