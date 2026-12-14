@@ -39,10 +39,13 @@ from enum import StrEnum
 from fastapi import Depends, Request
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig, load_catalog_config
+from app.catalog_config import (
+    CatalogConfig,
+    load_catalog_config,
+    log_config_problems,
+)
 from app.config import Settings, get_settings
 from app.database import get_engine
-from app.domain.issues import Severity
 from app.errors import RegistrationsNotSyncedError
 from app.services.polling import PollingService
 from app.services.registrations import IngestScope, sync_registrations
@@ -279,20 +282,11 @@ def log_problems(config: CatalogConfig, namespace: str | None = None) -> None:
         (:meth:`~app.catalog_config.CatalogConfig.ingest_problems`)
         instead of every finding.
     """
-    problems = (
+    log_config_problems(
         config.problems
         if namespace is None
         else config.ingest_problems(namespace)
     )
-    for problem in problems:
-        level = (
-            logging.ERROR
-            if problem.severity is Severity.ERROR
-            else logging.WARNING
-        )
-        logger.log(
-            level, "catalog config %s: %s", problem.location, problem.message
-        )
 
 
 def _sync(

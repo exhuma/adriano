@@ -25,7 +25,10 @@ one (stored namespace, no binding, no push tokens) and the problem is
 reported, so the runtime agrees with the database. The stored
 namespaces are read only for the ids the configuration lists, and read
 again for the synced ids after the upsert: an id another namespace
-stored in between was not written, and is frozen the same way.
+stored in between was not written, and is frozen the same way. The
+scope a namespace's sync returns carries the problems that concern
+that namespace (:attr:`IngestScope.problems`): its registrations that
+another namespace holds, and those it holds for another namespace.
 
 The sync only runs when the configuration file was read and parsed: a
 missing or unparseable file is a deployment problem that must not
@@ -68,11 +71,16 @@ class IngestScope:
 
     :param namespace: The namespace id.
     :param sources: Its registrations, in configuration order.
+    :param problems: What the namespace's sync found (a registration
+        frozen because it moved, or because another namespace holds
+        its id); empty unless built by :func:`sync_namespace`. Log them
+        with :func:`~app.catalog_config.log_config_problems`.
     :raises ValueError: If a registration names another namespace.
     """
 
     namespace: str
     sources: tuple[SourceRegistration, ...]
+    problems: tuple[ConfigProblem, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -168,6 +176,26 @@ def effective_config(
     return replace(config, sources=tuple(sources), problems=tuple(problems))
 
 
+def _sync_problems(
+    config: CatalogConfig, effective: CatalogConfig, namespace: str
+) -> tuple[ConfigProblem, ...]:
+    """
+    Select the problems a namespace's sync added that concern it.
+
+    :param config: Loaded configuration.
+    :param effective: Its effective configuration after the sync.
+    :param namespace: The synced namespace.
+    :returns: The problems of registrations configured in *namespace*
+        or frozen into it.
+    """
+    configured = {s.id for s in config.sources if s.namespace == namespace}
+    return tuple(
+        p
+        for p in effective.problems[len(config.problems) :]
+        if p.namespace == namespace or p.source_id in configured
+    )
+
+
 def _sync(
     provider: CatalogStoreProvider, config: CatalogConfig, namespace: str
 ) -> tuple[CatalogConfig, IngestScope]:
@@ -183,7 +211,8 @@ def _sync(
     :param provider: Storage provider.
     :param config: Loaded configuration (file status ``ok``).
     :param namespace: A configured namespace.
-    :returns: The effective configuration and the namespace's scope.
+    :returns: The effective configuration and the namespace's scope,
+        with the problems of this namespace the sync found.
     """
     with provider.unit_of_work() as store:
         stored = store.registration_namespaces([s.id for s in config.sources])
@@ -194,7 +223,11 @@ def _sync(
         )
         written = store.registration_namespaces([s.id for s in scope.sources])
     effective = effective_config(effective, written)
-    return effective, IngestScope.of(effective, namespace)
+    scope = replace(
+        IngestScope.of(effective, namespace),
+        problems=_sync_problems(config, effective, namespace),
+    )
+    return effective, scope
 
 
 def sync_namespace(
@@ -208,7 +241,8 @@ def sync_namespace(
     :param namespace: The namespace to sync.
     :returns: The namespace's scope, from the effective configuration
         (see :func:`effective_config`): every registration in it is
-        stored in *namespace*.
+        stored in *namespace*; its :attr:`~IngestScope.problems` name
+        what the sync froze.
     :raises ValueError: If *namespace* is not configured, before
         anything is read or written (a removed namespace is never
         synced; a configuration whose file did not load configures

@@ -1,0 +1,211 @@
+"""
+The heartbeat of an ingest runner and the health of its loop.
+
+The runner's main loop reports what it does to a :class:`LoopHealth`.
+A daemon thread (:class:`RunnerHeartbeat`) wakes every
+:data:`~app.services.runner_status.HEARTBEAT_SECONDS`; while the loop
+is healthy it writes the runner row's ``heartbeat_at`` (with the
+activity and the current job) and touches the liveness file
+(:data:`LIVENESS_PATH`), which the orchestrator's liveness probe
+checks. The loop is healthy when it made progress within
+:data:`~app.services.runner_status.STALE_AFTER_SECONDS`, or when the
+job it runs started less than :data:`HUNG_JOB_SECONDS` ago. A job past
+that counts as hung: the heartbeat stops, the row goes stale, the
+orchestrator restarts the runner, and the next one fails the job with
+``runner_lost``. There is no separate job timeout.
+
+A thread of its own, rather than the loop itself, writes the heartbeat
+so that a long poll is not mistaken for a dead runner; the loop's
+health decides, so a hung loop is not hidden by a live thread.
+
+Public API: :data:`LIVENESS_PATH`, :data:`HUNG_JOB_SECONDS`,
+:class:`LoopHealth`, :class:`HeartbeatTarget`, :class:`RunnerHeartbeat`.
+"""
+
+import logging
+import threading
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.services.runner_status import HEARTBEAT_SECONDS, STALE_AFTER_SECONDS
+from app.storage.port import CatalogStoreProvider, RunnerActivity
+
+logger = logging.getLogger(__name__)
+
+#: The file the heartbeat touches; the runner's liveness probe checks
+#: its age.
+LIVENESS_PATH = Path("/tmp/adriano-runner-alive")
+
+#: Seconds after which a running job counts as hung.
+HUNG_JOB_SECONDS = 30 * 60
+
+#: Monotonic time in seconds (:func:`time.monotonic`).
+type Clock = Callable[[], float]
+
+
+class LoopHealth:
+    """
+    What the runner's loop last did, shared with the heartbeat thread.
+
+    :param clock: Monotonic time source.
+    """
+
+    def __init__(self, clock: Clock) -> None:
+        """
+        Start healthy: the loop made progress now.
+
+        :param clock: Monotonic time source.
+        """
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._progress_at = clock()
+        self._job_id: uuid.UUID | None = None
+        self._job_started_at = 0.0
+
+    def progress(self) -> None:
+        """Record that the loop went round."""
+        with self._lock:
+            self._progress_at = self._clock()
+
+    def job_started(self, job_id: uuid.UUID) -> None:
+        """
+        Record that the loop started a job.
+
+        :param job_id: The job.
+        """
+        with self._lock:
+            self._job_id = job_id
+            self._job_started_at = self._progress_at = self._clock()
+
+    def job_finished(self) -> None:
+        """Record that the loop finished its job."""
+        with self._lock:
+            self._job_id = None
+            self._progress_at = self._clock()
+
+    def activity(self) -> tuple[RunnerActivity, uuid.UUID | None]:
+        """
+        Tell what the loop is doing.
+
+        :returns: ``polling`` and the job, or ``idle`` and ``None``.
+        """
+        with self._lock:
+            job_id = self._job_id
+        if job_id is None:
+            return RunnerActivity.IDLE, None
+        return RunnerActivity.POLLING, job_id
+
+    def healthy(self) -> bool:
+        """
+        Tell whether the loop is healthy.
+
+        :returns: Whether it made progress within the stale limit, or
+            runs a job that started less than :data:`HUNG_JOB_SECONDS`
+            ago.
+        """
+        now = self._clock()
+        with self._lock:
+            if now - self._progress_at < STALE_AFTER_SECONDS:
+                return True
+            running = self._job_id is not None
+            return running and now - self._job_started_at < HUNG_JOB_SECONDS
+
+
+@dataclass(frozen=True, slots=True)
+class HeartbeatTarget:
+    """
+    Where a runner's heartbeat goes.
+
+    :param namespace: The runner's namespace (its row).
+    :param instance_id: The runner's process.
+    :param liveness_path: The file to touch.
+    """
+
+    namespace: str
+    instance_id: str
+    liveness_path: Path = LIVENESS_PATH
+
+
+class RunnerHeartbeat:
+    """
+    Writes the heartbeat of a healthy runner from a daemon thread.
+
+    :param provider: Storage provider (its own connections, not the
+        lease's).
+    :param health: The loop's health.
+    :param target: The runner row and the liveness file.
+    """
+
+    def __init__(
+        self,
+        provider: CatalogStoreProvider,
+        health: LoopHealth,
+        target: HeartbeatTarget,
+    ) -> None:
+        """
+        Store the collaborators; the thread starts with :meth:`start`.
+
+        :param provider: Storage provider.
+        :param health: The loop's health.
+        :param target: The runner row and the liveness file.
+        """
+        self._provider = provider
+        self._health = health
+        self._target = target
+        self._halt = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def beat(self) -> bool:
+        """
+        Write one heartbeat if the loop is healthy.
+
+        :returns: Whether the row was written and the file touched.
+        """
+        if not self._health.healthy():
+            logger.warning("runner loop is stuck: heartbeat withheld")
+            return False
+        activity, job_id = self._health.activity()
+        target = self._target
+        try:
+            with self._provider.unit_of_work() as store:
+                own = store.heartbeat_runner(
+                    target.namespace, target.instance_id, activity, job_id
+                )
+        except SQLAlchemyError as exc:
+            logger.warning("heartbeat not written: %s", type(exc).__name__)
+            return False
+        if not own:
+            logger.warning("runner row belongs to another instance")
+            return False
+        try:
+            target.liveness_path.touch()
+        except OSError as exc:
+            logger.warning("liveness file not touched: %s", exc)
+            return False
+        return True
+
+    def start(self) -> None:
+        """Start the thread: one heartbeat now, then one per interval."""
+        self._halt.clear()
+        self._thread = threading.Thread(
+            target=self._run, name="runner-heartbeat", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Stop the thread and wait for it."""
+        self._halt.set()
+        if self._thread is not None:
+            self._thread.join()
+            self._thread = None
+
+    def _run(self) -> None:
+        """Beat until stopped."""
+        while True:
+            self.beat()
+            if self._halt.wait(HEARTBEAT_SECONDS):
+                return

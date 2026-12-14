@@ -160,6 +160,37 @@ def test_moved_registration_is_not_taken_over_by_the_new_namespace(
     assert (stored.namespace, stored.enabled) == ("a", True)
 
 
+@pytest.mark.parametrize("synced", ["a", "b"])
+def test_namespace_sync_reports_a_moved_registration(
+    provider: PostgresStoreProvider, tmp_path: Path, synced: str
+) -> None:
+    """Ensure both the old and the new namespace's sync report the move."""
+    sync_registrations(provider, catalog(tmp_path, "a"))
+
+    scope = sync_namespace(provider, catalog(tmp_path, "b"), synced)
+
+    (problem,) = scope.problems
+    assert problem.severity is Severity.ERROR
+    assert (problem.namespace, problem.source_id) == ("a", "s1")
+    assert problem.message.startswith("disabled: namespace changed from a ")
+
+
+def test_namespace_sync_leaves_out_other_namespaces_moves(
+    provider: PostgresStoreProvider, tmp_path: Path
+) -> None:
+    """Ensure a namespace the move does not concern reports nothing."""
+    sync_registrations(provider, catalog(tmp_path, "a"))
+    three = load(
+        tmp_path,
+        "namespaces: [{id: a, title: A}, {id: b, title: B}, "
+        "{id: c, title: C}]\nsources:" + SOURCE.format(namespace="b"),
+    )
+
+    scope = sync_namespace(provider, three, "c")
+
+    assert scope.problems == ()
+
+
 def test_move_out_of_a_removed_namespace_leaves_its_row(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
@@ -212,6 +243,7 @@ def test_sync_namespace_returns_the_scope_as_stored(
 
     assert scope.namespace == "a"
     assert [(s.id, s.enabled) for s in scope.sources] == [("s1", True)]
+    assert scope.problems == ()
 
 
 def test_sync_freezes_an_id_another_namespace_stored_meanwhile(
@@ -229,6 +261,7 @@ def test_sync_freezes_an_id_another_namespace_stored_meanwhile(
     scope = sync_namespace(provider, in_b, "b")
 
     assert (scope.namespace, scope.sources) == ("b", ())
+    assert [p.source_id for p in scope.problems] == ["s1"]
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None

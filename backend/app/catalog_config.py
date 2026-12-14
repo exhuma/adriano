@@ -38,6 +38,7 @@ Every finding is a :class:`ConfigProblem` (``check-config`` exits
 non-zero when one has error severity). It names the namespace and the
 registration it concerns, if any, so the findings of one namespace's
 ingest can be selected (:meth:`CatalogConfig.ingest_problems`).
+Processes log them through :func:`log_config_problems`.
 
 Secrets are referenced by environment variable **name** (for example
 ``push_tokens_env``, GitLab ``token_env``). Values are resolved from the
@@ -46,7 +47,8 @@ logged, never part of messages and never stored in the registration
 ``config``.
 
 Public API: :class:`ConfigFileStatus`, :class:`CatalogConfig`,
-:func:`load_catalog_config`, :func:`parse_catalog_config`, re-exported
+:func:`load_catalog_config`, :func:`parse_catalog_config`,
+:func:`log_config_problems`, re-exported
 from :mod:`app.config_access`: :class:`Grants`, :class:`Permission`,
 from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
 :mod:`app.config_policies`: :class:`PolicyConfig`, and from
@@ -54,6 +56,7 @@ from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
 :class:`SourceRegistration`.
 """
 
+import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -78,6 +81,8 @@ from app.source_config import (
     parse_sources,
 )
 from app.sources.registry import SourceTypeRegistry
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "CatalogConfig",
@@ -392,3 +397,25 @@ def load_catalog_config(
         registry=registry,
         base_dir=file_path.resolve().parent,
     )
+
+
+def log_config_problems(problems: Iterable[ConfigProblem]) -> None:
+    """
+    Log configuration findings: errors at ERROR, the rest at WARNING.
+
+    The one way findings reach the log: the file's
+    (:func:`app.composition.log_problems`) and what a namespace's sync
+    found (:attr:`app.services.registrations.IngestScope.problems`).
+    Messages are secret-free.
+
+    :param problems: The findings, logged in order.
+    """
+    for problem in problems:
+        level = (
+            logging.ERROR
+            if problem.severity is Severity.ERROR
+            else logging.WARNING
+        )
+        logger.log(
+            level, "catalog config %s: %s", problem.location, problem.message
+        )

@@ -153,6 +153,8 @@ storage port.
    app.services.diff
    app.services.errata_view
    app.services.ingest
+   app.services.ingest_jobs
+   app.services.ingest_runner
    app.services.intake
    app.services.intake_checks
    app.services.intake_queue
@@ -168,6 +170,8 @@ storage port.
    app.services.record_relationships
    app.services.record_siblings
    app.services.registrations
+   app.services.runner_heartbeat
+   app.services.runner_status
    app.services.search
    app.services.session_values
    app.services.seed_synthetic
