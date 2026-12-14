@@ -8,7 +8,6 @@
  */
 import type {
   ConfigErrorCode,
-  JobRunnerState,
   PollJobState,
   PollStatus,
   RunnerState,
@@ -328,6 +327,6 @@ export function runnerStateLabel(state: RunnerState): StatusLabel {
  * :param state: The runner state a job or namespace reports.
  * :returns: `true` unless the runner is missing, stale or stopped.
  */
-export function runnerIsLive(state: RunnerState | JobRunnerState): boolean {
+export function runnerIsLive(state: RunnerState): boolean {
   return state === "ok";
 }

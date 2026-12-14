@@ -38,9 +38,6 @@ export interface PollJobsOptions {
 
 /** What `usePollJobs` returns. */
 export interface PollJobs {
-  /** Jobs requested in this page visit, by id, with their last
-   *  known state. */
-  jobs: Ref<Record<string, PollJob>>;
   /** Whether a request is on its way. */
   requesting: ComputedRef<boolean>;
   /** The latest refusal, or `null`. */
@@ -104,35 +101,41 @@ export function pollErrorMessage(error: unknown): PollMessage {
   };
 }
 
-function isSettled(job: PollJob): boolean {
+/**
+ * Whether a job has reached an end state, so it is not read again.
+ * The one rule for the job lifecycle: the page's "still open" test is
+ * its complement.
+ *
+ * :param job: The job to test.
+ * :returns: `true` once the job is done or failed.
+ */
+export function jobIsSettled(job: PollJob): boolean {
   return job.state === "done" || job.state === "failed";
 }
 
-/**
- * Request polls and follow their jobs.
- *
- * :param options: The refresh the caller runs after a request and
- *     after a job settles.
- * :returns: The tracked jobs and the request functions.
- */
-export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
-  const jobs = shallowRef<Record<string, PollJob>>({});
-  const error = ref<PollMessage | null>(null);
-  const inFlight = ref(0);
+/** What a job follower reports back to its owner. */
+interface FollowerHooks {
+  /** A fresher state of a followed job was read. */
+  store: (job: PollJob) => void;
+  /** A read failed; the job is not followed any further. */
+  onUnreadable: () => void;
+  /** A followed job settled. */
+  refresh: () => Promise<void> | void;
+}
+
+/** Follows jobs with a growing delay, and stops on `dispose`. */
+interface JobFollower {
+  follow: (first: PollJob) => Promise<void>;
+  /** Clear every timer; nothing is read afterwards. */
+  dispose: () => void;
+}
+
+// Reads a job until it settles, up to `MAX_JOB_READS` times. Every
+// wait is a timer the follower can clear, so a disposed follower
+// sends no request.
+function createJobFollower(hooks: FollowerHooks): JobFollower {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let disposed = false;
-
-  onScopeDispose(() => {
-    disposed = true;
-    for (const timer of timers) {
-      clearTimeout(timer);
-    }
-    timers.clear();
-  });
-
-  function store(job: PollJob): void {
-    jobs.value = { ...jobs.value, [job.id]: job };
-  }
 
   function wait(delayMs: number): Promise<void> {
     return new Promise((resolve) => {
@@ -146,7 +149,7 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
 
   async function follow(first: PollJob): Promise<void> {
     let job = first;
-    for (let read = 0; read < MAX_JOB_READS && !isSettled(job); read += 1) {
+    for (let read = 0; read < MAX_JOB_READS && !jobIsSettled(job); read += 1) {
       await wait(JOB_POLL_DELAYS_MS[Math.min(read, JOB_POLL_DELAYS_MS.length - 1)]);
       if (disposed) {
         return;
@@ -154,75 +157,114 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
       try {
         job = await getPollJob(job.namespace, job.id);
       } catch {
-        error.value = {
-          text: "Could not read the poll's state. Reload the page to see " +
-            "the result.",
-        };
+        hooks.onUnreadable();
         return;
       }
       if (disposed) {
         return;
       }
-      store(job);
+      hooks.store(job);
     }
-    if (isSettled(job)) {
-      await refresh();
+    if (jobIsSettled(job)) {
+      await hooks.refresh();
     }
   }
+
+  function dispose(): void {
+    disposed = true;
+    for (const timer of timers) {
+      clearTimeout(timer);
+    }
+    timers.clear();
+  }
+
+  return { follow, dispose };
+}
+
+const UNREADABLE_JOB =
+  "Could not read the poll's state. Reload the page to see the result.";
+
+// The newest job that covers a registration: its own, or one of its
+// whole namespace.
+function newestJobFor(
+  jobs: Record<string, PollJob>,
+  namespaceId: string,
+  sourceId: string,
+): PollJob | null {
+  let newest: PollJob | null = null;
+  for (const job of Object.values(jobs)) {
+    const covers =
+      job.namespace === namespaceId &&
+      (job.source_id === null || job.source_id === sourceId);
+    if (covers && (newest === null || job.requested_at > newest.requested_at)) {
+      newest = job;
+    }
+  }
+  return newest;
+}
+
+/**
+ * Request polls and follow their jobs.
+ *
+ * :param options: The refresh the caller runs after a request and
+ *     after a job settles.
+ * :returns: The request functions and the state they drive.
+ */
+export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
+  const jobs = shallowRef<Record<string, PollJob>>({});
+  const error = ref<PollMessage | null>(null);
+  const inFlight = ref(0);
+
+  function store(job: PollJob): void {
+    jobs.value = { ...jobs.value, [job.id]: job };
+  }
+
+  const follower = createJobFollower({
+    store,
+    refresh,
+    onUnreadable: () => (error.value = { text: UNREADABLE_JOB }),
+  });
+  onScopeDispose(follower.dispose);
 
   async function request(namespaceId: string, sourceId?: string): Promise<void> {
     const job = await requestPoll(namespaceId, sourceId);
     store(job);
     await refresh();
-    void follow(job);
+    void follower.follow(job);
   }
 
-  async function poll(namespaceId: string, sourceId?: string): Promise<void> {
+  // Clears the last refusal and counts the request while it runs.
+  async function tracked(run: () => Promise<void>): Promise<void> {
     error.value = null;
     inFlight.value += 1;
     try {
-      await request(namespaceId, sourceId);
-    } catch (caught) {
-      error.value = pollErrorMessage(caught);
+      await run();
     } finally {
       inFlight.value -= 1;
     }
   }
 
-  async function pollNamespaces(namespaceIds: string[]): Promise<void> {
-    error.value = null;
-    inFlight.value += 1;
-    try {
+  const poll = (namespaceId: string, sourceId?: string) =>
+    tracked(() =>
+      request(namespaceId, sourceId).catch((caught) => {
+        error.value = pollErrorMessage(caught);
+      }),
+    );
+
+  const pollNamespaces = (namespaceIds: string[]) =>
+    tracked(async () => {
       const results = await Promise.allSettled(
         namespaceIds.map((id) => request(id)),
       );
       const failed = results.find((result) => result.status === "rejected");
-      if (failed) {
-        error.value = pollErrorMessage(failed.reason);
-      }
-    } finally {
-      inFlight.value -= 1;
-    }
-  }
-
-  function jobFor(namespaceId: string, sourceId: string): PollJob | null {
-    let newest: PollJob | null = null;
-    for (const job of Object.values(jobs.value)) {
-      const covers =
-        job.namespace === namespaceId &&
-        (job.source_id === null || job.source_id === sourceId);
-      if (covers && (newest === null || job.requested_at > newest.requested_at)) {
-        newest = job;
-      }
-    }
-    return newest;
-  }
+      if (failed) error.value = pollErrorMessage(failed.reason);
+    });
 
   return {
-    jobs,
     requesting: computed(() => inFlight.value > 0),
     error,
-    jobFor,
+    jobFor: (namespaceId, sourceId) =>
+      newestJobFor(jobs.value, namespaceId, sourceId),
     poll,
     pollNamespaces,
   };

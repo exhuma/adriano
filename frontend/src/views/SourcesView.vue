@@ -26,7 +26,7 @@ import SourceProblemCell from "@/components/SourceProblemCell.vue";
 import RunnerStatus from "@/components/sources/RunnerStatus.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
-import { usePollJobs } from "@/composables/usePollJobs";
+import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
@@ -128,7 +128,7 @@ const jobByRow = computed(() =>
 );
 
 function jobIsOpen(job: PollJob | null): boolean {
-  return job !== null && (job.state === "pending" || job.state === "running");
+  return job !== null && !jobIsSettled(job);
 }
 
 const { rows } = useSourceRows(sources);
