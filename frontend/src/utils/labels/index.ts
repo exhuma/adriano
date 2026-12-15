@@ -14,7 +14,7 @@
  */
 
 export type { StatusLabel } from "./shared";
-export { DRAFT_LINK_LABEL, DRAFT_STATUS_LABEL } from "./shared";
+export { DRAFT_LINK_LABEL } from "./shared";
 
 export {
   approvalDisplayLabel,

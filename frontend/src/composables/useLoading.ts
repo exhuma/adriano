@@ -29,8 +29,3 @@ export async function withLoading<T>(operation: () => Promise<T>): Promise<T> {
     activeRequests.value -= 1;
   }
 }
-
-/** Composable accessor for the global loading state. */
-export function useLoading() {
-  return { isLoading };
-}

@@ -50,17 +50,6 @@ export function forbiddenText(error: ApiError): string {
 }
 
 /**
- * Whether *error* signals the backend cannot authenticate anyone
- * right now (no auth configured, or the IdP is unreachable).
- *
- * :param error: Caught value, typically from an `api.*` call.
- * :returns: `true` for an `ApiError` with `status === 503`.
- */
-export function isAuthUnavailable(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.status === 503;
-}
-
-/**
  * Read the stable `code` string out of an error body shaped
  * `{detail, code, hint?}`, when present.
  *
