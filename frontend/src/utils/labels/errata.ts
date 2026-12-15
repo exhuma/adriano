@@ -1,9 +1,7 @@
 /**
  * Erratum view-model helpers: an erratum's own RFC-style
  * report/verify/reject status chip, its technical/editorial type
- * chip, and the header/section errata-count copy. Split from the
- * former `utils/labels.ts` by domain (module-code-structure-limits);
- * see `index.ts`.
+ * chip, and the header/section errata-count copy. See `index.ts`.
  */
 import type {
   ApprovalStateCode,
@@ -109,8 +107,7 @@ export function pluralizeErrata(count: number): string {
 
 /**
  * The record header metadata line's errata link text (e.g.
- * "1 erratum" or "2 proposed errata"), replacing the old full-
- * sentence "has N errata" banner with a short link (R-04: say each
+ * "1 erratum" or "2 proposed errata"), shown as a short link (say each
  * fact once -- the dedicated `ErrataSection` already covers the
  * detail). Counts published errata when any are published; falls
  * back to the proposed count when nothing is published yet, then to
@@ -136,7 +133,7 @@ export function errataHeaderLinkText(summary: ErrataSummaryOut): string | null {
 /**
  * The errata section's heading text (e.g. "Errata — 2 errata ·
  * 1 proposed · 1 draft", or "Errata — 1 proposed" when nothing is
- * published yet). Never renders a bare "(0)" count (R-13): each part
+ * published yet). Never renders a bare "(0)" count: each part
  * of the heading is omitted entirely, rather than shown as zero, when
  * that part's count is zero.
  *

@@ -10,7 +10,7 @@
  * past the 500-line module limit) -- `approval.ts`, `records.ts`,
  * `errata.ts`, `search.ts`, `sources.ts`, `issues.ts`, with shared
  * types/constants in `shared.ts`. This file re-exports every public
- * symbol so existing `@/utils/labels` imports keep working unchanged.
+ * symbol, making `@/utils/labels` the single import path.
  */
 
 export type { StatusLabel } from "./shared";

@@ -14,10 +14,10 @@
  * the user menu is the only planned caller of `setPreference`.
  *
  * `App.vue`'s own `setup()` calls this composable once, for its
- * apply-on-mount side effect alone (P11-R-01): the previous only
- * caller, `ThemeMenuItems`, lives inside a lazy `v-menu` that never
- * mounts until the user opens it, so a stored non-"system" choice
- * was never applied on page load, signed in or out, until then.
+ * apply-on-mount side effect alone. Its other caller, `ThemeMenuItems`,
+ * lives inside a lazy `v-menu` that does not mount until the user opens it;
+ * without this call a stored non-"system" choice would not apply on page
+ * load, signed in or out.
  * Calling the singleton from more than one component is safe and
  * documented above `applied`.
  */

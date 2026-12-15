@@ -11,7 +11,7 @@
  * shown short with copy, never as full running text. The caller
  * (`useRecordDetailView`'s `sidebarInboundLinks`) already removes
  * whichever inbound link the page's lifecycle notice currently
- * states, so "Referenced by" never repeats that fact (P11-R-21).
+ * states, so "Referenced by" never repeats that fact.
  * each link got `d-inline-block py-1` so its own
  * clickable box is >=24px tall -- `.v-list-item-subtitle`'s
  * `line-height: 1rem` left the link only as tall as its 16px text
@@ -29,7 +29,7 @@
  * override) -- left alone, that would refade `text-primary` back
  * under 4.5:1 in light (measured 2.92:1). Vuetify's own
  * `--v-list-item-subtitle-opacity` CSS variable (read by that same
- * rule, see `plugins/vuetify.ts`'s P11-R-03 comment) is the ladder's
+ * rule, see the `medium-emphasis-opacity` note in `plugins/vuetify.ts`) is the ladder's
  * hook for overriding it per-instance, set inline to `1` only on the
  * subtitle rows that actually hold this link -- the
  * missing-target rows keep the default fade, unchanged.

@@ -2,9 +2,7 @@
  * Validation-issue view-model helpers: the record page's error/
  * warning count indicator, and plain-language headlines for every
  * stable issue code, composed with the backend's own per-instance
- * message. Split from the former
- * `utils/labels.ts` by domain (module-code-structure-limits); see
- * `index.ts`.
+ * message. See `index.ts`.
  */
 import type { IssueCode, IssueCountsOut } from "@/types/records";
 
@@ -45,8 +43,7 @@ export function issueIndicatorLabel(
  * problem the code is, while the per-instance detail (which field,
  * which UUID, which heading) only exists in the free-text message
  * the backend sends, which is never parsed to extract it. Every
- * headline is plain-worded (no literal backtick/code-span markers;
- * P11-R-07) even where the field it names looks like code.
+ * headline is plain-worded (no literal backtick/code-span markers) even where the field it names looks like code.
  *
  * :param code: The stable issue code.
  * :returns: A short, human headline.

@@ -60,7 +60,7 @@ const reportedLine = computed(() => {
           <StatusChip v-bind="typeLabel" />
           <!--
             Shown only when the header subtitle doesn't already say it
-            (R-11: "Section: …" must appear once). The header subtitle
+            ("Section: …" must appear once). The header subtitle
             only carries it for a resolved target -- see
             `useRecordDetailView`'s `pageSubtitle`, which uses the same
             `erratumFor.resolved` condition.

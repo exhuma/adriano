@@ -45,7 +45,7 @@ type AuthSuccessHandler = () => void;
 let authSuccessHandler: AuthSuccessHandler | null = null;
 
 /**
- * Register a handler invoked after any request that previously
+ * Register a handler invoked after any request that
  * triggered the unauthorized handler succeeds again, so the
  * application can clear a stale "please sign in" banner.
  *

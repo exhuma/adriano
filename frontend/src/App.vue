@@ -63,7 +63,7 @@ const { state: healthState, payload: healthPayload, check: recheckHealth } = use
  *  on a narrow viewport instead of cramped, shrinking controls). */
 const { mdAndUp } = useDisplay();
 
-// P11-R-01: apply a stored theme preference on mount, here rather
+// Apply a stored theme preference on mount, here rather
 // than only inside `ThemeMenuItems` (lazily mounted inside a
 // `v-menu`) -- otherwise a stored "light" choice under a dark OS
 // stays dark until the user happens to open the user menu. The

@@ -11,7 +11,7 @@
  * (module-ux-principles "Do not rely on color alone"). The original
  * text is optional (e.g. a pure addition has nothing to quote). Set
  * at body-1 size with a ~70ch measure, consistent with the decision
- * record's own prose (R-07, `RecordDecisionCard.vue`).
+ * record's own prose (`RecordDecisionCard.vue`).
  */
 defineProps<{
   /** Server-sanitized HTML of the text the ADR currently says, or
@@ -55,7 +55,7 @@ defineProps<{
 
 <style scoped>
 .erratum-text-blocks {
-  /* Vuetify has no ch-based measure utility (R-07: cap prose at
+  /* Vuetify has no ch-based measure utility (cap prose at
      ~70 characters per line); max-width is the only way to express
      it. */
   max-width: 70ch;

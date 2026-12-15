@@ -215,7 +215,7 @@ function clearFilter(key: FilterKey): void {
 
 /** Clears every active filter mode (every chip `ActiveFilterRow`
  *  shows), but leaves the free-text query and the sort order alone
- *  (P11-R-05): "Clear filters", beside the chips, should only undo
+ *  "Clear filters", beside the chips, should only undo
  *  what those chips represent -- unlike the empty-state "Clear
  *  search and filters" action below, which deliberately also clears
  *  `q`. */
@@ -252,7 +252,7 @@ const pageCount = computed(() =>
 /**
  * The result-count line, naming the active filters (S-04: "the count
  * line doesn't mention [the filter]") while always keeping the page
- * range (P11-R-21: paging context must not vanish, even when "Needs
+ * range (paging context must not vanish, even when "Needs
  * approval" is the only active filter). When it is the only active
  * filter, the range reads directly into "... that need approval."
  * instead of the generic "N filters active." suffix, since there is
@@ -345,7 +345,7 @@ const clearActionLabel = computed(() =>
       the results -- always mounted (never `v-if`-removed), per the
       module-vue-vuetify mode-indicator rules. See
       `components/search/ActiveFilterRow.vue` for the live-region and
-      "Clear filters" scope/placement rules (P11-R-05).
+      "Clear filters" scope/placement rules.
     -->
     <ActiveFilterRow
       :chips="activeChips"

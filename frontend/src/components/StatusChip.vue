@@ -22,7 +22,7 @@ const props = defineProps<{
 }>();
 
 /** Whether `text` was shortened and the full meaning needs to be
- *  exposed separately (P11-R-15). `v-chip` renders as a plain
+ *  exposed separately. `v-chip` renders as a plain
  *  `<span>` by default (no implicit ARIA role), and `aria-label` has
  *  no defined mapping on a generic, non-interactive element -- axe's
  *  `aria-prohibited-attr` rule flags exactly this. Instead, when the

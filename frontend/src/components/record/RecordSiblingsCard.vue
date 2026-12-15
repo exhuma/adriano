@@ -3,7 +3,7 @@
  * Record detail page's "Other revisions" card: other published or
  * candidate rows of this ADR, each with its own
  * approval-state chip ("Blocked" when that row's content cannot be
- * decided, R-02). Heading level comes from `RecordSidebar`'s
+ * decided). Heading level comes from `RecordSidebar`'s
  * scoped defaults; the list is not a tab stop itself (G-10).
  * the link gets `d-inline-block py-1` so its own
  * clickable box is >=24px tall (it was only as tall as its text

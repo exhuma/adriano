@@ -42,7 +42,7 @@ const drafts = computed(() => props.errata.filter(isDraft));
 /** "Errata — N errata · M proposed · K draft" -- counts published,
  *  proposed (candidate) and draft errata apart, matching the header
  *  link's counts (`RecordHeader`'s `errataLinkText`), so the two
- *  never contradict each other. Never shows a bare "(0)" (R-13). */
+ *  never contradict each other. Never shows a bare "(0)". */
 const heading = computed(() =>
   errataHeadingText(
     published.value.length,

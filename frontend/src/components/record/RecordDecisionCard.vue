@@ -6,7 +6,7 @@
  * because `renderedHtml` is sanitized server-side at ingest time with
  * `nh3` before storage. An erratum
  * uses the dedicated `ErratumBody.vue` instead of this card. No
- * separate card title (R-03): the page's own `h1`, in `RecordHeader`,
+ * separate card title: the page's own `h1`, in `RecordHeader`,
  * already carries the title, and a leading markdown `h1` that repeats
  * it is skipped as well.
  */
@@ -18,7 +18,7 @@ const props = defineProps<{
   /** Server-sanitized HTML of the document's rendered body. */
   renderedHtml: string;
   /** The record's own title, used only to detect and drop a leading
-   *  markdown `h1` that duplicates the page's own `h1` (R-03). */
+   *  markdown `h1` that duplicates the page's own `h1`. */
   title: string;
 }>();
 
@@ -42,7 +42,7 @@ const bodyHtml = computed(() => stripLeadingTitleHeading(props.renderedHtml, pro
 
 <style scoped>
 .rendered-markdown {
-  /* Vuetify has no ch-based measure utility (R-07: cap prose at
+  /* Vuetify has no ch-based measure utility (cap prose at
      ~70ch characters per line); max-width is the only way to express
      it. Long unbroken tokens (URLs, identifiers) inside the markdown
      body are wrapped by the `text-break` utility class at the call

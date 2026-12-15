@@ -2,11 +2,11 @@
 /**
  * One erratum row in `ErrataSection.vue`: a status chip (Reported /
  * Verified / Rejected / …, icon and text; the neutral "Blocked"
- * when its content cannot be decided, R-02), a type chip, its section
+ * when its content cannot be decided), a type chip, its section
  * (if any), who/when reported it (if known), a link to its own page,
  * and the original/corrected/notes text. A rejected erratum is
  * collapsed by default behind a toggle button with `aria-expanded`
- * (module-ux-principles accessibility), since it no longer needs a
+ * (module-ux-principles accessibility), since it needs no
  * reader's attention; every other state is expanded by default.
  * the not-indexed-yet fallback's "open the
  * erratum" link had no colour class, so it rendered in the browser's

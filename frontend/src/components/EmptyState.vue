@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Honest "nothing here yet" placeholder. Never used to show fake or
+ * Honest "nothing here yet" placeholder. It never shows fake or
  * sample data — callers pass the real reason the list is empty.
  */
 defineProps<{

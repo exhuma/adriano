@@ -9,7 +9,7 @@
  * card. Why decisions are blocked is explained once, in the main
  * column's approval card, not repeated here. The heading carries
  * `tabindex="-1"` solely so `RecordView` can move focus to it after
- * an in-place refresh (P11-R-16); it is never a tab stop.
+ * an in-place refresh; it is never a tab stop.
  */
 import { computed } from "vue";
 

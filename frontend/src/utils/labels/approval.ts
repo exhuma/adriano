@@ -4,8 +4,7 @@
  * the divergence banner's label, the "why can't I decide this" copy,
  * and {@link approvalDisplayLabel}, the single place a record's
  * approval chip is derived (decision or erratum, blocked or not).
- * Split from the former `utils/labels.ts` by domain
- * (module-code-structure-limits); see `index.ts`.
+ * See `index.ts`.
  */
 import type {
   DecideBlockedCode,
@@ -80,7 +79,7 @@ export function approvalStateLabel(
  * distinguishing an unconfigured/invalid policy from an ordinary
  * pending review so a missing configuration is never mistaken for a
  * reviewer delay. When the content itself cannot be decided (a content
- * problem, not a policy or reviewer one -- R-02), this overrides the
+ * problem, not a policy or reviewer one), this overrides the
  * ordinary "Awaiting review" wording, matching the "Blocked" chip
  * from {@link approvalDisplayLabel}. A draft overrides both: nothing
  * else matters until its author removes the draft flag.
@@ -195,7 +194,7 @@ export function divergenceLabel(kind: DivergenceKind): StatusLabel {
 /**
  * Describe a record's approval state for display, overriding to the
  * neutral "Blocked" status whenever the content itself cannot be
- * decided (R-02), unless it is a draft: "Draft" wins, as it does on
+ * decided, unless it is a draft: "Draft" wins, as it does on
  * the backend. This is the single place a record's approval chip
  * is derived on the record page (the sidebar summary card, the
  * approval card, the siblings card, the divergence banner's
@@ -237,7 +236,7 @@ export function approvalDisplayLabel(
  * decide a record now (`ApprovalOut.decide_blocked_code`). Replaces the raw
  * `decide_blocked_reason`
  * text ("not a reviewer: the approval policy lists neither this
- * user nor any of their roles") that used to be shown verbatim.
+ * user nor any of their roles") rather than showing it verbatim.
  *
  * `not_eligible` (a reader, or a signed-in user the policy does not
  * list) intentionally gets the shortest, most muted line -- "a muted
@@ -246,7 +245,7 @@ export function approvalDisplayLabel(
  * `not_approvable`, whose nested reader-facing reason has no code of
  * its own; the caller shows that raw text separately, in a secondary
  * "Details" position (shown only when the page's issues card has not
- * already explained it, P11-R-07), rather than this function trying
+ * already explained it), rather than this function trying
  * to parse it out of `decide_blocked_reason`.
  *
  * :param code: The stable blocker code, or `null` when not blocked.

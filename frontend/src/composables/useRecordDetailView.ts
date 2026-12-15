@@ -70,15 +70,15 @@ export interface RecordDetailView {
   /** Validation issue-count chip, or `null` when there are none. */
   issueIndicator: Readonly<Ref<StatusLabel | null>>;
   /** Candidate chip, or `null` for published (the default state is
-   *  never shown as a chip, R-05). */
+   *  never shown as a chip). */
   recordKindLabel: Readonly<Ref<StatusLabel | null>>;
   /** Erratum chip, or `null` for a plain decision (the default kind
-   *  is never shown as a chip, R-05), distinct from `recordKindLabel`. */
+   *  is never shown as a chip), distinct from `recordKindLabel`. */
   recordTypeLabel: Readonly<Ref<StatusLabel | null>>;
   /** Sentence distinguishing candidate (with branch) from published. */
   provenanceSentence: Readonly<Ref<string>>;
   /** The header's errata link text, or `null` when the decision has
-   *  no errata at all (R-04). */
+   *  no errata at all. */
   errataLinkText: Readonly<Ref<string | null>>;
   /** The stale/failed freshness banner's text, or `null`. */
   freshnessBanner: Readonly<Ref<string | null>>;
@@ -98,13 +98,13 @@ export interface RecordDetailView {
   updatedByLinks: Readonly<Ref<RecordDetail["inbound_links"]>>;
   /** Inbound links for the sidebar's "Referenced by" card, with
    *  whichever type the lifecycle notice above is currently stating
-   *  removed, so the same fact is never shown twice (P11-R-21). An
+   *  removed, so the same fact is never shown twice. An
    *  `updated_by` entry still appears here when `status` is
    *  `"obsoleted"` (obsoleted takes priority in the banner), since
    *  the banner never mentions it in that case. */
   sidebarInboundLinks: Readonly<Ref<RecordDetail["inbound_links"]>>;
   /** Whether the record has any other revision to compare against
-   *  (R-08), whoever may do the comparing. */
+   *  whoever may do the comparing. */
   comparable: Readonly<Ref<boolean>>;
   /** Whether to show the Diff card: there is a revision to compare
    *  against and the caller may compare (`diff_available`). */
@@ -136,7 +136,7 @@ export function useRecordDetailView(
     detail.value ? issueIndicatorLabel(issueCounts.value) : null,
   );
 
-  /** `null` for published (the chip-visibility rule, R-05: a status
+  /** `null` for published (the chip-visibility rule: a status
    *  chip is shown only when it differs from the default). */
   const recordKindLabel = computed(() =>
     detail.value && detail.value.metadata.kind === "candidate"
@@ -147,7 +147,7 @@ export function useRecordDetailView(
   /** Decision/erratum chip, distinct from `recordKindLabel` above
    *  (published/candidate). `null` for a plain decision -- the
    *  default record kind, already shown in the sidebar's Metadata
-   *  card (R-05). */
+   *  card. */
   const recordTypeLabel = computed(() =>
     detail.value && detail.value.metadata.record_kind === "erratum"
       ? recordKindTypeLabel(detail.value.metadata.record_kind)

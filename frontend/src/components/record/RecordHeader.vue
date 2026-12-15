@@ -2,14 +2,13 @@
 /**
  * Record detail page header: title, state/kind/issue chips, the
  * provenance sentence distinguishing candidate from published (with
- * an inline errata link, R-04: the old full-sentence "has errata"
- * banner is now a short link here instead), and the accepted-
+ * an inline errata link), and the accepted-
  * candidate note. Purely presentational: all labels are computed by
  * the parent view from the loaded record. Obsoleted/updated status
  * lives in the single lifecycle notice in `RecordStatusBanners`
  * below this header (rfc-editor.org/info layout), not here. Chips
  * are shown exactly as given: the caller only passes a non-`null`
- * `recordKindLabel`/`recordTypeLabel` for a non-default state (R-05 --
+ * `recordKindLabel`/`recordTypeLabel` for a non-default state --
  * "Published" and "Decision" add nothing: published is the default
  * lifecycle state, and the kind already shows in the sidebar).
  * the "View errata" anchor had no colour class,
@@ -39,11 +38,11 @@ defineProps<{
    *  picks the accepted-candidate note's wording. */
   recordKind: RecordKind;
   /** Candidate chip, or `null` to hide it (published is the default
-   *  lifecycle state, never shown as a chip, R-05). */
+   *  lifecycle state, never shown as a chip). */
   recordKindLabel: StatusLabel | null;
   /** Erratum chip, or `null` to hide it (decision is the default
    *  record kind, already shown in the sidebar's Metadata card, so
-   *  it is never shown as a chip, R-05). */
+   *  it is never shown as a chip). */
   recordTypeLabel: StatusLabel | null;
   /** Validation issue-count chip, or `null` when there are none. */
   issueIndicator: StatusLabel | null;
@@ -51,7 +50,7 @@ defineProps<{
   provenanceSentence: string;
   /** "N erratum(s)"/"N proposed errata" link text appended to the
    *  metadata line as "… · <text> · View errata", or `null`/omitted
-   *  to hide it when the decision has no errata at all (R-04). */
+   *  to hide it when the decision has no errata at all. */
   errataLinkText?: string | null;
   /** Whether to show the accepted-candidate note (works for both a
    *  decision and an erratum; this component picks the wording). */

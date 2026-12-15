@@ -44,7 +44,7 @@ const canOperateAny = computed(() => canAnywhere("operate"));
 // text instead of their own columns, so the row's remaining columns
 // (Registration, Status, Last attempt, Last success, and an
 // operator's Action) fit without the table ever needing to scroll
-// horizontally to reach "Poll now" (P11-R-11).
+// horizontally to reach "Poll now".
 const { smAndDown } = useDisplay();
 
 const loadState = ref<LoadState>("loading");
@@ -124,7 +124,7 @@ const { rows } = useSourceRows(sources);
 // Registration, Status, Last attempt, Last success and Not indexed are
 // always their
 // own columns; Namespace/Type/Intake/Published ref fold into Registration below
-// `sm` (P11-R-11); Action is an operator's own column. Used as the
+// `sm`; Action is an operator's own column. Used as the
 // problem sub-row's `colspan` so it always spans every visible column
 //.
 const columnCount = computed(
@@ -326,7 +326,7 @@ const columnCount = computed(
               </tr>
               <!-- Problem & recovery as a full-width sub-row, not a
                    ninth column: at 200% zoom the
-                   table no longer has to grow a dedicated, far-right
+                   table does not have to grow a dedicated, far-right
                    column to show it -- the detail a failing source's
                    operator needs most sits directly under that row
                    instead, and healthy rows (the common case) add no
@@ -379,9 +379,9 @@ const columnCount = computed(
 
 <!-- No local <style> block: `v-table`'s own `.v-table__wrapper` already
      scrolls horizontally (`overflow: auto` in Vuetify's VTable.css), so
-     the formerly-added `.sources-table-scroll` wrapper only duplicated
-     that scroll container without changing behaviour (P11-R-10). The
+     an extra `.sources-table-scroll` wrapper would only duplicate
+     that scroll container. The
      `smAndDown` column fold above keeps every column, including the
      operator's Action button, reachable without any horizontal scroll
-     at the 200%-zoom width that prompted it (P11-R-11); the table's
+     at the 200%-zoom width; the table's
      built-in scroll remains the fallback for any still-wider content. -->

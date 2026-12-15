@@ -19,7 +19,7 @@ function normalizeHeading(text: string): string {
 /**
  * Drop a leading `<h1>` from rendered Markdown HTML when its text
  * equals the record's own title, so the title is never shown twice
- * (R-03: the page's own `h1`, in `RecordHeader`, already carries it).
+ * (the page's own `h1`, in `RecordHeader`, already carries it).
  * Only the first element is inspected and, when it matches, removed
  * from a cloned document -- every other element keeps its original
  * markup untouched, and a non-matching or absent leading heading

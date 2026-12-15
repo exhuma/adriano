@@ -35,8 +35,8 @@ export function listNotIndexed(
  *
  * :param location: Registration, project, file path and ref.
  * :returns: The entry; `content` is `null` when it could not be read.
- * :throws ApiError: With `status === 404` when the entry no longer
- *     exists (it may have cleared since the list was read).
+ * :throws ApiError: With `status === 404` when the entry does not
+ *     exist (it may have cleared since the list was read).
  */
 export function getNotIndexedEntry(
   location: NotIndexedLocation,

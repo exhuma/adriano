@@ -3,8 +3,7 @@
  * secondary staleness text, plain-language headlines for poll
  * problems and source configuration errors, and a per-problem
  * recovery hint (operator-only detail; decision 3, Task 8; Batch A4
- * follow-up for the hint). Split from the former `utils/labels.ts` by
- * domain (module-code-structure-limits); see `index.ts`.
+ * follow-up for the hint). See `index.ts`.
  */
 import type {
   ConfigErrorCode,
@@ -21,8 +20,8 @@ import type { StatusLabel } from "./shared";
  * Describe a registration's last poll outcome for display.
  *
  * Staleness is *not* folded into this chip's text (a stale, disabled
- * registration used to render "Disabled
- * (stale)" here, plus a second, fully redundant "Disabled" chip
+ * registration would otherwise render "Disabled (stale)" here, plus a second,
+ * fully redundant "Disabled" chip
  * derived from the raw `enabled` flag next to it -- two chips for
  * one state). The icon and colour still shift to the stale pair so
  * the chip alone is never ambiguous for someone going by icon/colour
@@ -182,10 +181,9 @@ export function configErrorLabel(code: ConfigErrorCode | null): string | null {
 }
 
 /**
- * Per-config-error-code next step for an operator (Batch B/A4
- * follow-up to R-10): the generic per-source-type sentence this
- * replaced ("check the token env var, base_url, and scope...") was
- * wrong for codes that have nothing to do with it -- most sharply
+ * Per-config-error-code next step for an operator. A generic
+ * per-source-type sentence ("check the token env var, base_url, and scope...")
+ * is wrong for codes that have nothing to do with it -- most sharply
  * `removed_from_config`, where there is no catalog.yaml entry left to
  * check at all, and `invalid_published_ref`, where the token is fine
  * but the ref setting is not.

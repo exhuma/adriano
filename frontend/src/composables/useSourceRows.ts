@@ -63,9 +63,9 @@ function problemDisplay(source: SourceOut): SourceProblemDisplay {
 /** A concrete next step for the operator, or `null` when healthy.
  *  Tailored per problem code (`recoveryHint` in `utils/labels/sources
  *  .ts`), not a single per-source-type sentence: that generic text
- *  used to recommend checking a token env var even for e.g.
+ *  would recommend checking a token env var even for e.g.
  *  `removed_from_config`, which has no catalog.yaml entry left to
- *  check at all (Batch B follow-up to Task 8/R-10). */
+ *  check at all. */
 function nextStep(
   source: SourceOut,
   problem: SourceProblemDisplay,
