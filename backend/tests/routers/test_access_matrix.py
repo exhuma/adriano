@@ -63,6 +63,7 @@ from tests.routers.access_matrix.routes import (
     CASES,
     DEV_ROLES,
     DIFF,
+    DRAFTS,
     JOB,
     JOBS,
     NOWHERE_INDEX,
@@ -314,7 +315,7 @@ def test_only_anonymous_404s_say_to_sign_in(world: World, case: Case) -> None:
 )
 def test_hidden_404_is_an_unknown_404(world: World, case: Case) -> None:
     """Ensure a hidden record answers byte for byte like an unknown one."""
-    namespace, adr_uuid = RECORDS[case.index]
+    namespace, adr_uuid = (*RECORDS, *DRAFTS)[case.index]
     unknown_url = case.route.urls[A_INDEX].replace(str(A_PUB), str(UNKNOWN))
 
     unknown = world.send(case.caller, Request("GET", unknown_url))
