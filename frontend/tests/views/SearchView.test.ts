@@ -83,6 +83,7 @@ describe("SearchView", () => {
 
     expect(wrapper.text()).toContain("No indexed records yet");
     expect(wrapper.text()).not.toContain("No matches for your filters");
+    expect(wrapper.find("h2").text()).toBe("No indexed records yet");
   });
 
   it("distinguishes 'no matches' from 'catalog empty' when filters are active", async () => {
@@ -99,16 +100,6 @@ describe("SearchView", () => {
       .findAll("button")
       .filter((btn) => btn.text().includes("Clear"));
     expect(clearButtons.length).toBeGreaterThan(0);
-  });
-
-  it("renders the empty-state title as a heading", async () => {
-    searchRecords.mockResolvedValue(emptySearchPage);
-
-    const { wrapper } = await mountSearchView("/");
-
-    const heading = wrapper.find("h2");
-    expect(heading.exists()).toBe(true);
-    expect(heading.text()).toBe("No indexed records yet");
   });
 
   it("labels the no-matches action 'Clear search and filters' when a query is set, and 'Clear filters' otherwise (S-07)", async () => {

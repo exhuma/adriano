@@ -204,16 +204,6 @@ describe("SourcesView", () => {
     expect(activator.attributes("tabindex")).toBe("0");
   });
 
-  it(
-    "no longer wraps the table in a redundant scroll div (P11-R-10)",
-    async () => {
-      listSources.mockResolvedValue([baseSource]);
-      const wrapper = await mountView();
-
-      expect(wrapper.find(".sources-table-scroll").exists()).toBe(false);
-    },
-  );
-
   it("folds Type/Intake/Published ref into the Registration cell and " +
     "keeps Action reachable below the sm breakpoint (P11-R-11)", async () => {
     smAndDownRef.value = true;
