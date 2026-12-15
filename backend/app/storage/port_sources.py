@@ -11,8 +11,6 @@ only where it is ``full``. Not filtered: :meth:`SourceStore.find_intake_run`
 (write side, scoped by one registration) and
 :meth:`SourceStore.registration_namespaces` (the namespace of each id the
 caller names, for the registration sync).
-
-Public API: :class:`SourceStore`.
 """
 
 import datetime

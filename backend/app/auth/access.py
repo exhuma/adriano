@@ -41,10 +41,6 @@ deciding needs a session and ``read`` on the namespace as well.
 :func:`reviewer_eligibility` phrases all three for ``GET /api/v1/me``;
 :func:`policy_eligibility` phrases the policy part alone for the
 decision endpoint, whose record lookup already requires ``read``.
-
-Public API: :class:`CallerAccess`, :class:`ReviewerEligibility`,
-:func:`caller_access`, :func:`policy_eligibility`,
-:func:`reviewer_eligibility`.
 """
 
 from collections.abc import Iterable

@@ -48,10 +48,6 @@ Statuses: ``failed`` when no project listing could be produced, the
 adapter could not be opened or the write failed (prior content is kept);
 ``partial`` when any listing was incomplete or any fetch failed;
 otherwise ``ok``. A failure in one registration never affects others.
-
-Public API: :data:`DEFAULT_CONCURRENCY`, :class:`PollingService`, and
-re-exported from :mod:`app.services.poll_plan`: :class:`PollProblem`,
-:class:`PollCounts`, :class:`PollOutcome`.
 """
 
 import datetime

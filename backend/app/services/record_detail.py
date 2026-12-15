@@ -29,10 +29,6 @@ are internal) and no diff is available. Whether the caller reads the
 record's namespace fully is asked once
 (:meth:`~app.domain.visibility.Visibility.reads_fully`) and drives all
 four.
-
-Public API: :class:`DetailContext`, :class:`RecordMetadata`,
-:class:`RecordProvenance`, :class:`RecordFreshness`,
-:class:`RecordDetail`, :func:`get_record_detail`.
 """
 
 import datetime

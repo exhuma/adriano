@@ -10,8 +10,6 @@ under CSP ``script-src 'self'``) reads the return path from the
 starts a fresh same-site navigation that carries the cookie.
 
 All interpolated values are HTML-escaped.
-
-Public API: :data:`LANDING_JS`, :func:`landing_page`, :func:`error_page`.
 """
 
 from html import escape

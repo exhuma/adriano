@@ -6,8 +6,6 @@ as Fernet tokens (AES-128-CBC plus HMAC-SHA256, from ``cryptography``)
 under ``ADRIANO_SESSION_KEY``. A row read without the key reveals
 nothing; a row encrypted under another key (the key was changed)
 cannot be decrypted, and its session simply ends.
-
-Public API: :class:`SessionCipher`, :class:`CipherError`.
 """
 
 import json

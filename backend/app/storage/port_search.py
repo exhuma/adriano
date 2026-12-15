@@ -7,8 +7,6 @@ the store; services depend on :mod:`app.storage.port`.
 
 Both reads take the caller's :class:`~app.domain.visibility.Visibility`
 (see :mod:`app.storage.port`).
-
-Public API: :class:`SearchStore`.
 """
 
 from collections.abc import Mapping

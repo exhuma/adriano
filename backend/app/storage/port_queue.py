@@ -7,8 +7,6 @@ the store; services depend on :mod:`app.storage.port`.
 
 Every read takes the caller's :class:`~app.domain.visibility.Visibility`;
 entries are visible only where it is ``full``.
-
-Public API: :class:`NotIndexedStore`.
 """
 
 from collections.abc import Collection

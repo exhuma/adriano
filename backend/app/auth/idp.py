@@ -21,9 +21,6 @@ Failures: the token endpoint refusing a grant (HTTP 400/401 with an
 OAuth ``error``) raises :class:`IdpGrantError`; an unreachable or
 broken IdP raises :class:`~app.errors.AuthUnavailableError` (HTTP
 503).
-
-Public API: :class:`TokenSet`, :class:`IdpGrantError`,
-:class:`IdpClient`.
 """
 
 import base64

@@ -22,11 +22,6 @@ configuration error, which only the namespace's operators see.
 
 The caller holds the namespace's runner lease, so it is the only
 process claiming the namespace's jobs.
-
-Public API: :data:`SOURCE_NOT_FOUND`, :data:`NOT_POLLABLE`,
-:data:`INTERNAL_ERROR`, :class:`JobContext`, :class:`JobResult`,
-:func:`request_problem`, :func:`request_error`, :func:`claim_next`,
-:func:`run_job`, :func:`poll_once`.
 """
 
 import asyncio

@@ -3,10 +3,6 @@ Value types of the sign-in sessions (plain, never encrypted).
 
 Used by :mod:`app.services.auth_sessions` and
 :mod:`app.services.oidc_login`.
-
-Public API: :class:`SessionPolicy`, :class:`SessionTokens`,
-:class:`ActiveSession`, :class:`EndedSession`,
-:func:`session_id_for`, :func:`access_expiry`.
 """
 
 import datetime

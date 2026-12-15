@@ -8,8 +8,6 @@ the namespace, evaluated from the ADR's decisions
 (:func:`app.domain.approval.evaluate`). The rows come from a read with
 the caller's visibility, so at the published level they are published
 rows only (ADR 0028).
-
-Public API: :class:`SiblingInfo`, :func:`build_siblings`.
 """
 
 import datetime

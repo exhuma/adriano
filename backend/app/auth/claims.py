@@ -13,8 +13,6 @@ session's -- become a :class:`Principal` through
   ``ADRIANO_OIDC_ROLES_CLAIM`` path (default ``roles``; Keycloak:
   ``realm_access.roles``). A missing path or a non-list value yields no
   roles; non-string items are ignored.
-
-Public API: :class:`Principal`, :func:`principal_from_claims`.
 """
 
 from collections.abc import Mapping

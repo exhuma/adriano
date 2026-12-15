@@ -31,9 +31,6 @@ Failures: an unacceptable token raises
 broken discovery document or JWKS endpoint raises
 :class:`~app.errors.AuthUnavailableError` (HTTP 503). Token values are
 never logged or echoed.
-
-Public API: :data:`REQUIRED_CLAIMS`, :class:`OidcValidator`,
-:func:`cached_oidc_validator`.
 """
 
 import hmac

@@ -16,8 +16,6 @@ reported due counts as requested: the next one waits for a finish.
 
 **Pruning** of old jobs is due at the first step, then at most every
 :data:`PRUNE_EVERY_SECONDS`.
-
-Public API: :data:`PRUNE_EVERY_SECONDS`, :class:`RunnerSchedule`.
 """
 
 import datetime

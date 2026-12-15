@@ -13,14 +13,6 @@ No path, ref, commit, project or registration id enters the hash. Bytes
 that are not valid UTF-8 cannot be canonicalized; they are hashed as-is
 under the separate ``sha256-raw-v1`` algorithm so the record can still be
 stored (such records cannot be approved).
-
-Public API:
-
-- :data:`HASH_VERSION`, :data:`RAW_HASH_VERSION`
-- :func:`canonicalize_text`, :func:`canonicalize`
-- :class:`Digest` (``str(digest)`` -> ``"sha256-v1:<hex>"``;
-  :meth:`Digest.parse` for the reverse)
-- :func:`content_digest`
 """
 
 import hashlib

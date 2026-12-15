@@ -22,8 +22,6 @@ namespaces that are no longer configured; the relationship index drops
 those (:meth:`~app.domain.relationships.LinkScope.admits`), which is
 why the namespace leaves the database. The service withholds it from a
 caller at the published level (:mod:`app.services.record_relationships`).
-
-Public API: :func:`list_relationship_candidates`, :func:`list_facets`.
 """
 
 from collections.abc import Collection

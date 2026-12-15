@@ -10,11 +10,6 @@ builds them. Divergence kinds (``divergence``, at most one):
   digest is not accepted, and another digest of the ADR was accepted.
 - ``published_differs`` -- the record is a candidate and the ADR's
   published row holds different content.
-
-Public API: :class:`RecordRef`, :class:`PolicySummary`,
-:class:`DecisionProvenance`, :class:`DecisionSummary`,
-:class:`DivergenceKind`, :class:`DivergenceInfo`,
-:class:`CompetingCandidate`, :class:`ApprovalSummary`.
 """
 
 import datetime

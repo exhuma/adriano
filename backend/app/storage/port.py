@@ -34,15 +34,6 @@ Unit-of-work rules:
   :class:`~app.errors.DeliveryExistsError`); they leave the unit of
   work usable.
 
-Public API:
-
-- every value type of :mod:`app.storage.values`,
-  :mod:`app.storage.search_values`, :mod:`app.storage.approval_values`,
-  :mod:`app.storage.intake_values`, :mod:`app.storage.errata_values`,
-  :mod:`app.storage.queue_values` and :mod:`app.storage.job_values`
-  (re-exported here)
-- protocols :class:`CatalogStore`, :class:`CatalogStoreProvider`
-
 :class:`CatalogStore` is composed from one protocol per concern:
 :mod:`app.storage.port_sources` (registrations, intake runs),
 :mod:`app.storage.port_records` (revisions, records),

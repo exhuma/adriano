@@ -70,10 +70,6 @@ Design decisions worth recording:
   configuration, and :meth:`~app.domain.relationships.LinkScope.admits`
   needs the namespace to drop the linkers of namespaces that are no
   longer configured. It never leaves this module.
-
-Public API: :class:`OutboundLinkInfo`, :class:`InboundLinkInfo`,
-:class:`ErratumForInfo`, :class:`RecordRelationships`,
-:func:`build_relationships`.
 """
 
 import uuid

@@ -18,11 +18,6 @@ namespace, its sources and their projects, so the search UI can offer
 a namespace filter next to the source and project filters. They read
 with the caller's visibility: hidden records and namespaces are left
 out.
-
-Public API: :class:`SourcesContext`, :class:`SourceSummary`,
-:class:`FacetProject`, :class:`FacetSource`, :class:`FacetNamespace`,
-:class:`CatalogFacets`, :func:`is_stale`, :func:`config_error_code`,
-:func:`list_sources`, :func:`get_facets`.
 """
 
 import datetime

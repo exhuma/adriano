@@ -9,8 +9,6 @@ is unreachable or a migration fails.
 ``migrate`` makes no outbound HTTPS calls and does not load the
 outbound TLS context: a broken CA mount must not block the schema
 migration (the server container still refuses to start).
-
-Public API: :func:`add_parser`, :func:`migrate`.
 """
 
 import argparse

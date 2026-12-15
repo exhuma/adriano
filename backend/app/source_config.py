@@ -7,10 +7,6 @@ here; type-specific settings are handed to the source type registry
 (:mod:`app.sources.registry`). Push tokens are resolved from env var
 names and kept as :class:`pydantic.SecretStr`; the stored ``config`` is
 secret-free (secret-looking keys are redacted defensively).
-
-Public API: :data:`NonEmptyStr`, :class:`ConfigProblem`,
-:class:`ConfigContext`, :class:`SourceRegistration`,
-:func:`parse_sources`.
 """
 
 from collections.abc import Collection, Mapping, Sequence

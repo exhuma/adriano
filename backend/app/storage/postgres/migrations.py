@@ -10,9 +10,6 @@ afterwards. A process that waits for the lock finds the schema already
 at head and upgrades nothing.
 
 Ingest runners do not migrate; they wait until :func:`schema_at_head`.
-
-Public API: :data:`MIGRATION_LOCK_KEY`, :func:`alembic_ini_path`,
-:func:`schema_at_head`, :func:`upgrade_to_head`.
 """
 
 import logging

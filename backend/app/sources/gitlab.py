@@ -63,9 +63,6 @@ therefore forces a full listing on the next poll.
 Settings parsing lives in :mod:`app.sources.gitlab_settings`; HTTP
 behaviour (retries, backoff, concurrency, timeouts, pagination) in
 :mod:`app.sources.gitlab_api`.
-
-Public API: :data:`PROJECT_DEFAULT`, :func:`validate_settings`,
-:class:`GitLabScope`, :class:`GitLabAdapter`.
 """
 
 import asyncio

@@ -2,8 +2,6 @@
 The monotonic time source of long-lived objects.
 
 They take it as a parameter, so tests move time instead of sleeping.
-
-Public API: :data:`MonotonicClock`, :data:`Clock`, :func:`utc_now`.
 """
 
 import datetime

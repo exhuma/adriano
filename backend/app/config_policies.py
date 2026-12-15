@@ -15,9 +15,6 @@ several namespaces may share one. There is no default policy:
   show ``policy_missing`` and decisions are refused.
 - A required policy without reviewers, and a policy no namespace uses,
   are warnings.
-
-Public API: :class:`PolicyConfig`, :class:`PolicyCatalog`,
-:func:`parse_policies`, :func:`warn_unused_policies`.
 """
 
 from collections.abc import Iterable, Mapping

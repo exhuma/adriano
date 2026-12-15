@@ -6,9 +6,6 @@ Parses the type-specific options (``base_url``, ``token_env``), the
 :class:`GitLabConfig`; see :mod:`app.sources.gitlab` for their meaning.
 The environment is not read here: the adapter resolves ``token_env``
 when it opens (see :func:`app.sources.gitlab.validate_settings`).
-
-Public API: :data:`PROJECT_DEFAULT`, :class:`GitLabScope`,
-:class:`GitLabConfig`, :func:`parse_settings`.
 """
 
 from dataclasses import dataclass

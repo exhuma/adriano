@@ -22,11 +22,6 @@ Requesting a poll also needs ``operate`` on the namespace.
 of the visible namespaces; :func:`runners_health` sums the runners up
 for ``/healthz`` without naming a namespace. Their states come from
 :mod:`app.services.runner_status`.
-
-Public API: :data:`JOBS_PER_NAMESPACE`, :class:`PollRequest`,
-:class:`PollJobView`, :class:`NamespaceRunnerView`,
-:func:`request_poll`, :func:`get_job`, :func:`namespace_runners`,
-:func:`runners_health`.
 """
 
 import datetime

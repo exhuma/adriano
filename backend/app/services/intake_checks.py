@@ -4,13 +4,6 @@ Request validation and refusal checks of CI push intake.
 Pure helpers used by :mod:`app.services.intake` (which owns the
 order of the checks, the run log and the write); see that module's
 docstring for the full contract. Nothing here touches storage.
-
-Public API: :data:`MAX_BODY_BYTES`, :data:`MAX_CONTENT_BYTES`,
-:class:`CandidateSubmission`, :func:`auth_error`,
-:func:`peek_source_id`, :func:`decode_body`, :func:`authenticate`,
-:func:`named_source`, :func:`validate_submission`,
-:func:`check_registration`, :func:`build_document`,
-:func:`check_document`, :func:`document_path`, :func:`issues_json`.
 """
 
 import json

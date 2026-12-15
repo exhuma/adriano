@@ -14,8 +14,6 @@ keeps its rows, hidden, and has no runner).
 
 The runner needs a direct or session-mode database connection
 (:mod:`app.storage.postgres.runner_lease`).
-
-Public API: :func:`add_parser`, :func:`runner`.
 """
 
 import argparse

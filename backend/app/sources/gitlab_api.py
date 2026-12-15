@@ -31,14 +31,6 @@ redirects, token in the ``PRIVATE-TOKEN`` header).
 The token is only ever placed in the client headers. Messages and log
 lines name the request path (which never carries a secret) and the
 token's env var name, never its value.
-
-Public API: :data:`MAX_CONCURRENT_REQUESTS`, :data:`MAX_ATTEMPTS`,
-:data:`BACKOFF_BASE`, :data:`BACKOFF_CAP`, :data:`RETRY_AFTER_CAP`,
-:data:`PER_PAGE`, :data:`MAX_PAGES`, :data:`TIMEOUT`, :data:`Sleep`,
-:func:`api_root`, :func:`open_client`, :func:`parse_model`,
-:class:`GitLabApi`, :func:`quoted`, :class:`Project`, :class:`Commit`,
-:class:`Branch`, :class:`TreeEntry`, :class:`ChangeToken`,
-:func:`unchanged_listing`.
 """
 
 import asyncio

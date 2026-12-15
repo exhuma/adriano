@@ -43,15 +43,6 @@ Secrets are referenced by environment variable **name** (for example
 injected environment mapping, held as :class:`pydantic.SecretStr`, never
 logged, never part of messages and never stored in the registration
 ``config``.
-
-Public API: :class:`ConfigFileStatus`, :class:`CatalogConfig`,
-:func:`load_catalog_config`, :func:`parse_catalog_config`,
-:func:`log_config_problems`, re-exported
-from :mod:`app.config_access`: :class:`Grants`, :class:`Permission`,
-from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
-:mod:`app.config_policies`: :class:`PolicyConfig`, and from
-:mod:`app.source_config`: :class:`ConfigProblem`,
-:class:`SourceRegistration`.
 """
 
 import logging

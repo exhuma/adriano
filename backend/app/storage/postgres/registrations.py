@@ -8,10 +8,6 @@ registration sync.
 
 The sync works on one namespace; the caller holds its sync lock
 (:meth:`app.storage.postgres.store.PostgresCatalogStore.sync_registrations`).
-
-Public API: :func:`sync_registrations`,
-:func:`registration_namespaces`, :func:`get_registration`,
-:func:`list_registrations`, :func:`update_poll_status`.
 """
 
 import datetime

@@ -36,9 +36,6 @@ another namespace holds, and those it holds for another namespace.
 The sync only runs when the configuration file was read and parsed: a
 missing or unparseable file is a deployment problem that must not
 disable every registration as a side effect.
-
-Public API: :class:`IngestScope`, :func:`sync_namespace`,
-:func:`sync_registrations`, :func:`effective_config`.
 """
 
 from collections.abc import Mapping

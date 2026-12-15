@@ -10,8 +10,6 @@ Decisions are visible where it is ``full``, and for the published ADRs
 of the namespaces it shows at the ``published`` level. There the
 outcome is public but who decided and why is not: the store returns
 the reviewer, the comment and the provenance as ``None`` (ADR 0028).
-
-Public API: :class:`ApprovalStore`.
 """
 
 from collections.abc import Collection

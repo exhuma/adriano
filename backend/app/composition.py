@@ -21,13 +21,6 @@ not be loaded waits for a restart. Read routes get their storage
 provider through the :func:`get_store_provider` dependency, which tests
 override with a provider bound to the test database, exactly like
 :func:`app.config.get_settings`.
-
-Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
-:data:`SYNC_RETRY_SECONDS`, :class:`CatalogState`, :func:`load_catalog`,
-:func:`build_store_provider`, :func:`start_catalog`,
-:func:`log_problems`, :func:`get_catalog_state`,
-:func:`get_catalog_runtime`, :func:`get_store_provider`,
-:func:`get_session_store_provider`.
 """
 
 import logging

@@ -8,9 +8,6 @@ fails), then replaces this process with Uvicorn serving
 ``app.main:app`` on ``0.0.0.0:8000`` with ``ADRIANO_WORKERS`` workers
 (and ``ADRIANO_FORWARDED_ALLOW_IPS`` as ``--forwarded-allow-ips`` when
 set).
-
-Public API: :data:`SERVE_HOST`, :data:`SERVE_PORT`, :func:`add_parser`,
-:func:`uvicorn_argv`, :func:`serve`.
 """
 
 import argparse

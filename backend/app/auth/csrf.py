@@ -22,9 +22,6 @@ when Uvicorn trusts the proxy's ``X-Forwarded-Proto``
 (``ADRIANO_FORWARDED_ALLOW_IPS``), and the proxy must pass the
 browser's ``Host`` through unchanged: ``X-Forwarded-Host`` is not
 honoured, so a client can never choose the origin it is compared with.
-
-Public API: :data:`CSRF_HEADER`, :data:`UNSAFE_METHODS`,
-:func:`request_origin`, :func:`check_csrf`.
 """
 
 from urllib.parse import urlsplit

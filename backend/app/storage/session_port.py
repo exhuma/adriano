@@ -11,10 +11,6 @@ when the block exits normally and rolls back when it raises.
 :meth:`SessionStore.get_session` with ``lock=True`` holds a row lock
 until the unit of work ends, which serialises token refreshes of one
 session across workers and replicas.
-
-Public API: :class:`SessionKind`, :class:`StoredSession`,
-:class:`SessionTokensUpdate`, :class:`PendingLogin`,
-:class:`SessionStore`, :class:`SessionStoreProvider`.
 """
 
 import datetime

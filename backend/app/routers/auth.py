@@ -21,8 +21,6 @@ Routes (outside ``/api``; they take precedence over the SPA fallback):
 The redirect and post-logout URIs are built from the request's own
 origin (:func:`app.auth.csrf.request_origin`): ``<origin>/auth/callback``
 and ``<origin>/``.
-
-Public API: :data:`router`.
 """
 
 from fastapi import APIRouter, Depends, Query, Request, Response

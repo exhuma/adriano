@@ -8,10 +8,6 @@ inside the caller's unit of work in, plain dataclasses out. Every
 entry names the namespace of its registration; a duplicate's holder is
 an ADR of that namespace. Entries are read with the caller's
 visibility: a hidden entry is reported like a missing one.
-
-Public API: :class:`NotIndexedItem`, :class:`NotIndexedDetail`,
-:class:`NotIndexedListPage`, :func:`list_not_indexed`,
-:func:`get_not_indexed_detail`.
 """
 
 import datetime

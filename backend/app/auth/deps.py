@@ -39,13 +39,6 @@ included. Every route that reads the catalog has one guard:
 
 The other checks per namespace happen where the addressed object is
 known.
-
-Public API: :data:`ANONYMOUS_METHODS`, :class:`Caller`,
-:class:`SignedInCaller`, :func:`get_oidc_validator`,
-:func:`get_idp_client`, :func:`get_session_service`,
-:func:`get_login_service`, :func:`get_principal`, :func:`get_access`,
-:func:`get_caller`, :func:`require_visible`, :func:`require_session`,
-:func:`require_any`, :func:`require_comparable`.
 """
 
 from collections.abc import Callable

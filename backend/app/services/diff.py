@@ -26,9 +26,6 @@ hidden here like any other and answers 404 ``record_not_found`` like
 an unknown one, and no decision read here is ever redacted. The route
 refuses that level before this runs, with 401 or 403
 (:func:`~app.auth.deps.require_comparable`).
-
-Public API: :class:`DiffEndpoint`, :class:`RecordDiff`,
-:func:`diff_record`, :func:`short_digest`.
 """
 
 import datetime

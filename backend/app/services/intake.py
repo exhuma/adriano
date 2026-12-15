@@ -61,11 +61,6 @@ Every request records an ``intake_run`` (kind ``push``): successes
 requested (truncated), possibly naming no registration.
 ``delivery_id`` is stored only on the successful run, so a failed
 delivery can be retried with the same id.
-
-Public API: :data:`MAX_BODY_BYTES`, :data:`MAX_CONTENT_BYTES` and
-:class:`CandidateSubmission` (re-exported from
-:mod:`app.services.intake_checks`), :class:`IntakeMode`,
-:class:`IntakeResult`, :func:`submit_candidate`.
 """
 
 import logging

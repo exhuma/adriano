@@ -17,11 +17,6 @@ own query parameter. ``namespace`` is repeatable on both
 (``?namespace=a&namespace=b``); omitted, every namespace the caller can
 read is listed. The location of one Not indexed entry is a model too
 (:class:`NotIndexedLocationParams`).
-
-Public API: :data:`DEFAULT_PAGE_SIZE`, :func:`adr_address`,
-:func:`candidate_address`, :func:`ref_address`, :class:`SearchParams`,
-:class:`NotIndexedParams`, :class:`NotIndexedLocationParams`,
-:func:`namespaces`, :func:`error_responses`, :data:`read_or_operate`.
 """
 
 import uuid

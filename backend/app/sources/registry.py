@@ -28,11 +28,6 @@ Validator contract (implemented by ``app.sources.filesystem`` and
 - resolve relative paths against ``settings.base_dir`` (the directory of
   ``catalog.yaml``);
 - do not perform I/O; open clients only inside ``open_adapter``.
-
-Public API: :class:`SourceSettings`,
-:data:`AdapterOpener`, :class:`SourceBinding`,
-:class:`SourceTypeValidator`, :class:`SourceTypeRegistry`,
-:func:`parse_options`, :func:`default_registry`.
 """
 
 import ssl

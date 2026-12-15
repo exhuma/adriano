@@ -45,8 +45,6 @@ Field handling (see ``docs/developer/domain/schema.rst``):
 
 The value types and helpers live in :mod:`app.domain.values`,
 :mod:`app.domain.titles` and :mod:`app.domain.validation`.
-
-Public API: :class:`ParsedRecord`, :func:`parse_record`.
 """
 
 import datetime

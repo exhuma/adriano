@@ -29,10 +29,6 @@ token (best effort) and build the IdP's RP-initiated logout URL.
 
 Every failure of :meth:`LoginService.complete` raises
 :class:`LoginFailedError`; no session is created then.
-
-Public API: :data:`LOGIN_TTL`, :func:`safe_return_to`,
-:class:`LoginFailedError`, :class:`LoginStart`,
-:class:`CompletedLogin`, :class:`LoginService`, :func:`end_session`.
 """
 
 import base64

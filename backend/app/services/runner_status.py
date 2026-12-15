@@ -20,10 +20,6 @@ The pure functions here turn the runner rows into states:
   runner (it has a pollable registration): ``ok`` when each of them
   has a live runner, also when none expects one; ``none`` when none of
   them has one; ``stale`` otherwise.
-
-Public API: :data:`HEARTBEAT_SECONDS`, :data:`STALE_AFTER_SECONDS`,
-:data:`STALE_AFTER`, :class:`RunnerState`, :data:`JobRunnerState`,
-:func:`runner_state`, :func:`job_runner_state`, :func:`overall_state`.
 """
 
 import datetime

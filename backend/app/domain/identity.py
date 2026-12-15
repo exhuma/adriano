@@ -6,9 +6,6 @@ An ADR is identified by its namespace and its authored UUID
 compares UUIDs across namespaces. A namespace id appears in URLs and in
 qualified links (``<namespace>:<uuid>``), so it is restricted to
 lower-case letters, digits and hyphens (no ``:``).
-
-Public API: :data:`NAMESPACE_PATTERN`, :func:`is_namespace_id`,
-:class:`AdrId`.
 """
 
 import re

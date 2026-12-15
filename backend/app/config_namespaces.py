@@ -19,8 +19,6 @@ Every namespace may grant permissions to IdP roles (``access``, see
 ``access`` block. Without either, nobody can read it. Only its own
 block can make it public (``public: true``): callers who cannot read
 it then see its published records.
-
-Public API: :class:`NamespaceConfig`, :func:`parse_namespaces`.
 """
 
 from dataclasses import dataclass

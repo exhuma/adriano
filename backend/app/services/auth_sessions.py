@@ -26,10 +26,6 @@ session.
 
 Dev sessions hold claims only and are accepted only while dev auth is
 active; OIDC sessions only while OIDC is configured.
-
-Public API: :data:`REFRESH_MARGIN`, :data:`TOUCH_INTERVAL`,
-:class:`SessionService`, and the value types of
-:mod:`app.services.session_values` (re-exported here).
 """
 
 import dataclasses

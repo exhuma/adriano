@@ -5,11 +5,6 @@ The schema is owned by the Alembic migrations (``alembic/versions``);
 these classes only mirror it for querying and are never used to create
 tables outside tests. Triggers (search vector, append-only decisions)
 and column comments live in the migration only.
-
-Public API: :class:`SourceRegistrationRow`, :class:`RevisionRow`,
-:class:`RecordRow`, :class:`DecisionEventRow`, :class:`NotIndexedRow`,
-:class:`IntakeRunRow`, :class:`PollJobRow`, :class:`IngestRunnerRow`,
-:class:`AuthSessionRow`, :class:`AuthLoginRow`.
 """
 
 import datetime

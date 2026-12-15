@@ -44,11 +44,6 @@ comes on top of the schedule.
 :meth:`IngestRunner.close` stops the heartbeat, records the stop and
 releases the lease. A lost lease connection raises
 :class:`~app.errors.LeaseLostError`.
-
-Public API: :data:`FALLBACK_SECONDS`, :data:`SCHEMA_RETRY_SECONDS`,
-:data:`STANDBY_RETRY_SECONDS`, :data:`RETENTION`, :data:`RUNNER_LOST`,
-:class:`Lease`, :data:`ContextFactory`, :class:`RunnerParts`,
-:class:`RunnerOptions`, :class:`IngestRunner`.
 """
 
 import datetime

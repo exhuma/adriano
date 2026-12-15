@@ -41,10 +41,6 @@ Events are append-only (database trigger); nothing here updates or
 deletes one. Their ``provenance`` is a historical snapshot of the
 decided row (kind, source, project, ref, path, source URL), not a
 reference to it.
-
-Public API: :class:`Reviewer`, :class:`DecisionRequest`,
-:class:`DecisionBlocker`, :class:`Approvable`, :func:`approval_blocker`,
-:func:`decision_blocker`, :func:`record_decision`.
 """
 
 from collections.abc import Sequence

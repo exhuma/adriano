@@ -4,12 +4,6 @@ Conversions between database rows and storage-port value types.
 Rows are read with Core ``select()`` over the mapped tables, so every
 function here takes a :class:`~sqlalchemy.engine.RowMapping` keyed by
 column name and returns a port value type.
-
-Public API: :func:`record_values`, :func:`erratum_json`,
-:func:`stored_erratum`, :func:`stored_record`, :func:`erratum_row`,
-:func:`search_item`, :func:`registration`, :func:`revision`,
-:func:`decision_event`, :func:`intake_run`,
-:func:`not_indexed_values`, :func:`not_indexed`.
 """
 
 import datetime

@@ -33,9 +33,6 @@ the same file location (any ref, any reason), and the removal of the
 registration from the configuration
 (:func:`app.services.poll_apply.clear_removed_sources`) ever remove
 one.
-
-Public API: :func:`ensure_not_held_elsewhere`, :func:`queue_rejection`,
-:func:`clear_push_entry`.
 """
 
 from app.domain.identity import AdrId

@@ -21,10 +21,6 @@ answered like an unknown one: :class:`UnknownOrHiddenError`, the same
 unknown objects, so no service needs to know who asks. The
 authentication dependency marks such a request with
 :func:`mark_anonymous`; signed-in callers get the body unchanged.
-
-Public API: :data:`SIGN_IN_HINT`, :data:`CONFIG_FILE_HINT`,
-:func:`mark_anonymous`, :func:`register_handlers` and the error
-classes.
 """
 
 from collections.abc import Awaitable, Callable, Mapping

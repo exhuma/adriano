@@ -26,8 +26,6 @@ includes the list of extra CA certificates.
 This package only parses arguments, dispatches and phrases results;
 the work is done by :mod:`app.services`. Exit codes live in
 :mod:`app.cli.common`.
-
-Public API: :func:`main`, :func:`run`.
 """
 
 import argparse

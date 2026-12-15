@@ -26,9 +26,6 @@ at the published level (:mod:`app.storage.postgres.events`), it selects
 the columns that must stay hidden with :func:`shown_if`: a ``CASE``
 replaces their values with ``NULL`` where the caller may not see them,
 so the values never leave the database.
-
-Public API: :func:`rows_visible`, :func:`decisions_visible`,
-:func:`fully_visible`, :func:`shown_if`.
 """
 
 from typing import Any

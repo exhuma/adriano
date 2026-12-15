@@ -47,8 +47,6 @@ whose cost estimate pushed PostgreSQL into ~0.4-0.8 s of JIT
 compilation per statement (see ``docs/developer/performance.rst``); the new
 statements cost far below ``jit_above_cost``, so JIT stays off without
 any setting.
-
-Public API: :data:`NEEDS_APPROVAL_STATES`, :func:`approval_join`.
 """
 
 from collections.abc import Mapping

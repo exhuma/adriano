@@ -25,10 +25,6 @@ takes the same kind of lock per namespace,
 and :meth:`PostgresCatalogStore.sync_registrations` one per synced
 namespace, ``pg_advisory_xact_lock(SYNC_LOCK_NAMESPACE,
 hashtext(namespace))``.
-
-Public API: :data:`LOCK_NAMESPACE`, :data:`PUBLISHED_LOCK_NAMESPACE`,
-:data:`SYNC_LOCK_NAMESPACE`, :class:`PostgresCatalogStore`,
-:class:`PostgresStoreProvider`.
 """
 
 import datetime

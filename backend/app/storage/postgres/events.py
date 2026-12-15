@@ -20,11 +20,6 @@ with ``NULL``, so their values never leave the database, and a column
 added to ``decision_event`` later is redacted until it is listed there.
 Intake runs are write-side bookkeeping of one registration and not
 filtered.
-
-Public API: :data:`PUBLIC_COLUMNS`, :func:`append_decision`,
-:func:`list_decisions`, :func:`list_decisions_for`,
-:func:`start_intake_run`, :func:`finish_intake_run`,
-:func:`find_intake_run`.
 """
 
 import uuid
