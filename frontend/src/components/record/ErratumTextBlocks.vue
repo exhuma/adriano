@@ -36,19 +36,19 @@ defineProps<{
     <div v-if="originalHtml" class="erratum-block">
       <p class="text-label-large mb-1">Original text — says:</p>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <blockquote class="erratum-block-body ma-0 pl-3" v-html="originalHtml" />
+      <blockquote class="erratum-block-body rendered-markdown ma-0 pl-3" v-html="originalHtml" />
     </div>
 
     <div class="erratum-block">
       <p class="text-label-large mb-1">Corrected text — should say:</p>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <blockquote class="erratum-block-body ma-0 pl-3" v-html="correctedHtml" />
+      <blockquote class="erratum-block-body rendered-markdown ma-0 pl-3" v-html="correctedHtml" />
     </div>
 
     <div v-if="notesHtml" class="erratum-block">
       <p class="text-label-large mb-1">Notes</p>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div class="erratum-block-body ma-0 pl-3" v-html="notesHtml" />
+      <div class="erratum-block-body rendered-markdown ma-0 pl-3" v-html="notesHtml" />
     </div>
   </div>
 </template>
@@ -68,62 +68,5 @@ defineProps<{
      quoted HTML are wrapped by the `text-break` utility class at the
      call site instead of a custom rule. */
   border-left: 3px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
-/* Same last-resort heading rule as `RecordDecisionCard.vue`'s
-   `.rendered-markdown` (see its comment for the full justification):
-   this block's sanitized HTML can in principle carry markdown
-   headings too, so they get the same MD3-token sizing instead of the
-   browser default. */
-.erratum-block-body :deep(h1),
-.erratum-block-body :deep(h2) {
-  font-size: 1.375rem; /* MD3 title-large */
-  font-weight: 400;
-  line-height: 1.2727272727;
-  letter-spacing: normal;
-  margin-top: 1em;
-  margin-bottom: 0.5em;
-}
-
-.erratum-block-body :deep(h3) {
-  font-size: 1rem; /* MD3 title-medium */
-  font-weight: 500;
-  line-height: 1.5;
-  letter-spacing: 0.009375em;
-  margin-top: 1em;
-  margin-bottom: 0.5em;
-}
-
-.erratum-block-body :deep(h4),
-.erratum-block-body :deep(h5),
-.erratum-block-body :deep(h6) {
-  font-size: 0.875rem; /* MD3 title-small */
-  font-weight: 500;
-  line-height: 1.4285714286;
-  letter-spacing: 0.0071428571em;
-  margin-top: 1em;
-  margin-bottom: 0.5em;
-}
-
-.erratum-block-body :deep(p),
-.erratum-block-body :deep(ul),
-.erratum-block-body :deep(ol) {
-  margin-top: 0;
-  margin-bottom: 1em;
-}
-
-.erratum-block-body :deep(:first-child) {
-  margin-top: 0;
-}
-
-/* same reasoning as `RecordDecisionCard.vue`'s
-   `.rendered-markdown :deep(a)` -- a markdown link here has no
-   class hook, so it rendered in the browser's own link colour
-   instead of the theme. `primary` clears 4.5:1 on `surface` in both
-   themes (`tests/plugins/vuetify.test.ts`); no `:visited` variant
-   is needed, since an explicit `color` already outranks the
-   user-agent stylesheet's `:visited` default. */
-.erratum-block-body :deep(a) {
-  color: rgb(var(--v-theme-primary));
 }
 </style>
