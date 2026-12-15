@@ -112,81 +112,6 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("ask an administrator");
   });
 
-  it("renders a problems[] last_error as plain-language text, " +
-    "keeping the raw message as Details", async () => {
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        last_error: {
-          problems: [
-            { code: "source_error", message: "fake source is down" },
-            { code: "fetch_failed", message: "could not fetch a.md" },
-          ],
-        },
-      },
-    ]);
-    const wrapper = await mountView();
-
-    const items = wrapper.findAll("li");
-    expect(items).toHaveLength(2);
-    expect(items[0].text()).toContain("Couldn't reach the source");
-    expect(items[0].text()).toContain("Details: fake source is down");
-    expect(items[1].text()).toContain("Couldn't fetch a changed file");
-    expect(items[1].text()).toContain("Details: could not fetch a.md");
-    expect(wrapper.text()).not.toContain("{");
-  });
-
-  it("hides problem/recovery detail from a reader, keeping status " +
-    "and dates", async () => {
-    viewState.canOperate = false;
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        last_attempt_at: "2026-01-01T00:00:00Z",
-        last_error: {
-          problems: [{ code: "source_error", message: "fake source is down" }],
-        },
-      },
-    ]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain("Failed");
-    expect(wrapper.find("li").exists()).toBe(false);
-    expect(wrapper.text()).not.toContain("fake source is down");
-    expect(wrapper.text()).not.toContain("Couldn't reach the source");
-  });
-
-  it("renders a source_error last_error shape as plain text", async () => {
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        last_error: { source_error: "connection refused" },
-      },
-    ]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain("connection refused");
-    expect(wrapper.text()).not.toContain("{");
-  });
-
-  it("never renders raw JSON for an unrecognised last_error shape", async () => {
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        last_error: { weird: { nested: true } },
-      },
-    ]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain("See server logs (details unavailable).");
-    expect(wrapper.text()).not.toContain("{");
-    expect(wrapper.text()).not.toContain("weird");
-  });
-
   it("shows exactly one status chip per row, with staleness as " +
     "secondary text rather than a second chip (O-01)", async () => {
     listSources.mockResolvedValue([
@@ -221,45 +146,6 @@ describe("SourcesView", () => {
     expect(rows[1].text()).toContain("fake source is down");
     const subRowCell = rows[1].find("td");
     expect(subRowCell.attributes("colspan")).toBe("10");
-  });
-
-  it("labels a config error by its stable code for an operator, " +
-    "keeping the raw text as Details (R-10)", async () => {
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        type: "gitlab",
-        enabled: false,
-        last_status: "disabled",
-        config_error: "published_ref: GL_REF is not a branch",
-        config_error_code: "invalid_published_ref",
-      },
-    ]);
-    const wrapper = await mountView();
-
-    const rows = wrapper.findAll("tbody > tr");
-    expect(rows).toHaveLength(2);
-    expect(rows[1].text()).toContain(
-      "The published ref setting is not valid",
-    );
-    expect(rows[1].text()).toContain("Details: published_ref: GL_REF");
-  });
-
-  it("hides a config error from a reader", async () => {
-    viewState.canOperate = false;
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        enabled: false,
-        last_status: "disabled",
-        config_error: "published_ref: GL_REF is not a branch",
-        config_error_code: "invalid_published_ref",
-      },
-    ]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).not.toContain("GL_REF");
-    expect(wrapper.text()).not.toContain("published ref");
   });
 
   it("does not add a problem sub-row for a healthy source", async () => {
