@@ -523,10 +523,3 @@ You choose those names; by convention they start with
 
 Generate push tokens as long random strings, for example with
 ``openssl rand -hex 32``.
-
-Settings you can ignore
------------------------
-
-``ADRIANO_TEST_DATABASE_URL``
-   Used only by the project's test suite; a deployment never reads
-   it.

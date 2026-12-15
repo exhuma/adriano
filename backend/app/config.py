@@ -48,7 +48,6 @@ class Settings(BaseSettings):
         application database, validated at startup. Required: there is
         no default. The SQLAlchemy ``+psycopg`` dialect modifier is
         injected at runtime, never stored here.
-    :cvar test_database_url: DSN used only by the test suite.
     :cvar config_file: Path to the ``catalog.yaml`` source and policy
         configuration file.
     :cvar oidc_authority: OIDC discovery authority base URL. Setting
@@ -126,9 +125,6 @@ class Settings(BaseSettings):
     )
 
     database_url: PostgresDsn
-    test_database_url: PostgresDsn = PostgresDsn(
-        "postgresql://adriano:adriano@localhost:55432/adriano_test"
-    )
     config_file: str = "catalog.yaml"
 
     oidc_authority: str | None = None

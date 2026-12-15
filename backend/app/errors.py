@@ -28,6 +28,7 @@ classes.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
+from typing import cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -314,14 +315,11 @@ def _make_handler(
         :param exc: The raised domain exception.
         :returns: A JSON response carrying the error detail.
         """
-        if not isinstance(exc, AdrianoError):
-            return JSONResponse(
-                status_code=status_code, content={"detail": str(exc)}
-            )
+        error = cast(AdrianoError, exc)
         return JSONResponse(
             status_code=status_code,
-            content=_error_body(exc, request),
-            headers=dict(exc.headers),
+            content=_error_body(error, request),
+            headers=dict(error.headers),
         )
 
     return _handler
