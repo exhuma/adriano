@@ -1,0 +1,139 @@
+{
+  "body": {
+    "items": [
+      {
+        "adr_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "test",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "central",
+        "title": "Alpha"
+      },
+      {
+        "adr_uuid": "a0a0a0a0-0000-4000-8000-0000000000d1",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "test",
+        "path": "doc/decisions/to-open.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "central",
+        "title": "ALPHA-TO-OPEN"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000002",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "second",
+        "path": "doc/decisions/draft.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "draft",
+        "source_id": "remote",
+        "title": "CANARY-B draft"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000006",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-target.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B target"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-0000000000d1",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/to-open.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B to open"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000004",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-updater.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B updater"
+      },
+      {
+        "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000002",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "open",
+        "path": "doc/decisions/draft.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "draft",
+        "source_id": "opensrc",
+        "title": "OPEN-HIDDEN draft"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 7
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

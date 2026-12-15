@@ -1,0 +1,53 @@
+{
+  "body": {
+    "display": "Rb",
+    "email": "rita@example.com",
+    "issuer": "adriano-dev",
+    "namespaces": [
+      {
+        "id": "test",
+        "permissions": [
+          "operate"
+        ],
+        "public": false,
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this namespace; deciding needs read"
+        },
+        "title": "Test"
+      },
+      {
+        "id": "second",
+        "permissions": [
+          "read"
+        ],
+        "public": false,
+        "reviewer": {
+          "eligible": false,
+          "reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles"
+        },
+        "title": "Second"
+      },
+      {
+        "id": "open",
+        "permissions": [],
+        "public": true,
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this namespace; deciding needs read"
+        },
+        "title": "Open"
+      }
+    ],
+    "roles": [
+      "operator-a",
+      "reader-b"
+    ],
+    "signed_in": true,
+    "subject": "rb"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

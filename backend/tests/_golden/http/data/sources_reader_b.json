@@ -1,0 +1,27 @@
+{
+  "body": [
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "remote",
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_error": null,
+      "last_status": "failed",
+      "last_success_at": null,
+      "namespace": "second",
+      "not_indexed_count": 1,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    }
+  ],
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

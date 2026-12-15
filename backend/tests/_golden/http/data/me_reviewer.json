@@ -1,0 +1,41 @@
+{
+  "body": {
+    "display": "Rita",
+    "email": "rita@example.com",
+    "issuer": "adriano-dev",
+    "namespaces": [
+      {
+        "id": "test",
+        "permissions": [
+          "read"
+        ],
+        "public": false,
+        "reviewer": {
+          "eligible": true,
+          "reason": "listed as a reviewer by this namespace's approval policy"
+        },
+        "title": "Test"
+      },
+      {
+        "id": "open",
+        "permissions": [],
+        "public": true,
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this namespace; deciding needs read"
+        },
+        "title": "Open"
+      }
+    ],
+    "roles": [
+      "adr-reviewer",
+      "reader-a"
+    ],
+    "signed_in": true,
+    "subject": "rita"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

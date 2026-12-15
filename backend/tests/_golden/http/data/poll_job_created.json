@@ -1,0 +1,21 @@
+{
+  "body": {
+    "error": null,
+    "finished_at": null,
+    "id": "<uuid-1>",
+    "namespace": "test",
+    "outcome": [],
+    "requested_at": "<timestamp>",
+    "requested_by_display": "Test User",
+    "runner": "none",
+    "source_id": null,
+    "started_at": null,
+    "state": "pending",
+    "trigger": "api"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "location": "/api/v1/ns/test/sources/jobs/<uuid-1>"
+  },
+  "status": 202
+}

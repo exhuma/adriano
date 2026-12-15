@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "namespace_not_found",
+    "detail": "namespace not found"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

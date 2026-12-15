@@ -1,0 +1,22 @@
+{
+  "body": {
+    "detail": [
+      {
+        "ctx": {
+          "expected": "'published' or 'candidate'"
+        },
+        "input": "nonsense",
+        "loc": [
+          "query",
+          "state"
+        ],
+        "msg": "Input should be 'published' or 'candidate'",
+        "type": "enum"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

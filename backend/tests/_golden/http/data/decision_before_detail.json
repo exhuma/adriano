@@ -1,0 +1,81 @@
+{
+  "body": {
+    "approval": {
+      "approvable": true,
+      "approval_blocker": null,
+      "can_decide": false,
+      "competing_candidates": [],
+      "decide_blocked_code": "not_eligible",
+      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "digest": "sha256-v1:55004d4d6fc9f77c513b874c48a4c74153e19bcf5c314e96775957552246fcda",
+      "divergence": null,
+      "history": [],
+      "last_accepted_digest": null,
+      "needs_approval": true,
+      "policy": {
+        "allow_self_approval": false,
+        "id": "global",
+        "required": true,
+        "status": "configured",
+        "version": 3
+      },
+      "redacted": false,
+      "state": "pending"
+    },
+    "diff_available": true,
+    "errata": [],
+    "errata_summary": {
+      "changed": 0,
+      "draft": 0,
+      "proposed": 0,
+      "rejected": 0,
+      "reported": 0,
+      "total": 0,
+      "verified": 0
+    },
+    "erratum": null,
+    "erratum_for": null,
+    "freshness": {
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "stale": true
+    },
+    "inbound_links": [],
+    "issues": [],
+    "legacy_signoff_unverified": [],
+    "metadata": {
+      "adr_uuid": "f0f0f0f0-0000-4000-8000-000000000001",
+      "decision_date": "2024-03-01",
+      "decision_date_inferred": false,
+      "digest": "sha256-v1:55004d4d6fc9f77c513b874c48a4c74153e19bcf5c314e96775957552246fcda",
+      "draft": false,
+      "kind": "candidate",
+      "namespace": "test",
+      "previous_digest": null,
+      "record_kind": "decision",
+      "title": "Use a catalog",
+      "title_source": "frontmatter"
+    },
+    "outbound_links": [],
+    "provenance": {
+      "path": "doc/decisions/2024-03-01-use-a-catalog.md",
+      "project": "platform",
+      "ref": "feature/catalog",
+      "source_id": "central",
+      "source_url": null,
+      "updated_at": "<timestamp>"
+    },
+    "rendered_html": "<p>We use a catalog.</p>\n",
+    "siblings": [],
+    "status": "active"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

@@ -1,0 +1,43 @@
+{
+  "body": {
+    "detail": [
+      {
+        "input": {
+          "source_id": "central"
+        },
+        "loc": [
+          "query",
+          "project"
+        ],
+        "msg": "Field required",
+        "type": "missing"
+      },
+      {
+        "input": {
+          "source_id": "central"
+        },
+        "loc": [
+          "query",
+          "path"
+        ],
+        "msg": "Field required",
+        "type": "missing"
+      },
+      {
+        "input": {
+          "source_id": "central"
+        },
+        "loc": [
+          "query",
+          "ref"
+        ],
+        "msg": "Field required",
+        "type": "missing"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

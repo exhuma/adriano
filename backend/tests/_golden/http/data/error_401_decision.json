@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "not_authenticated",
+    "detail": "authentication required: sign in first"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer"
+  },
+  "status": 401
+}

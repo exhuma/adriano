@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "source_not_found",
+    "detail": "no source registration 'x' in namespace 'test'"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

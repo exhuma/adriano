@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "permission_required",
+    "detail": "the 'read' permission is required; ask an administrator for a role that grants it"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 403
+}

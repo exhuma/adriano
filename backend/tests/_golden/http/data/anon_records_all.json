@@ -1,0 +1,31 @@
+{
+  "body": {
+    "items": [
+      {
+        "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "accepted",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "open",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "opensrc",
+        "title": "Open decision"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

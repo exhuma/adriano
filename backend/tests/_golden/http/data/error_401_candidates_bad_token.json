@@ -1,0 +1,12 @@
+{
+  "body": {
+    "code": "invalid_push_token",
+    "detail": "push token not accepted for this source registration",
+    "hint": "send `Authorization: Bearer <push token>` with a token listed in the registration's `push_tokens_env`"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer error=\"invalid_token\""
+  },
+  "status": 401
+}

@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "unknown_revision",
+    "detail": "this revision is not related to the record",
+    "hint": "use a digest from the record's history"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

@@ -1,0 +1,44 @@
+{
+  "body": [
+    {
+      "expected": true,
+      "jobs": [
+        {
+          "error": null,
+          "finished_at": null,
+          "id": "<uuid-1>",
+          "namespace": "test",
+          "outcome": [],
+          "requested_at": "<timestamp>",
+          "requested_by_display": "Test User",
+          "runner": "none",
+          "source_id": null,
+          "started_at": null,
+          "state": "pending",
+          "trigger": "api"
+        }
+      ],
+      "namespace": "test",
+      "runner": null,
+      "state": "none"
+    },
+    {
+      "expected": true,
+      "jobs": [],
+      "namespace": "second",
+      "runner": null,
+      "state": "none"
+    },
+    {
+      "expected": true,
+      "jobs": [],
+      "namespace": "open",
+      "runner": null,
+      "state": "none"
+    }
+  ],
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

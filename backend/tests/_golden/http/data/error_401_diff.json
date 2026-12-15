@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "not_authenticated",
+    "detail": "sign in to compare revisions"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer"
+  },
+  "status": 401
+}
