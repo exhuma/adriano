@@ -71,9 +71,6 @@ export function issueCodeLabel(code: IssueCode): string {
     missing_target: "A linked record could not be found",
     legacy_alias: "This field is a legacy alias of a newer one",
     legacy_signoff: "This uses the old, unverified sign-off field",
-    corrects_on_non_erratum:
-      "A corrects field was used outside an erratum, which is no " +
-      "longer supported",
     erratum_without_target:
       "This erratum does not say which decision it corrects",
     bad_encoding: "The file is not valid UTF-8 text",

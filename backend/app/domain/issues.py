@@ -50,9 +50,6 @@ class IssueCode(StrEnum):
     UNKNOWN_NAMESPACE = "unknown_namespace"
     LEGACY_ALIAS = "legacy_alias"
     LEGACY_SIGNOFF = "legacy_signoff"
-    #: Retired: no longer emitted (``corrects`` is now a legacy field).
-    #: Kept so issues stored by earlier versions still decode.
-    CORRECTS_ON_NON_ERRATUM = "corrects_on_non_erratum"
     ERRATUM_WITHOUT_TARGET = "erratum_without_target"
     BAD_ENCODING = "bad_encoding"
     BAD_ERRATUM_TYPE = "bad_erratum_type"

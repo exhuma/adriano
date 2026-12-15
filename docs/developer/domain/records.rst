@@ -353,8 +353,6 @@ Stored at ingest
    ``kind: erratum`` or a ``corrects`` key: the retired erratum shape.
 
 Erratum-only codes are listed in :doc:`errata`.
-``corrects_on_non_erratum`` is retired; it is no longer emitted but
-still decodes from rows stored by earlier versions.
 
 Computed when read
 ~~~~~~~~~~~~~~~~~~
