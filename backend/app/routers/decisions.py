@@ -13,8 +13,6 @@ namespace, and a record the caller cannot read, answer like an unknown
 record (404 ``record_not_found``).
 """
 
-from typing import Any
-
 from fastapi import APIRouter, Depends
 
 from app.auth.claims import Principal
@@ -25,7 +23,7 @@ from app.composition import (
     get_store_provider,
 )
 from app.config_access import Permission
-from app.routers.request_params import ref_address
+from app.routers.request_params import error_responses, ref_address
 from app.schemas.approval import DecisionIn
 from app.schemas.records import DecisionSummaryOut
 from app.services.approval_view import decision_summary
@@ -37,12 +35,7 @@ router = APIRouter(prefix="/api/v1", tags=["decisions"])
 
 _read = require_any(Permission.READ)
 
-_ERROR = {"description": "Error body `{detail, code, hint}`."}
-_RESPONSES: dict[int | str, dict[str, Any]] = {
-    403: _ERROR,
-    404: _ERROR,
-    409: _ERROR,
-}
+_RESPONSES = error_responses(403, 404, 409)
 
 
 def reviewer_from(principal: Principal) -> Reviewer:

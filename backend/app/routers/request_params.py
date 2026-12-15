@@ -21,15 +21,17 @@ read is listed. The location of one Not indexed entry is a model too
 Public API: :data:`DEFAULT_PAGE_SIZE`, :func:`adr_address`,
 :func:`candidate_address`, :func:`ref_address`, :class:`SearchParams`,
 :class:`NotIndexedParams`, :class:`NotIndexedLocationParams`,
-:func:`namespaces`.
+:func:`namespaces`, :func:`error_responses`, :data:`read_or_operate`.
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Path, Query
 from pydantic import BaseModel, Field
 
+from app.auth.deps import require_any
+from app.config_access import Permission
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode
 from app.services.record_lookup import RecordAddress
@@ -203,3 +205,19 @@ def namespaces(selected: list[str] | None) -> frozenset[str] | None:
     :returns: The filter; ``None`` (no restriction) when omitted.
     """
     return None if selected is None else frozenset(selected)
+
+
+read_or_operate = require_any(Permission.READ, Permission.OPERATE)
+"""Dependency: the caller holds ``read`` or ``operate``."""
+
+
+def error_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """
+    Build the OpenAPI ``responses`` map for the shared error body.
+
+    Each route picks its own *statuses*; all share one description.
+    """
+    return {
+        status: {"description": "Error body `{detail, code, hint}`."}
+        for status in statuses
+    }

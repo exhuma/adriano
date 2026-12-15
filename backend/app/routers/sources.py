@@ -23,21 +23,19 @@ import datetime
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import SignedInCaller, require_any
+from app.auth.deps import SignedInCaller
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
 from app.config import Settings, get_settings
-from app.config_access import Permission
+from app.routers.request_params import read_or_operate
 from app.schemas.sources import SourceOut
 from app.services import sources_view
 from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["sources"])
-
-_read_or_operate = require_any(Permission.READ, Permission.OPERATE)
 
 
 @router.get("/sources", response_model=list[SourceOut])
@@ -45,7 +43,7 @@ def list_sources(
     provider: CatalogStoreProvider = Depends(get_store_provider),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     settings: Settings = Depends(get_settings),
-    caller: SignedInCaller = Depends(_read_or_operate),
+    caller: SignedInCaller = Depends(read_or_operate),
 ) -> list[SourceOut]:
     """
     List the stored source registrations the caller may see.
