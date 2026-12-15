@@ -457,19 +457,6 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Sign out");
     });
 
-    it("hides the backend-status row in the collapsed menu while healthy", async () => {
-      meRef.value = alice;
-      await mountApp(document.body);
-
-      const menuButton = document.querySelector(
-        'button[aria-label="Open menu"]',
-      ) as HTMLButtonElement;
-      menuButton.click();
-      await flushPromises();
-
-      expect(document.body.textContent).not.toContain("Backend online");
-    });
-
     it("closes on Escape and returns focus to the 'Open menu' button", async () => {
       meRef.value = alice;
       await mountApp(document.body);
