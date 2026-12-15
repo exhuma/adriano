@@ -27,7 +27,7 @@ Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
 :func:`build_store_provider`, :func:`start_catalog`,
 :func:`log_problems`, :func:`get_catalog_state`,
 :func:`get_catalog_runtime`, :func:`get_store_provider`,
-:func:`build_session_store_provider`, :func:`get_session_store_provider`.
+:func:`get_session_store_provider`.
 """
 
 import logging
@@ -357,16 +357,6 @@ def get_store_provider(
     return build_store_provider(settings)
 
 
-def build_session_store_provider(settings: Settings) -> SessionStoreProvider:
-    """
-    Build the sign-in session storage for the configured database.
-
-    :param settings: Application settings.
-    :returns: The provider.
-    """
-    return PostgresSessionStoreProvider(get_engine(str(settings.database_url)))
-
-
 def get_session_store_provider(
     settings: Settings = Depends(get_settings),
 ) -> SessionStoreProvider:
@@ -376,4 +366,4 @@ def get_session_store_provider(
     :param settings: Application settings, injected for overriding.
     :returns: The provider.
     """
-    return build_session_store_provider(settings)
+    return PostgresSessionStoreProvider(get_engine(str(settings.database_url)))

@@ -50,9 +50,22 @@ __all__ = [
     "SourcesContext",
     "config_error_code",
     "get_facets",
+    "intake_kinds",
     "is_stale",
     "list_sources",
 ]
+
+
+def intake_kinds(source: SourceRegistration | None) -> tuple[IntakeKind, ...]:
+    """
+    List a source's intake kinds in a stable order.
+
+    :param source: The source configuration, or ``None`` if unknown.
+    :returns: The kinds sorted by value; empty without a source.
+    """
+    if source is None:
+        return ()
+    return tuple(sorted(source.intake, key=lambda k: k.value))
 
 
 def is_stale(
@@ -172,11 +185,7 @@ def _summary(
         config_error_code=(
             config_error_code(registration, config) if operated else None
         ),
-        intake=(
-            tuple(sorted(config.intake, key=lambda k: k.value))
-            if config
-            else ()
-        ),
+        intake=intake_kinds(config),
         published_ref=config.published_ref if config else "",
         last_attempt_at=registration.last_attempt_at,
         last_success_at=registration.last_success_at,

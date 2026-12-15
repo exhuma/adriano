@@ -41,15 +41,15 @@ import hashlib
 import hmac
 import logging
 import secrets
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from app.auth.cipher import CipherError, SessionCipher
 from app.auth.idp import IdpClient, IdpGrantError, TokenSet
+from app.clock import Clock, utc_now
 from app.errors import AdrianoError, AuthenticationError, AuthUnavailableError
 from app.services.auth_sessions import SessionService
-from app.services.session_values import SessionTokens, access_expiry, utc_now
+from app.services.session_values import SessionTokens, access_expiry
 from app.storage.session_port import (
     PendingLogin,
     SessionKind,
@@ -181,7 +181,7 @@ class LoginService:
         idp: IdpClient,
         sessions: SessionService,
         *,
-        clock: Callable[[], datetime.datetime] = utc_now,
+        clock: Clock = utc_now,
     ) -> None:
         """
         Store the collaborators.

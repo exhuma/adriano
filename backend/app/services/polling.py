@@ -57,10 +57,11 @@ re-exported from :mod:`app.services.poll_plan`: :class:`PollProblem`,
 import datetime
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field
 
 from app.catalog_config import SourceRegistration
+from app.clock import Clock, utc_now
 from app.domain.frontmatter import JsonValue
 from app.services.poll_apply import (
     PollRun,
@@ -106,18 +107,6 @@ _INTAKE_STATUS = {
 }
 
 logger = logging.getLogger(__name__)
-
-
-type Clock = Callable[[], datetime.datetime]
-
-
-def _utcnow() -> datetime.datetime:
-    """
-    Read the current time.
-
-    :returns: Timezone-aware UTC now.
-    """
-    return datetime.datetime.now(datetime.UTC)
 
 
 @dataclass(slots=True)
@@ -167,7 +156,7 @@ class PollingService:
         scope: IngestScope,
         *,
         concurrency: int = DEFAULT_CONCURRENCY,
-        clock: Clock = _utcnow,
+        clock: Clock = utc_now,
     ) -> None:
         """
         Store the collaborators.

@@ -36,11 +36,12 @@ import dataclasses
 import datetime
 import logging
 import secrets
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from app.auth.cipher import CipherError, SessionCipher
 from app.auth.idp import IdpClient, IdpGrantError, TokenSet
+from app.clock import Clock, utc_now
 from app.errors import AuthenticationError, AuthUnavailableError
 from app.services.session_values import (
     ActiveSession,
@@ -49,7 +50,6 @@ from app.services.session_values import (
     SessionTokens,
     access_expiry,
     session_id_for,
-    utc_now,
 )
 from app.storage.session_port import (
     SessionKind,
@@ -79,8 +79,6 @@ TOUCH_INTERVAL = datetime.timedelta(minutes=1)
 logger = logging.getLogger(__name__)
 
 _UNKNOWN = "the session is unknown or has ended; sign in again"
-
-type Clock = Callable[[], datetime.datetime]
 
 
 def _ended(message: str) -> AuthenticationError:

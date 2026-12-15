@@ -64,7 +64,7 @@ from app.services.record_relationships import (
     build_relationships,
 )
 from app.services.record_siblings import SiblingInfo, build_siblings
-from app.services.sources_view import is_stale
+from app.services.sources_view import intake_kinds, is_stale
 from app.storage.port import (
     CatalogStore,
     IntakeKind,
@@ -298,11 +298,7 @@ def _freshness(
             registration.last_status if registration else PollStatus.NEVER
         ),
         stale=is_stale(registration, now, stale_after_minutes),
-        intake=(
-            tuple(sorted(config_source.intake, key=lambda k: k.value))
-            if config_source
-            else ()
-        ),
+        intake=intake_kinds(config_source),
     )
 
 
