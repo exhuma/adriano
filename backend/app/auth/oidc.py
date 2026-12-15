@@ -92,7 +92,7 @@ def _invalid(message: str) -> AuthenticationError:
     return AuthenticationError(message, code="invalid_token")
 
 
-def _unavailable() -> AuthUnavailableError:
+def unavailable_error() -> AuthUnavailableError:
     """
     Build the 503 error for an unreachable identity provider.
 
@@ -188,10 +188,10 @@ class OidcValidator:
             logger.warning(
                 "OIDC discovery %s failed: %s", url, type(exc).__name__
             )
-            raise _unavailable() from exc
+            raise unavailable_error() from exc
         if not isinstance(document, dict):
             logger.warning("OIDC discovery %s: not a JSON object", url)
-            raise _unavailable()
+            raise unavailable_error()
         return document
 
     def discovery(self) -> dict[str, Any]:
@@ -215,7 +215,7 @@ class OidcValidator:
                     "OIDC discovery for %s lacks jwks_uri or issuer",
                     self._authority,
                 )
-                raise _unavailable()
+                raise unavailable_error()
             if self._issuer is None:
                 self._resolved_issuer = str(issuer)
             self._document = document
@@ -236,7 +236,7 @@ class OidcValidator:
                 self._jwks = self._jwks_client_factory(jwks_uri)
             except jwt.PyJWKClientError as exc:
                 logger.warning("OIDC jwks_uri rejected: %s", exc)
-                raise _unavailable() from exc
+                raise unavailable_error() from exc
             return self._jwks
 
     def _signing_key(self, token: str) -> jwt.PyJWK:
@@ -253,7 +253,7 @@ class OidcValidator:
             return client.get_signing_key_from_jwt(token)
         except jwt.PyJWKClientConnectionError as exc:
             logger.warning("OIDC JWKS fetch failed: %s", type(exc).__name__)
-            raise _unavailable() from exc
+            raise unavailable_error() from exc
         except (jwt.PyJWKClientError, jwt.InvalidTokenError) as exc:
             raise _invalid("token signing key is not known") from exc
 

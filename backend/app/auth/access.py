@@ -13,14 +13,12 @@ the one access choke point. Each property serves named uses only:
   includes the published level;
 - :attr:`~CallerAccess.sources_visibility`: the registration listing
   and its Not indexed counts, nothing else;
-- :attr:`~CallerAccess.decide_visibility`: finding the record to decide
-  and its decisions;
-- :attr:`~CallerAccess.compare_visibility`: reading the record to diff,
-  its rows and its decisions. :meth:`~CallerAccess.can_compare` asks
-  the same rule for one namespace, for the diff route's guard. It holds
-  exactly where :attr:`~CallerAccess.visibility` reads a namespace
-  fully, so the record detail derives its ``diff_available`` from that
-  level.
+- :attr:`~CallerAccess.read_visibility`: finding the record to decide
+  and its decisions, and reading the record to diff, its rows and its
+  decisions. :meth:`~CallerAccess.can_read` asks the same rule for one
+  namespace, for the diff route's guard. It holds exactly where
+  :attr:`~CallerAccess.visibility` reads a namespace fully, so the
+  record detail derives its ``diff_available`` from that level.
 
 Read services take one of these, never a :class:`CallerAccess`, and
 never build a visibility themselves; only system callers use
@@ -120,43 +118,19 @@ class CallerAccess:
         return Visibility(full=self.namespaces)
 
     @property
-    def decide_visibility(self) -> Visibility:
+    def read_visibility(self) -> Visibility:
         """
-        The visibility the caller decides with.
+        The visibility the caller decides and compares with.
 
-        Used only to find the record to decide and its decisions.
-        Deciding always needs ``read`` on the namespace, so this stays
-        full visibility of the readable namespaces even where
+        Used to find the record to decide and its decisions, and to read
+        the record to diff, its rows and its decisions. Both need
+        ``read`` on the namespace (ADR 0028), so this stays full
+        visibility of the readable namespaces even where
         :attr:`visibility` also shows published rows of other ones.
 
         :returns: Full visibility of the readable namespaces.
         """
         return Visibility(full=self.read)
-
-    @property
-    def compare_visibility(self) -> Visibility:
-        """
-        The visibility the caller compares revisions with.
-
-        Used only to read the record to diff, its rows and its
-        decisions. A diff shows candidate content and the snapshots
-        behind every decision, which the published level never reveals,
-        so comparing needs ``read`` on the namespace (ADR 0028) and this
-        stays full visibility of the readable namespaces.
-
-        :returns: Full visibility of the readable namespaces.
-        """
-        return Visibility(full=self.read)
-
-    def can_compare(self, namespace: str) -> bool:
-        """
-        Tell whether the caller may compare revisions in a namespace.
-
-        :param namespace: Namespace id.
-        :returns: ``True`` when :attr:`compare_visibility` shows it
-            fully.
-        """
-        return self.compare_visibility.reads_fully(namespace)
 
     @property
     def namespaces(self) -> frozenset[str]:

@@ -302,7 +302,7 @@ export interface paths {
          *
          *     Needs ``read`` on the namespace
          *     (:func:`~app.auth.deps.require_comparable`), and reads with
-         *     :attr:`~app.auth.access.CallerAccess.compare_visibility`. Only
+         *     :attr:`~app.auth.access.CallerAccess.read_visibility`. Only
          *     digests related to the record are accepted (404
          *     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
          *     record the caller may not see answers like an unknown one.
@@ -536,7 +536,7 @@ export interface paths {
          *     :param runtime: Startup configuration state (approval policies).
          *     :returns: The stored event. It is never redacted: the record and
          *         its decisions are read with
-         *         :attr:`~app.auth.access.CallerAccess.decide_visibility`, which
+         *         :attr:`~app.auth.access.CallerAccess.read_visibility`, which
          *         sees only the namespaces the caller reads fully, so its
          *         ``actor_*``, ``comment`` and ``provenance`` are always set.
          */

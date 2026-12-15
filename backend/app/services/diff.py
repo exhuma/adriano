@@ -20,7 +20,7 @@ is answered with 404 ``unknown_revision``, so the endpoint cannot be
 used to read arbitrary snapshots. Comparing needs ``read`` on the
 namespace (ADR 0028), so the record, its rows and its decisions are
 read with the caller's compare visibility
-(:attr:`~app.auth.access.CallerAccess.compare_visibility`), which is
+(:attr:`~app.auth.access.CallerAccess.read_visibility`), which is
 full only. A record the caller sees only at the published level is
 hidden here like any other and answers 404 ``record_not_found`` like
 an unknown one, and no decision read here is ever redacted. The route
@@ -286,7 +286,7 @@ def diff_record(
     :param from_digest: Base digest; default per the module docstring.
     :param to_digest: Target digest; default the current digest.
     :param visibility: What the caller may compare: full visibility
-        only (:attr:`~app.auth.access.CallerAccess.compare_visibility`).
+        only (:attr:`~app.auth.access.CallerAccess.read_visibility`).
     :returns: The diff.
     :raises NotFoundError: ``record_not_found`` (also for an unknown
         namespace or a record the caller may not see) or

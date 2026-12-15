@@ -31,7 +31,7 @@ published level, before looking the record up, so neither answer tells
 whether it exists (:func:`~app.auth.deps.require_comparable`); the
 detail says whether a diff is available (``diff_available``): exactly
 when the caller reads the namespace fully, which is where
-:meth:`~app.auth.access.CallerAccess.can_compare` holds. Search
+:meth:`~app.auth.access.CallerAccess.can_read` holds. Search
 (``GET /records``) spans every
 namespace the caller can see unless filtered with the repeatable
 ``namespace`` parameter; a hidden namespace in the filter matches
@@ -272,7 +272,7 @@ def get_record_diff(
 
     Needs ``read`` on the namespace
     (:func:`~app.auth.deps.require_comparable`), and reads with
-    :attr:`~app.auth.access.CallerAccess.compare_visibility`. Only
+    :attr:`~app.auth.access.CallerAccess.read_visibility`. Only
     digests related to the record are accepted (404
     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
     record the caller may not see answers like an unknown one.
@@ -292,6 +292,6 @@ def get_record_diff(
             address,
             from_digest=from_digest,
             to_digest=to_digest,
-            visibility=caller.access.compare_visibility,
+            visibility=caller.access.read_visibility,
         )
     return RecordDiffOut.model_validate(diff)

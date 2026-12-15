@@ -198,7 +198,7 @@ Published level
    What a published ADR's frontmatter names, such as ``signed-off-by``
    or an erratum's ``reported_by``, is published content and stays.
    Deciding and comparing revisions need ``read``
-   (:meth:`~app.auth.access.CallerAccess.can_compare`):
+   (:meth:`~app.auth.access.CallerAccess.can_read`):
    an anonymous caller gets 401 for a diff, a signed-in one 403, and
    both before the record is looked up, so the answer is the same for
    every UUID of the namespace.
@@ -247,7 +247,7 @@ The access choke point
    Services receive a visibility derived from the caller's access
    (:attr:`~app.auth.access.CallerAccess.visibility`,
    :attr:`~app.auth.access.CallerAccess.sources_visibility`,
-   :attr:`~app.auth.access.CallerAccess.decide_visibility`) and
+   :attr:`~app.auth.access.CallerAccess.read_visibility`) and
    never build one themselves.
    Only system callers (ingest, polls, push intake, seeding, the CLI)
    use :meth:`Visibility.internal

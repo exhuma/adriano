@@ -37,7 +37,7 @@ from urllib.parse import quote, urlencode
 import httpx
 from pydantic import SecretStr
 
-from app.auth.oidc import OidcValidator
+from app.auth.oidc import OidcValidator, unavailable_error
 from app.errors import AuthUnavailableError
 
 __all__ = ["IdpClient", "IdpGrantError", "TokenSet"]
@@ -78,18 +78,6 @@ class IdpGrantError(Exception):
         """
         super().__init__(f"the identity provider refused the grant: {error}")
         self.error = error
-
-
-def _unavailable() -> AuthUnavailableError:
-    """
-    Build the 503 error for an unreachable identity provider.
-
-    :returns: The error.
-    """
-    return AuthUnavailableError(
-        "the identity provider is unavailable; try again later",
-        code="auth_unavailable",
-    )
 
 
 def _optional_text(body: Mapping[str, Any], key: str) -> str | None:
@@ -178,7 +166,7 @@ class IdpClient:
         url = self._endpoint(name)
         if url is None:
             logger.warning("OIDC discovery lacks %s", name)
-            raise _unavailable()
+            raise unavailable_error()
         return url
 
     def authorization_url(
@@ -264,7 +252,7 @@ class IdpClient:
                 return client.post(url, data=data, headers=headers)
         except httpx.HTTPError as exc:
             logger.warning("OIDC request failed: %s", type(exc).__name__)
-            raise _unavailable() from exc
+            raise unavailable_error() from exc
 
     def _token_request(self, form: dict[str, str]) -> TokenSet:
         """
@@ -292,7 +280,7 @@ class IdpClient:
             logger.warning(
                 "OIDC token endpoint answered HTTP %d", response.status_code
             )
-            raise _unavailable()
+            raise unavailable_error()
         return TokenSet(
             access_token=access_token,
             refresh_token=_optional_text(fields, "refresh_token"),
