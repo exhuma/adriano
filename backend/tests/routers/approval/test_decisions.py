@@ -20,12 +20,13 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     POLICY,
     ClientFactory,
+    approval_of,
     as_user,
     candidate,
     decide,
     push,
 )
-from tests.routers.conftest import get_detail, record_path, seed
+from tests.routers.conftest import record_path, seed
 
 
 def _pushed(client: TestClient, **overrides: Any) -> dict[str, str]:
@@ -42,18 +43,13 @@ def _pushed(client: TestClient, **overrides: Any) -> dict[str, str]:
     return response.json()
 
 
-def _approval(client: TestClient, record_id: str) -> dict[str, object]:
-    """Read the approval block of a record's detail."""
-    return get_detail(client, record_id)["approval"]
-
-
 def test_reviewer_role_accepts(
     client: TestClient, router_settings: Settings
 ) -> None:
     """Ensure a reviewer role accepts the exact current digest."""
     pushed = _pushed(client)
     as_user(client)
-    assert _approval(client, pushed["adr_uuid"])["can_decide"] is True
+    assert approval_of(client, pushed["adr_uuid"])["can_decide"] is True
 
     response = decide(
         client,
@@ -73,7 +69,7 @@ def test_reviewer_role_accepts(
     assert "record_id" not in event["provenance"]
     assert event["provenance"]["kind"] == "candidate"
     assert event["provenance"]["ref"] == "feature/catalog"
-    approval = _approval(client, pushed["adr_uuid"])
+    approval = approval_of(client, pushed["adr_uuid"])
     assert approval["state"] == "accepted"
     assert approval["needs_approval"] is False
     assert approval["can_decide"] is False
@@ -93,7 +89,7 @@ def test_listed_user_is_eligible(
     response = decide(client, pushed["adr_uuid"], "rejected")
 
     assert response.status_code == 201
-    assert _approval(client, pushed["adr_uuid"])["state"] == "rejected"
+    assert approval_of(client, pushed["adr_uuid"])["state"] == "rejected"
 
 
 def test_reader_is_not_eligible(
@@ -104,7 +100,7 @@ def test_reader_is_not_eligible(
     as_user(client, sub="rob", roles=("adr-reader",))
 
     response = decide(client, pushed["adr_uuid"])
-    approval = _approval(client, pushed["adr_uuid"])
+    approval = approval_of(client, pushed["adr_uuid"])
 
     assert response.status_code == 403
     assert response.json()["code"] == "not_eligible"
@@ -126,7 +122,7 @@ def test_missing_policy_refuses_decisions(
     assert response.status_code == 409
     assert response.json()["code"] == "policy_missing"
     assert "approval_policy" in response.json()["hint"]
-    approval = _approval(no_policy, pushed["adr_uuid"])
+    approval = approval_of(no_policy, pushed["adr_uuid"])
     assert approval["state"] == "policy_missing"
     assert approval["decide_blocked_code"] == "policy_missing"
 
@@ -142,7 +138,7 @@ def test_self_approval_is_refused(
 
     assert response.status_code == 403
     assert response.json()["code"] == "self_approval"
-    blocked = _approval(client, pushed["adr_uuid"])["decide_blocked_code"]
+    blocked = approval_of(client, pushed["adr_uuid"])["decide_blocked_code"]
     assert blocked == "self_approval"
 
 
@@ -255,7 +251,7 @@ def test_history_survives_a_new_app_and_is_append_only(
     event = decide(client, pushed["adr_uuid"]).json()
 
     restarted = make_client(POLICY)
-    history = _approval(restarted, pushed["adr_uuid"])["history"]
+    history = approval_of(restarted, pushed["adr_uuid"])["history"]
 
     assert isinstance(history, list)
     assert [h["id"] for h in history] == [event["id"]]
@@ -283,6 +279,6 @@ def test_unapprovable_records_cannot_be_decided(
 
     assert response.status_code == 409
     assert response.json()["code"] == "not_approvable"
-    approval = _approval(client, str(record_id))
+    approval = approval_of(client, str(record_id))
     assert approval["approvable"] is False
     assert approval["decide_blocked_code"] == "not_approvable"

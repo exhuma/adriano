@@ -24,11 +24,11 @@ from tests.routers.approval.support import (
     OTHER_TOKEN,
     adr_text,
     candidate,
+    poll_as_admin,
     push,
 )
 from tests.routers.conftest import adr, get_detail, seed
 from tests.storage.conftest import EVERYTHING
-from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -258,12 +258,6 @@ def _write(root: Path, project: str, path: str, text: str) -> None:
     target.write_text(text, encoding="utf-8")
 
 
-def _poll(client: TestClient, router_settings: Settings) -> None:
-    """Poll ``central`` inline and sign the client in as an admin."""
-    poll_now(router_settings, "test", "central")
-    sign_in(client, roles=["admin"])
-
-
 def test_a_poll_keeps_push_entries_it_does_not_list(
     client: TestClient, router_settings: Settings, root: Path
 ) -> None:
@@ -271,7 +265,7 @@ def test_a_poll_keeps_push_entries_it_does_not_list(
     push(client, candidate(ADR, content="broken", path="x.md"))
     _write(root, "platform", HELD_PATH, adr_text(uuid.uuid4()))
 
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["x.md"]
 
@@ -281,7 +275,7 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
 ) -> None:
     """Ensure indexing the claimed UUID at that location clears the entry."""
     _write(root, "platform", HELD_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
     refused = push(
         client,
         candidate(ADR, project="payments", path=PUSHED_PATH, ref=REF),
@@ -291,7 +285,7 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
 
     (root / "platform" / HELD_PATH).unlink()
     _write(root, "payments", PUSHED_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert _entries(client, origin="push") == []
     record = get_detail(client, ADR)
@@ -316,6 +310,6 @@ def test_a_poll_clears_an_invalid_push_fixed_and_merged(
     assert len(_entries(client, origin="push")) == 2
 
     _write(root, "platform", HELD_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["o.md"]

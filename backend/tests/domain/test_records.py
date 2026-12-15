@@ -14,6 +14,7 @@ from app.domain.records import parse_record
 from app.domain.titles import is_adr_filename
 from app.domain.values import Links, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
+from tests.support.issues import codes
 
 UUID_A = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
 UUID_B = "11111111-2222-4333-8444-555555555555"
@@ -31,16 +32,6 @@ def doc(frontmatter: str, body: str = "# Use PostgreSQL\n\nText.\n") -> bytes:
     :returns: The encoded file.
     """
     return f"---\n{frontmatter}---\n{body}".encode()
-
-
-def codes(issues: tuple[Issue, ...]) -> list[IssueCode]:
-    """
-    List the codes of some issues.
-
-    :param issues: Issues to inspect.
-    :returns: Their codes in order.
-    """
-    return [issue.code for issue in issues]
 
 
 def issue_for(issues: tuple[Issue, ...], code: IssueCode) -> Issue:
