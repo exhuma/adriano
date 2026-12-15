@@ -6,12 +6,12 @@
  * `has_content` is false.
  */
 import { mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import ErrataSection from "@/components/record/ErrataSection.vue";
 import type { ErratumOut } from "@/types/records";
+import { stubRecordRouter } from "../../support/router";
 
 function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
   return {
@@ -40,17 +40,7 @@ function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
 }
 
 async function mountSection(errata: ErratumOut[]) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   // `attachTo: document.body` is required for `isVisible()` (used by
   // the toggle-region test below) to read real computed styles --

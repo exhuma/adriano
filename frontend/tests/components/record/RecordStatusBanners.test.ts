@@ -7,13 +7,13 @@
  * -- which decision it corrects (resolved or not), without repeating
  * its own approval-state chip (R-11).
  */
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordStatusBanners from "@/components/record/RecordStatusBanners.vue";
 import type { DisplayStatus, ErratumForOut, InboundLinkOut } from "@/types/records";
+import { stubRecordRouter } from "../../support/router";
 
 async function mountBanners(props: {
   draft?: boolean;
@@ -22,17 +22,7 @@ async function mountBanners(props: {
   updatedBy?: InboundLinkOut[];
   erratumFor?: ErratumForOut | null;
 }) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   const wrapper = mount(RecordStatusBanners, {
     props: {
