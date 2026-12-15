@@ -40,8 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-
-from app.services.seed_synthetic_text import VOCABULARY
+from seed_synthetic.text import VOCABULARY
 
 __all__ = ["main"]
 

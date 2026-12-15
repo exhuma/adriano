@@ -3,7 +3,7 @@ Word lists and text rendering for the synthetic benchmark ADR corpus.
 
 Pure, no I/O: title/body/slug text pieces built from fixed word lists
 and sentence templates over an injected :class:`random.Random`, used
-by :mod:`app.services.seed_synthetic_gen`. Split out to keep that
+by :mod:`bench.seed_synthetic.gen`. Split out to keep that
 module under the project's module-size limit.
 
 Public API: :data:`VOCABULARY`, :data:`CONTEXT_SENTENCES`,
@@ -247,8 +247,8 @@ def render_document(fields: dict[str, object], body_text: str) -> bytes:
     Render frontmatter and body to the raw document bytes.
 
     Shared by decision and erratum generation
-    (:mod:`app.services.seed_synthetic_gen` and
-    :mod:`app.services.seed_synthetic_errata`).
+    (:mod:`bench.seed_synthetic.gen` and
+    :mod:`bench.seed_synthetic.errata`).
 
     :param fields: Frontmatter fields.
     :param body_text: Markdown body.

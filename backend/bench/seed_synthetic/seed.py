@@ -1,10 +1,10 @@
 """
-Synthetic dataset seeding for benchmarking (``adriano seed-synthetic``).
+Synthetic dataset seeding for benchmarking (``python -m bench.seed_synthetic``).
 
 A twelve-factor "admin process": a one-off command that shares the
 app's code and config, run against a throwaway dev/bench database. It
 generates a deterministic synthetic ADR corpus
-(:mod:`app.services.seed_synthetic_gen`) and ingests it through the
+(:mod:`bench.seed_synthetic.gen`) and ingests it through the
 same shared path poll and push use
 (:func:`app.services.ingest.prepare_document`,
 :func:`app.services.ingest.ingest_document`), under
@@ -51,19 +51,19 @@ from app.services.ingest import (
     queue_document,
 )
 from app.services.registrations import sync_registrations
-from app.services.seed_synthetic_gen import (
+from app.storage.port import (
+    CatalogStoreProvider,
+    IntakeKind,
+    NewDecision,
+    RecordState,
+)
+from bench.seed_synthetic.gen import (
     GeneratedCandidate,
     GeneratedDecision,
     GeneratedPublished,
     generate_candidates,
     generate_decisions,
     generate_published,
-)
-from app.storage.port import (
-    CatalogStoreProvider,
-    IntakeKind,
-    NewDecision,
-    RecordState,
 )
 
 logger = logging.getLogger(__name__)

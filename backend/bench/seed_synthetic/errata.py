@@ -1,12 +1,12 @@
 """
 Synthetic erratum generation for the benchmark ADR corpus.
 
-Split out of :mod:`app.services.seed_synthetic_gen` to keep that module
+Split out of :mod:`bench.seed_synthetic.gen` to keep that module
 under the project's module-size limit. :func:`build_erratum_document`
 is the only entry point that module calls; everything else here is a
 private helper over an injected :class:`random.Random`, so a fixed
 seed reproduces the exact same erratum (see
-:mod:`app.services.seed_synthetic_gen` for the full determinism
+:mod:`bench.seed_synthetic.gen` for the full determinism
 contract -- this module makes no calls of its own to
 :class:`random.Random` outside the one it is given).
 
@@ -24,7 +24,7 @@ import random
 import re
 import uuid
 
-from app.services import seed_synthetic_text as text
+from bench.seed_synthetic import text
 
 __all__ = ["build_erratum_document"]
 

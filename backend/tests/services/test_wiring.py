@@ -272,7 +272,6 @@ def test_bare_command_prints_help_and_exits_2(
         "check-config",
         "poll",
         "runner",
-        "seed-synthetic",
         "migrate",
         "serve",
     )

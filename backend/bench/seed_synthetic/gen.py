@@ -4,9 +4,9 @@ Pure generator for the synthetic benchmark ADR corpus.
 No I/O, no storage port, no FastAPI: everything here is a plain
 function over :mod:`random`, so a fixed seed reproduces the exact same
 documents (:func:`generate_published`, :func:`generate_candidates`,
-:func:`generate_decisions`). :mod:`app.services.seed_synthetic`
+:func:`generate_decisions`). :mod:`bench.seed_synthetic.seed`
 ingests the result through the normal poll/push path. Title and body
-text come from :mod:`app.services.seed_synthetic_text`.
+text come from :mod:`bench.seed_synthetic.text`.
 
 Each generator draws from its own :class:`random.Random`, seeded from
 ``f"{seed}:<phase>"``, so the phases are independent of call order and
@@ -23,7 +23,7 @@ Realism, kept deliberately small:
   links); a smaller
   share are errata (``erratum-for``), small RFC-style reports against
   an earlier decision -- not a full ADR body (see
-  :mod:`app.services.seed_synthetic_errata`, which owns their
+  :mod:`bench.seed_synthetic.errata`, which owns their
   generation);
 - a share use the legacy ``deprecates`` alias or a legacy
   ``signed-off-by`` list;
@@ -44,8 +44,8 @@ from dataclasses import dataclass
 
 from app.domain.approval import DecisionAction
 from app.domain.hashing import content_digest
-from app.services import seed_synthetic_text as text
-from app.services.seed_synthetic_errata import build_erratum_document
+from bench.seed_synthetic import text
+from bench.seed_synthetic.errata import build_erratum_document
 
 __all__ = [
     "GeneratedCandidate",

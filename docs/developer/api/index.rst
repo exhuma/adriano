@@ -73,7 +73,6 @@ The ``adriano`` console script, one module per command.
    app.cli.migrate
    app.cli.poll
    app.cli.runner
-   app.cli.seed_synthetic
    app.cli.serve
 
 Domain
@@ -180,10 +179,6 @@ storage port.
    app.services.runner_status
    app.services.search
    app.services.session_values
-   app.services.seed_synthetic
-   app.services.seed_synthetic_errata
-   app.services.seed_synthetic_gen
-   app.services.seed_synthetic_text
    app.services.sources_view
 
 Sources

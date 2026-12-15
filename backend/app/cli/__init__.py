@@ -7,15 +7,14 @@ Commands, one module each:
   :mod:`app.cli.check_config`; needs no database.
 - ``adriano poll --namespace ID [--source ID]`` -- :mod:`app.cli.poll`.
 - ``adriano runner --namespace ID`` -- :mod:`app.cli.runner`.
-- ``adriano seed-synthetic ...`` -- :mod:`app.cli.seed_synthetic`.
 - ``adriano migrate`` -- :mod:`app.cli.migrate`.
 - ``adriano serve`` -- :mod:`app.cli.serve`.
 
 There is no default command: ``adriano`` alone prints the help to
 stderr and exits with code 2.
 
-Outbound TLS: ``check-config``, ``poll``, ``runner``,
-``seed-synthetic`` and ``serve`` build the shared outbound TLS context
+Outbound TLS: ``check-config``, ``poll``, ``runner``
+and ``serve`` build the shared outbound TLS context
 (:mod:`app.tls`) before doing anything else, so an unloadable
 ``ADRIANO_EXTRA_CA_CERTS`` entry stops them with exit code 2 (``serve``
 before migrating). ``migrate``
@@ -42,7 +41,6 @@ from app.cli import (
     migrate,
     poll,
     runner,
-    seed_synthetic,
     serve,
 )
 from app.cli.common import EXIT_OK, EXIT_USAGE, load_outbound_tls
@@ -50,9 +48,7 @@ from app.config import Settings, get_settings
 
 #: Commands that can make outbound HTTPS calls (OIDC, network
 #: sources); they load the outbound TLS context first.
-OUTBOUND_COMMANDS = frozenset(
-    {"check-config", "poll", "runner", "seed-synthetic", "serve"}
-)
+OUTBOUND_COMMANDS = frozenset({"check-config", "poll", "runner", "serve"})
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -68,7 +64,6 @@ def _parser() -> argparse.ArgumentParser:
     check_config.add_parser(commands)
     poll.add_parser(commands)
     runner.add_parser(commands)
-    seed_synthetic.add_parser(commands)
     migrate.add_parser(commands)
     serve.add_parser(commands)
     return parser
@@ -122,8 +117,6 @@ def _dispatch(args: argparse.Namespace, settings: Settings, out: TextIO) -> int:
             return poll.poll(settings, args.namespace, args.source, out)
         case "runner":
             return runner.runner(settings, args.namespace)
-        case "seed-synthetic":
-            return seed_synthetic.seed_synthetic(settings, args, out)
         case "migrate":
             return migrate.migrate(settings, out)
         case "serve":

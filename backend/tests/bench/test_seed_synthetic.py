@@ -7,26 +7,26 @@ from pathlib import Path
 import pytest
 
 from app.catalog_config import CatalogConfig, parse_catalog_config
-from app.cli import main
 from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings
 from app.domain.issues import IssueCode, Severity
 from app.domain.records import ParsedRecord, parse_record
-from app.services.seed_synthetic import (
-    SeedConfig,
-    looks_like_dev_database,
-    resolve_source,
-    seed_catalog,
-)
-from app.services.seed_synthetic_gen import (
+from app.sources.registry import default_registry
+from app.storage.port import RecordState, SearchFilters, SearchQuery
+from app.storage.postgres.store import PostgresStoreProvider
+from bench.seed_synthetic.__main__ import main
+from bench.seed_synthetic.gen import (
     GeneratedPublished,
     generate_candidates,
     generate_decisions,
     generate_published,
 )
-from app.sources.registry import default_registry
-from app.storage.port import RecordState, SearchFilters, SearchQuery
-from app.storage.postgres.store import PostgresStoreProvider
+from bench.seed_synthetic.seed import (
+    SeedConfig,
+    looks_like_dev_database,
+    resolve_source,
+    seed_catalog,
+)
 from tests.storage.conftest import EVERYTHING
 
 _SEED_CATALOG = """
@@ -318,7 +318,7 @@ def test_seeded_decisions_record_the_policy_of_the_namespace(
 def test_cli_seeds_through_the_test_database(
     tmp_path: Path, test_settings: Settings, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure ``adriano seed-synthetic`` runs end to end via the CLI."""
+    """Ensure the seeder script runs end to end."""
     path = tmp_path / "catalog.yaml"
     path.write_text(_SEED_CATALOG, encoding="utf-8")
     settings = test_settings.model_copy(update={"config_file": str(path)})
@@ -326,7 +326,6 @@ def test_cli_seeds_through_the_test_database(
 
     code = main(
         [
-            "seed-synthetic",
             "--records",
             "5",
             "--projects",
@@ -357,7 +356,7 @@ def test_cli_seeds_through_the_test_database(
 def test_cli_refuses_unsafe_database_without_force(
     tmp_path: Path, test_settings: Settings
 ) -> None:
-    """Ensure seed-synthetic refuses a database that is not dev/bench."""
+    """Ensure the seeder refuses a database that is not dev/bench."""
     path = tmp_path / "catalog.yaml"
     path.write_text(_SEED_CATALOG, encoding="utf-8")
     unsafe_url = "postgresql://u:p@localhost:55432/production"
@@ -367,7 +366,6 @@ def test_cli_refuses_unsafe_database_without_force(
 
     code = main(
         [
-            "seed-synthetic",
             "--records",
             "5",
             "--projects",
@@ -385,14 +383,13 @@ def test_cli_refuses_unsafe_database_without_force(
 def test_cli_rejects_unknown_source(
     tmp_path: Path, test_settings: Settings
 ) -> None:
-    """Ensure seed-synthetic reports an unconfigured ``--source-id``."""
+    """Ensure the seeder reports an unconfigured ``--source-id``."""
     path = tmp_path / "catalog.yaml"
     path.write_text(_SEED_CATALOG, encoding="utf-8")
     settings = test_settings.model_copy(update={"config_file": str(path)})
 
     code = main(
         [
-            "seed-synthetic",
             "--records",
             "5",
             "--projects",

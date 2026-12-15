@@ -1,41 +1,45 @@
 """
-The ``adriano seed-synthetic`` command.
+The ``python -m bench.seed_synthetic`` command.
 
-``adriano seed-synthetic --records N --projects M --source-id ID
+``python -m bench.seed_synthetic --records N --projects M --source-id ID
 [--seed 42] [--candidates-ratio 0.1] [--decisions-ratio 0.3]
 [--force]`` generates and ingests a deterministic synthetic ADR corpus
-for benchmarking (see :mod:`app.services.seed_synthetic`). It refuses a
+for benchmarking (see :mod:`bench.seed_synthetic.seed`). It refuses a
 database whose name does not look like dev/test/bench unless
 ``--force`` is given. Exit code 2 on usage or database errors.
 
-Public API: :func:`add_parser`, :func:`seed_synthetic`.
+Public API: :func:`main`.
 """
 
 import argparse
+import logging
 import sys
+from collections.abc import Sequence
 from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.cli.common import EXIT_OK, EXIT_USAGE, print_database_error
 from app.composition import build_store_provider, load_catalog, log_problems
-from app.config import Settings
-from app.services.seed_synthetic import (
+from app.config import Settings, get_settings
+from bench.seed_synthetic.seed import (
     SeedConfig,
     looks_like_dev_database,
     seed_catalog,
 )
 
 
-def add_parser(commands: argparse._SubParsersAction) -> None:
+def _parser() -> argparse.ArgumentParser:
     """
-    Register the ``seed-synthetic`` subcommand's arguments.
+    Build the argument parser.
 
-    :param commands: Subparsers action of the main parser.
+    :returns: The parser.
     """
-    seed = commands.add_parser(
-        "seed-synthetic",
-        help="seed a deterministic synthetic ADR corpus (dev/bench only)",
+    seed = argparse.ArgumentParser(
+        prog="python -m bench.seed_synthetic",
+        description=(
+            "seed a deterministic synthetic ADR corpus (dev/bench only)"
+        ),
     )
     seed.add_argument(
         "--records", type=int, required=True, help="published records"
@@ -68,19 +72,29 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="seed even if the database name does not look like dev/bench",
     )
+    return seed
 
 
-def seed_synthetic(
-    settings: Settings, args: argparse.Namespace, out: TextIO
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    settings: Settings | None = None,
+    out: TextIO | None = None,
 ) -> int:
     """
-    Run ``seed-synthetic``.
+    Run the seeder.
 
-    :param settings: Application settings.
-    :param args: Parsed arguments.
-    :param out: Output stream.
+    :param argv: Arguments without the program name (default: argv).
+    :param settings: Settings override (default: from the environment).
+    :param out: Output stream (default: stdout).
     :returns: Exit code.
     """
+    args = _parser().parse_args(argv)
+    settings = settings or get_settings()
+    out = out or sys.stdout
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
     if args.records < 1 or args.projects < 1:
         print("error: --records and --projects must be >= 1", file=sys.stderr)
         return EXIT_USAGE
@@ -122,3 +136,7 @@ def seed_synthetic(
         file=out,
     )
     return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())

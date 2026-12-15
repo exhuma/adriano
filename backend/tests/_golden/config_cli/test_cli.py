@@ -10,11 +10,10 @@ from app.cli import main
 from app.config import Settings
 from tests._golden.config_cli.test_catalog_loading import VALID
 
-COMMANDS = "{check-config,poll,runner,seed-synthetic,migrate,serve}"
+COMMANDS = "{check-config,poll,runner,migrate,serve}"
 
 TOP_HELP = f"""\
-usage: adriano [-h]
-               {COMMANDS} ...
+usage: adriano [-h] {COMMANDS} ...
 
 adriano ADR catalog administration
 
@@ -23,8 +22,6 @@ positional arguments:
     check-config        validate catalog.yaml and print its status
     poll                poll one namespace's source registrations now
     runner              run one namespace's ingest runner until stopped
-    seed-synthetic      seed a deterministic synthetic ADR corpus (dev/bench
-                        only)
     migrate             apply the database migrations (advisory-locked)
     serve               migrate (unless ADRIANO_MIGRATE_ON_START=false), then
                         run the web server

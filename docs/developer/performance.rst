@@ -63,8 +63,8 @@ Method
 ------
 
 Dataset
-   ``adriano seed-synthetic`` (:mod:`app.services.seed_synthetic` and its
-   helper modules) generates a deterministic corpus (seed 42) and
+   ``python -m bench.seed_synthetic`` (the ``backend/bench/seed_synthetic``
+   package, outside the shipped ``app`` package) generates a deterministic corpus (seed 42) and
    ingests it through ``prepare_document`` and ``ingest_document``,
    the same path poll and push use, never raw SQL.
    Sizes: 2,000 and 20,000 published records over 100 projects.
