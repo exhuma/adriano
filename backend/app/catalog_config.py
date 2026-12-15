@@ -29,8 +29,6 @@ a restart. Validation never aborts the whole load:
   invalid one is an error and grants nothing. ``public`` makes a
   namespace public in its own block only; in ``access`` it is an error
   and is ignored.
-- The former top-level ``approval_policy`` and ``rbac`` sections are
-  errors that name their replacements, and they are ignored.
 - A missing or unparseable file yields an empty configuration with
   :attr:`ConfigFileStatus.MISSING` / :attr:`ConfigFileStatus.INVALID`.
 
@@ -98,14 +96,6 @@ __all__ = [
 ]
 
 _KNOWN_SECTIONS = ("approval_policies", "access", "namespaces", "sources")
-
-#: Former sections, each with the message that names its replacement.
-_REPLACED_SECTIONS = {
-    "approval_policy": "`approval_policy` was replaced by "
-    "`approval_policies` and `namespaces[].approval_policy`; it is ignored",
-    "rbac": "`rbac` was replaced by `access` and `namespaces[].access`; "
-    "it is ignored",
-}
 
 
 class ConfigFileStatus(StrEnum):
@@ -271,16 +261,13 @@ def _warn_empty_namespaces(
 
 def _check_sections(data: Mapping[str, object], ctx: ConfigContext) -> None:
     """
-    Report replaced and unknown top-level sections; both are ignored.
+    Report unknown top-level sections; they are ignored.
 
     :param data: Top-level mapping.
     :param ctx: Parse context.
     """
     for key in data:
-        replaced = _REPLACED_SECTIONS.get(str(key))
-        if replaced is not None:
-            ctx.error(str(key), replaced)
-        elif key not in _KNOWN_SECTIONS:
+        if key not in _KNOWN_SECTIONS:
             ctx.warning(str(key), "unknown section is ignored")
 
 

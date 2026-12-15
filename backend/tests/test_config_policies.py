@@ -164,22 +164,6 @@ def test_section_that_is_not_a_list_is_an_error(tmp_path: Path) -> None:
     assert config.policy_config_for("a").status is PolicyStatus.MISSING
 
 
-def test_former_approval_policy_section_is_an_error_and_ignored(
-    tmp_path: Path,
-) -> None:
-    """Ensure the old section names its replacement and is not used."""
-    config = load(
-        tmp_path,
-        "approval_policy: {id: board, version: 1}\n"
-        "namespaces: [{id: a, title: A, approval_policy: board}]\n",
-    )
-
-    message = problems(config, Severity.ERROR)["approval_policy"]
-    assert "replaced by `approval_policies`" in message
-    assert "`namespaces[].approval_policy`" in message
-    assert config.policy_for("a") is None
-
-
 def test_unused_policy_is_a_warning(tmp_path: Path) -> None:
     """Ensure a policy no namespace names is reported as a warning."""
     config = load(
