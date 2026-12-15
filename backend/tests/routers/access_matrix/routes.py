@@ -19,12 +19,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.storage.port import NotIndexedKey
-from tests.routers.access.public.support import P_ENTRY, P_PUB, P
+from tests.routers.access.public.support import (
+    P_ENTRY,
+    P_HIDDEN,
+    P_PUB,
+    P,
+)
 from tests.routers.access.support import (
     A_ENTRY,
     A_PUB,
     B_ENTRY,
     B_PUB,
+    CANARY,
     UNKNOWN,
     A,
     B,
@@ -225,7 +231,13 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         "/api/v1/records",
         ANON,
-        _filtered("/api/v1/records", "namespace", NAMESPACES),
+        (
+            *_filtered("/api/v1/records", "namespace", NAMESPACES),
+            *(
+                f"/api/v1/records?q={text}"
+                for text in (B_PUB, CANARY, "Alpha", P_HIDDEN)
+            ),
+        ),
         every(200),
     ),
     _single(ANON, "GET", "/api/v1/facets", expected=every(200)),
@@ -245,8 +257,16 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         CANDIDATE,
         ANON,
-        _records(ref="feature"),
-        Statuses("404", "404", "404 200 404 404", "200 200 200 404"),
+        (
+            *_records(ref="feature"),
+            record_path(P_PUB, "local", namespace=P),
+        ),
+        Statuses(
+            "404 404 404 404 200",
+            "404 404 404 404 200",
+            "404 200 404 404 200",
+            "200 200 200 404 200",
+        ),
     ),
     Route(
         "GET",
