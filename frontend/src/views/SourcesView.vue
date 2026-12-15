@@ -17,7 +17,6 @@
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
 
-import { ApiError } from "@/api";
 import { listRunners, listSources } from "@/api/sources";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
@@ -30,7 +29,7 @@ import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { isForbidden, loadErrorText } from "@/utils/apiErrors";
 import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -59,17 +58,6 @@ const errorTitle = ref("Couldn't load source status");
 const sources = shallowRef<SourceOut[]>([]);
 const runners = shallowRef<NamespaceRunner[]>([]);
 
-function describeError(error: unknown): string {
-  if (isForbidden(error)) {
-    return forbiddenText(error);
-  }
-  if (error instanceof ApiError) {
-    return `Source status could not be loaded (status ${error.status}). ` +
-      "Check your connection and try again.";
-  }
-  return "Source status could not be loaded. Check your connection and try again.";
-}
-
 async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
@@ -78,7 +66,7 @@ async function load(): Promise<void> {
     loadState.value = "loaded";
   } catch (error) {
     errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load source status";
-    errorText.value = describeError(error);
+    errorText.value = loadErrorText(error, "Source status could not be loaded");
     loadState.value = "error";
   }
 }

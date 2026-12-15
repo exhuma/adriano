@@ -15,7 +15,6 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { ApiError } from "@/api";
 import { listNotIndexed } from "@/api/notIndexed";
 import { listSources } from "@/api/sources";
 import EmptyState from "@/components/EmptyState.vue";
@@ -31,7 +30,7 @@ import {
   useNotIndexedQuery,
 } from "@/composables/useNotIndexedQuery";
 import type { NotIndexedPage, NotIndexedParams } from "@/types/notIndexed";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { loadErrorText } from "@/utils/apiErrors";
 import { notIndexedReasonOptions } from "@/utils/labels";
 
 const PAGE_SIZE = 20;
@@ -103,12 +102,7 @@ async function fetchEntries(): Promise<void> {
     if (current !== latestRequest) {
       return;
     }
-    errorText.value = isForbidden(error)
-      ? forbiddenText(error)
-      : error instanceof ApiError
-        ? `The list could not be loaded (status ${error.status}). ` +
-          "Check your connection and try again."
-        : "The list could not be loaded. Check your connection and try again.";
+    errorText.value = loadErrorText(error, "The list could not be loaded");
     loadState.value = "error";
   }
 }

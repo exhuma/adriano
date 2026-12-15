@@ -50,6 +50,24 @@ export function forbiddenText(error: ApiError): string {
 }
 
 /**
+ * Text for a failed list/page load: the permission message on a 403,
+ * the status number for any other API error, a plain retry hint
+ * otherwise.
+ *
+ * :param error: Caught value from an `api.*` call.
+ * :param subject: Sentence start naming what failed, without a
+ *   trailing period (e.g. "The list could not be loaded").
+ * :returns: The message to show.
+ */
+export function loadErrorText(error: unknown, subject: string): string {
+  if (isForbidden(error)) {
+    return forbiddenText(error);
+  }
+  const status = error instanceof ApiError ? ` (status ${error.status})` : "";
+  return `${subject}${status}. Check your connection and try again.`;
+}
+
+/**
  * Read the stable `code` string out of an error body shaped
  * `{detail, code, hint?}`, when present.
  *

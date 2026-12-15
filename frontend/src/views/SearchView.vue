@@ -22,9 +22,8 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { ApiError } from "@/api";
 import { searchRecords } from "@/api/records";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { isForbidden, loadErrorText } from "@/utils/apiErrors";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
@@ -230,17 +229,6 @@ function clearActiveFilters(): void {
   draft.value = DEFAULT_DRAFT_FILTER;
 }
 
-function describeError(error: unknown): string {
-  if (isForbidden(error)) {
-    return forbiddenText(error);
-  }
-  if (error instanceof ApiError) {
-    return `The catalog could not be searched (status ${error.status}). ` +
-      "Check your connection and try again.";
-  }
-  return "The catalog could not be searched. Check your connection and try again.";
-}
-
 async function fetchResults(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
@@ -250,7 +238,7 @@ async function fetchResults(): Promise<void> {
     loadState.value = "loaded";
   } catch (error) {
     errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load search results";
-    errorText.value = describeError(error);
+    errorText.value = loadErrorText(error, "The catalog could not be searched");
     loadState.value = "error";
   }
 }
