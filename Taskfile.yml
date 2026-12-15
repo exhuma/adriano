@@ -129,11 +129,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping" \
-            "dev:frontend (frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run dev
 
   poll:
@@ -266,11 +261,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping frontend" \
-            "lint/typecheck (frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run lint && npm run typecheck
 
   test:
@@ -284,11 +274,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping frontend" \
-            "tests (frontend not scaffolded yet)."
-          exit 0
-        fi
         # A developer's .env may set VITE_DEV_AUTH=true for `task dev`;
         # unit tests must not depend on it.
         cd frontend && env -u VITE_DEV_AUTH npm run test
@@ -298,11 +283,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping build" \
-            "(frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run build
 
   demo:env:

@@ -360,24 +360,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-@dataclass(slots=True, kw_only=True)
-class _Args:
-    """Typed view of the parsed CLI arguments used by :func:`main`."""
-
-    base_url: str
-    session: str | None
-    login_sub: str
-    login_roles: str
-    source_id: str
-    project: str | None
-    requests: int
-    warmup: int
-    concurrency: str
-    seed: int
-    out: Path
-
-
-def _resolve_session(args: _Args) -> str:
+def _resolve_session(args: argparse.Namespace) -> str:
     """
     Return the session cookie value to use: given, or a dev login.
 
@@ -398,7 +381,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     :param argv: Arguments without the program name (default: argv).
     :returns: Process exit code (0, or 1 on a setup failure).
     """
-    args = _Args(**vars(_parser().parse_args(argv)))
+    args = _parser().parse_args(argv)
     try:
         session = _resolve_session(args)
     except (ValueError, httpx.HTTPError) as exc:
