@@ -15,6 +15,7 @@ import type { FacetsOut } from "@/types/sources";
 import type { SearchPage } from "@/types/records";
 
 import { meWith, meWithPublic } from "../support/me";
+import { emptySearchPage, searchItem } from "../support/searchPage";
 
 const searchRecords = vi.fn();
 const getMe = vi.fn();
@@ -76,8 +77,7 @@ describe("SearchView", () => {
   });
 
   it("shows the honest catalog-empty state with no filters applied", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/");
 
@@ -86,8 +86,7 @@ describe("SearchView", () => {
   });
 
   it("distinguishes 'no matches' from 'catalog empty' when filters are active", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/?q=nonexistent");
 
@@ -103,8 +102,7 @@ describe("SearchView", () => {
   });
 
   it("renders the empty-state title as a heading", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/");
 
@@ -114,8 +112,7 @@ describe("SearchView", () => {
   });
 
   it("labels the no-matches action 'Clear search and filters' when a query is set, and 'Clear filters' otherwise (S-07)", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const withQuery = await mountSearchView("/?q=nonexistent");
     const queryAction = withQuery.wrapper
@@ -136,21 +133,11 @@ describe("SearchView", () => {
   it("renders results with state and approval chips and an accessible count", async () => {
     const page: SearchPage = {
       items: [
-        {
-          namespace: "platform",
-          adr_uuid: "11111111-1111-1111-1111-111111111111",
-          title: "Use PostgreSQL",
-          source_id: "central",
-          project: "platform",
+        searchItem({
           path: "doc/decisions/2023-01-10-use-postgres.md",
           ref: "local",
-          kind: "published",
-          record_kind: "decision",
-          approval_state: "pending",
-          approvable: true,
           issue_counts: { error: 0, warning: 1 },
-          erratum_for_title: null,
-        },
+        }),
       ],
       total: 1,
       page: 1,
@@ -175,21 +162,11 @@ describe("SearchView", () => {
   });
 
   it("links a published hit to its ADR and a candidate hit to its own page", async () => {
-    const item = (adr_uuid: string, kind: "published" | "candidate", ref: string) => ({
-      namespace: "platform",
-      adr_uuid,
-      title: `ADR ${adr_uuid.slice(0, 2)}`,
-      source_id: "central",
-      project: "platform",
-      path: "doc/decisions/x.md",
-      ref,
-      kind,
-      record_kind: "decision" as const,
-      approval_state: "pending" as const,
-      approvable: true,
-      issue_counts: { error: 0, warning: 0 },
-      erratum_for_title: null,
-    });
+    const item = (
+      adr_uuid: string,
+      kind: "published" | "candidate",
+      ref: string,
+    ) => searchItem({ adr_uuid, title: `ADR ${adr_uuid.slice(0, 2)}`, ref, kind });
     searchRecords.mockResolvedValue({
       items: [
         item("11111111-1111-1111-1111-111111111111", "published", "main"),
@@ -216,21 +193,14 @@ describe("SearchView", () => {
     "for a row whose content cannot be decided (R-02)", async () => {
     const page: SearchPage = {
       items: [
-        {
-          namespace: "platform",
+        searchItem({
           adr_uuid: "66666666-6666-6666-6666-666666666666",
           title: "No UUID here",
-          source_id: "central",
-          project: "platform",
           path: "doc/decisions/2023-01-11-no-uuid.md",
           ref: "local",
-          kind: "published",
-          record_kind: "decision",
-          approval_state: "pending",
           approvable: false,
           issue_counts: { error: 1, warning: 0 },
-          erratum_for_title: null,
-        },
+        }),
       ],
       total: 1,
       page: 1,
@@ -245,21 +215,13 @@ describe("SearchView", () => {
   });
 
   it("hides the 'Published' chip (the default state) but shows 'Candidate' (S-02)", async () => {
-    const base: SearchPage["items"][number] = {
-      namespace: "platform",
+    const base = searchItem({
       adr_uuid: "22222222-2222-2222-2222-222222222222",
       title: "Use Stripe for card payment processing",
-      source_id: "central",
       project: "payments",
       path: "doc/decisions/2023-02-01-stripe.md",
       ref: "local",
-      kind: "published",
-      record_kind: "decision",
-      approval_state: "pending",
-      approvable: true,
-      issue_counts: { error: 0, warning: 0 },
-      erratum_for_title: null,
-    };
+    });
     searchRecords.mockResolvedValue({
       items: [
         base,
@@ -295,36 +257,20 @@ describe("SearchView", () => {
   it("shows 'Pending approval' as a neutral (uncoloured) chip, and a non-default state in colour (decision 2)", async () => {
     searchRecords.mockResolvedValue({
       items: [
-        {
-          namespace: "platform",
+        searchItem({
           adr_uuid: "66666666-6666-6666-6666-666666666666",
           title: "Retire the legacy invoicing processor integration",
-          source_id: "central",
           project: "payments",
           path: "doc/decisions/2023-03-01-retire.md",
           ref: "local",
-          kind: "published",
-          record_kind: "decision",
-          approval_state: "pending",
-          approvable: true,
-          issue_counts: { error: 0, warning: 0 },
-          erratum_for_title: null,
-        },
-        {
-          namespace: "platform",
+        }),
+        searchItem({
           adr_uuid: "77777777-7777-7777-7777-777777777777",
           title: "Adopt gRPC for internal APIs",
-          source_id: "central",
-          project: "platform",
           path: "doc/decisions/2023-03-02-grpc.md",
           ref: "local",
-          kind: "published",
-          record_kind: "decision",
           approval_state: "changed_since_acceptance",
-          approvable: true,
-          issue_counts: { error: 0, warning: 0 },
-          erratum_for_title: null,
-        },
+        }),
       ],
       total: 2,
       page: 1,
@@ -352,21 +298,13 @@ describe("SearchView", () => {
   it("shows an erratum row leading with 'Erratum for <title>', the stored title as secondary, and the erratum status chip", async () => {
     const page: SearchPage = {
       items: [
-        {
-          namespace: "platform",
+        searchItem({
           adr_uuid: "44444444-4444-4444-4444-444444444444",
           title: "Erratum: Consequences",
-          source_id: "central",
-          project: "platform",
           path: "doc/decisions/errata/2025-05-01-fix.md",
-          ref: "main",
-          kind: "published",
           record_kind: "erratum",
-          approval_state: "pending",
-          approvable: true,
-          issue_counts: { error: 0, warning: 0 },
           erratum_for_title: "Use PostgreSQL",
-        },
+        }),
       ],
       total: 1,
       page: 1,
@@ -393,21 +331,12 @@ describe("SearchView", () => {
   it("shows 'Erratum for an unknown decision' when the target is unresolved", async () => {
     const page: SearchPage = {
       items: [
-        {
-          namespace: "platform",
+        searchItem({
           adr_uuid: "55555555-5555-5555-5555-555555555555",
           title: "Erratum: orphaned",
-          source_id: "central",
-          project: "platform",
           path: "doc/decisions/errata/2025-05-01-orphan.md",
-          ref: "main",
-          kind: "published",
           record_kind: "erratum",
-          approval_state: "pending",
-          approvable: true,
-          issue_counts: { error: 0, warning: 0 },
-          erratum_for_title: null,
-        },
+        }),
       ],
       total: 1,
       page: 1,
@@ -421,8 +350,7 @@ describe("SearchView", () => {
   });
 
   it("normalises an invalid record_type in the URL to the default, as a non-active filter", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/?record_type=bogus");
 
@@ -435,8 +363,7 @@ describe("SearchView", () => {
   });
 
   it("sends the draft filter from the URL and shows it as an active filter", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/?draft=false");
 
@@ -448,8 +375,7 @@ describe("SearchView", () => {
   });
 
   it("gives the needs-approval tooltip activator an accessible name (S-03)", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/");
 
@@ -478,8 +404,7 @@ describe("SearchView", () => {
   });
 
   it("uses a non-warning colour for the needs-approval switch (decision 2, S-04)", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/");
 
@@ -488,8 +413,7 @@ describe("SearchView", () => {
   });
 
   it("shows one closable chip per active filter in a live region, and a chip close clears only that filter (S-04)", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
     // `project: "platform"` must stay a valid option under `source:
     // "central"` here -- SearchView's (pre-existing, untouched by
     // this task) `watch(source, ...)` clears `project` whenever it no
@@ -560,8 +484,7 @@ describe("SearchView", () => {
     "free-text query is set -- no filter chip exists for it, so the " +
     "button must not appear just because something is set (P11-R-05)",
   async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/?q=nonexistent");
     await flushPromises();
@@ -633,8 +556,7 @@ describe("SearchView", () => {
     "from the landing page, with no explicit choice made, and keeps " +
     "it out of the URL (P11-R-02)",
   async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper, router } = await mountSearchView("/");
     await flushPromises();
@@ -668,8 +590,7 @@ describe("SearchView", () => {
   });
 
   it("shows no active-filter chip for the free-text query or the sort order", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const { wrapper } = await mountSearchView("/?q=postgres&sort=recent");
     await flushPromises();
@@ -715,8 +636,7 @@ describe("SearchView", () => {
   });
 
   it("offers 'Relevance' in the sort select only when a query is set (S-08)", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     const withoutQuery = await mountSearchView("/");
     const selectWithoutQuery = withoutQuery.wrapper
@@ -742,8 +662,7 @@ describe("SearchView", () => {
   });
 
   it("keeps a non-default sort in the URL and sends it to the API", async () => {
-    const page: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
-    searchRecords.mockResolvedValue(page);
+    searchRecords.mockResolvedValue(emptySearchPage);
 
     await mountSearchView("/?q=postgres&sort=recent");
     await flushPromises();
@@ -778,14 +697,13 @@ describe("SearchView", () => {
   });
 
   describe("namespace filter", () => {
-    const emptyPage: SearchPage = { items: [], total: 0, page: 1, page_size: 20 };
 
     function hasNamespaceSelect(wrapper: ReturnType<typeof mount>): boolean {
       return wrapper.findAll("label").some((label) => label.text() === "Namespace");
     }
 
     it("is hidden when the caller reads a single namespace", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform"));
       await useMe().load();
       getFacets.mockResolvedValue(TWO_NAMESPACES);
@@ -796,7 +714,7 @@ describe("SearchView", () => {
     });
 
     it("is shown when the caller reads several, whatever the facets list", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       getFacets.mockResolvedValue({ namespaces: [], sources: [] });
@@ -807,7 +725,7 @@ describe("SearchView", () => {
     });
 
     it("counts a public namespace the caller cannot read, and marks it", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWithPublic(["platform"], ["payments"]));
       await useMe().load();
       getFacets.mockResolvedValue({ namespaces: [], sources: [] });
@@ -823,7 +741,7 @@ describe("SearchView", () => {
     });
 
     it("is hidden when the only namespace the caller sees is public", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWithPublic([], ["payments"]));
       await useMe().load();
       getFacets.mockResolvedValue(TWO_NAMESPACES);
@@ -834,7 +752,7 @@ describe("SearchView", () => {
     });
 
     it("offers the titles of /me and adds a facet count where there is one", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       getFacets.mockResolvedValue({
@@ -852,7 +770,7 @@ describe("SearchView", () => {
     });
 
     it("sends the namespaces of the URL as a repeated filter and names them by title", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       getFacets.mockResolvedValue(TWO_NAMESPACES);
@@ -868,7 +786,7 @@ describe("SearchView", () => {
     });
 
     it("sends no namespace filter when the URL has none", async () => {
-      searchRecords.mockResolvedValue(emptyPage);
+      searchRecords.mockResolvedValue(emptySearchPage);
       getFacets.mockResolvedValue(TWO_NAMESPACES);
 
       await mountSearchView("/");
@@ -880,21 +798,7 @@ describe("SearchView", () => {
   describe("namespace on a hit", () => {
     const hit = (namespace: string): SearchPage => ({
       items: [
-        {
-          namespace,
-          adr_uuid: "11111111-1111-1111-1111-111111111111",
-          title: "Use PostgreSQL",
-          source_id: "central",
-          project: "platform",
-          path: "doc/decisions/x.md",
-          ref: "main",
-          kind: "published",
-          record_kind: "decision",
-          approval_state: "pending",
-          approvable: true,
-          issue_counts: { error: 0, warning: 0 },
-          erratum_for_title: null,
-        },
+        searchItem({ namespace }),
       ],
       total: 1,
       page: 1,
