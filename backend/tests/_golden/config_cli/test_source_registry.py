@@ -47,7 +47,7 @@ def error_of(
 
 
 def test_default_registry_registers_both_types() -> None:
-    """Ensure gitlab and filesystem are registered, none pending."""
+    """Ensure gitlab and filesystem are registered."""
     registry = default_registry()
 
     assert sorted(registry._validators) == ["filesystem", "gitlab"]

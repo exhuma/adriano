@@ -86,8 +86,7 @@ class ConfigErrorCode(StrEnum):
       options or its ``scope`` failed validation (missing, wrong type,
       bad URL, unknown key, ...).
     - ``unknown_type`` -- the ``type`` is not a known source type.
-    - ``type_unavailable`` -- the type is known but has no adapter in
-      this build.
+    - ``type_unavailable`` -- reserved; no code path raises it now.
     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
       the type.
     - ``removed_from_config`` -- the registration is stored but no
