@@ -212,51 +212,45 @@ def test_malformed_session_key_fails_validation(
         Settings()
 
 
-def test_session_defaults() -> None:
-    """Ensure the session lifetimes and scope have their defaults."""
-    settings = Settings()
-
-    assert settings.session_idle_minutes == 480
-    assert settings.session_max_hours == 24
-    assert settings.session_key is None
-    assert settings.oidc_scope == "openid profile email offline_access"
+@pytest.mark.parametrize(
+    ("field", "expected"),
+    [
+        ("session_idle_minutes", 480),
+        ("session_max_hours", 24),
+        ("session_key", None),
+        ("oidc_scope", "openid profile email offline_access"),
+        ("static_dir", None),
+        ("migrate_on_start", True),
+        ("version", "dev"),
+        ("workers", 4),
+        ("forwarded_allow_ips", None),
+        ("poll_interval_minutes", 15),
+        ("tls_verify", True),
+        ("extra_ca_certs", None),
+    ],
+)
+def test_defaults(field: str, expected: object) -> None:
+    """Ensure the session, serving, poll and TLS settings have defaults."""
+    assert getattr(Settings(), field) == expected
 
 
 @pytest.mark.parametrize(
-    "name", ["ADRIANO_SESSION_IDLE_MINUTES", "ADRIANO_SESSION_MAX_HOURS"]
+    ("name", "value", "match"),
+    [
+        ("ADRIANO_SESSION_IDLE_MINUTES", "0", None),
+        ("ADRIANO_SESSION_MAX_HOURS", "0", None),
+        ("ADRIANO_WORKERS", "0", "workers"),
+        ("ADRIANO_POLL_INTERVAL_MINUTES", "-1", "poll_interval_minutes"),
+    ],
 )
-def test_session_lifetimes_must_be_positive(
-    monkeypatch: pytest.MonkeyPatch, name: str
+def test_rejected_values(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str, match: str | None
 ) -> None:
-    """Ensure a zero session lifetime fails validation."""
-    monkeypatch.setenv(name, "0")
+    """Ensure zero lifetimes, zero workers and a negative poll interval fail."""
+    monkeypatch.setenv(name, value)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=match):
         Settings()
-
-
-def test_serving_defaults() -> None:
-    """Ensure the image-facing settings have their documented defaults."""
-    settings = Settings()
-
-    assert settings.static_dir is None
-    assert settings.migrate_on_start is True
-    assert settings.version == "dev"
-    assert settings.workers == 4
-    assert settings.forwarded_allow_ips is None
-
-
-def test_workers_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ensure ADRIANO_WORKERS=0 fails validation."""
-    monkeypatch.setenv("ADRIANO_WORKERS", "0")
-
-    with pytest.raises(ValidationError, match="workers"):
-        Settings()
-
-
-def test_poll_interval_defaults_to_fifteen_minutes() -> None:
-    """Ensure runners poll every 15 minutes unless told otherwise."""
-    assert Settings().poll_interval_minutes == 15
 
 
 @pytest.mark.parametrize(("value", "minutes"), [("0", 0), ("60", 60)])
@@ -269,23 +263,6 @@ def test_poll_interval_accepts_zero_for_on_request_only(
     assert Settings().poll_interval_minutes == minutes
 
 
-def test_poll_interval_must_not_be_negative(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure a negative poll interval fails validation."""
-    monkeypatch.setenv("ADRIANO_POLL_INTERVAL_MINUTES", "-1")
-
-    with pytest.raises(ValidationError, match="poll_interval_minutes"):
-        Settings()
-
-
-def test_tls_verification_is_on_by_default() -> None:
-    """Ensure outbound TLS certificates are verified unless disabled."""
-    settings = Settings()
-
-    assert settings.tls_verify is True
-
-
 def test_tls_verification_can_be_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -295,13 +272,6 @@ def test_tls_verification_can_be_disabled(
     settings = Settings()
 
     assert settings.tls_verify is False
-
-
-def test_extra_ca_certs_are_unset_by_default() -> None:
-    """Ensure no extra CA certificates are trusted unless configured."""
-    settings = Settings()
-
-    assert settings.extra_ca_certs is None
 
 
 def test_extra_ca_certs_split_on_commas(
