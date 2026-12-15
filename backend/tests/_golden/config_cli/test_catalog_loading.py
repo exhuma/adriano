@@ -311,29 +311,3 @@ access: {read: x, public: true}
             "no namespace uses this policy",
         ),
     ]
-
-
-def test_pending_type_is_type_unavailable(tmp_path: Path) -> None:
-    """Ensure a known type without adapter is disabled as unavailable."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        """
-approval_policies: [{id: g, version: 1, reviewers: {roles: [a]}}]
-access: {read: [a]}
-namespaces: [{id: ns, title: N, approval_policy: g}]
-sources:
-  - {id: s, namespace: ns, type: gitlab, published_ref: m}
-""",
-        encoding="utf-8",
-    )
-    config = load_catalog_config(
-        path, env={}, registry=SourceTypeRegistry(pending=["gitlab"])
-    )
-
-    (source,) = config.sources
-    assert not source.enabled
-    assert source.config_error_code is ConfigErrorCode.TYPE_UNAVAILABLE
-    assert source.config_error == (
-        "source type 'gitlab' is not available yet in this build "
-        "(its adapter is not implemented)"
-    )

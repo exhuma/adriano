@@ -12,7 +12,8 @@ import pytest
 
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import Links, RecordKind, parse_record
+from app.domain.records import parse_record
+from app.domain.values import Links, RecordKind
 from app.errors import ValidationFailedError
 from app.services.ingest import IncomingDocument, prepare_document
 from app.services.intake_checks import CandidateSubmission, check_document

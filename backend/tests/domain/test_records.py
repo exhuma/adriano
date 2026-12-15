@@ -10,13 +10,9 @@ from hypothesis import strategies as st
 
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
-from app.domain.records import (
-    Links,
-    RecordKind,
-    TitleSource,
-    is_adr_filename,
-    parse_record,
-)
+from app.domain.records import parse_record
+from app.domain.titles import is_adr_filename
+from app.domain.values import Links, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
 
 UUID_A = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
@@ -413,15 +409,15 @@ def test_result_is_json_serialisable() -> None:
         {
             "metadata": record.metadata,
             "links": record.links.to_dict(),
-            "issues": record.issue_dicts(),
+            "issues": [i.to_dict() for i in record.issues],
         }
     )
 
     assert f"{NS}:{UUID_B}" in payload
     assert Links.from_dict(record.links.to_dict()) == (record.links)
-    assert [Issue.from_dict(d) for d in record.issue_dicts()] == list(
-        record.issues
-    )
+    assert [
+        Issue.from_dict(d) for d in [i.to_dict() for i in record.issues]
+    ] == list(record.issues)
 
 
 def test_document_without_uuid_has_not_indexed_reasons() -> None:

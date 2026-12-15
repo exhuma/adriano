@@ -6,7 +6,6 @@ import pytest
 
 from app.sources.port import ConfigErrorCode, SourceConfigError
 from app.sources.registry import (
-    SUPPORTED_TYPES,
     SourceSettings,
     SourceTypeRegistry,
     default_registry,
@@ -51,8 +50,7 @@ def test_default_registry_registers_both_types() -> None:
     """Ensure gitlab and filesystem are registered, none pending."""
     registry = default_registry()
 
-    assert SUPPORTED_TYPES == ("filesystem", "gitlab")
-    assert registry.available == ("filesystem", "gitlab")
+    assert sorted(registry._validators) == ["filesystem", "gitlab"]
 
 
 def test_filesystem_validation() -> None:
@@ -104,27 +102,4 @@ def test_unknown_type() -> None:
     assert error_of(default_registry(), settings("bogus")) == (
         ConfigErrorCode.UNKNOWN_TYPE,
         "unknown source type 'bogus'; supported: filesystem, gitlab",
-    )
-
-
-def test_pending_type_is_unavailable_until_registered() -> None:
-    """Ensure a pending type yields TYPE_UNAVAILABLE, then works."""
-    registry = SourceTypeRegistry(pending=SUPPORTED_TYPES)
-
-    assert registry.available == ()
-    assert error_of(registry, settings("gitlab")) == (
-        ConfigErrorCode.TYPE_UNAVAILABLE,
-        "source type 'gitlab' is not available yet in this build "
-        "(its adapter is not implemented)",
-    )
-    assert error_of(registry, settings("zzz")) == (
-        ConfigErrorCode.UNKNOWN_TYPE,
-        "unknown source type 'zzz'; supported: filesystem, gitlab",
-    )
-    default = default_registry()
-    registry.register("filesystem", default._validators["filesystem"])
-    assert registry.available == ("filesystem",)
-    assert registry.validate(settings("filesystem", root="r"), {})
-    assert error_of(registry, settings("gitlab"))[0] is (
-        ConfigErrorCode.TYPE_UNAVAILABLE
     )

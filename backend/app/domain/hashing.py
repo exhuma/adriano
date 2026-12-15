@@ -69,16 +69,6 @@ class Digest:
         """
         return f"{self.algorithm}:{self.hex}"
 
-    @property
-    def is_canonical(self) -> bool:
-        """
-        Tell whether the digest was computed from canonical UTF-8 text.
-
-        :returns: ``True`` for ``sha256-v1``, ``False`` for the raw
-            fallback.
-        """
-        return self.algorithm == HASH_VERSION
-
     @classmethod
     def parse(cls, value: str) -> Digest:
         """

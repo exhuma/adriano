@@ -76,7 +76,6 @@ def test_invalid_utf8_uses_raw_digest() -> None:
     digest = content_digest(raw)
 
     assert digest == Digest(RAW_HASH_VERSION, hashlib.sha256(raw).hexdigest())
-    assert not digest.is_canonical
 
 
 def test_canonicalize_rejects_invalid_utf8() -> None:

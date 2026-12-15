@@ -14,7 +14,7 @@ from app.composition import log_problems
 from app.domain.approval import PolicyStatus
 from app.domain.issues import Severity
 from app.sources.port import ConfigErrorCode
-from app.sources.registry import SourceTypeRegistry, default_registry
+from app.sources.registry import default_registry
 from app.storage.values import IntakeKind
 from tests.config_helpers import load, problems, registry
 
@@ -155,29 +155,6 @@ sources:
         "c": ConfigErrorCode.OTHER,
         "d": ConfigErrorCode.INVALID_SETTINGS,
     }
-
-
-def test_pending_source_type_is_reported_as_not_available(
-    tmp_path: Path,
-) -> None:
-    """Ensure a known type without an adapter disables readably."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        "sources:\n"
-        "  - {id: a, namespace: ns, type: gitlab, published_ref: main}\n"
-        + NAMESPACES
-        + POLICY,
-        encoding="utf-8",
-    )
-
-    config = load_catalog_config(
-        path, env={}, registry=SourceTypeRegistry(pending=["gitlab"])
-    )
-
-    assert "not available yet" in (config.sources[0].config_error or "")
-    assert (
-        config.sources[0].config_error_code is ConfigErrorCode.TYPE_UNAVAILABLE
-    )
 
 
 def test_entries_without_usable_id_are_reported_not_stored(

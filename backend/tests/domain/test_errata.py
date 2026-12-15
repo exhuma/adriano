@@ -11,14 +11,9 @@ from hypothesis import strategies as st
 from app.domain.errata import ErratumContent, ErratumType, parse_erratum_body
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
-from app.domain.records import (
-    LinkType,
-    ParsedRecord,
-    RecordKind,
-    TitleSource,
-    parse_record,
-)
+from app.domain.records import ParsedRecord, parse_record
 from app.domain.relationships import RecordSummary, RelationshipIndex
+from app.domain.values import LinkType, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
 from tests.domain.test_relationships import READS_EVERYTHING
 
