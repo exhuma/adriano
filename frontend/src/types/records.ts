@@ -20,16 +20,8 @@ export type DecisionAction = components["schemas"]["DecisionAction"];
 export type PolicyStatus = components["schemas"]["PolicyStatus"];
 /** Display status derived from inbound lifecycle links. */
 export type DisplayStatus = components["schemas"]["DisplayStatus"];
-/** Reverse names of the `updates` / `obsoletes` links. */
-export type InboundType = components["schemas"]["InboundType"];
-/** Outbound relationship types, named as written in frontmatter. */
-export type LinkType = components["schemas"]["LinkType"];
-/** Severity of a validation issue. */
-export type Severity = components["schemas"]["Severity"];
 /** Stable machine-readable validation issue code. */
 export type IssueCode = components["schemas"]["IssueCode"];
-/** Where a record's display title came from. */
-export type TitleSource = components["schemas"]["TitleSource"];
 
 /** One validation finding attached to a record. */
 export type IssueOut = components["schemas"]["IssueOut"];
@@ -39,8 +31,6 @@ export type IssueCountsOut = components["schemas"]["IssueCountsOut"];
 export type SearchItem = components["schemas"]["SearchItemOut"];
 /** One page of search results. */
 export type SearchPage = components["schemas"]["SearchPageOut"];
-/** Identity and authored metadata of one record. */
-export type MetadataOut = components["schemas"]["MetadataOut"];
 /** Where a record's content came from. */
 export type ProvenanceOut = components["schemas"]["ProvenanceOut"];
 /** Freshness of a record's owning registration. */

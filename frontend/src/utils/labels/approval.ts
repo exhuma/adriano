@@ -43,17 +43,13 @@ export function approvalStateLabel(
     case "draft":
       return DRAFT_STATUS_LABEL;
     case "accepted":
-      return kind === "candidate"
-        ? {
-            icon: "mdi-check-decagram",
-            text: "Accepted — candidate",
-            color: "success",
-          }
-        : {
-            icon: "mdi-check-decagram",
-            text: "Accepted — published",
-            color: "success",
-          };
+      return {
+        icon: "mdi-check-decagram",
+        text: kind === "candidate"
+          ? "Accepted — candidate"
+          : "Accepted — published",
+        color: "success",
+      };
     case "pending":
       return {
         icon: "mdi-clock-outline",
@@ -76,8 +72,6 @@ export function approvalStateLabel(
         text: "Approval policy not configured",
         color: "warning",
       };
-    default:
-      return { icon: "mdi-help-circle-outline", text: state };
   }
 }
 

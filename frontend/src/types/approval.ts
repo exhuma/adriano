@@ -26,9 +26,6 @@ export type {
   PolicySummaryOut,
 };
 
-/** The decided row as it was at decision time. */
-export type DecisionProvenanceOut =
-  components["schemas"]["DecisionProvenanceOut"];
 /** Kinds of published/accepted divergence within one ADR. */
 export type DivergenceKind = components["schemas"]["DivergenceKind"];
 /** Content divergence between the rows of the record's ADR. */
@@ -38,10 +35,6 @@ export type CompetingCandidateOut =
   components["schemas"]["CompetingCandidateOut"];
 /** Body of `POST /api/v1/ns/{namespace}/records/{uuid}/decisions`. */
 export type DecisionIn = components["schemas"]["DecisionIn"];
-/** Outcome of `PUT`/`POST /api/v1/candidates`. */
-export type CandidateResultOut = components["schemas"]["CandidateResultOut"];
-/** One side of a diff (base or target). */
-export type DiffEndpointOut = components["schemas"]["DiffEndpointOut"];
 /** A unified diff between two stored content snapshots. */
 export type RecordDiffOut = components["schemas"]["RecordDiffOut"];
 
@@ -59,14 +52,3 @@ export type DecideBlockedCode =
   | "anonymous"
   | "draft";
 
-/** Error codes `POST /ns/{namespace}/records/{uuid}/decisions` may return. */
-export type DecisionErrorCode =
-  | "digest_changed"
-  | "already_decided"
-  | "policy_missing"
-  | "approval_not_required"
-  | "not_approvable"
-  | "not_eligible"
-  | "self_approval"
-  | "record_not_found"
-  | "draft";

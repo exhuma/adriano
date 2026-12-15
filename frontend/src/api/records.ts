@@ -9,14 +9,13 @@ import { toQueryString } from "@/api/query";
 import type { RecordDiffOut } from "@/types/approval";
 import type {
   RecordDetail,
-  SearchItem,
   SearchPage,
   SearchParams,
 } from "@/types/records";
 import type { FacetsOut } from "@/types/sources";
 import { encodeRefPath, recordBase } from "@/utils/recordPaths";
 
-export type { RecordDetail, SearchItem, SearchPage, SearchParams };
+export type { RecordDetail, SearchPage, SearchParams };
 
 /**
  * Search the catalog with the phase 1 filters.
@@ -68,7 +67,7 @@ export function getFacets(): Promise<FacetsOut> {
 }
 
 /** Digests to diff; omitted sides fall back to the server default. */
-export interface DiffParams {
+interface DiffParams {
   /** A candidate's ref; omitted for the published row. */
   ref?: string;
   /** Base digest (query `from`); default: last decided, else previous. */
