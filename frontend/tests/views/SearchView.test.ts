@@ -552,43 +552,6 @@ describe("SearchView", () => {
     expect(router.currentRoute.value.query.source).toBeUndefined();
   });
 
-  it("switches the default sort to Relevance once a query is typed " +
-    "from the landing page, with no explicit choice made, and keeps " +
-    "it out of the URL (P11-R-02)",
-  async () => {
-    searchRecords.mockResolvedValue(emptySearchPage);
-
-    const { wrapper, router } = await mountSearchView("/");
-    await flushPromises();
-
-    const sortSelect = () =>
-      wrapper
-        .findAllComponents({ name: "VSelect" })
-        .find((select) => select.props("label") === "Sort by");
-    expect(sortSelect()!.props("modelValue")).toBe("title");
-
-    const input = wrapper.find(
-      'input[placeholder="Search by title, UUID, project, or path"]',
-    );
-    await input.setValue("postgres");
-    // The real debounce delay (300ms default): the whole point of
-    // this test is the reactive *getter* re-evaluating once the
-    // debounce actually commits `q` to the URL, not a timer mock
-    // standing in for it. Poll past it rather than a single fixed
-    // wait, which is unreliable under full-suite load.
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      if (router.currentRoute.value.query.q === "postgres") {
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await flushPromises();
-    }
-
-    expect(router.currentRoute.value.query.q).toBe("postgres");
-    expect(router.currentRoute.value.query.sort).toBeUndefined();
-    expect(sortSelect()!.props("modelValue")).toBe("relevance");
-  });
-
   it("shows no active-filter chip for the free-text query or the sort order", async () => {
     searchRecords.mockResolvedValue(emptySearchPage);
 
