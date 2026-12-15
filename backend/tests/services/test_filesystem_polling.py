@@ -1,47 +1,26 @@
 """End-to-end polling tests for the filesystem adapter (real Postgres)."""
 
+import functools
 import os
 import shutil
-import uuid
 from pathlib import Path
 
 import pytest
 
 from app.catalog_config import CatalogConfig, load_catalog_config
-from app.services.polling import PollingService
-from app.services.registrations import IngestScope, sync_registrations
 from app.sources import filesystem
 from app.sources.port import FetchedDocument, SourceDocument
 from app.sources.registry import default_registry
-from app.storage.port import ChangeTokenEntry, PollStatus
+from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.support.ingest import adr, service, write
+from tests.support.ingest import tokens as stored_tokens
+
+tokens = functools.partial(stored_tokens, source_id="fs")
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
 C = "doc/decisions/2024-02-02-c.md"
-
-
-def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
-    :returns: The text.
-    """
-    adr_uuid = adr_uuid or uuid.uuid4()
-    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
-
-
-def write(path: Path, text: str) -> None:
-    """
-    Write a file, creating parent directories as needed.
-
-    :param path: File path.
-    :param text: Content.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def make_config(
@@ -68,37 +47,6 @@ def make_config(
         encoding="utf-8",
     )
     return load_catalog_config(path, env={}, registry=default_registry())
-
-
-def service(
-    provider: PostgresStoreProvider, config: CatalogConfig
-) -> PollingService:
-    """
-    Sync registrations and build the service.
-
-    :param provider: Store provider.
-    :param config: Configuration.
-    :returns: The service.
-    """
-    effective = sync_registrations(provider, config)
-    assert effective is not None
-    scope = IngestScope.of(effective, "test")
-    return PollingService(provider, scope, concurrency=2)
-
-
-def tokens(
-    provider: PostgresStoreProvider, source_id: str = "fs"
-) -> dict[tuple[str, str], ChangeTokenEntry]:
-    """
-    Read stored published rows of a registration.
-
-    :param provider: Store provider.
-    :param source_id: Registration id.
-    :returns: Entries by ``(project, path)``.
-    """
-    with provider.unit_of_work() as store:
-        entries = store.list_change_tokens(source_id)
-    return {(e.project, e.path): e for e in entries}
 
 
 @pytest.fixture
