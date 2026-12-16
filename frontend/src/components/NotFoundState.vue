@@ -25,7 +25,7 @@ defineProps<{
 <template>
   <section
     :aria-labelledby="headingId"
-    class="d-flex flex-column align-center text-center py-12 px-4"
+    class="d-flex flex-column align-center text-center py-10 px-4"
   >
     <v-icon :icon="icon" size="48" color="medium-emphasis" aria-hidden="true" />
     <h1 :id="headingId" class="text-headline-medium font-weight-medium mt-2">
