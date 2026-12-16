@@ -1,0 +1,108 @@
+# Surveyor: backend/app/services (excluding seed_synthetic*). Overall: the package is tight and
+# well-factored; vulture (min-conf 80) had no hits here and an AST scan of every top-level/method
+# name found no unreferenced function or class (intake_checks._relative_markdown is a pydantic
+# field_validator, live). Few real findings; do not expect large wins here.
+findings:
+  - id: svc-1
+    location: backend/app/services/polling.py:111-120, backend/app/services/auth_sessions.py:83, backend/app/services/oidc_login.py:184, backend/app/services/session_values.py:32
+    problem: >
+      Three definitions of the same wall-clock idea: polling._utcnow (duplicates session_values.utc_now
+      exactly), `type Clock = Callable[[], datetime]` declared separately in polling.py and
+      auth_sessions.py, and oidc_login spelling the Callable inline. app/clock.py already holds only
+      MonotonicClock.
+    evidence: >
+      grep for _utcnow/utc_now/Clock across backend/app: _utcnow used once (polling.py:170 default),
+      utc_now used in auth_sessions, oidc_login. Routers (records.py:179, sources.py:61) and
+      gitlab_api.py:179 also inline datetime.now(UTC), so a shared helper would be the single source.
+    proposed_change: >
+      Put `type WallClock` and `utc_now()` in app/clock.py next to MonotonicClock; delete _utcnow and
+      both local Clock aliases; import from there (session_values re-export can go too).
+    loc_removed: 22
+    loc_added: 10
+    test_coverage: >
+      Clock injection is tested in poll/session tests; imports of utc_now/Clock from the old modules in
+      tests (grep tests/ before moving) need updating.
+    kind: dedupe
+  - id: svc-2
+    location: backend/app/services/record_detail.py:296-305 and backend/app/services/sources_view.py:169-179
+    problem: >
+      The "last poll state + sorted intake kinds" mapping is built twice: RecordFreshness in
+      record_detail._freshness and SourceSummary in sources_view._summary both do
+      `tuple(sorted(cfg.intake, key=lambda k: k.value)) if cfg else ()`, and the staleness call
+      is_stale(...). Same reason to change (what a registration's freshness looks like).
+    evidence: >
+      Only two occurrences (grep "sorted(.*intake"). is_stale is already shared. Both are only called from
+      their own module.
+    proposed_change: >
+      Small helper (e.g. `intake_kinds(config_source)` next to is_stale in registrations.py) used by both.
+      Gain is minor; skip if wave budget is tight.
+    loc_removed: 8
+    loc_added: 8
+    test_coverage: covered by record detail and sources view tests (no new tests needed).
+    kind: dedupe
+  - id: svc-3
+    location: "backend/app/services/approval_summary.py (163 dataclass lines), record_detail.py (RecordMetadata/Provenance/Freshness/RecordDetail ~120), record_relationships.py (~60), errata_view.py (~90), search.py (~60), sources_view.py (~80), not_indexed_view.py (~50), poll_jobs.py (PollJobView/NamespaceRunnerView), dev_roles.py (46), diff.py (38)"
+    problem: >
+      Every read model exists twice: a frozen service dataclass with a full :param docstring, and a
+      field-for-field Pydantic *Out in app/schemas (records.py 438 lines, sources.py, not_indexed.py,
+      poll_jobs.py, auth.py) built by `XOut.model_validate(dataclass)` with from_attributes=True in the
+      routers (records.py:151,189,297; not_indexed.py:78,109; sources.py:71; poll_jobs.py:142,168,190;
+      facets.py:51; auth_dev.py:84). The dataclasses add no behaviour (approval_summary.py says "They
+      carry no logic"); the two copies must be edited together for every new field.
+    evidence: >
+      Compared approval_summary.PolicySummary/DecisionSummary/DivergenceInfo/CompetingCandidate against
+      schemas/records.py PolicySummaryOut/DecisionSummaryOut/DivergenceOut/CompetingCandidateOut: same
+      fields. Counted ~1,000 dataclass lines across these modules (1,694 across all services including
+      non-view types). Callers: routers (above) and tests asserting on dataclass attributes.
+    proposed_change: >
+      DESIGN DECISION, not a mechanical edit: either (a) let these services return the Pydantic models
+      directly (services would import app.schemas; breaks the documented "services depend only on domain
+      and ports" layering in services/__init__.py), or (b) move the read models to one neutral module
+      (domain/ or a new app/read_models) that both services and routers use, with the openapi shape
+      unchanged (frozen; verify openapi.json diff is empty). Option (b) keeps layering and removes the
+      mirror. Needs user sign-off before any wave; payloads must remain byte-identical.
+    loc_removed: 450
+    loc_added: 60
+    test_coverage: >
+      Router and service tests cover shapes; openapi.json regeneration is the contract check. Risky
+      because tests construct the dataclasses directly; they would need import updates.
+    kind: remove-layer
+  - id: svc-4
+    location: 'backend/app/services/*.py module docstrings (Public API paragraphs, 31 files, ~189 lines) next to __all__ in 24 files'
+    problem: >
+      The `Public API:` paragraph in each module docstring restates the names listed in __all__ (or, for
+      the 7 files without __all__, the module's public defs). It must be hand-synchronised and already
+      reads as a changelog of names.
+    evidence: "grep -n -A4 Public API in backend/app/services/*.py (excluding seed_*): 189 lines."
+    proposed_change: >
+      Drop the Public API paragraph where __all__ exists; keep it only if the Sphinx docs build relies on
+      the docstring text (check docs/ automodule config first). Low value, doc-only.
+    loc_removed: 120
+    loc_added: 0
+    test_coverage: none needed (docs build only).
+    kind: doc
+large_but_justified:
+  - location: backend/app/services/poll_apply.py, poll_collect.py, poll_plan.py, polling.py, poll_jobs.py
+    reason: >
+      Collect/plan/apply split exists so network listing runs without a transaction and apply runs under
+      lock_registration; different reasons to change (adapter I/O vs UUID-holder rules vs persistence).
+      polling.py (PollingService) is used only by ingest_jobs/runner_composition: one orchestration path,
+      not a duplicate of poll_jobs (which is the web-side enqueue API).
+  - location: backend/app/services/ingest_runner.py, runner_heartbeat.py, runner_schedule.py, runner_status.py
+    reason: >
+      Separated for testability of time/liveness (injected MonotonicClock). runner_status is pure state
+      mapping used by web (poll_jobs, sources) and runner; not a wrapper.
+  - location: backend/app/services/auth_sessions.py, oidc_login.py, session_values.py
+    reason: BFF session/OIDC login behaviour (confirmed keep); value types are shared by both modules.
+  - location: backend/app/services/dev_roles.py
+    reason: >
+      Dev-login bypass confirmed keep; mounted only with dev auth. Its dataclasses fall under svc-3 only.
+  - location: backend/app/services/record_lookup.py, record_siblings.py, diff.py, intake_queue.py
+    reason: Small single-purpose modules with several callers; no pass-through found.
+not_reviewed:
+  - >
+    Line-by-line read of intake.py, intake_checks.py, decisions.py, search.py, errata_view.py,
+    record_relationships.py, approval_view.py, ingest.py, registrations.py, diff.py: only skimmed via
+    symbol/usage scans and signatures; no dead symbols found, but internal over-defence (redundant
+    validation, unreachable branches) not audited.
+  - Tests for services (backend/tests) not reviewed for prune candidates.

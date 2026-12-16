@@ -1,0 +1,3 @@
+Installed 1 package in 6ms
+app/storage/postgres/runner_lease.py:112: unused variable 'exc_type' (100% confidence)
+app/storage/postgres/runner_lease.py:114: unused variable 'traceback' (100% confidence)

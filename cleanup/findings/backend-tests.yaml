@@ -1,0 +1,210 @@
+# Surveyor: backend/tests (993 test functions, ~2549 collected cases, 29.5k LOC)
+# General verdict: the suite is behavioural and unusually well documented. Almost no mock-only or
+# implementation-coupled tests (only test_tls_verify.py calls validator._fetch_discovery() directly,
+# 4 places, acceptable). Excess is concentrated in (a) per-route access tests that the access matrix
+# now subsumes, (b) copy-pasted helpers, (c) over-wide parametrisation cross products.
+# Case counts are from `pytest --collect-only`. Redundancy claims need a mutation check before
+# deletion (see test_coverage); nothing was run or edited.
+
+findings:
+  - id: BT-1
+    location: backend/tests/routers/access/public/test_public.py:60-130,134-148,175-200 (PUBLISHED_GETS, SESSION_ONLY, 5 tests)
+    problem: >
+      Behaviour "anonymous / no-grant callers see no private canary, hidden rows 404 byte-for-byte like
+      unknown ones, session-only routes answer 401/403" is protected twice. routers/test_access_matrix.py
+      already crosses every OpenAPI route x 4 callers x public/private catalog and asserts status
+      (test_status, test_caller_who_sees_nothing, test_bare_requests_need_a_session), canary-leak
+      (test_no_canary_reaches_the_caller) and byte-identical hidden 404 (test_hidden_404_is_an_unknown_404).
+      Class: redundant (behavioural, but a strict subset of the matrix).
+    evidence: >
+      test_anonymous_sees_nothing_private (11 cases) + test_caller_without_grant_sees_nothing_private (11) +
+      test_hidden_rows_are_unknown_to_anonymous (5) + test_session_only_routes_refuse_anonymous (7) +
+      test_session_only_reads_refuse_caller_without_grant (4) = 38 cases. Matrix docstring states it is
+      "the only table of routes" and has 792 cases. PUBLISHED_GETS / SESSION_ONLY used only in this file
+      (grep). Keep in this file: test_published_level_shows_the_published_record (positive content),
+      test_push_token_grants_nothing_beyond_anonymous (push-token vs anonymous is not in the matrix),
+      the decide tests, /me tests.
+    proposed_change: >
+      Delete the 5 tests plus PUBLISHED_GETS and SESSION_ONLY constants. If desired, first assert in the
+      matrix that the P published record is reachable (it is, via CANARIES_FOR allowed keys) so no
+      positive control is lost.
+    loc_removed: 100
+    loc_added: 0
+    test_coverage: >
+      Matrix covers it. Verify by mutation: make a route skip the visibility filter for anonymous and
+      confirm a matrix case fails before deleting.
+    kind: test-prune
+
+  - id: BT-2
+    location: backend/tests/routers/access/public/test_not_found.py (whole file, 62 LOC, 35 cases); routers/access/test_records.py:58,141-155 (HIDDEN_GETS test, 4 cases)
+    problem: >
+      "A hidden or unknown record's 404 gives anonymous callers the sign-in hint and signed-in callers
+      none" is exactly matrix test_only_anonymous_404s_say_to_sign_in (47 cases over every expected API 404)
+      and test_hidden_404_is_an_unknown_404. The file adds only body-shape checks (code == record_not_found,
+      keys == [code, detail, hint]) repeated 35 times. test_records.py keeps a second copy of HIDDEN_GETS
+      (same name, different tuple) for the byte-identical check, again covered by the matrix.
+    evidence: >
+      23 signed-in cases + 12 anonymous cases are the same assertion with different path. HIDDEN_GETS is
+      defined twice (public/support.py:135, access/test_records.py:58), imported only by test_public.py and
+      test_not_found.py.
+    proposed_change: >
+      Collapse test_not_found.py to one test that pins the body shape (code and key set, with and without
+      hint) for a single hidden path. Delete the test_records.py HIDDEN_GETS test and tuple. Drop the
+      public/support.py HIDDEN_GETS if BT-1 and this land.
+    loc_removed: 85
+    loc_added: 12
+    test_coverage: matrix test_only_anonymous_404s_say_to_sign_in, test_hidden_404_is_an_unknown_404
+    kind: test-prune
+
+  - id: BT-3
+    location: backend/tests/routers/test_permissions.py:38-90; routers/access/test_records.py:240-260 (test_caller_without_grant_is_forbidden, 6), test_anonymous_reads_need_a_public_namespace (5); routers/access/test_sources.py:56-66 (test_operator_cannot_read_records, 6)
+    problem: >
+      Role -> 200/403 status on browse routes (reader can browse, operate-only cannot, nobody cannot) restates
+      the matrix status table (callers nobody / reader-a / admin; there is no operate-only caller in the
+      matrix, so test_roles_without_read_are_forbidden("poller") and test_sources_need_read_or_operate carry
+      one non-redundant fact each).
+    evidence: >
+      Matrix ROUTES rows give per-caller status for /records, /facets, /not-indexed, /sources. Collected
+      cases: test_reader_can_browse 4, test_roles_without_read_are_forbidden 3, test_caller_without_grant_is_forbidden 6,
+      test_anonymous_reads_need_a_public_namespace 5.
+    proposed_change: >
+      Delete test_reader_can_browse and test_caller_without_grant_is_forbidden / test_anonymous_reads_need_a_public_namespace
+      (status-only). Keep the operate-only (poller) cases, which the matrix lacks, and the message-text assertions
+      ("'read'" in detail) in one parametrised test. Medium confidence: confirm the matrix rows for each path
+      before deleting.
+    loc_removed: 60
+    loc_added: 0
+    test_coverage: matrix test_status; operate-only case stays in test_permissions
+    kind: test-prune
+
+  - id: BT-4
+    location: >
+      backend/tests/services/test_polling.py:23-35,84-115; services/test_gitlab_polling.py:27-37,101-125;
+      services/test_filesystem_polling.py:24-34,36-45,73-100; sources/test_filesystem.py:52-70; sources/test_gitlab.py:32-40
+    problem: >
+      Copy-pasted helpers: adr(title[, uuid]) in 5 files (identical body text; routers/conftest.py:219 and
+      routers/approval/support.py:170 are richer variants), write(path, text) in 3 files, service(provider, config[, namespace]) in 3
+      files (byte-identical bodies), tokens(provider[, source_id]) in 3 files (identical except default id), and
+      load-catalog-from-yaml-text boilerplate in 3 make_config functions. They change for the same reason
+      (the ADR/poll fixture shape), so this is real duplication, not coincidental similarity.
+    evidence: grep "^def adr\b|^def write|^def service|^def tokens" in tests/services and tests/sources.
+    proposed_change: >
+      Move adr(), write(), service(), tokens() into tests/support/ingest.py (already exists, 34 LOC, and holds
+      poll helpers) and import them. Keep the three make_config functions (they differ in registry/scope).
+    loc_removed: 90
+    loc_added: 25
+    test_coverage: the same polling tests exercise the helpers
+    kind: dedupe
+
+  - id: BT-5
+    location: >
+      backend/tests/routers/approval/test_lifecycle.py:47,66,75; test_promotion.py:39,46,59; test_push_queue.py:254,261;
+      test_decisions.py:45; test_drafts.py:45; test_namespace_policies.py:108
+    problem: >
+      _approval(client, record_id) is defined 4x with the same body (get_detail(...)["approval"]);
+      _poll(client, settings) 3x (poll_now + sign_in admin; lifecycle's also asserts status ok);
+      _write(root, text) 3x (mkdir parent + write platform/FILE; lifecycle's writes BOM+CRLF bytes, so it stays);
+      _codes(detail) once here and codes(issues) twice in domain tests (identical body in domain/test_records.py:40
+      and domain/test_errata.py:50) plus routers/test_errata_edge_cases.py:31.
+    evidence: grep of "def _approval\|def _poll\|def _write\|def codes\|def _codes" in tests.
+    proposed_change: >
+      Put _approval, _poll, _write(root, text, name) in routers/approval/support.py (already the shared module of
+      that package, 275 LOC); put codes() in a tests/domain/conftest-style helper or tests/support. The BOM/CRLF _write
+      in test_lifecycle stays local.
+    loc_removed: 50
+    loc_added: 15
+    test_coverage: existing tests that call the helpers
+    kind: dedupe
+
+  - id: BT-6
+    location: backend/tests/test_config.py:215-335 (session/serving/poll/tls/extra-ca tests)
+    problem: >
+      Eight near-identical "default is X" / "env var X is accepted / zero-or-negative rejected" tests that each set
+      one env var and call Settings(). Parametrisation opportunity: defaults in one test comparing a dict of
+      expected attributes (session_defaults, serving_defaults, poll default, tls default, extra_ca default are 5 tests of
+      the same shape); positive-int validation (session_lifetimes_must_be_positive, workers_must_be_positive,
+      poll negative) as one parametrised (env, value, field) test.
+    evidence: test_config.py:215,238,257,282,300 (defaults); 228,249,272 (rejection).
+    proposed_change: Merge into one test_defaults and one parametrised test_rejected_values. Behaviour set unchanged.
+    loc_removed: 45
+    loc_added: 15
+    test_coverage: same assertions retained
+    kind: test-prune
+
+  - id: BT-7
+    location: backend/tests/storage/test_approval_parity.py:130-134 (54 cases), 272-278 (72 cases), 323-326 (24 cases)
+    problem: >
+      Cross products: sql_state_matches_domain = kind(3) x query(3) x policy(6); record_kind_filter = query(2) x
+      needs_approval(2) x kind(3) x policy(6); draft_filter = needs_approval(2) x draft(2) x policy(6). 150 of 177
+      cases come from three modules-scoped read-only tests. The policy axis (6 mappings) is what the module is
+      about (SQL vs domain.evaluate), but the filter tests (kind/draft vs unfiltered) test filter composition, which
+      does not depend on the policy mapping beyond "needs approval or not". Class: redundant combinations.
+    evidence: collected counts per test above (`pytest --collect-only tests/storage/test_approval_parity.py`).
+    proposed_change: >
+      For the kind and draft filter tests keep the policy axis to the two mappings that differ in required/not-required
+      (read POLICIES in parity_scenarios.py to pick them), dropping ~60 cases. No LOC change; runtime/test-count only.
+      Low priority; do not delete test_sql_state_matches_domain, it is the core parity check.
+    loc_removed: 0
+    loc_added: 0
+    test_coverage: policy axis stays fully covered by test_sql_state_matches_domain and test_small_pages_match_one_large_page
+    kind: test-prune
+
+  - id: BT-8
+    location: >
+      backend/tests/test_config_policies.py:167-180 (test_former_approval_policy_section_is_an_error_and_ignored);
+      backend/tests/test_config_access.py:163-176 (test_rbac_section_is_replaced_and_ignored)
+    problem: >
+      Tests for stale compat: the former top-level `approval_policy` and `rbac` sections are errors that name
+      their replacement. This is migration-era behaviour (not in behaviours.md). The matching app code is in
+      app/catalog_config.py:32,104-106 and app/config_access.py:28. Dropping them changes how an operator with an old
+      catalog.yaml is told about it (silently unknown keys instead of an error), so it needs a user decision;
+      catalog.yaml keys themselves are not changed.
+    evidence: grep "replaced by" in app/ shows only these two spots.
+    proposed_change: If the user confirms no old catalogs exist, delete both tests together with the app-side legacy-key handling (belongs to the app/ surveyor's list).
+    loc_removed: 28
+    loc_added: 0
+    test_coverage: n/a (the behaviour itself goes)
+    kind: test-prune
+
+  - id: BT-9
+    location: backend/tests/services/test_wiring.py:82-108 (test_web_has_no_openers) vs services/test_no_openers.py:test_load_catalog_openers_flag
+    problem: >
+      Both assert that the web catalog has no adapter openers while keeping pollable/enabled. test_wiring's version
+      additionally checks the stored registration row and /healthz; the flag part is duplicated.
+    evidence: both load catalog.example.yaml, assert open_adapter None and pollable unchanged.
+    proposed_change: Trim the opener assertions out of test_web_has_no_openers, keep only the startup-stores-registration check. Low value.
+    loc_removed: 8
+    loc_added: 0
+    test_coverage: test_no_openers.py
+    kind: test-prune
+
+large_but_justified:
+  - location: backend/tests/auth_helpers.py (552 LOC)
+    reason: >
+      FakeIdp (RSA key, discovery, token, refresh, revocation, local JWKS) is a real protocol double used by oidc,
+      sessions, access-matrix and dev-role tests; sign_in, https_client and client_factory are used across 4 router
+      packages. No unused symbol found (checked every top-level name for external references). Splitting into
+      fake_idp.py + client helpers would be tidier but removes no code.
+  - location: backend/tests/routers/test_access_matrix.py + routers/access_matrix/{routes,world}.py (~1200 LOC, 792 cases)
+    reason: >
+      One declarative table that fails when a route is added unclassified; this is the single strongest protection
+      for behaviour 8/7 (visibility, anonymous namespaces). It is the keeper that makes BT-1..3 safe to prune.
+  - location: backend/tests/storage/test_port_visibility_guard.py (102 cases)
+    reason: >
+      Reflection guard over every port method; parametrised per method so a new method fails with its own name.
+      Cheap, intentional, protects the "every read takes visibility" invariant.
+  - location: backend/tests/storage/test_visibility.py (77 cases), test_approval_parity.py core tests
+    reason: SQL vs domain parity and per-read visibility are real regression magnets; storage-level, not covered by HTTP tests.
+  - location: backend/tests/gitlab_fake.py (346 LOC), fakes.py (204), sources/test_gitlab.py, services/test_gitlab_polling.py
+    reason: A faithful GitLab API fake is the price of not mocking; tests drive real adapter code through it. Source and service tests assert different layers.
+  - location: backend/tests/test_config*.py, test_catalog_config.py, test_check_config_namespace.py (~1700 LOC)
+    reason: Config problems are the user-facing error surface of catalog.yaml (frozen keys); split by topic, not duplicated, apart from BT-6/BT-8.
+  - location: backend/tests/test_tls.py, test_tls_verify.py (473 LOC)
+    reason: Behaviour 10 (extra CA / TLS); each outbound client (OIDC discovery, JWKS, GitLab) is checked against a real untrusted/trusted cert.
+
+not_reviewed:
+  - domain/test_relationships.py, test_records.py, test_errata.py (1400 LOC): skimmed names only; counts are high (28-29 functions each) but seem to be per-rule unit tests. Possible parametrisation (not verified).
+  - services/test_seed_synthetic.py (407): seeding CLI is moving out of app/ (structural item); tests move with it.
+  - routers/oidc/*, routers/sessions/*, auth/*: not read beyond file names.
+  - services/runner/*, storage/test_poll_jobs.py, test_runner_lease.py: not read.
+  - Unused-helper scan covered module-level names of helper/support/conftest files only; fixtures defined in conftest.py files and used only via name were not checked individually.

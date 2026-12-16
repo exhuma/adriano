@@ -1,0 +1,157 @@
+area: frontend/tests
+summary: >
+  986 tests / 12.9k LOC. Most tests are behavioural and carry an issue tag (R-xx, S-xx, P11-xx).
+  Excess is mainly (a) view-level tests re-asserting what a component/composable test already
+  covers, (b) mock-only wrapper tests, (c) copy-pasted fixtures/routers. Estimates are rough.
+  Classification key: behavioural / impl-coupled / mock-only / redundant.
+findings:
+  - id: FT-01
+    location: frontend/tests/views/SearchView.test.ts (item literals at ~L96, 134, 170, 200, 232, 289, 320, 345; helper candidate in frontend/tests/support/)
+    problem: >
+      A full SearchPage item (15 lines: namespace, adr_uuid, title, source_id, project, path, ref, kind,
+      record_kind, approval_state, approvable, issue_counts, erratum_for_title) is spelled out 8 times
+      with only 2-4 fields differing. The empty page literal `const page: SearchPage = {items: [], total: 0, page: 1, page_size: 20}`
+      is repeated 14 times.
+    evidence: grep "erratum_for_title: null" -> 8 hits in SearchView.test.ts only; "const page: SearchPage = { items: [], total" -> 14 hits. Same fields only vary per test (title, kind, ref, approval_state, approvable).
+    proposed_change: Add `searchItem(overrides)` and `emptyPage` / `pageOf(items)` to tests/support/ (or top of file); tests pass only the differing fields.
+    loc_removed: 150
+    loc_added: 30
+    test_coverage: Pure fixture refactor; every assertion stays. Run the SearchView suite.
+    kind: dedupe
+  - id: FT-02
+    location: frontend/tests/components/record/{RecordStatusBanners,ErratumBody,ErrataSection,RecordSiblingsCard,DivergenceBanner}.test.ts (router built inline; DivergenceBanner twice); also views/RecordView... uses support/mountRecordView.ts
+    problem: >
+      The same 3-route stub router (`/`, `/ns/:ns/records/:uuid`, `/ns/:ns/records/:uuid/candidates/:ref(.*)`
+      with `<div />` components) is built by hand in 6 places (13 lines each) plus a 2-route variant in RecordLinksCard
+      and a near-copy in SearchView/useSearchQuery/NotIndexed*. These are the same fixture, not different
+      concerns.
+    evidence: grep createRouter( across tests: 15 files; the record-link router bodies are byte-identical in the five files listed. support/mountRecordView.ts has a different router (real RecordView route), so it cannot be reused as is.
+    proposed_change: Add `tests/support/router.ts` exporting `stubRecordRouter()` (and optionally `mountWithRouter(component, props)`); replace the inline copies.
+    loc_removed: 85
+    loc_added: 25
+    test_coverage: Fixture-only; the component tests exercise it.
+    kind: dedupe
+  - id: FT-03
+    location: frontend/tests/auth/devAuth.test.ts (whole file, 93 LOC)
+    problem: >
+      mock-only. devSignIn is `await createDevSession(x); await setDevSession()` and loadDevPresets is
+      `deriveDevPresets(await listDevRoles())`; the test mocks every collaborator and re-asserts that the
+      wrapper calls them in order. Preset derivation is already covered exhaustively by auth/devPresets.test.ts (265 LOC),
+      the POST by api/devAuth.test.ts, and the dialog flow by DevLoginDialog.test.ts.
+    evidence: src/auth/devAuth.ts is 2 two-line functions. Callers: DevLoginDialog.vue only (dynamic import). DevLoginDialog.test.ts mocks "@/auth/devAuth" or exercises it end to end (see L1-120) so the wrapper is hit there.
+    proposed_change: Delete the file. (Optionally keep the "propagates a login failure without reporting a session" case inside DevLoginDialog.test.ts if not already covered by its 503 test at L298 - it is.)
+    loc_removed: 93
+    loc_added: 0
+    test_coverage: devPresets.test.ts, api/devAuth.test.ts, DevLoginDialog.test.ts (submit + 503) cover the real behaviour.
+    kind: test-prune
+  - id: FT-04
+    location: frontend/tests/views/SourcesView.test.ts L115-265 (tests at ~L115, 140, 161, 175, 226, 248)
+    problem: >
+      redundant. Six view-level tests re-assert problem/last_error/config_error rendering and the reader-hides-detail rule
+      that are already tested at the unit that implements them: SourceProblemCell.test.ts (L35, 53, 68, 100, 115, 150),
+      utils/sourceErrors.test.ts (L25, 41, 55) and useSourceRows.test.ts (L53, 65). The only view-specific piece is
+      the full-width sub-row layout test (L204, colspan) which should stay.
+    evidence: SourceProblemCell and describeLastError are used only via SourcesView; the view test fixtures differ from the unit ones only in wrapping them in a table row.
+    proposed_change: Delete the six view tests (keep "full-width sub-row", "does not add a sub-row for a healthy source", and the 403 test). Add one assertion for "Details:" text to the sub-row test if wanted.
+    loc_removed: 115
+    loc_added: 0
+    test_coverage: Unit-level tests listed above stay.
+    kind: test-prune
+  - id: FT-05
+    location: frontend/tests/views/RecordView.test.ts L264-277, L316-328, L380-400, L402-434
+    problem: >
+      redundant. View tests for "obsoleted lifecycle notice", "updated lifecycle notice", "erratum-for banner" and the two
+      erratum h1 title cases repeat what RecordStatusBanners.test.ts (L57, 85, 113, 130) and
+      useRecordDetailView.test.ts (page title/subtitle L76, L106; link filters L140) assert. The view-level
+      "hides the sidebar's Referenced-by entry the notice states" (L278) is the genuine integration test and stays.
+    evidence: RecordView composes RecordStatusBanners + useRecordDetailView with no extra logic for these cases (src/views/RecordView.vue).
+    proposed_change: Delete the five redundant view tests (~95 LOC); keep the sidebar de-dup integration test and the errata anchor test.
+    loc_removed: 95
+    loc_added: 0
+    test_coverage: Component and composable tests listed.
+    kind: test-prune
+  - id: FT-06
+    location: frontend/tests/views/SearchView.test.ts L~356 (record_type=bogus), L~521-535 sort relevance test with real-time polling loop (P11-R-02)
+    problem: >
+      redundant. The invalid record_type normalisation is tested in useSearchQuery.test.ts L222; the "sort switches to Relevance
+      once a query is typed" behaviour in useSearchQuery.test.ts L373 with fake timers. The view version waits on the real 300 ms
+      debounce with a polling loop (up to 2.5 s) and adds nothing the composable test does not pin.
+    evidence: SearchView only binds `sort` from useSearchQuery; no view logic in between.
+    proposed_change: Delete both view tests; "sends the draft filter" and "keeps a non-default sort in URL and sends to API" stay (they verify wiring to searchRecords).
+    loc_removed: 55
+    loc_added: 0
+    test_coverage: composables/useSearchQuery.test.ts.
+    kind: test-prune
+  - id: FT-07
+    location: >
+      frontend/tests/views/SearchView.test.ts ("uses a non-warning colour for the needs-approval switch", ~L475; "renders the empty-state title as a heading", ~L88);
+      views/SourcesView.test.ts ("Poll now at the default size with the primary colour" L287, "no longer wraps the table in a redundant scroll div" L321, "hint below the table" L298);
+      config.test.ts L~58 (reads src/config.ts as text and regexes for devAuth)
+    problem: >
+      impl-coupled. They assert Vuetify prop values (`props("color") === "primary"`, `size === "default"`), a removed CSS class's absence,
+      document order via html.indexOf, or grep the source file. None would catch a user-visible regression; they pin the
+      current markup. (The empty-state h2 test is also covered by the first SearchView test's text assertion; fold the h2 check
+      into it.) The config.ts-grep test is a lint rule disguised as a test.
+    evidence: Each asserts a prop/class rather than rendered behaviour; the issue tags (S-04, O-02, O-04, P11-R-10) are design-decision pins already carried by ADR 0017 (Vuetify-first, theme defaults).
+    proposed_change: Delete the five tests and merge the h2 check into the first empty-state test.
+    loc_removed: 70
+    loc_added: 3
+    test_coverage: Behavioural neighbours stay. Decide with owner whether S-04/O-02 pins matter; if so move to the tests listed as `large_but_justified` guards instead.
+    kind: test-prune
+  - id: FT-08
+    location: frontend/tests/App.test.ts L460-471 and L427-458; components/AppBarMenu.test.ts L75, L105
+    problem: >
+      redundant. "hides the backend-status row in the collapsed menu while healthy" duplicates AppBarMenu.test.ts L75 ("omits the
+      backend-status row when health is null"), and "opens to reveal Catalog/Sources, backend status ... Sign out" re-lists the
+      content already asserted by AppBarMenu L59-105 and ThemeMenuItems.test.ts L28. App-level value is only that the shell
+      passes the right props and breakpoint switching works.
+    evidence: App.test mocks useHealth/useAuth with refs and mounts the entire App for these; AppBarMenu receives them as props.
+    proposed_change: Delete the "hides the backend-status row ... healthy" test and slim "opens to reveal ..." to Catalog + one prop-driven item (backend degraded).
+    loc_removed: 28
+    loc_added: 0
+    test_coverage: AppBarMenu.test.ts, ThemeMenuItems.test.ts.
+    kind: test-prune
+  - id: FT-09
+    location: frontend/tests/style-blocks.test.ts (226) and frontend/tests/typography-scale.test.ts (70) - duplicated file walkers
+    problem: >
+      Both define a recursive collect-files-under-src helper (13 LOC each) with only the extension filter differing.
+      Also, both are lint rules (regex over source) running inside the unit suite; stylelint/eslint no-restricted-syntax could replace
+      the typography one. Keep the guards (ADR 0017 relies on style-blocks); only share the walker.
+    evidence: collectVueFiles vs collectSourceFiles are identical but for the extension predicate.
+    proposed_change: Move to tests/support/walk.ts `collectFiles(dir, exts)`; both tests import it.
+    loc_removed: 24
+    loc_added: 14
+    test_coverage: Guards themselves unchanged.
+    kind: dedupe
+  - id: FT-10
+    location: 13 test files, e.g. views/SearchView.test.ts L21-24, RecordView.test.ts L22-45, auth/devAuth.test.ts L11-19
+    problem: >
+      The `vi.mock("@/api/x", () => ({ fn: (...args: unknown[]) => fn(...args) }))` indirection is written by hand in 13 files.
+      With `vi.hoisted` or `vi.mock(path, () => ({fn: vi.fn()}))` + `vi.mocked(fn)` this shim is unnecessary. This is a style choice
+      repeated, small per file; treat as low priority.
+    evidence: grep "(...args: unknown\[\]) =>" -> 13 files.
+    proposed_change: Optional. Use `vi.hoisted` once per file when touching these files for FT-01/04/05; do not do a drive-by sweep.
+    loc_removed: 25
+    loc_added: 0
+    test_coverage: n/a
+    kind: simplify
+large_but_justified:
+  - location: frontend/tests/auth/devPresets.test.ts (265)
+    reason: Preset derivation is a table of role/namespace combinations with security meaning (Reviewer must not become Reader); each case is a distinct rule.
+  - location: frontend/tests/composables/useSearchQuery.test.ts (425), useAuth.test.ts (369), usePollJobs.test.ts (246)
+    reason: State machines (debounce, URL sync, 401 redirect loop, polling backoff); cases are distinct transitions. Only the sort/relevance cluster has mild overlap with the view and that is handled in FT-06.
+  - location: frontend/tests/components/record/RecordLinksCard.test.ts (413)
+    reason: One component with many link states (resolved, untitled, missing, restricted, cross-namespace, draft); each hits a different branch. Could use it.each for the 4 near-identical "links X to Y by UUID" cases but the saving (~40 LOC) is small.
+  - location: frontend/tests/utils/labels/*.test.ts (~900 total)
+    reason: Table-driven label/explanation maps; behaviour is user-facing wording and is already it.each-compressed.
+  - location: frontend/tests/plugins/vuetify.test.ts (218), style-blocks.test.ts (226), typography-scale.test.ts (70)
+    reason: Contrast and ADR-0017 guards; they protect rules that no component test covers (WCAG ratios of theme colours, no undocumented CSS).
+  - location: frontend/tests/views/RecordViewSignedOut.test.ts (212), views/SourcesView.polling.test.ts (207)
+    reason: Distinct permission levels / job flows at view level; little overlap with unit tests.
+  - location: frontend/tests/support/*.ts (425)
+    reason: Already shared helpers (mountRecordView, mountSourcesView, recordDetail, me); the finding is to extend them, not remove them.
+not_reviewed:
+  - Line-by-line read of the 22 smaller component tests (SignIn*, ThemeMenuItems, UserMenu, StatusChip, CopyValueButton, DecisionDialog, DiffPanel, NamespaceSelect, RunnerStatus, ErratumBody, ErrataSection, RecordSidebar internals) beyond names/overlap checks.
+  - tests/_golden (named in charter) does not exist under frontend/tests; no golden path tests were identified, so FT-01..08 should be run against the full suite gate, not a golden subset.
+  - Test counts per file were from `it(` names; it.each expansions not counted.
+  - Totals: loc_removed sum is gross (~650) and overlaps are not double counted; net after loc_added ~ 540.
