@@ -15,7 +15,12 @@ from app.domain.frontmatter import JsonValue
 from app.errors import ConflictError, NotFoundError
 from app.runner_composition import job_context
 from app.services.ingest_jobs import JobContext, poll_once
-from app.services.polling import PollingService, PollOutcome
+from app.services.polling import (
+    Fence,
+    PollingService,
+    PollOutcome,
+    no_fence,
+)
 from app.storage.port import PollJobState, PollStatus, PollTrigger
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.services.runner.support import jobs
@@ -26,13 +31,18 @@ class BrokenService(PollingService):
     """A polling service whose poll fails unexpectedly."""
 
     async def poll_source(
-        self, source_id: str, *, trigger: JsonValue = None
+        self,
+        source_id: str,
+        *,
+        trigger: JsonValue = None,
+        fence: Fence = no_fence,
     ) -> PollOutcome:
         """
         Fail.
 
         :param source_id: Registration id.
         :param trigger: Who triggered the poll.
+        :param fence: The job's fence.
         :raises RuntimeError: Always.
         """
         raise RuntimeError("adapter bug")

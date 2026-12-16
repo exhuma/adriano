@@ -66,6 +66,10 @@ class JobStoreMixin:
         """See :meth:`app.storage.port.CatalogStore.finish_poll_job`."""
         return poll_jobs.finish_poll_job(self._session, job_id, outcome, error)
 
+    def hold_poll_job(self, job_id: uuid.UUID, runner_id: str) -> bool:
+        """See :meth:`app.storage.port.CatalogStore.hold_poll_job`."""
+        return poll_jobs.hold_poll_job(self._session, job_id, runner_id)
+
     def fail_running_poll_jobs(self, namespace: str, error: JobError) -> int:
         """See :meth:`.CatalogStore.fail_running_poll_jobs`."""
         return poll_jobs.fail_running_poll_jobs(self._session, namespace, error)

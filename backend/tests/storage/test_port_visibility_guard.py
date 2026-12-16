@@ -46,6 +46,7 @@ WRITES = frozenset(
         "finish_intake_run",
         "finish_poll_job",
         "heartbeat_runner",
+        "hold_poll_job",
         "lock_published",
         "prune_poll_jobs",
         "put_not_indexed",

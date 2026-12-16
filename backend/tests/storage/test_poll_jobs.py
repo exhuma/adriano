@@ -7,6 +7,8 @@ claiming with ``SKIP LOCKED``, finishing, recovery and retention.
 """
 
 import datetime
+import threading
+import time
 import uuid
 
 import psycopg
@@ -301,6 +303,79 @@ def test_fail_running_jobs_stays_in_its_namespace(
     assert states[mine.id] == (PollJobState.FAILED, LOST)
     assert states[theirs.id] == (PollJobState.RUNNING, None)
     assert states[waiting.id] == (PollJobState.PENDING, None)
+
+
+def hold(provider: PostgresStoreProvider, job: PollJob, runner_id: str) -> bool:
+    """
+    Hold a job in a unit of work of its own.
+
+    :param provider: Store provider.
+    :param job: The job.
+    :param runner_id: The process that asks.
+    :returns: Whether it holds the job.
+    """
+    with provider.unit_of_work() as store:
+        return store.hold_poll_job(job.id, runner_id)
+
+
+def test_hold_needs_a_running_job_of_the_caller(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure only the claimer of a running job holds it."""
+    pending = enqueue_request(provider, request(None))
+    assert hold(provider, pending, "runner-1") is False
+    running = claim(provider)
+    assert running is not None
+
+    assert hold(provider, running, "runner-1") is True
+    assert hold(provider, running, "runner-2") is False
+    with provider.unit_of_work() as store:
+        store.fail_running_poll_jobs("test", LOST)
+    assert hold(provider, running, "runner-1") is False
+
+
+def wait_for_a_lock_wait(engine: Engine) -> None:
+    """
+    Wait until a session of the test database waits for a lock.
+
+    :param engine: Migrated engine.
+    :raises AssertionError: If none does before the deadline.
+    """
+    deadline = time.monotonic() + DEADLINE_SECONDS
+    query = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    while time.monotonic() < deadline:
+        with engine.connect() as connection:
+            if connection.execute(query).one()[0]:
+                return
+    raise AssertionError("no session waits for a lock")
+
+
+def test_recovery_waits_for_a_unit_of_work_that_holds_the_job(
+    provider: PostgresStoreProvider, engine: Engine
+) -> None:
+    """Ensure a held job is failed only after its writes committed."""
+    enqueue_request(provider, request(None))
+    job = claim(provider)
+    assert job is not None
+    failed: list[int] = []
+
+    def recover() -> None:
+        with provider.unit_of_work() as store:
+            failed.append(store.fail_running_poll_jobs("test", LOST))
+
+    with provider.unit_of_work() as store:
+        assert store.hold_poll_job(job.id, "runner-1") is True
+        recovery = threading.Thread(target=recover)
+        recovery.start()
+        wait_for_a_lock_wait(engine)
+        assert failed == []
+    recovery.join(DEADLINE_SECONDS)
+
+    assert failed == [1]
+    assert hold(provider, job, "runner-1") is False
 
 
 def backdate(engine: Engine, job: PollJob, days: int) -> None:

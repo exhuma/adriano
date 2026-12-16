@@ -18,6 +18,13 @@ payloads.
 LOCKED LIMIT 1)``: a job another transaction is claiming is skipped,
 so two claimers never get the same job.
 
+**Hold** is ``SELECT ... FOR UPDATE`` on the job's row, matching only
+while it is ``running`` and claimed by the caller; recovery
+(:func:`fail_running_poll_jobs`) updates the same rows, so it waits for
+a unit of work that holds one, and a hold that waited for recovery
+re-reads the failed row and matches nothing. A runner that lost its
+lease therefore writes nothing once the new leader recovered its job.
+
 Times a runner writes during a job (``started_at``, ``finished_at``)
 use ``clock_timestamp()``; retention is measured with the database's
 ``now()``.
@@ -27,8 +34,9 @@ Reads return only jobs of namespaces the caller sees fully
 
 Public API: :data:`POLL_JOB_CHANNEL`, :func:`enqueue_poll_job`,
 :func:`claim_next_poll_job`, :func:`claim_poll_job`,
-:func:`finish_poll_job`, :func:`fail_running_poll_jobs`,
-:func:`prune_poll_jobs`, :func:`get_poll_job`, :func:`list_poll_jobs`.
+:func:`hold_poll_job`, :func:`finish_poll_job`,
+:func:`fail_running_poll_jobs`, :func:`prune_poll_jobs`,
+:func:`get_poll_job`, :func:`list_poll_jobs`.
 """
 
 import datetime
@@ -297,6 +305,27 @@ def finish_poll_job(
     if row is None:
         raise LookupError(f"poll job {job_id} is not running")
     return _job(row)
+
+
+def hold_poll_job(session: Session, job_id: uuid.UUID, runner_id: str) -> bool:
+    """
+    Lock a running job's row if *runner_id* claimed it.
+
+    :param session: Unit-of-work session; the lock lasts until it ends.
+    :param job_id: Job id.
+    :param runner_id: The claimer's instance id.
+    :returns: Whether the job is running and claimed by *runner_id*.
+    """
+    stmt = (
+        select(JOB.c.id)
+        .where(
+            JOB.c.id == job_id,
+            JOB.c.state == _RUNNING,
+            JOB.c.runner_id == runner_id,
+        )
+        .with_for_update()
+    )
+    return session.execute(stmt).first() is not None
 
 
 def fail_running_poll_jobs(

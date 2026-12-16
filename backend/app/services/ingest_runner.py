@@ -18,7 +18,9 @@ as a standby until the lease is free.
    :data:`~app.services.runner_status.HEARTBEAT_SECONDS`, but writes
    no runner row);
 3. syncs the namespace's registrations, logs what the sync found and
-   builds the context of its jobs (:attr:`RunnerParts.context`);
+   builds the context of its jobs (:attr:`RunnerParts.context`), whose
+   job writes check the lease
+   (:attr:`~app.services.ingest_jobs.JobContext.check_lease`);
 4. fails the namespace's ``running`` jobs with :data:`RUNNER_LOST` (a
    previous runner died while running them) and records itself in the
    runner row;
@@ -43,7 +45,9 @@ comes on top of the schedule.
 (the CLI sets it on SIGTERM), lets the current job finish, then
 :meth:`IngestRunner.close` stops the heartbeat, records the stop and
 releases the lease. A lost lease connection raises
-:class:`~app.errors.LeaseLostError`.
+:class:`~app.errors.LeaseLostError`; so does a job whose writes the
+fence refuses (:func:`~app.services.ingest_jobs.job_fence`), because a
+new leader recovered it.
 
 Public API: :data:`FALLBACK_SECONDS`, :data:`SCHEMA_RETRY_SECONDS`,
 :data:`STANDBY_RETRY_SECONDS`, :data:`RETENTION`, :data:`RUNNER_LOST`,
@@ -56,7 +60,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -247,8 +251,9 @@ class IngestRunner:
             "standby: another runner holds the lease of this namespace",
         ):
             return False
-        self._context = self._parts.context(
-            options.namespace, options.instance_id
+        self._context = replace(
+            self._parts.context(options.namespace, options.instance_id),
+            check_lease=self._parts.lease.check,
         )
         self._recover()
         self._parts.lease.listen()
@@ -269,7 +274,8 @@ class IngestRunner:
         :param max_wait: Longest wait for a NOTIFY when there is no
             job; ``0`` only looks.
         :returns: The job run in this step, if any.
-        :raises LeaseLostError: If the lease connection is lost.
+        :raises LeaseLostError: If the lease connection is lost, or the
+            job was recovered by a new leader.
         """
         context = self._started()
         self._parts.lease.check()

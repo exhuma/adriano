@@ -277,6 +277,9 @@ A runner holds a session advisory lock for its namespace on a
 dedicated connection, which also ``LISTEN`` s for the notification, so
 there is at most one runner per namespace and a standby takes over
 when it stops.
+Each write of a job first locks the job's row and checks that the job
+is still running and claimed by this runner, so a former leader
+writes nothing once the new one has failed its job as ``runner_lost``.
 Its heartbeat thread writes ``ingest_runner.heartbeat_at`` and
 touches a liveness file while the main loop makes progress;
 ``GET /api/v1/sources/runners`` and ``/healthz`` derive each

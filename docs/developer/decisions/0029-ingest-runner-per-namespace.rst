@@ -115,6 +115,17 @@ The decisions inside that design:
    waits for a notification, with a 30-second fallback.
    It checks the job against its own configuration when it claims it,
    so an unknown or unpollable source fails the job.
+#. **Fenced writes.**
+   A runner whose lease connection drops may still be collecting
+   while a standby takes the lease, recovers the job and polls again.
+   So every transaction that writes for a job first checks the lease
+   and locks the job's row (``SELECT ... FOR UPDATE``), and writes
+   nothing unless the job is still ``running`` and claimed by this
+   runner.
+   Recovery updates the same row, so it waits for a write in
+   progress, and every later write of the former leader finds the job
+   failed.
+   The former leader then stops with a lost lease.
 #. **The schedule.**
    The next scheduled poll is due one interval after the last
    whole-namespace job finished, by the database clock.
