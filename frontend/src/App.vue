@@ -390,10 +390,10 @@ async function handleSignOut(): Promise<void> {
 /* Vuetify's own focus-visible styling
    does not draw a visible ring for a plain `v-btn` (any variant),
    `v-list-item` (nav links, menu items), a chip's close affordance,
-   or a clickable chip -- only a `variant="text"` icon button
-   happened to get one from `CopyValueButton.vue`'s now-removed local
-   patch. One rule, keyed off the theme's `primary` token, covers all
-   four everywhere in the app; unscoped because it has to reach
+   or a clickable chip. This global focus ring covers them, including
+   `variant="text"` icon buttons such as `CopyValueButton.vue`'s. One
+   rule, keyed off the theme's `primary` token, covers all four
+   everywhere in the app; unscoped because it has to reach
    markup rendered by other components, not just this file's own
    template (text fields/selects already show a border change on
    focus, and the app uses no tabs component, so neither needs this).
