@@ -212,7 +212,7 @@ watch([fromDigest, toDigest], load);
           removed (also {{ summaryText }}).
         </p>
         <pre
-          class="diff-pre overflow-x-auto ma-0 pa-2 border rounded"
+          class="text-body-small overflow-x-auto ma-0 pa-2 border rounded"
           aria-hidden="false"
         ><span
             v-for="(line, index) in diffLines"
@@ -230,19 +230,6 @@ watch([fromDigest, toDigest], load);
 </template>
 
 <style scoped>
-/* MD3's type scale has no 13px role;
-   this diff view's monospace size/line-height predates that ladder
-   and keeping the exact value avoids changing the diff's established
-   density. Browser `<pre>` already renders monospace, so no
-   font-family override is needed (`<code>` elsewhere in the app, e.g.
-   CopyValueButton/DecisionDialog, relies on the same UA default); the
-   rest of this element's layout now uses utility classes at the call
-   site. */
-.diff-pre {
-  font-size: 0.8125rem;
-  line-height: 1.4;
-}
-
 /* Added/removed tints need a semantic colour at a specific opacity
    (0.12) that Vuetify ships no bg- utility class for; the hunk
    line's colour/weight uses the `text-primary`/`font-weight-bold`
