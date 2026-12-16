@@ -140,7 +140,7 @@ class _AccessEntry(BaseModel):
 
 
 def parse_grants(
-    raw: object, location: str, ctx: ConfigContext, *, top_level: bool = False
+    raw: object, location: str, ctx: ConfigContext, *, namespace: str | None
 ) -> Grants:
     """
     Validate one ``access`` block.
@@ -149,8 +149,8 @@ def parse_grants(
     :param location: Where in the file, e.g. ``access`` or
         ``namespaces[0] (platform).access``.
     :param ctx: Parse context.
-    :param top_level: Whether it is the top-level block, where
-        ``public`` is an error and is ignored.
+    :param namespace: The namespace whose block it is; ``None`` for the
+        top-level block, where ``public`` is an error and is ignored.
     :returns: The grants; none when the block is missing or invalid.
     """
     if raw is None:
@@ -161,10 +161,11 @@ def parse_grants(
         ctx.error(
             location,
             "invalid, it grants nothing: " + describe_validation_error(exc),
+            namespace=namespace,
         )
         return Grants()
     public = entry.public
-    if top_level and "public" in entry.model_fields_set:
+    if namespace is None and "public" in entry.model_fields_set:
         ctx.error(location, _PUBLIC_PER_NAMESPACE)
         public = False
     if SIGNED_IN_ROLE in entry.operate:
@@ -172,6 +173,7 @@ def parse_grants(
             location,
             f"{SIGNED_IN_ROLE} in operate lets every signed-in user poll "
             "the sources and see their errors",
+            namespace=namespace,
         )
     return Grants(
         read=frozenset(entry.read),
@@ -206,7 +208,11 @@ def warn_access(
             if grants.public
             else "its records are visible to nobody"
         )
-        ctx.warning(location, f"no role can read this namespace; {seen}")
+        ctx.warning(
+            location,
+            f"no role can read this namespace; {seen}",
+            namespace=namespace_id,
+        )
     reviewer_roles = policy.reviewer_roles if policy is not None else ()
     if SIGNED_IN_ROLE in grants.read:
         reviewer_roles = ()
@@ -215,4 +221,5 @@ def warn_access(
             location,
             f"role {role} reviews namespace {namespace_id} but cannot read "
             "it; deciding needs read",
+            namespace=namespace_id,
         )

@@ -88,8 +88,9 @@ class PollRun:
     """
     What every registration of one poll run found, for the holder rule.
 
-    :param configured: Ids of the configured registrations; a holder in
-        any other registration has released its UUIDs.
+    :param configured: Ids of the polled namespace's configured
+        registrations; a holder in any other registration has released
+        its UUIDs.
     :param vanished: Locations gone from a complete listing.
     :param carried: ADR each successfully read location carries now
         (``None``: no valid UUID).
@@ -337,24 +338,26 @@ def apply_plan(
 
 
 def clear_removed_sources(
-    store: CatalogStore, configured: Iterable[str]
+    store: CatalogStore, namespace: str, configured: Iterable[str]
 ) -> int:
     """
-    Clear the entries of registrations no longer configured.
+    Clear a namespace's entries of registrations no longer configured.
 
     Both origins go: no push can arrive for an unconfigured
-    registration, so a push entry could never clear otherwise. Works
-    across the whole catalog, so it sees every stored namespace.
+    registration, so a push entry could never clear otherwise. Only
+    *namespace* is read and cleared; a namespace removed from the
+    configuration keeps its entries.
 
     :param store: Store of the caller's unit of work.
-    :param configured: Ids of the configured registrations.
+    :param namespace: The polled namespace.
+    :param configured: Ids of its configured registrations.
     :returns: Number of cleared entries.
     """
     known = set(configured)
-    everything = Visibility.internal(store.stored_namespaces())
+    scope = Visibility.internal([namespace])
     stale = [
         entry.key
-        for entry in store.list_not_indexed(visibility=everything)
+        for entry in store.list_not_indexed(visibility=scope)
         if entry.key.source_id not in known
     ]
     return store.delete_not_indexed(stale)

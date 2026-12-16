@@ -42,7 +42,7 @@ from app.storage.postgres.store import PostgresStoreProvider
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "intake_run, decision_event, record, not_indexed, revision, "
-    "source_registration, auth_session, auth_login"
+    "source_registration, auth_session, auth_login, poll_job, ingest_runner"
 )
 SOURCES = ("central", "other")
 
@@ -131,21 +131,28 @@ def sync_test_registrations(engine: Engine, ids: tuple[str, ...]) -> None:
     """
     Sync filesystem registrations in their :data:`NAMESPACES`.
 
+    One unit of work per namespace of *ids*, like the registration sync.
+
     :param engine: Migrated engine.
-    :param ids: Registration ids; unlisted stored ones get disabled.
+    :param ids: Registration ids; unlisted stored ones of their
+        namespaces get disabled.
     """
-    with PostgresStoreProvider(engine).unit_of_work() as store:
-        store.sync_registrations(
-            [
-                RegistrationConfig(
-                    id=source,
-                    namespace=NAMESPACES[source],
-                    type="filesystem",
-                    config={},
-                )
-                for source in ids
-            ]
-        )
+    provider = PostgresStoreProvider(engine)
+    for namespace in dict.fromkeys(NAMESPACES[source] for source in ids):
+        with provider.unit_of_work() as store:
+            store.sync_registrations(
+                namespace,
+                [
+                    RegistrationConfig(
+                        id=source,
+                        namespace=namespace,
+                        type="filesystem",
+                        config={},
+                    )
+                    for source in ids
+                    if NAMESPACES[source] == namespace
+                ],
+            )
 
 
 @pytest.fixture

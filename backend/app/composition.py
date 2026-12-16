@@ -6,24 +6,26 @@ PostgreSQL store, the default source type registry) and the only place
 that hands the process environment to the configuration loader, which
 resolves secrets referenced by env var **name** in ``catalog.yaml``.
 Both the FastAPI lifespan (:mod:`app.main`) and the CLI
-(:mod:`app.cli`) build their object graph here.
+(:mod:`app.cli`) build their object graph here. The web loads the
+catalog without adapter openers (:func:`start_catalog`), so of the
+secrets in ``catalog.yaml`` it reads only the push tokens.
 
 :class:`CatalogState` is kept on ``app.state`` and holds the current
 :class:`CatalogRuntime`, which routes read through
 :func:`get_catalog_runtime`. The registration sync runs at startup;
-until it succeeds, polls and pushes are refused
+until it succeeds, pushes are refused
 (:meth:`CatalogRuntime.intake_config`). A sync that failed is retried
-by the next poll or push (:meth:`CatalogState.intake_config`); one that
-was skipped because the catalog file could not be loaded waits for a
-restart. Read routes get their storage provider through the
-:func:`get_store_provider` dependency, which tests override with a
-provider bound to the test database, exactly like
+by the next push (:meth:`CatalogState.intake_config`) and otherwise at
+the next restart; one that was skipped because the catalog file could
+not be loaded waits for a restart. Read routes get their storage
+provider through the :func:`get_store_provider` dependency, which tests
+override with a provider bound to the test database, exactly like
 :func:`app.config.get_settings`.
 
 Public API: :class:`SyncStatus`, :class:`CatalogRuntime`,
 :data:`SYNC_RETRY_SECONDS`, :class:`CatalogState`, :func:`load_catalog`,
-:func:`build_store_provider`, :func:`build_polling_service`,
-:func:`start_catalog`, :func:`log_problems`, :func:`get_catalog_state`,
+:func:`build_store_provider`, :func:`start_catalog`,
+:func:`log_problems`, :func:`get_catalog_state`,
 :func:`get_catalog_runtime`, :func:`get_store_provider`,
 :func:`build_session_store_provider`, :func:`get_session_store_provider`.
 """
@@ -32,19 +34,21 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
 from fastapi import Depends, Request
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig, load_catalog_config
+from app.catalog_config import (
+    CatalogConfig,
+    load_catalog_config,
+    log_config_problems,
+)
+from app.clock import MonotonicClock
 from app.config import Settings, get_settings
 from app.database import get_engine
-from app.domain.issues import Severity
-from app.errors import RegistrationsNotSyncedError
-from app.services.polling import PollingService
+from app.errors import CONFIG_FILE_HINT, RegistrationsNotSyncedError
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import CatalogStoreProvider
@@ -64,16 +68,16 @@ class SyncStatus(StrEnum):
     FAILED = "failed"
 
 
-#: Why polls and pushes are refused, and the way out, per sync outcome.
+#: Why pushes are refused, and the way out, per sync outcome.
 _NOT_SYNCED = {
     SyncStatus.FAILED: (
         "the database was unreachable at startup",
-        "Adriano retries the sync on the next poll or push once the "
-        "database is reachable (at most every 30 seconds)",
+        "Adriano retries the sync on the next push once the database is "
+        "reachable (at most every 30 seconds), and at the next restart",
     ),
     SyncStatus.SKIPPED: (
         "the catalog file could not be loaded at startup",
-        "fix the catalog file (adriano check-config) and restart Adriano",
+        CONFIG_FILE_HINT,
     ),
 }
 
@@ -94,13 +98,13 @@ class CatalogRuntime:
 
     def intake_config(self) -> CatalogConfig:
         """
-        Return the configuration that polls and pushes may act on.
+        Return the configuration that pushes may act on.
 
         Only a successful sync makes the configuration agree with the
         stored registrations: it keeps each registration in the
         namespace it was stored with. Without it, a registration the
-        file moved to another namespace would be polled or pushed to
-        under the new namespace's grants.
+        file moved to another namespace would be pushed to under the
+        new namespace's grants.
 
         :returns: The effective configuration.
         :raises RegistrationsNotSyncedError: If the sync failed or was
@@ -111,7 +115,7 @@ class CatalogRuntime:
         cause, remedy = _NOT_SYNCED[self.sync]
         raise RegistrationsNotSyncedError(
             f"source registrations are not synced because {cause}; "
-            "polls and pushes are refused",
+            "pushes are refused",
             code="registrations_not_synced",
             hint=remedy,
         )
@@ -121,15 +125,12 @@ class CatalogRuntime:
 #: sync; the startup sync counts as the first one.
 SYNC_RETRY_SECONDS = 30.0
 
-#: Monotonic time in seconds (:func:`time.monotonic`).
-type Clock = Callable[[], float]
-
 
 class CatalogState:
     """
     The current :class:`CatalogRuntime` of the process.
 
-    The next poll or push after a failed sync retries it
+    The next push after a failed sync retries it
     (:meth:`intake_config`): one retry at a time, and at least
     :data:`SYNC_RETRY_SECONDS` after the previous attempt ended. A
     request that finds a retry running does not wait for it. A skipped
@@ -151,7 +152,7 @@ class CatalogState:
     __slots__ = ("_clock", "_last_attempt", "_lock", "runtime")
 
     def __init__(
-        self, runtime: CatalogRuntime, clock: Clock = time.monotonic
+        self, runtime: CatalogRuntime, clock: MonotonicClock = time.monotonic
     ) -> None:
         """
         Hold *runtime*; the sync that built it is the latest attempt.
@@ -166,7 +167,7 @@ class CatalogState:
 
     def intake_config(self, provider: CatalogStoreProvider) -> CatalogConfig:
         """
-        Return the configuration polls and pushes may act on.
+        Return the configuration pushes may act on.
 
         Retries a failed sync first when one is due.
 
@@ -222,7 +223,9 @@ class CatalogState:
         return retried
 
 
-def load_catalog(settings: Settings) -> CatalogConfig:
+def load_catalog(
+    settings: Settings, *, openers: bool = True, push_tokens: bool = True
+) -> CatalogConfig:
     """
     Load ``catalog.yaml`` with the default source types.
 
@@ -230,6 +233,11 @@ def load_catalog(settings: Settings) -> CatalogConfig:
     (:func:`app.tls.ssl_context_from_settings`).
 
     :param settings: Application settings.
+    :param openers: ``False`` loads the registrations without adapter
+        openers (a process that never polls); they stay pollable.
+    :param push_tokens: ``False`` loads them without push tokens and
+        never reads the push tokens' env vars (a process that takes no
+        push).
     :returns: The configuration (never raises for bad content).
     :raises app.errors.ConfigurationError: If an extra CA path
         (``ADRIANO_EXTRA_CA_CERTS``) cannot be loaded.
@@ -238,8 +246,10 @@ def load_catalog(settings: Settings) -> CatalogConfig:
         settings.config_file,
         env=os.environ,
         registry=default_registry(
-            ssl_context=ssl_context_from_settings(settings)
+            ssl_context=ssl_context_from_settings(settings),
+            openers=openers,
         ),
+        push_tokens=push_tokens,
     )
 
 
@@ -253,34 +263,20 @@ def build_store_provider(settings: Settings) -> CatalogStoreProvider:
     return PostgresStoreProvider(get_engine(str(settings.database_url)))
 
 
-def build_polling_service(
-    provider: CatalogStoreProvider, config: CatalogConfig
-) -> PollingService:
+def log_problems(config: CatalogConfig, namespace: str | None = None) -> None:
     """
-    Build the polling service.
-
-    :param provider: Storage provider.
-    :param config: Loaded configuration.
-    :returns: The service.
-    """
-    return PollingService(provider, config.sources)
-
-
-def log_problems(config: CatalogConfig) -> None:
-    """
-    Log every configuration problem (messages are secret-free).
+    Log the configuration problems (messages are secret-free).
 
     :param config: Loaded configuration.
+    :param namespace: Log only the findings of this namespace's ingest
+        (:meth:`~app.catalog_config.CatalogConfig.ingest_problems`)
+        instead of every finding.
     """
-    for problem in config.problems:
-        level = (
-            logging.ERROR
-            if problem.severity is Severity.ERROR
-            else logging.WARNING
-        )
-        logger.log(
-            level, "catalog config %s: %s", problem.location, problem.message
-        )
+    log_config_problems(
+        config.problems
+        if namespace is None
+        else config.ingest_problems(namespace)
+    )
 
 
 def _sync(
@@ -312,10 +308,14 @@ def start_catalog(settings: Settings) -> CatalogState:
     """
     Load the configuration and sync registrations; never fails startup.
 
+    The web never polls, so it loads the catalog without adapter
+    openers: it opens no source and never reads a source secret. Its
+    registrations stay pollable, so poll requests are checked as usual.
+
     :param settings: Application settings.
     :returns: The state holding the startup runtime.
     """
-    config = load_catalog(settings)
+    config = load_catalog(settings, openers=False)
     log_problems(config)
     return CatalogState(_sync(build_store_provider(settings), config))
 
@@ -324,7 +324,7 @@ def get_catalog_state(request: Request) -> CatalogState | None:
     """
     FastAPI dependency: the catalog state, if the lifespan ran.
 
-    Only polls and pushes need it, to retry a failed sync; everything
+    Only pushes need it, to retry a failed sync; everything
     else reads :func:`get_catalog_runtime`.
 
     :param request: Current request.

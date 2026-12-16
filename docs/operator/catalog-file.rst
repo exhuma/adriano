@@ -11,12 +11,12 @@ The catalog file (``catalog.yaml``) says four things:
 - what each identity-provider **role** may do in which namespace
   (``access``).
 
-It is read once, when the container starts.
-After editing it, validate it, then restart the container
-(``docker compose restart adriano``, or
-``kubectl rollout restart deployment/adriano`` after updating the
-ConfigMap).
-Scheduled polls read it again on every run.
+It is read once, when a container starts: the web and every ingest
+runner (:doc:`polling`) each read it for themselves.
+After editing it, validate it, then restart the web and the runners
+(``docker compose restart adriano runner-platform``, or
+``kubectl rollout restart deployment/adriano`` and the same for each
+runner after updating the ConfigMap).
 
 A complete example
 ------------------
@@ -151,7 +151,8 @@ The common fields are below; the type-specific fields are in
 ``scope`` : optional for folders, required for GitLab
    Which projects belong to this registration (see :doc:`sources`).
 ``intake`` : optional, default ``[poll]``
-   ``poll`` indexes the source on a schedule;
+   ``poll`` indexes the source on a schedule and on request, by the
+   runner of its namespace;
    ``push`` lets CI push candidates for it.
    Use ``[poll, push]`` for both.
 ``push_tokens_env`` : optional
@@ -181,8 +182,11 @@ A registration keeps the namespace it was first stored with.
 If the file gives a stored registration another namespace, Adriano
 keeps the stored one and disables the registration with the
 configuration error ``namespace_changed``
-("namespace changed from A to B; give the registration a new id to
-move it").
+("its namespace changed in catalog.yaml; give the registration a new
+id to move it").
+The error names neither namespace, since the operators of the stored
+namespace see it and may not see the other one; the log names both
+("namespace changed from A to B").
 Its records stay where they are.
 To move a project to another namespace, register it under a new
 ``id``; it then creates new ADRs in the new namespace, and the
@@ -191,9 +195,19 @@ approvals stay with the old ones.
 Removing a registration
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-A registration you delete from the file is disabled at the next
-start or poll, never deleted.
+A registration you delete from the file is disabled when the web or
+the runner of its namespace next starts, never deleted.
 Its records stay browsable, and its approval history is kept.
+
+Removing a namespace
+~~~~~~~~~~~~~~~~~~~~
+
+A namespace you delete from the file keeps its registrations,
+records and history in the database, hidden from every user
+(nothing is visible without a grant), and has no runner:
+``adriano runner --namespace <id>`` exits with ``2``.
+Nothing clears its entries or its records.
+Add the namespace to the file again to bring it back as it was.
 
 Namespaces
 ----------

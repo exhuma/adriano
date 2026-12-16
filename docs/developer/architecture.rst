@@ -32,7 +32,7 @@ and runs an approval workflow on top of that copy.
      subgraph adriano["Adriano"]
        spa["Frontend<br/>Vue SPA, served by the API"]:::cat3
        api["Backend API<br/>FastAPI, stateless"]:::cat3
-       poll["Polling<br/>CLI job or operator trigger"]:::cat3
+       poll["Ingest runner<br/>one per namespace"]:::cat3
      end
      db[("PostgreSQL")]:::cat4
      gitlab[["GitLab projects"]]:::cat2
@@ -43,7 +43,8 @@ and runs an approval workflow on top of that copy.
      spa -- "same-origin /api calls" --> api
      api -- "fetches discovery and JWKS" --> idp
      ci -- "pushes candidates with a push token" --> api
-     operator -- "schedules or triggers" --> poll
+     operator -- "Poll now: a job in the database" --> api
+     api -- "wakes through the database" --> poll
      poll -- "reads the published ref" --> gitlab
      poll -- "reads the published tree" --> fs
      poll -- "writes published rows" --> db
@@ -66,8 +67,9 @@ Visitors, readers and reviewers
 
 Operators
    Deploy Adriano, write ``catalog.yaml``,
-   schedule ``adriano poll`` (cron or a Kubernetes CronJob)
-   and can trigger a poll from the Sources page.
+   run one ``adriano runner --namespace <id>`` for each namespace
+   that has a pollable source
+   and can request a poll from the Sources page.
    See :doc:`/operator/index`.
 
 CI pipelines
@@ -77,7 +79,8 @@ CI pipelines
 
 GitLab and the filesystem
    Are the two source types.
-   Adriano only ever reads them, and only from the polling code path.
+   Adriano only ever reads them, and only from the polling code path,
+   which runs in the ingest runner of the namespace, never in the web.
 
 OIDC provider
    Issues RS256 access tokens.
@@ -88,10 +91,12 @@ PostgreSQL
    Holds everything Adriano knows: registrations, record rows,
    immutable content snapshots, decision events and intake runs.
 
-In the bundled ``docker-compose.yml`` stack the single ``adriano``
-container is the only published entry point.
+In the bundled ``docker-compose.yml`` stack the ``adriano`` container
+is the only published entry point.
 It serves the SPA and the API from one process and applies the
 migrations when it starts.
+One ``runner-<namespace>`` container per namespace runs the ingest
+runner from the same image and publishes nothing.
 
 Concern map and layering
 ------------------------
@@ -106,7 +111,7 @@ and calls flow only downward:
      ui["frontend/<br/>Vue 3 + Vuetify SPA"]
      routers["app.routers<br/>HTTP boundary, schemas"]
      auth["app.auth<br/>OIDC, dev bypass, push tokens, access"]
-     services["app.services<br/>ingest, polling, intake,<br/>search, decisions"]
+     services["app.services<br/>ingest, polling, runner, intake,<br/>search, decisions"]
      domain["app.domain<br/>pure parsing, hashing,<br/>links, approval"]
      sources["app.sources<br/>adapter port, filesystem, gitlab"]
      storage["app.storage<br/>store port, PostgreSQL implementation"]
@@ -190,8 +195,10 @@ Two rules follow from this layering and are enforced by tests
 * Browse, search, detail, diff and sources requests reach
   ``services → storage → PostgreSQL`` only.
   They never construct or call a source adapter.
-* Source adapters are opened only by :mod:`app.services.polling`.
-  Push intake never calls an adapter.
+* Source adapters are opened only by :mod:`app.services.polling`,
+  in the ingest runner (``adriano runner``) or ``adriano poll``.
+  The web is built without openers, and push intake never calls an
+  adapter.
 
 Data flows
 ----------
@@ -201,11 +208,13 @@ Poll path
 
 Polling reads each registration's configured published ref
 and keeps the published rows in step with it.
+A namespace's ingest runner runs it, for one poll job at a time
+(`Poll jobs and runners`_).
 
 .. md-mermaid::
 
    sequenceDiagram
-     participant T as cron, CronJob or operator
+     participant T as ingest runner (job or schedule)
      participant P as PollingService
      participant A as Source adapter
      participant S as CatalogStore (PostgreSQL)
@@ -248,6 +257,37 @@ and within a project nothing is deleted unless its document listing was
 complete.
 A failed or partial poll therefore keeps all prior content.
 Polling never deletes candidates.
+
+Poll jobs and runners
+~~~~~~~~~~~~~~~~~~~~~
+
+"Poll now" does not poll in the web.
+``POST /api/v1/ns/{namespace}/sources/jobs`` inserts a ``poll_job``
+row and sends ``pg_notify('adriano_poll_job', <namespace>)`` in the
+same transaction; it answers 202 with the job's address.
+The namespace's ingest runner (:mod:`app.services.ingest_runner`)
+claims the oldest pending job with ``FOR UPDATE SKIP LOCKED``, runs
+the :class:`~app.services.polling.PollingService` scoped to its
+namespace, and stores the outcome on the job.
+It also enqueues a ``schedule`` job whenever
+``ADRIANO_POLL_INTERVAL_MINUTES`` have passed since the last poll of
+the whole namespace.
+
+A runner holds a session advisory lock for its namespace on a
+dedicated connection, which also ``LISTEN`` s for the notification, so
+there is at most one runner per namespace and a standby takes over
+when it stops.
+Each write of a job first locks the job's row and checks that the job
+is still running and claimed by this runner, so a former leader
+writes nothing once the new one has failed its job as ``runner_lost``.
+Its heartbeat thread writes ``ingest_runner.heartbeat_at`` and
+touches a liveness file while the main loop makes progress;
+``GET /api/v1/sources/runners`` and ``/healthz`` derive each
+namespace's runner state from the heartbeat
+(:doc:`decisions/0029-ingest-runner-per-namespace` is the decision record).
+Secrets are read where they are used: a runner reads a source's
+access token when it opens the adapter, and the web, which opens
+none, holds no access token.
 
 Push path
 ~~~~~~~~~
@@ -371,8 +411,8 @@ Per-registration advisory lock
    The lock lives exactly as long as the transaction,
    so it is released on commit or rollback and works across processes
    and replicas.
-   Two pollers, or a poll racing a push, for the same registration
-   serialize instead of interleaving.
+   A poll racing a push, or a poll of the same registration by
+   ``adriano poll``, serialize instead of interleaving.
    The apply phase of a poll also takes a second lock per namespace
    (``CatalogStore.lock_published``), because a UUID is unique across
    all registrations of a namespace.
@@ -402,7 +442,7 @@ catalog data from PostgreSQL,
 and configuration from ``catalog.yaml`` and the environment at startup.
 Any number of replicas and Uvicorn workers can run against one database
 (the container default is four workers).
-Scheduled polling runs as a separate one-shot process,
+Polling runs in a separate long-running process per namespace,
 never as a timer inside a web worker,
 so adding replicas never multiplies polls.
 
@@ -410,8 +450,9 @@ What we deliberately do not run
 -------------------------------
 
 No distributed queue or event bus
-   Polling is a periodic, idempotent batch job,
-   serialized per registration by the advisory lock.
+   Polling is a periodic, idempotent batch job.
+   Poll jobs are rows in PostgreSQL and the wake-up is ``LISTEN`` and
+   ``NOTIFY``, serialized per registration by the advisory lock.
    A queue would add an operational dependency without solving a
    problem this workload has.
 

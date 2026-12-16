@@ -69,21 +69,23 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    the database address, user and password
    (:doc:`configuration`).
 
-Polls and pushes answer 503 ``registrations_not_synced``
+Pushes answer 503 ``registrations_not_synced``
    *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
    was unreachable when Adriano started) or ``registrations: skipped``
    (the catalog file could not be loaded).
-   Adriano refuses polls from the web UI and the API, and CI pushes,
-   until it has stored the sources of the catalog file.
-   After ``failed``, the next poll or push tries again, at most every
-   30 seconds, and goes through once the database is reachable.
-   After ``skipped``, only a restart reads the file again.
-   The scheduled ``adriano poll`` is not affected: it stores the
-   sources itself.
+   Adriano refuses CI pushes until it has stored the sources of the
+   catalog file.
+   After ``failed``, the next push tries again, at most every 30
+   seconds, and goes through once the database is reachable; a
+   restart tries again too.
+   After ``skipped``, only a restart reads the file again; until then
+   **Poll now** answers 503 ``config_unavailable`` as well.
+   The ingest runners and ``adriano poll`` are not affected: they
+   store the sources of their namespace themselves.
 
    *Check:* ``/healthz`` answers 200 (the database is reachable).
-   For ``failed``, start a poll from the **Sources** page; when it is
-   accepted, ``/healthz`` shows ``registrations: synced``.
+   For ``failed``, restart the container, or wait for the next CI
+   push; then ``/healthz`` shows ``registrations: synced``.
    For ``skipped``, fix the file until ``adriano check-config`` loads
    it, restart the container and check that ``/healthz`` shows
    ``registrations: synced``.
@@ -252,18 +254,62 @@ Sources and polls
 -----------------
 
 A source shows "Disabled" with a configuration problem
-   *Cause:* its catalog entry is invalid, or its token variable is
-   not set.
+   *Cause:* its catalog entry is invalid.
 
    *Check:* ``check-config`` prints the exact problem.
-   Fix it, then recreate the container.
+   Fix it, then restart the web and the runner of its namespace.
 
-   .. figure:: /_static/screenshots/sources-operator-config-problem.png
-      :alt: The Sources table where a GitLab source is Disabled, with a
-            Configuration problem message and a hint to set the token
-            variable and restart.
+Poll now stays queued and the Sources page says no runner is checked in
+   *Cause:* the namespace's ingest runner is not running, is stuck, or
+   cannot reach the database.
+   The request is not lost; it runs as soon as a runner starts.
 
-      A source disabled because its token variable is not set.
+   *Check:* the runner's state on the Sources page (stopped, not
+   responding, none) and ``runners`` in ``/healthz``; then the
+   runner's container (``docker compose ps``, ``kubectl get pods``)
+   and its log.
+   Start or restart it (:doc:`polling`).
+
+A runner exits with code 2
+   *Cause:* the catalog file did not load, or the namespace is not
+   in it (for example it was removed or renamed).
+
+   *Check:* its log names which, and ``adriano check-config
+   --namespace <id>`` repeats it.
+   A namespace removed from the file has no runner; remove the
+   runner too.
+
+A runner exits with code 1 or restarts repeatedly
+   *Cause:* it lost its database connection, or the connection goes
+   through a pooler in transaction mode, which breaks the lock and the
+   notification the runner relies on; or its loop got stuck (a
+   critical ``runner loop is stuck`` message), for example on a
+   database that does not answer.
+
+   *Check:* its log, and that its database address reaches PostgreSQL
+   directly or through a pooler in session mode.
+
+A job ends ``failed`` with ``runner_lost``
+   *Cause:* the runner stopped or died while it ran the job, or one
+   poll ran longer than 30 minutes and the runner exited (its log has
+   a critical ``runner loop is stuck`` message) and was restarted.
+
+   *Check:* the stop timeout of the runner (a poll longer than it is
+   killed) and the runner's log.
+   Poll again.
+
+A poll ends ``failed`` with the problem ``token_env_missing``
+   *Cause:* the environment variable named by the source's
+   ``token_env`` is not set, or is empty, in the environment of the
+   namespace's runner.
+   The source stays enabled and push intake keeps working.
+
+   *Check:* ``adriano check-config --namespace <id>`` lists the
+   variables the namespace needs and marks each ``set`` or
+   ``NOT SET`` (names only, never values); run it in the runner's
+   container.
+   Set the variable in the runner's environment (not the web's),
+   restart the runner, then poll again.
 
 A poll ends ``failed``
    *Cause:* the source could not be listed:
@@ -272,8 +318,9 @@ A poll ends ``failed``
      lacking access (401/403).
    - Folder sources: the folder ``root`` missing or unreadable.
 
-   *Check:* the problem shown on the Sources page or printed by
-   ``adriano poll --source <id>``.
+   *Check:* the problem shown on the Sources page or, for a namespace
+   without a running runner, printed by
+   ``adriano poll --namespace <namespace> --source <id>``.
    Previously indexed records are kept; poll again after fixing it.
 
 A poll ends ``failed`` with a certificate verification error
@@ -296,8 +343,9 @@ Record pages say the content may be out of date
    *Cause:* the last poll failed or was partial, or the last success
    is older than :envvar:`ADRIANO_STALE_AFTER_MINUTES`.
 
-   *Check:* that the poll schedule runs (``adriano poll`` exit codes
-   in your cron log), and the Sources page.
+   *Check:* that the namespace's runner is running and polls
+   (``runners`` in ``/healthz``, the chip on the Sources page, the
+   runner's log), and the Sources page.
 
 A file is missing from the catalog
    *Cause:* the file is not indexed. Its name does not start with a
@@ -353,11 +401,12 @@ Every record of a namespace says the approval policy is missing
    ``access`` and ``namespaces[].access``
    (:doc:`catalog-file`).
 
-A registration is disabled with "namespace changed"
+A registration is disabled with "its namespace changed"
    *Cause:* the catalog file gives a stored registration another
    namespace than the one it was stored with
    (``namespace_changed``).
    The registration keeps its stored namespace and its records.
+   The log names both namespaces ("namespace changed from A to B").
 
    *Check:* put the registration back into its namespace, or give it a
    new ``id`` to register the project in the new namespace.

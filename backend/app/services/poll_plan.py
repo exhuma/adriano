@@ -42,9 +42,10 @@ class PollProblem:
     """
     One finding of a poll run.
 
-    :param code: Stable code: ``source_error``, ``projects_incomplete``,
+    :param code: Stable code: ``source_error``, ``token_env_missing``,
+        ``projects_incomplete``,
         ``listing_failed``, ``listing_incomplete``, ``fetch_failed``,
-        ``not_pollable``, ``internal_error``, or a project issue
+        ``internal_error``, or a project issue
         (``project_not_found``, ``project_unavailable``,
         ``project_renamed``).
     :param message: Actionable, secret-free description.
@@ -114,7 +115,7 @@ class PollOutcome:
     Result of polling one registration.
 
     :param source_id: Registration id.
-    :param status: Outcome (``disabled`` when not pollable).
+    :param status: Outcome.
     :param run_id: Intake run id (``None`` when nothing ran).
     :param counts: Counters.
     :param problems: Findings.

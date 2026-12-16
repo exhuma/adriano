@@ -36,7 +36,12 @@ from pydantic import (
 from app.config_access import Grants, parse_grants, warn_access
 from app.config_policies import PolicyCatalog, PolicyConfig
 from app.domain.identity import NAMESPACE_PATTERN
-from app.source_config import ConfigContext, NonEmptyStr, duplicate_id_message
+from app.source_config import (
+    ConfigContext,
+    NonEmptyStr,
+    duplicate_id_message,
+    entry_location,
+)
 from app.validation_messages import describe_validation_error
 
 
@@ -89,9 +94,12 @@ def _namespace(
     """
     policy = policies.resolve(entry.approval_policy)
     if policy.policy is None:
-        ctx.error(location, policy.message or "no approval policy")
+        message = policy.message or "no approval policy"
+        ctx.error(location, message, namespace=entry.id)
     where = f"{location}.access"
-    grants = access.union(parse_grants(entry.access, where, ctx))
+    grants = access.union(
+        parse_grants(entry.access, where, ctx, namespace=entry.id)
+    )
     warn_access(entry.id, where, grants, policy.policy, ctx)
     return NamespaceConfig(
         id=entry.id, title=entry.title, policy=policy, grants=grants
@@ -126,18 +134,18 @@ def parse_namespaces(
         return ()
     result: list[NamespaceConfig] = []
     for position, item in enumerate(raw):
-        location = f"namespaces[{position}]"
         try:
             entry = _NamespaceEntry.model_validate(item)
         except ValidationError as exc:
             ctx.error(
-                location,
+                entry_location("namespaces", position),
                 f"invalid, it is ignored: {describe_validation_error(exc)}",
             )
             continue
-        location = f"{location} ({entry.id})"
+        location = entry_location("namespaces", position, entry.id)
         if any(ns.id == entry.id for ns in result):
-            ctx.error(location, duplicate_id_message(entry.id))
+            message = duplicate_id_message(entry.id)
+            ctx.error(location, message, namespace=entry.id)
             continue
         result.append(_namespace(entry, location, policies, access, ctx))
     return tuple(result)

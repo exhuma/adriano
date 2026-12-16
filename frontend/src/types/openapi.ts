@@ -22,15 +22,18 @@ export interface paths {
          *     Returns HTTP 200 with ``status: ok`` when the database is
          *     reachable, or HTTP 503 with ``status: degraded`` otherwise. The
          *     ``config``, ``namespaces``, ``policies`` and ``registrations`` keys
-         *     report the configuration loaded at startup.
+         *     report the configuration loaded at startup; ``runners`` the
+         *     namespaces' ingest runners, read only while the database is
+         *     reachable.
          *
          *     :param response: Outgoing response, used to set the status code.
          *     :param db: Request-scoped database session.
          *     :param runtime: Startup state of the catalog.
          *     :param settings: Application settings (auth status).
+         *     :param provider: Storage provider (runner rows).
          *     :returns: A mapping with ``status``, ``database``, ``config``,
-         *         ``namespaces``, ``policies``, ``registrations``, ``auth`` and
-         *         ``version`` keys.
+         *         ``namespaces``, ``policies``, ``registrations``, ``runners``,
+         *         ``auth`` and ``version`` keys.
          */
         get: operations["healthz_healthz_get"];
         put?: never;
@@ -348,7 +351,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sources/poll": {
+    "/api/v1/ns/{namespace}/sources/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -358,56 +361,71 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Poll All Sources
-         * @description Poll every pollable registration in the background.
+         * Request Poll
+         * @description Ask the namespace's runner to poll it, or one of its registrations.
          *
-         *     :param background: Background task queue.
-         *     :param caller: The operator (``operate`` on some namespace).
-         *     :param catalog: Catalog state.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The accepted ids (HTTP 202).
-         *     :raises app.errors.ConflictError: If nothing the caller operates is
-         *         pollable.
+         *     Not guarded by :func:`~app.auth.deps.require_any`: a caller without
+         *     any grant on the namespace gets the same 404 as for an unknown one.
+         *
+         *     :param namespace: The namespace.
+         *     :param body: The registration to poll, if only one.
+         *     :param response: The response (``Location`` header).
+         *     :param caller: The signed-in caller; their display name is stored
+         *         with the job.
+         *     :param jobs: Storage and configuration.
+         *     :returns: The pending job (HTTP 202).
          */
-        post: operations["poll_all_sources_api_v1_sources_poll_post"];
+        post: operations["request_poll_api_v1_ns__namespace__sources_jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sources/{source_id}/poll": {
+    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Poll One Source
-         * @description Poll one registration in the background.
+         * Get Poll Job
+         * @description Read a poll job.
          *
-         *     Not guarded by :func:`~app.auth.deps.require_any`: whether the
-         *     caller may poll depends on the registration's namespace, and a
-         *     caller without any grant on it gets the same 404 as for an unknown
-         *     id.
-         *
-         *     :param source_id: Registration id.
-         *     :param background: Background task queue.
-         *     :param caller: The signed-in caller and their access.
-         *     :param catalog: Catalog state.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The accepted id (HTTP 202).
-         *     :raises app.errors.UnknownOrHiddenError: If the id is not
-         *         configured, or the caller can neither read nor operate its
-         *         namespace.
-         *     :raises app.errors.ForbiddenError: If the caller can only read its
-         *         namespace.
-         *     :raises app.errors.ConflictError: If it cannot be polled.
+         *     :param namespace: The job's namespace.
+         *     :param job_id: The job id.
+         *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
+         *     :param jobs: Storage and configuration.
+         *     :returns: The job.
          */
-        post: operations["poll_one_source_api_v1_sources__source_id__poll_post"];
+        get: operations["get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runners
+         * @description Describe the runner and newest jobs of each visible namespace.
+         *
+         *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
+         *     :param jobs: Storage and configuration.
+         *     :returns: One entry per namespace the caller can read or operate.
+         */
+        get: operations["list_runners_api_v1_sources_runners_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -734,8 +752,6 @@ export interface components {
          *       this build.
          *     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
          *       the type.
-         *     - ``token_env_missing`` -- the env var named by ``token_env`` is
-         *       not set.
          *     - ``removed_from_config`` -- the registration is stored but no
          *       longer in ``catalog.yaml``.
          *     - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
@@ -744,7 +760,7 @@ export interface components {
          *     - ``other`` -- any other configuration error.
          * @enum {string}
          */
-        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "token_env_missing" | "removed_from_config" | "namespace_changed" | "other";
+        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "removed_from_config" | "namespace_changed" | "other";
         /**
          * DecisionAction
          * @description Formal decision recorded by a reviewer.
@@ -1176,6 +1192,29 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * JobErrorOut
+         * @description Why a job failed as a whole.
+         */
+        JobErrorOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * JobOutcomeOut
+         * @description The poll of one registration by a job.
+         */
+        JobOutcomeOut: {
+            /** Source Id */
+            source_id: string;
+            status: components["schemas"]["PollStatus"];
+            /** Run Id */
+            run_id: string | null;
+        };
+        /** @enum {string} */
+        JobRunnerState: "ok" | "stale" | "none";
         JsonValue: JsonValue;
         /**
          * LinkType
@@ -1278,6 +1317,26 @@ export interface components {
             digest: string;
             /** Previous Digest */
             previous_digest: string | null;
+        };
+        /**
+         * NamespaceRunnerOut
+         * @description A namespace's ingest runner and its newest poll jobs.
+         */
+        NamespaceRunnerOut: {
+            /** Namespace */
+            namespace: string;
+            /**
+             * Expected
+             * @description Whether the namespace has a pollable registration, so it needs a runner.
+             */
+            expected: boolean;
+            state: components["schemas"]["RunnerState"];
+            runner: components["schemas"]["RunnerOut"] | null;
+            /**
+             * Jobs
+             * @description The newest jobs, newest first.
+             */
+            jobs: components["schemas"]["PollJobOut"][];
         };
         /**
          * NotIndexedDetailOut
@@ -1422,21 +1481,70 @@ export interface components {
             allow_self_approval: boolean | null;
         };
         /**
-         * PollAcceptedOut
-         * @description An accepted background poll.
+         * PollJobIn
+         * @description Body of ``POST /api/v1/ns/{namespace}/sources/jobs``.
          */
-        PollAcceptedOut: {
-            /** Accepted */
-            accepted: string[];
-            /** Message */
-            message: string;
+        PollJobIn: {
+            /**
+             * Source Id
+             * @description The registration to poll; omitted or null: every registration of the namespace.
+             */
+            source_id?: string | null;
         };
+        /**
+         * PollJobOut
+         * @description A poll job of a namespace's ingest runner.
+         */
+        PollJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Source Id
+             * @description The polled registration; null for the whole namespace.
+             */
+            source_id: string | null;
+            trigger: components["schemas"]["PollTrigger"];
+            state: components["schemas"]["PollJobState"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Requested By Display */
+            requested_by_display: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["JobOutcomeOut"][];
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description Whether a runner will run the namespace's jobs: `none` when no runner is running. */
+            runner: components["schemas"]["JobRunnerState"];
+        };
+        /**
+         * PollJobState
+         * @description Lifecycle state of a poll job.
+         * @enum {string}
+         */
+        PollJobState: "pending" | "running" | "done" | "failed";
         /**
          * PollStatus
          * @description Outcome of the latest poll of a registration.
          * @enum {string}
          */
         PollStatus: "never" | "ok" | "partial" | "failed" | "disabled";
+        /**
+         * PollTrigger
+         * @description Who asked for a poll job.
+         * @enum {string}
+         */
+        PollTrigger: "api" | "cli" | "schedule";
         /**
          * ProvenanceOut
          * @description Where a record's content came from.
@@ -1565,6 +1673,44 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * RunnerActivity
+         * @description What an ingest runner is doing.
+         * @enum {string}
+         */
+        RunnerActivity: "idle" | "polling";
+        /**
+         * RunnerOut
+         * @description A namespace's ingest runner as it last reported itself.
+         */
+        RunnerOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Heartbeat At
+             * Format: date-time
+             */
+            heartbeat_at: string;
+            /** Stopped At */
+            stopped_at: string | null;
+            /**
+             * Poll Interval Minutes
+             * @description Its schedule; 0 polls on request only.
+             */
+            poll_interval_minutes: number;
+            /** Next Poll At */
+            next_poll_at: string | null;
+            activity: components["schemas"]["RunnerActivity"];
+        };
+        /**
+         * RunnerState
+         * @description What the web says about a namespace's runner.
+         * @enum {string}
+         */
+        RunnerState: "ok" | "stale" | "none" | "stopped";
         /**
          * SearchItemOut
          * @description One search result row.
@@ -1734,7 +1880,7 @@ export interface components {
             ctx?: Record<string, never>;
         };
         _Health: {
-            [key: string]: string | number;
+            [key: string]: string | number | null;
         };};
     responses: never;
     parameters: never;
@@ -2106,36 +2252,21 @@ export interface operations {
             };
         };
     };
-    poll_all_sources_api_v1_sources_poll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PollAcceptedOut"];
-                };
-            };
-        };
-    };
-    poll_one_source_api_v1_sources__source_id__poll_post: {
+    request_poll_api_v1_ns__namespace__sources_jobs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                source_id: string;
+                /** @description The namespace. */
+                namespace: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollJobIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -2143,8 +2274,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PollAcceptedOut"];
+                    "application/json": components["schemas"]["PollJobOut"];
                 };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2154,6 +2306,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The namespace. */
+                namespace: string;
+                /** @description The job id. */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollJobOut"];
+                };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runners_api_v1_sources_runners_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamespaceRunnerOut"][];
+                };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -122,11 +122,15 @@ class PollCollector:
 
         :param source: The registration.
         :param plan: Plan to fill.
-        :raises SourceError: If no project listing can be produced.
+        :raises SourceError: If no project listing can be produced, or
+            the binding has no opener.
         """
         assert source.binding is not None
+        opener = source.binding.open_adapter
+        if opener is None:
+            raise SourceError("this process holds no source openers")
         plan.stored = self._read_stored(source)
-        async with source.binding.open_adapter() as adapter:
+        async with opener() as adapter:
             listing = await adapter.list_projects()
             plan.counts.projects = len(listing.projects)
             _report_listing(listing, plan)

@@ -6,8 +6,9 @@ path template) has exactly one row, which gives its class
 (:class:`RouteClass`, ADR 0028), the URLs the matrix calls and the
 status each caller gets for each URL. A route that takes a namespace
 or a record is called in P, A, B and an unknown namespace, in this
-order (:data:`RECORDS`, :data:`SOURCE_IDS`, :data:`ENTRIES`); a list
-route is called without a filter, then filtered to each of them.
+order (:data:`RECORDS`, :data:`SOURCE_IDS`, :data:`ENTRIES`,
+:data:`JOB_IDS`); a list route is called without a filter, then
+filtered to each of them.
 :data:`CASES` crosses the rows with the callers.
 """
 
@@ -29,7 +30,14 @@ from tests.routers.access.support import (
     B,
     entry_path,
 )
-from tests.routers.access_matrix.world import Caller, Request
+from tests.routers.access_matrix.world import (
+    A_JOB,
+    B_JOB,
+    P_JOB,
+    UNKNOWN_JOB,
+    Caller,
+    Request,
+)
 from tests.routers.conftest import record_path
 
 
@@ -62,6 +70,17 @@ RECORDS: tuple[tuple[str, uuid.UUID], ...] = (
 #: The index of A in :data:`RECORDS`, where the unknown record of the
 #: byte-identical 404 checks lives.
 A_INDEX = 1
+#: The index of the unknown namespace in :data:`RECORDS` and the other
+#: per-namespace tuples.
+NOWHERE_INDEX = 3
+#: The poll job a route is called with in P, A, B and an unknown
+#: namespace.
+JOB_IDS: tuple[tuple[str, uuid.UUID], ...] = (
+    (P, P_JOB),
+    (A, A_JOB),
+    (B, B_JOB),
+    (NOWHERE, UNKNOWN_JOB),
+)
 #: The registration of each namespace, and an unknown one.
 SOURCE_IDS = ("opensrc", "central", "remote", NOWHERE)
 #: The Not indexed entry of each namespace, and an unknown location.
@@ -77,6 +96,8 @@ CANDIDATE = f"{RECORD}/candidates/{{ref}}"
 DIFF = f"{RECORD}/diff"
 DECISIONS = f"{RECORD}/decisions"
 DEV_ROLES = "/auth/dev/roles"
+JOBS = "/api/v1/ns/{namespace}/sources/jobs"
+JOB = f"{JOBS}/{{job_id}}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,18 +263,29 @@ ROUTES: tuple[Route, ...] = (
         "/api/v1/sources",
         expected=Statuses("401", "403", "200", "200"),
     ),
-    _single(
-        SESSION,
-        "POST",
-        "/api/v1/sources/poll",
-        expected=Statuses("401", "403", "403", "202"),
-    ),
     Route(
         "POST",
-        "/api/v1/sources/{source_id}/poll",
+        JOBS,
         SESSION,
-        tuple(f"/api/v1/sources/{source_id}/poll" for source_id in SOURCE_IDS),
+        tuple(JOBS.format(namespace=namespace) for namespace in NAMESPACES),
         Statuses("401", "404", "404 403 404 404", "202 202 202 404"),
+        body={},
+    ),
+    Route(
+        "GET",
+        JOB,
+        SESSION,
+        tuple(
+            JOB.format(namespace=namespace, job_id=job_id)
+            for namespace, job_id in JOB_IDS
+        ),
+        Statuses("401", "403", "404 200 404 404", "200 200 200 404"),
+    ),
+    _single(
+        SESSION,
+        "GET",
+        "/api/v1/sources/runners",
+        expected=Statuses("401", "403", "200", "200"),
     ),
     Route(
         "GET",

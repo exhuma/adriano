@@ -17,12 +17,17 @@ Reads never call a source
    Source adapters are opened only through
    ``SourceBinding.open_adapter``, which only :mod:`app.services.polling`
    calls.
+   The web loads the catalog without openers, so it cannot open one,
+   and a runner keeps only its own namespace's.
 
    *Tests:* ``routers/test_no_adapter_calls.py``
    (``test_every_read_route_never_constructs_an_adapter`` patches every
    adapter constructor to raise),
    ``routers/approval/test_candidates.py``
-   (``test_intake_decisions_and_diff_never_open_an_adapter``).
+   (``test_intake_decisions_and_diff_never_open_an_adapter``),
+   ``services/test_no_openers.py``
+   (``test_runner_catalog_holds_its_openers_only_and_no_push_token``,
+   ``test_collection_refuses_a_binding_without_an_opener``).
 
 Push never writes a published row
    :mod:`app.services.intake` always ingests as ``RecordState.CANDIDATE``
@@ -122,7 +127,9 @@ The namespace and the authored UUID are the only identity
    for a UUID held in another registration or project of the namespace
    is refused with 409 ``duplicate_uuid``.
    The same UUID in another namespace is another ADR; no check,
-   message or status code compares UUIDs across namespaces.
+   message or status code compares UUIDs across namespaces, and a poll
+   of one namespace never releases, clears or deletes anything of
+   another.
 
    *Tests:* ``services/test_poll_identity.py``,
    ``test_renamed_project_moves_its_records``
@@ -138,45 +145,56 @@ The namespace and the authored UUID are the only identity
    ``test_same_uuid_publishes_once_per_namespace``
    (``storage/test_namespaces.py``),
    ``test_same_uuid_in_two_namespaces_is_held_twice``,
-   ``test_duplicate_is_queued_only_within_its_namespace``
+   ``test_duplicate_is_queued_only_within_its_namespace``,
+   ``test_poll_of_one_namespace_never_clears_another``,
+   ``test_poll_of_one_namespace_never_releases_another_holder``
    (``services/test_poll_namespaces.py``),
    ``test_same_uuid_and_ref_push_into_each_namespace``
    (``routers/approval/test_namespaces.py``).
 
 A registration stays in its namespace
-   Storage never updates the namespace of a stored registration.
+   Storage never updates the namespace of a stored registration, and
+   a sync of another namespace never takes it over.
    If ``catalog.yaml`` moves one, the sync keeps the stored namespace
    and disables it with ``namespace_changed``, and polls and pushes
    act on that effective configuration.
-   Until a sync has succeeded nothing applied this rule, so polls and
-   pushes are refused (see the next rule).
+   An id that another namespace stores between a sync's read and its
+   upsert is disabled the same way, so the scope a namespace is polled
+   with holds exactly its stored registrations.
+   Until a sync has succeeded nothing applied this rule, so pushes are
+   refused and no runner polls (see the next rule).
 
    *Tests:* ``services/test_registrations_namespace.py``
-   (``test_storage_never_updates_the_namespace_of_a_stored_registration``,
-   ``test_moved_registration_is_disabled_with_the_stored_namespace``),
+   (``test_storage_never_takes_over_a_registration_of_another_namespace``,
+   ``test_moved_registration_is_disabled_with_the_stored_namespace``,
+   ``test_moved_registration_is_not_taken_over_by_the_new_namespace``,
+   ``test_sync_freezes_an_id_another_namespace_stored_meanwhile``),
    ``test_synced_registration_keeps_its_namespace``
    (``routers/access/test_unsynced.py``).
 
 No poll or push while the registrations are not synced
    :meth:`CatalogRuntime.intake_config
    <app.composition.CatalogRuntime.intake_config>` hands the
-   configuration to polls and pushes only after a successful sync;
-   otherwise they answer 503 ``registrations_not_synced`` and change
-   nothing.
-   The next poll or push retries a failed sync
+   configuration to pushes only after a successful sync; otherwise
+   they answer 503 ``registrations_not_synced`` and change nothing.
+   The next push retries a failed sync
    (:class:`~app.composition.CatalogState`): one retry at a time,
    callers that find one running answer 503 without waiting, and at
-   least 30 seconds pass between attempts.
+   least 30 seconds pass between attempts; the next restart retries
+   it too.
    A successful retry replaces the runtime as a whole, so no request
    sees a mix of the raw and the effective configuration.
    A skipped sync (the catalog file was not loaded) is never retried.
-   The scheduled ``adriano poll`` syncs before it polls.
+   The web never polls: a poll request only queues a job, which needs
+   no sync.
+   The ingest runner and ``adriano poll`` sync their namespace before
+   they poll, and poll with the scope that sync returned.
 
    *Tests:* ``routers/access/test_unsynced.py``
-   (``test_polls_are_refused_while_not_synced``,
-   ``test_push_is_refused_while_not_synced``,
+   (``test_push_is_refused_while_not_synced``,
+   ``test_poll_requests_need_no_sync``,
    ``test_push_is_refused_when_the_catalog_was_not_loaded``,
-   ``test_poll_goes_through_once_a_retry_syncs``,
+   ``test_push_goes_through_once_a_retry_syncs``,
    ``test_retry_waits_30_seconds_after_each_attempt``,
    ``test_successful_retry_replaces_the_runtime``,
    ``test_skipped_sync_is_never_retried``,
@@ -191,8 +209,9 @@ No UUID is ever invented
 
 The not-indexed list is cleared only by intake
    Entries disappear when a poll indexes the location, when a complete
-   listing no longer has it, when the registration is removed, or, for
-   a push entry, when a push or a poll indexes the same file location.
+   listing no longer has it, when the registration is removed from a
+   namespace that is still configured, or, for a push entry, when a
+   push or a poll indexes the same file location.
    A poll never clears a push entry for not listing it.
    There is no route or action that deletes an entry.
 
@@ -363,7 +382,7 @@ An anonymous caller sees only the published level of public namespaces
    (``test_public_in_top_level_block_is_an_error``).
 
 Session-only routes refuse anonymous callers first
-   The sources list and both poll triggers, Not indexed (list and
+   The sources list, poll jobs and runners, Not indexed (list and
    entry) and ``POST .../decisions`` answer an anonymous caller 401
    before anything else, whatever the namespace in the path, and a
    caller with no grant on a public namespace cannot decide there.
@@ -502,6 +521,7 @@ A removed namespace affects no reader
    Rows of a namespace that is no longer in ``catalog.yaml`` stay in
    the database but are invisible to everyone, administrators
    included.
+   No sync or poll touches them.
    Its linkers neither change a display status nor show as
    placeholders
    (:meth:`LinkScope.admits
@@ -510,7 +530,11 @@ A removed namespace affects no reader
    *Tests:* ``test_hidden_link_from_an_unconfigured_namespace_is_ignored``
    (``domain/test_relationships.py``),
    ``test_linker_in_a_removed_namespace_changes_nothing``
-   (``routers/access/test_links.py``).
+   (``routers/access/test_links.py``),
+   ``test_removed_namespace_survives_sync_and_poll``
+   (``services/test_poll_namespaces.py``),
+   ``test_removed_namespace_keeps_its_entries``
+   (``services/test_poll_not_indexed.py``).
 
 A link never reveals which namespaces exist
    A link into any namespace the reader cannot read is a placeholder,

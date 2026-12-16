@@ -18,6 +18,7 @@ from app.sources.port import (
     SourceConfigError,
     SourceNotFoundError,
     SourceProject,
+    SourceSecretMissingError,
     SourceUnavailableError,
 )
 from app.sources.registry import SourceSettings
@@ -102,6 +103,7 @@ async def opened(
         transport=fake.transport(),
         sleep=sleeps or Sleeps(),
     )
+    assert binding.open_adapter is not None
     async with binding.open_adapter() as adapter:
         assert isinstance(adapter, GitLabAdapter)
         yield adapter
@@ -119,15 +121,12 @@ def project(fake: FakeGitLab, path: str) -> SourceProject:
     return SourceProject(id=str(repo.id), path=path, ref="main")
 
 
-_TOKEN_MISSING = ConfigErrorCode.TOKEN_ENV_MISSING
 _INVALID = ConfigErrorCode.INVALID_SETTINGS
 
 
 @pytest.mark.parametrize(
     ("env", "overrides", "match", "code"),
     [
-        ({}, {}, "GL_TOKEN is not set", _TOKEN_MISSING),
-        ({"GL_TOKEN": ""}, {}, "GL_TOKEN is not set", _TOKEN_MISSING),
         (ENV, {"base_url": "http://gitlab.test"}, "https", _INVALID),
         (
             ENV,
@@ -159,6 +158,30 @@ def test_validate_settings_rejects_invalid_settings(
     assert TOKEN not in caught.value.message
     assert caught.value.config_code is code
     assert "u:p" not in caught.value.message
+
+
+def test_validate_settings_reads_no_environment_and_names_it() -> None:
+    """Ensure a missing token is no config error; the binding names it."""
+    binding = validate_settings(settings(), {})
+
+    assert binding.required_env == ("GL_TOKEN",)
+    assert binding.open_adapter is not None
+
+
+@pytest.mark.parametrize("env", [{}, {"GL_TOKEN": ""}])
+async def test_opening_without_a_token_raises_a_secret_error(
+    env: dict[str, str],
+) -> None:
+    """Ensure the opener, not the validator, fails on a missing token."""
+    binding = validate_settings(settings(), env)
+    assert binding.open_adapter is not None
+
+    with pytest.raises(SourceSecretMissingError) as caught:
+        async with binding.open_adapter():
+            pytest.fail("the adapter must not open")
+
+    assert caught.value.code == "token_env_missing"
+    assert "GL_TOKEN" in caught.value.message
 
 
 def test_in_scope_matches_projects_groups_and_subgroups() -> None:

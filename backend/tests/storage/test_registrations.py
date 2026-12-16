@@ -3,6 +3,7 @@
 import datetime
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.registrations import REMOVED_FROM_CONFIG
@@ -18,6 +19,7 @@ def test_sync_inserts_updates_and_disables(
     """Ensure sync upserts listed entries and disables removed ones."""
     with provider.unit_of_work() as store:
         store.sync_registrations(
+            "test",
             [
                 RegistrationConfig(
                     id="central",
@@ -33,7 +35,7 @@ def test_sync_inserts_updates_and_disables(
                     enabled=False,
                     config_error="base_url missing",
                 ),
-            ]
+            ],
         )
     with provider.unit_of_work() as store:
         regs = {
@@ -55,8 +57,9 @@ def test_reenabled_registration_restarts_at_never(
 ) -> None:
     """Ensure a disabled registration that becomes valid is 'never'."""
     with provider.unit_of_work() as store:
-        store.sync_registrations([])
+        store.sync_registrations("test", [])
         store.sync_registrations(
+            "test",
             [
                 RegistrationConfig(
                     id="other",
@@ -64,13 +67,61 @@ def test_reenabled_registration_restarts_at_never(
                     type="filesystem",
                     config={},
                 )
-            ]
+            ],
         )
         reg = store.get_registration("other", visibility=EVERYTHING)
     assert reg is not None
     assert reg.enabled is True
     assert reg.config_error is None
     assert reg.last_status is PollStatus.NEVER
+
+
+def test_sync_never_disables_another_namespace(
+    provider: PostgresStoreProvider, second_namespace: str
+) -> None:
+    """Ensure syncing one namespace leaves another's registrations alone."""
+    with provider.unit_of_work() as store:
+        store.sync_registrations("test", [])
+
+    with provider.unit_of_work() as store:
+        regs = {
+            reg.id: reg
+            for reg in store.list_registrations(visibility=EVERYTHING)
+        }
+    assert (regs["central"].enabled, regs["other"].enabled) == (False, False)
+    assert regs["remote"].namespace == second_namespace
+    assert regs["remote"].enabled is True
+    assert regs["remote"].config_error is None
+
+
+def test_sync_rejects_a_registration_of_another_namespace(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure a sync refuses a registration that names another namespace."""
+    stray = RegistrationConfig(
+        id="remote", namespace="second", type="filesystem", config={}
+    )
+
+    with (
+        pytest.raises(ValueError, match="remote"),
+        provider.unit_of_work() as store,
+    ):
+        store.sync_registrations("test", [stray])
+
+
+def test_sync_lock_excludes_the_same_namespace_only(
+    provider: PostgresStoreProvider,
+    impatient: PostgresStoreProvider,
+    second_namespace: str,
+) -> None:
+    """Ensure a running sync blocks syncs of its namespace, not others."""
+    with provider.unit_of_work() as store:
+        store.sync_registrations("test", [])
+        with pytest.raises(OperationalError, match="lock timeout"):
+            with impatient.unit_of_work() as blocked:
+                blocked.sync_registrations("test", [])
+        with impatient.unit_of_work() as other:
+            other.sync_registrations(second_namespace, [])
 
 
 def test_poll_status_tracks_success_only_for_ok(

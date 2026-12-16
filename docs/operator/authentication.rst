@@ -80,7 +80,7 @@ sends them to sign in again.
 A deleted session cannot be revived; so removing the rows of
 ``auth_session`` signs everyone out.
 Changing :envvar:`ADRIANO_SESSION_KEY` has the same effect.
-Expired sessions are purged by the poll job (:doc:`polling`).
+Every sign-in deletes the sessions that have expired.
 Sessions live in PostgreSQL, so every replica sees them
 (:doc:`scaling`).
 
@@ -184,7 +184,7 @@ These routes answer anonymous callers, at the published level:
 These routes need a session, and answer an anonymous caller with 401
 before anything else:
 
-- the Sources page and its poll triggers;
+- the Sources page, its runners and its poll jobs;
 - the Not indexed list and its entries;
 - recording a decision.
 

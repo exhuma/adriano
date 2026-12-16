@@ -92,11 +92,24 @@ To run the steps separately, use one terminal each:
    task dev:backend    # backend with reload, port 8100
    task dev:frontend   # frontend, port 5173
 
-Index the sample ADRs from ``samples/adr-root`` in another terminal:
+Index the sample ADRs from ``samples/adr-root`` in another terminal,
+one namespace at a time:
 
 .. code-block:: sh
 
-   task poll
+   task poll -- --namespace platform
+   task poll -- --namespace payments
+
+"Poll now" in the dev UI queues a job that only a runner works off.
+Start one per namespace, each in its own terminal:
+
+.. code-block:: sh
+
+   task runner -- --namespace platform
+   task runner -- --namespace payments
+
+``task poll`` is the one-shot way to index the samples; ``task dev``
+starts no runner.
 
 Open http://localhost:5173.
 The backend answers on http://localhost:8100; with it running,
@@ -230,18 +243,23 @@ The backend logs a warning at startup whenever the dev path is active.
 Demo stack
 ----------
 
-``task demo`` builds and starts the containerised stack (the database
-and the single ``adriano`` image with the production web UI), waits for it to
-become healthy, polls the sample ADRs and prints how to sign in.
+``task demo`` builds and starts the containerised stack (the database,
+the ``adriano`` image with the production web UI and one ingest runner
+per demo namespace), waits for it to become healthy and for the
+runners to poll the sample ADRs, and prints how to sign in.
 It generates a gitignored ``.env.demo`` with dev auth enabled and a
-push token for each registration; never reuse those values outside a throwaway local demo.
+push token for each registration, and an empty env file for each
+runner (``.env.runner-platform`` and ``.env.runner-payments``); never
+reuse those values outside a throwaway local demo.
 
 The stack publishes Adriano on http://localhost:8180.
 Because that web UI is a production build, it has no dev sign-in.
 Run ``task demo:ui`` in another terminal for a Vite dev server on
 port 5180 with dev sign-in that proxies to the demo backend.
-``task demo:poll`` re-polls the demo data and ``task demo:down``
+``task demo:poll`` smoke-tests poll jobs against the running stack
+(it stops and restarts the payments runner) and ``task demo:down``
 discards the stack and its volumes.
+Set ``COMPOSE="podman compose"`` to use Podman.
 
 For production deployments, see :doc:`/operator/index`.
 
@@ -283,9 +301,9 @@ Pass extra arguments to the underlying command after ``--``.
 ``task dev:frontend``
    Run the Vite dev server on port 5173.
 
-``task poll``
-   Poll all source registrations into the dev database.
-   ``task poll -- --source ID`` polls one registration.
+``task poll -- --namespace ID``
+   Poll one namespace's source registrations into the dev database.
+   ``task poll -- --namespace ID --source ID`` polls one registration.
 
 ``task check-config``
    Validate ``catalog.yaml`` and print the namespaces, approval
@@ -325,7 +343,8 @@ Pass extra arguments to the underlying command after ``--``.
    Build and start the demo stack described above.
 
 ``task demo:poll``
-   Poll the demo stack's sources.
+   Check poll jobs and runners on the demo stack
+   (``scripts/smoke_poll_jobs.sh``).
 
 ``task demo:down``
    Stop and discard the demo stack.

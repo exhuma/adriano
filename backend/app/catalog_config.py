@@ -35,7 +35,10 @@ a restart. Validation never aborts the whole load:
   :attr:`ConfigFileStatus.MISSING` / :attr:`ConfigFileStatus.INVALID`.
 
 Every finding is a :class:`ConfigProblem` (``check-config`` exits
-non-zero when one has error severity).
+non-zero when one has error severity). It names the namespace and the
+registration it concerns, if any, so the findings of one namespace's
+ingest can be selected (:meth:`CatalogConfig.ingest_problems`).
+Processes log them through :func:`log_config_problems`.
 
 Secrets are referenced by environment variable **name** (for example
 ``push_tokens_env``, GitLab ``token_env``). Values are resolved from the
@@ -44,7 +47,8 @@ logged, never part of messages and never stored in the registration
 ``config``.
 
 Public API: :class:`ConfigFileStatus`, :class:`CatalogConfig`,
-:func:`load_catalog_config`, :func:`parse_catalog_config`, re-exported
+:func:`load_catalog_config`, :func:`parse_catalog_config`,
+:func:`log_config_problems`, re-exported
 from :mod:`app.config_access`: :class:`Grants`, :class:`Permission`,
 from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
 :mod:`app.config_policies`: :class:`PolicyConfig`, and from
@@ -52,6 +56,7 @@ from :mod:`app.config_namespaces`: :class:`NamespaceConfig`, from
 :class:`SourceRegistration`.
 """
 
+import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -67,15 +72,17 @@ from app.config_policies import (
     warn_unused_policies,
 )
 from app.domain.approval import Policy, PolicyStatus
-from app.domain.issues import Severity
+from app.domain.issues import Severity, has_errors
 from app.source_config import (
     ConfigContext,
     ConfigProblem,
     SourceRegistration,
+    entry_location,
     parse_sources,
 )
 from app.sources.registry import SourceTypeRegistry
-from app.storage.values import RegistrationConfig
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "CatalogConfig",
@@ -141,15 +148,30 @@ class CatalogConfig:
 
         :returns: ``True`` if at least one error was found.
         """
-        return any(p.severity is Severity.ERROR for p in self.problems)
+        return has_errors(self.problems)
 
-    def registration_configs(self) -> list[RegistrationConfig]:
+    def ingest_problems(self, namespace_id: str) -> tuple[ConfigProblem, ...]:
         """
-        Build the registration values to sync into storage.
+        Select the findings that concern the ingest of one namespace.
 
-        :returns: One value per registration.
+        Push-token warnings are left out: an ingest runner holds no push
+        tokens.
+
+        :param namespace_id: Namespace id.
+        :returns: The findings of the file as a whole and of the
+            namespace, in the order they were found.
         """
-        return [source.to_storage() for source in self.sources]
+        push_warnings = {
+            (source.id, message)
+            for source in self.sources
+            for message in source.warnings
+        }
+        return tuple(
+            p
+            for p in self.problems
+            if p.namespace in (None, namespace_id)
+            and (p.source_id, p.message) not in push_warnings
+        )
 
     def get_namespace(self, namespace_id: str) -> NamespaceConfig | None:
         """
@@ -241,8 +263,9 @@ def _warn_empty_namespaces(
     for position, namespace in enumerate(namespaces):
         if namespace.id not in used:
             ctx.warning(
-                f"namespaces[{position}] ({namespace.id})",
+                entry_location("namespaces", position, namespace.id),
                 "no source registration uses this namespace",
+                namespace=namespace.id,
             )
 
 
@@ -268,6 +291,7 @@ def parse_catalog_config(
     env: Mapping[str, str],
     registry: SourceTypeRegistry,
     base_dir: Path,
+    push_tokens: bool = True,
 ) -> CatalogConfig:
     """
     Validate an already parsed configuration mapping.
@@ -277,12 +301,16 @@ def parse_catalog_config(
     :param env: Environment used to resolve secret env var names.
     :param registry: Source type registry.
     :param base_dir: Directory for relative paths in source settings.
+    :param push_tokens: ``False`` resolves no push token: their env
+        vars are never read.
     :returns: The configuration with all problems found.
     """
-    ctx = ConfigContext(env=env, registry=registry, base_dir=base_dir)
+    ctx = ConfigContext(
+        env=env, registry=registry, base_dir=base_dir, push_tokens=push_tokens
+    )
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
-    access = parse_grants(data.get("access"), "access", ctx, top_level=True)
+    access = parse_grants(data.get("access"), "access", ctx, namespace=None)
     namespaces = parse_namespaces(data.get("namespaces"), ctx, policies, access)
     sources = parse_sources(
         data.get("sources"), ctx, [ns.id for ns in namespaces]
@@ -337,6 +365,7 @@ def load_catalog_config(
     *,
     env: Mapping[str, str],
     registry: SourceTypeRegistry,
+    push_tokens: bool = True,
 ) -> CatalogConfig:
     """
     Load and validate ``catalog.yaml``. Never raises for bad content.
@@ -344,6 +373,8 @@ def load_catalog_config(
     :param path: Configuration file path.
     :param env: Environment used to resolve secret env var names.
     :param registry: Source type registry.
+    :param push_tokens: ``False`` resolves no push token: their env
+        vars are never read.
     :returns: The configuration with all problems found.
     """
     file_path = Path(path)
@@ -373,4 +404,27 @@ def load_catalog_config(
         env=env,
         registry=registry,
         base_dir=file_path.resolve().parent,
+        push_tokens=push_tokens,
     )
+
+
+def log_config_problems(problems: Iterable[ConfigProblem]) -> None:
+    """
+    Log configuration findings: errors at ERROR, the rest at WARNING.
+
+    The one way findings reach the log: the file's
+    (:func:`app.composition.log_problems`) and what a namespace's sync
+    found (:attr:`app.services.registrations.IngestScope.problems`).
+    Messages are secret-free.
+
+    :param problems: The findings, logged in order.
+    """
+    for problem in problems:
+        level = (
+            logging.ERROR
+            if problem.severity is Severity.ERROR
+            else logging.WARNING
+        )
+        logger.log(
+            level, "catalog config %s: %s", problem.location, problem.message
+        )

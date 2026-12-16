@@ -1,110 +1,41 @@
 /**
  * Ensure "Poll all"/"Poll now" render only for callers with the
- * `operate` permission (otherwise a short explanation), that a
- * successful poll shows a snackbar and refreshes the status a few
- * times, and that poll/list errors (403/404/409/503) are shown with
- * actionable text. Also covers: one status chip per row with staleness as
- * secondary text, a
- * default-size "Poll now", the problem/recovery sub-row, the
- * tooltip/screen-reader-accessible absolute dates, and the "Only
- * operators…" hint sitting below the table rather than above it.
- * Also covers the Batch A4 follow-up (P11-R-11/R-21): the Type/
- * Intake/Published-ref columns folding into the Registration cell
- * below the `sm` breakpoint so the Action column stays reachable
- * without horizontal scroll, and the date tooltips becoming
- * keyboard-focusable.
+ * `operate` permission, list errors are shown with actionable text,
+ * and the table shows one status chip per row, the problem/recovery
+ * sub-row, accessible absolute dates and the operator hint below the
+ * table. Also covers the columns folding below the `sm` breakpoint
+ * (P11-R-11/R-21). Poll jobs and runners are in
+ * `SourcesView.polling.test.ts`.
  */
-import { flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
-import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
 import StatusChip from "@/components/StatusChip.vue";
-import vuetify from "@/plugins/vuetify";
-import SourcesView from "@/views/SourcesView.vue";
 import type { SourceOut } from "@/types/sources";
 
-const listSources = vi.fn();
-const pollAllSources = vi.fn();
-const pollSource = vi.fn();
-let canOperate = true;
-/** Namespaces the caller reads but does not operate (`canOperate` true). */
-let readOnlyNamespaces: string[] = [];
+import { baseSource, mountView } from "../support/mountSourcesView";
+import {
+  listSources,
+  resetSourcesMocks,
+  smAndDownRef,
+  viewState,
+} from "../support/sourcesViewMocks";
 
-vi.mock("@/api/sources", () => ({
-  listSources: (...args: unknown[]) => listSources(...args),
-  pollAllSources: (...args: unknown[]) => pollAllSources(...args),
-  pollSource: (...args: unknown[]) => pollSource(...args),
-}));
-
-vi.mock("@/composables/useAuth", () => ({
-  useAuth: () => ({
-    can: (permission: string, namespace: string) =>
-      permission === "operate" && canOperate && !readOnlyNamespaces.includes(namespace),
-    canAnywhere: (permission: string) => permission === "operate" && canOperate,
-    namespaceTitle: (namespace: string) =>
-      ({ platform: "Platform engineering", payments: "Payments" })[namespace] ??
-      namespace,
-  }),
-}));
-
-// `SourcesView.vue` reads the breakpoint via Vuetify's `useDisplay()`,
-// which under jsdom always resolves against a real `window` size
-// rather than anything a test can easily resize (same approach as
-// `tests/App.test.ts`). Mock only `useDisplay` on the "vuetify"
-// package entry and drive it with a plain ref the narrow-width tests
-// below can flip; every other test leaves it `false`, matching the
-// default (wide) jsdom viewport.
-const smAndDownRef = ref(false);
-vi.mock("vuetify", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("vuetify")>();
-  return { ...actual, useDisplay: () => ({ smAndDown: smAndDownRef }) };
-});
-
-const baseSource: SourceOut = {
-  id: "central",
-  namespace: "platform",
-  not_indexed_count: 0,
-  type: "filesystem",
-  intake: ["poll"],
-  published_ref: "local",
-  enabled: true,
-  config_error: null,
-  config_error_code: null,
-  last_attempt_at: null,
-  last_success_at: null,
-  last_status: "never",
-  last_error: null,
-  stale: true,
-};
-
-async function mountView() {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/not-indexed", component: { template: "<div />" } },
-    ],
-  });
-  const wrapper = mount(SourcesView, {
-    global: { plugins: [vuetify, router] },
-    // The snackbar teleports its content to `document.body`; attach
-    // there so its text is reachable via `document.body.textContent`.
-    attachTo: document.body,
-  });
-  await flushPromises();
-  return wrapper;
-}
+vi.mock("@/api/sources", async () =>
+  (await import("../support/sourcesViewMocks")).sourcesApiMock(),
+);
+vi.mock("@/composables/useAuth", async () =>
+  (await import("../support/sourcesViewMocks")).authMock(),
+);
+vi.mock("vuetify", async (importOriginal) =>
+  (await import("../support/sourcesViewMocks")).vuetifyMock(
+    await importOriginal<Record<string, unknown>>(),
+  ),
+);
 
 describe("SourcesView", () => {
   beforeEach(() => {
-    canOperate = true;
-    readOnlyNamespaces = [];
-    smAndDownRef.value = false;
-    listSources.mockReset();
-    pollAllSources.mockReset();
-    pollSource.mockReset();
+    resetSourcesMocks();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -124,7 +55,7 @@ describe("SourcesView", () => {
   });
 
   it("hides poll controls and explains who can poll for a reader", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([baseSource]);
     const wrapper = await mountView();
 
@@ -133,92 +64,39 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("Only operators can trigger polling");
   });
 
-  it("shows a snackbar and refreshes status after a successful poll-all", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockResolvedValue({
-      accepted: ["central"],
-      message: "Poll started for 1 registration(s)",
-    });
-    const wrapper = await mountView();
-
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
-
-    expect(document.body.textContent).toContain("Poll started for 1 registration(s)");
-    expect(listSources).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(10000);
-    await flushPromises();
-
-    expect(listSources.mock.calls.length).toBeGreaterThan(1);
-  });
-
-  it("shows an actionable message for a 409 (not pollable)", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockRejectedValue(
-      new ApiError(409, { detail: "nothing is pollable", code: "not_pollable" }),
-    );
-    const wrapper = await mountView();
-
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
-
-    expect(document.body.textContent).toContain("nothing is pollable");
-  });
-
-  it("shows the server detail and hint for a 503 registrations_not_synced", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    // The body the backend sends while the startup sync has failed.
-    const body = {
-      detail:
-        "source registrations are not synced because the database was " +
-        "unreachable at startup; polls and pushes are refused",
-      code: "registrations_not_synced",
-      hint:
-        "Adriano retries the sync on the next poll or push once the " +
-        "database is reachable (at most every 30 seconds)",
+  describe("the action cell", () => {
+    const manual: SourceOut = {
+      ...baseSource,
+      id: "manual",
+      intake: ["push"],
     };
-    pollAllSources.mockRejectedValue(new ApiError(503, body));
-    pollSource.mockRejectedValue(new ApiError(503, body));
-    const wrapper = await mountView();
 
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
-    expect(document.body.textContent).toContain(body.detail);
-    expect(document.body.textContent).toContain(body.hint);
+    it("shows Poll now, and not Not pollable, for a pollable row " +
+        "without a job", async () => {
+      listSources.mockResolvedValue([baseSource]);
+      const wrapper = await mountView();
 
-    const pollNowButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll now"));
-    await pollNowButton!.trigger("click");
-    await flushPromises();
-    expect(document.body.textContent).toContain(body.detail);
-    expect(document.body.textContent).toContain(body.hint);
-  });
+      expect(wrapper.text()).toContain("Poll now");
+      expect(wrapper.text()).not.toContain("Not pollable");
+    });
 
-  it("explains the retry for a 503 without a body", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    pollAllSources.mockRejectedValue(new ApiError(503, null));
-    const wrapper = await mountView();
+    it("says Not pollable for an operator on a row that is not polled",
+      async () => {
+        listSources.mockResolvedValue([manual]);
+        const wrapper = await mountView();
 
-    const pollAllButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll all"));
-    await pollAllButton!.trigger("click");
-    await flushPromises();
+        expect(wrapper.text()).toContain("Not pollable");
+        expect(wrapper.text()).not.toContain("Poll now");
+      });
 
-    expect(document.body.textContent).toContain(
-      "Adriano retries the sync when you poll again",
-    );
+    it("shows a dash for a caller who cannot operate the row", async () => {
+      viewState.readOnlyNamespaces = ["platform"];
+      listSources.mockResolvedValue([baseSource, manual]);
+      const wrapper = await mountView();
+
+      const cells = wrapper.findAll("tbody tr").map((tr) => tr.findAll("td").at(-1)!.text());
+      expect(cells).toEqual(["—", "—"]);
+    });
   });
 
   it("shows a friendly no-access message on a 403 from the list request", async () => {
@@ -261,7 +139,7 @@ describe("SourcesView", () => {
 
   it("hides problem/recovery detail from a reader, keeping status " +
     "and dates", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([
       {
         ...baseSource,
@@ -309,29 +187,6 @@ describe("SourcesView", () => {
     expect(wrapper.text()).not.toContain("weird");
   });
 
-  it("disables Poll now on a specific row while its poll is pending", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    let resolvePoll: (value: { accepted: string[]; message: string }) => void = () => {};
-    pollSource.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePoll = resolve;
-        }),
-    );
-    const wrapper = await mountView();
-
-    const pollNowButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll now"));
-    await pollNowButton!.trigger("click");
-    await flushPromises();
-
-    expect(pollNowButton!.attributes("disabled")).not.toBeUndefined();
-
-    resolvePoll({ accepted: ["central"], message: "Poll started for central" });
-    await flushPromises();
-  });
-
   it("shows exactly one status chip per row, with staleness as " +
     "secondary text rather than a second chip (O-01)", async () => {
     listSources.mockResolvedValue([
@@ -376,8 +231,8 @@ describe("SourcesView", () => {
         type: "gitlab",
         enabled: false,
         last_status: "disabled",
-        config_error: "token_env: GitLab token env var GL_TOKEN is not set",
-        config_error_code: "token_env_missing",
+        config_error: "published_ref: GL_REF is not a branch",
+        config_error_code: "invalid_published_ref",
       },
     ]);
     const wrapper = await mountView();
@@ -385,26 +240,26 @@ describe("SourcesView", () => {
     const rows = wrapper.findAll("tbody > tr");
     expect(rows).toHaveLength(2);
     expect(rows[1].text()).toContain(
-      "The access token's environment variable is not set",
+      "The published ref setting is not valid",
     );
-    expect(rows[1].text()).toContain("Details: token_env: GitLab token");
+    expect(rows[1].text()).toContain("Details: published_ref: GL_REF");
   });
 
   it("hides a config error from a reader", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([
       {
         ...baseSource,
         enabled: false,
         last_status: "disabled",
-        config_error: "token_env: GitLab token env var GL_TOKEN is not set",
-        config_error_code: "token_env_missing",
+        config_error: "published_ref: GL_REF is not a branch",
+        config_error_code: "invalid_published_ref",
       },
     ]);
     const wrapper = await mountView();
 
-    expect(wrapper.text()).not.toContain("GL_TOKEN");
-    expect(wrapper.text()).not.toContain("access token");
+    expect(wrapper.text()).not.toContain("GL_REF");
+    expect(wrapper.text()).not.toContain("published ref");
   });
 
   it("does not add a problem sub-row for a healthy source", async () => {
@@ -441,7 +296,7 @@ describe("SourcesView", () => {
   });
 
   it("shows the operator hint below the table, not above it (O-04)", async () => {
-    canOperate = false;
+    viewState.canOperate = false;
     listSources.mockResolvedValue([baseSource]);
     const wrapper = await mountView();
 
@@ -458,7 +313,7 @@ describe("SourcesView", () => {
     ]);
     const wrapper = await mountView();
 
-    const activator = wrapper.find(".date-tooltip-activator");
+    const activator = wrapper.find(".tooltip-activator");
     expect(activator.exists()).toBe(true);
     expect(activator.attributes("tabindex")).toBe("0");
   });
@@ -584,7 +439,7 @@ describe("SourcesView", () => {
     });
 
     it("offers Poll now only on rows of a namespace the caller operates", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([baseSource, payments]);
       const wrapper = await mountView();
 
@@ -595,7 +450,7 @@ describe("SourcesView", () => {
     });
 
     it("says the details are withheld for a failed row the caller does not operate", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...payments,
@@ -615,7 +470,7 @@ describe("SourcesView", () => {
     });
 
     it("adds no note for a healthy row the caller does not operate", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         { ...payments, last_status: "success", stale: false },
       ]);
@@ -626,7 +481,7 @@ describe("SourcesView", () => {
     });
 
     it("still shows an operated row's problem next to a withheld one", async () => {
-      readOnlyNamespaces = ["payments"];
+      viewState.readOnlyNamespaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...baseSource,

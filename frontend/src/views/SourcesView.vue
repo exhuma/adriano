@@ -14,26 +14,24 @@
  * backend withholds `config_error` and `last_error` from callers who
  * do not operate the namespace, so they see status and dates only.
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
 
 import { ApiError } from "@/api";
-import { listSources, pollAllSources, pollSource } from "@/api/sources";
+import { listRunners, listSources } from "@/api/sources";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
 import SourceProblemCell from "@/components/SourceProblemCell.vue";
+import RunnerStatus from "@/components/sources/RunnerStatus.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
+import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
-import type { SourceOut } from "@/types/sources";
-import {
-  errorDetail,
-  errorHint,
-  forbiddenText,
-  isForbidden,
-} from "@/utils/apiErrors";
+import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
+import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -59,25 +57,7 @@ const errorTitle = ref("Couldn't load source status");
 // `UnwrapRef` mapped type recurses into it and TypeScript gives up
 // with "Type instantiation is excessively deep" (TS2589).
 const sources = shallowRef<SourceOut[]>([]);
-
-const pollingAll = ref(false);
-const pollingIds = ref<string[]>([]);
-
-interface SnackbarMessage {
-  text: string;
-  /** The server's remedy (`hint`), shown on its own line. */
-  hint?: string;
-}
-
-interface SnackbarState extends SnackbarMessage {
-  color?: string;
-}
-
-const snackbar = ref<SnackbarState | null>(null);
-
-function showSnackbar(message: SnackbarMessage, color?: string): void {
-  snackbar.value = { ...message, color };
-}
+const runners = shallowRef<NamespaceRunner[]>([]);
 
 function describeError(error: unknown): string {
   if (isForbidden(error)) {
@@ -105,91 +85,50 @@ async function load(): Promise<void> {
 
 onMounted(load);
 
-// A completed poll's effect on `last_attempt_at`/`last_status` lands
-// a few seconds after the 202 response (it runs in a background
-// task) -- refresh a few times with backoff instead of busy-looping,
-// and cancel any pending refresh if the view unmounts first.
-const REFRESH_DELAYS_MS = [1500, 4000, 9000];
-let refreshTimers: ReturnType<typeof setTimeout>[] = [];
+// Re-read the registrations and the runners without the loading
+// state, so a poll's outcome lands in the table without a flash.
+async function refresh(): Promise<void> {
+  try {
+    sources.value = await listSources();
+  } catch {
+    // The table keeps what it shows; the next load reports a failure.
+  }
+  await loadRunners();
+}
 
-function scheduleStatusRefresh(): void {
-  for (const delay of REFRESH_DELAYS_MS) {
-    refreshTimers.push(setTimeout(() => void load(), delay));
+async function loadRunners(): Promise<void> {
+  try {
+    runners.value = await listRunners();
+  } catch {
+    // Runner chips are extra: without them the page still works.
   }
 }
 
-onUnmounted(() => {
-  for (const timer of refreshTimers) {
-    clearTimeout(timer);
-  }
-  refreshTimers = [];
-});
+onMounted(loadRunners);
 
-// A refusal the server explains: its detail says what went wrong and
-// its hint how to recover, and both are shown, as in `useDecision`.
-function serverMessage(error: ApiError, fallback: string): SnackbarMessage {
-  return { text: errorDetail(error) ?? fallback, hint: errorHint(error) };
-}
+const { error: pollError, requesting, jobFor, pollNamespaces, poll } =
+  usePollJobs({ refresh });
 
-function pollErrorMessage(error: unknown): SnackbarMessage {
-  if (isForbidden(error)) {
-    return { text: forbiddenText(error) };
-  }
-  if (error instanceof ApiError) {
-    if (error.status === 404) {
-      return {
-        text: "That registration no longer exists in the configuration " +
-          "loaded by the backend; reload this page.",
-      };
-    }
-    if (error.status === 409) {
-      return serverMessage(
-        error,
-        "This registration cannot be polled right now (disabled or " +
-          "push-only).",
-      );
-    }
-    if (error.status === 503) {
-      return serverMessage(
-        error,
-        "The source registrations are not synced yet. Adriano retries " +
-          "the sync when you poll again once its database is reachable; " +
-          "try again in 30 seconds.",
-      );
-    }
-  }
-  return {
-    text: "Could not start the poll. Check your connection and try again.",
-  };
-}
-
+// One whole-namespace request per namespace the caller operates and
+// that has something to poll.
 async function pollAll(): Promise<void> {
-  pollingAll.value = true;
-  try {
-    const result = await pollAllSources();
-    showSnackbar({ text: result.message }, "success");
-    scheduleStatusRefresh();
-  } catch (error) {
-    showSnackbar(pollErrorMessage(error), "error");
-  } finally {
-    pollingAll.value = false;
-  }
+  const namespaces = new Set(
+    rows.value
+      .filter((row) => row.canOperate && row.pollable)
+      .map((row) => row.namespaceId),
+  );
+  await pollNamespaces([...namespaces]);
 }
 
-async function pollOne(id: string): Promise<void> {
-  pollingIds.value = [...pollingIds.value, id];
-  try {
-    const result = await pollSource(id);
-    showSnackbar(
-      { text: result.message || `Poll started for ${id}.` },
-      "success",
-    );
-    scheduleStatusRefresh();
-  } catch (error) {
-    showSnackbar(pollErrorMessage(error), "error");
-  } finally {
-    pollingIds.value = pollingIds.value.filter((pending) => pending !== id);
-  }
+/** The newest job of this visit per registration, for the chips. */
+const jobByRow = computed(() =>
+  Object.fromEntries(
+    rows.value.map((row) => [row.id, jobFor(row.namespaceId, row.id)]),
+  ),
+);
+
+function jobIsOpen(job: PollJob | null): boolean {
+  return job !== null && !jobIsSettled(job);
 }
 
 const { rows } = useSourceRows(sources);
@@ -216,13 +155,15 @@ const columnCount = computed(
         color="primary"
         variant="tonal"
         prepend-icon="mdi-cloud-sync-outline"
-        :loading="pollingAll"
-        :disabled="pollingAll || loadState !== 'loaded'"
+        :loading="requesting"
+        :disabled="requesting || loadState !== 'loaded'"
         @click="pollAll"
       >
         Poll all
       </v-btn>
     </div>
+
+    <RunnerStatus :runners="runners" />
 
     <LoadingState v-if="loadState === 'loading'" text="Loading source status…" />
 
@@ -328,7 +269,7 @@ const columnCount = computed(
                   <span
                     v-if="row.lastAttempt"
                     tabindex="0"
-                    class="date-tooltip-activator d-inline-block py-1"
+                    class="tooltip-activator d-inline-block py-1"
                   >
                     {{ row.lastAttempt.relative }}
                     <span class="d-sr-only">
@@ -346,7 +287,7 @@ const columnCount = computed(
                   <span
                     v-if="row.lastSuccess"
                     tabindex="0"
-                    class="date-tooltip-activator d-inline-block py-1"
+                    class="tooltip-activator d-inline-block py-1"
                   >
                     {{ row.lastSuccess.relative }}
                     <span class="d-sr-only">
@@ -367,17 +308,29 @@ const columnCount = computed(
                   />
                 </td>
                 <td v-if="canOperateAny">
-                  <v-btn
-                    v-if="row.canOperate && row.pollable"
-                    color="primary"
-                    variant="tonal"
-                    prepend-icon="mdi-cloud-sync-outline"
-                    :loading="pollingIds.includes(row.id)"
-                    :disabled="pollingIds.includes(row.id)"
-                    @click="pollOne(row.id)"
-                  >
-                    Poll now
-                  </v-btn>
+                  <template v-if="row.canOperate && row.pollable">
+                    <v-btn
+                      color="primary"
+                      variant="tonal"
+                      prepend-icon="mdi-cloud-sync-outline"
+                      :loading="jobIsOpen(jobByRow[row.id])"
+                      :disabled="requesting || jobIsOpen(jobByRow[row.id])"
+                      @click="poll(row.namespaceId, row.id)"
+                    >
+                      Poll now
+                    </v-btn>
+                    <div v-if="jobByRow[row.id]" class="mt-1">
+                      <StatusChip
+                        v-bind="jobStateLabel(jobByRow[row.id]!.state)"
+                      />
+                      <div
+                        v-if="jobByRow[row.id]!.error"
+                        class="text-body-small text-medium-emphasis mt-1"
+                      >
+                        {{ jobErrorLabel(jobByRow[row.id]!.error!) }}
+                      </div>
+                    </div>
+                  </template>
                   <span v-else class="text-body-small text-medium-emphasis">
                     {{ row.canOperate ? "Not pollable" : "—" }}
                   </span>
@@ -420,17 +373,17 @@ const columnCount = computed(
     </p>
 
     <v-snackbar
-      :model-value="snackbar !== null"
-      :color="snackbar?.color"
+      :model-value="pollError !== null"
+      color="error"
       timeout="5000"
-      @update:model-value="(value: boolean) => { if (!value) snackbar = null; }"
+      @update:model-value="(value: boolean) => { if (!value) pollError = null; }"
     >
-      {{ snackbar?.text }}
-      <div v-if="snackbar?.hint" class="text-body-medium mt-1">
-        {{ snackbar.hint }}
+      {{ pollError?.text }}
+      <div v-if="pollError?.hint" class="text-body-medium mt-1">
+        {{ pollError.hint }}
       </div>
       <template #actions>
-        <v-btn variant="text" @click="snackbar = null">Dismiss</v-btn>
+        <v-btn variant="text" @click="pollError = null">Dismiss</v-btn>
       </template>
     </v-snackbar>
   </section>

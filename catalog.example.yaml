@@ -57,8 +57,8 @@ approval_policies:
 # roles claim selected by ADRIANO_OIDC_ROLES_CLAIM, default `roles`):
 #   read     browse and search the namespace's records, candidates,
 #            decisions and Not indexed entries, and see its sources
-#   operate  trigger polls of its sources (POST /api/v1/sources/poll
-#            and POST /api/v1/sources/{id}/poll) and see their errors
+#   operate  trigger polls of its sources ("Poll now", which queues a
+#            job for the namespace's runner) and see their errors
 # Permissions do not imply each other: give operators both. Reviewing
 # is NOT a permission; it comes from the reviewers of a namespace's
 # approval policy, and deciding needs read on the namespace as well.
@@ -119,7 +119,8 @@ sources:
     path: doc/decisions
     # Explicit label for the "published" ref of this registration.
     published_ref: local
-    # This registration accepts both scheduled polling and CI push.
+    # This registration accepts both polling (by the runner of its
+    # namespace) and CI push.
     intake: [poll, push]
     # Env var NAMES holding the CI push bearer tokens for this
     # registration (never the token values themselves).
@@ -138,7 +139,8 @@ sources:
     # Instance URL; https:// only (TLS is always verified).
     base_url: https://gitlab.example.com
     # Env var NAME holding the GitLab personal/project access token
-    # (read_api scope suffices).
+    # (read_api scope suffices). Only the runner of this namespace
+    # reads it; the web never holds it.
     token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
     # Group paths (all their non-archived projects; descendants too
     # with include_subgroups, default false) and/or full project

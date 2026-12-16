@@ -254,6 +254,31 @@ def test_workers_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings()
 
 
+def test_poll_interval_defaults_to_fifteen_minutes() -> None:
+    """Ensure runners poll every 15 minutes unless told otherwise."""
+    assert Settings().poll_interval_minutes == 15
+
+
+@pytest.mark.parametrize(("value", "minutes"), [("0", 0), ("60", 60)])
+def test_poll_interval_accepts_zero_for_on_request_only(
+    monkeypatch: pytest.MonkeyPatch, value: str, minutes: int
+) -> None:
+    """Ensure 0 (on request only) and longer intervals are accepted."""
+    monkeypatch.setenv("ADRIANO_POLL_INTERVAL_MINUTES", value)
+
+    assert Settings().poll_interval_minutes == minutes
+
+
+def test_poll_interval_must_not_be_negative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure a negative poll interval fails validation."""
+    monkeypatch.setenv("ADRIANO_POLL_INTERVAL_MINUTES", "-1")
+
+    with pytest.raises(ValidationError, match="poll_interval_minutes"):
+        Settings()
+
+
 def test_tls_verification_is_on_by_default() -> None:
     """Ensure outbound TLS certificates are verified unless disabled."""
     settings = Settings()

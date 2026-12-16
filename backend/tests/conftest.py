@@ -29,17 +29,20 @@ os.environ.setdefault(
     ),
 )
 
+import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import SecretStr  # noqa: E402
 
 from app.config import Settings, get_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL  # noqa: E402
 from tests.auth_helpers import (  # noqa: E402
     TEST_DEV_SECRET,
     TEST_SESSION_KEY,
     https_client,
 )
+from tests.storage.conftest import database_url_for_tests  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -108,3 +111,15 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
     with https_client(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def listener() -> Iterator[psycopg.Connection]:
+    """
+    Listen on the poll-job channel on a connection of its own.
+
+    :returns: The autocommit connection.
+    """
+    with psycopg.connect(database_url_for_tests(), autocommit=True) as conn:
+        conn.execute(f"LISTEN {POLL_JOB_CHANNEL}")
+        yield conn

@@ -5,9 +5,11 @@ Settings (``catalog.yaml``):
 
 - ``base_url`` -- instance URL (``https://`` only; no credentials,
   query or fragment; ``/api/v4`` is appended internally).
-- ``token_env`` -- env var **name** of the access token. A missing or
-  empty variable disables the registration; the value is sent only in
-  the ``PRIVATE-TOKEN`` header and never logged or echoed.
+- ``token_env`` -- env var **name** of the access token. The variable
+  is read when a poll opens the adapter; a missing or empty one fails
+  that poll (:class:`~app.sources.port.SourceSecretMissingError`) and
+  leaves the registration enabled. The value is sent only in the
+  ``PRIVATE-TOKEN`` header and never logged or echoed.
 - ``scope`` -- ``{groups, include_subgroups, projects}``; at least one
   group or project is required (the adapter never lists every visible
   project). ``include_subgroups`` defaults to ``false``.
@@ -72,14 +74,23 @@ import logging
 import ssl
 from collections.abc import AsyncIterator, Awaitable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel
 
 from app.domain.titles import is_adr_filename
-from app.sources.gitlab_api import GitLabApi, Sleep, open_client, parse_model
+from app.sources.gitlab_api import (
+    Branch,
+    ChangeToken,
+    GitLabApi,
+    Project,
+    Sleep,
+    TreeEntry,
+    open_client,
+    parse_model,
+    quoted,
+    unchanged_listing,
+)
 from app.sources.gitlab_settings import (
     PROJECT_DEFAULT,
     GitLabConfig,
@@ -97,6 +108,7 @@ from app.sources.port import (
     SourceError,
     SourceNotFoundError,
     SourceProject,
+    SourceSecretMissingError,
 )
 from app.sources.registry import SourceBinding, SourceSettings
 
@@ -127,22 +139,26 @@ def validate_settings(
 
     :param settings: Common settings plus ``options`` (``base_url``,
         ``token_env``) and ``scope``.
-    :param env: Environment used to resolve ``token_env``.
+    :param env: Environment ``open_adapter`` reads ``token_env`` from
+        when a poll opens the adapter.
     :param transport: HTTP transport override (tests).
     :param sleep: Async sleep for retry waits (tests).
     :param ssl_context: TLS context of the HTTP client (see
         :mod:`app.tls`); ``None`` uses the default outbound context.
     :returns: The binding.
     :raises app.sources.port.SourceConfigError: If the settings are
-        invalid or the token env var is not set.
+        invalid.
     """
-    config = parse_settings(settings, env)
+    config = parse_settings(settings)
 
     @asynccontextmanager
     async def open_adapter() -> AsyncIterator[GitLabAdapter]:
+        token = env.get(config.token_env, "")
+        if not token:
+            raise SourceSecretMissingError(config.token_env)
         client = open_client(
             config.base_url,
-            config.token.get_secret_value(),
+            token,
             transport=transport,
             ssl_context=ssl_context,
         )
@@ -151,86 +167,10 @@ def validate_settings(
             yield GitLabAdapter(api=api, config=config)
 
     return SourceBinding(
-        open_adapter=open_adapter, in_scope=config.scope.contains
+        open_adapter=open_adapter,
+        in_scope=config.scope.contains,
+        required_env=(config.token_env,),
     )
-
-
-class _Project(BaseModel):
-    """The project fields the adapter reads."""
-
-    id: int
-    path_with_namespace: str
-    default_branch: str | None = None
-    web_url: str | None = None
-    archived: bool = False
-
-
-class _Commit(BaseModel):
-    """A commit reference."""
-
-    id: str
-
-
-class _Branch(BaseModel):
-    """The branch fields the adapter reads."""
-
-    commit: _Commit
-
-
-class _TreeEntry(BaseModel):
-    """One repository tree entry."""
-
-    id: str
-    path: str
-    type: str
-
-
-@dataclass(frozen=True, slots=True)
-class _Token:
-    """
-    Parsed change token (see the module documentation).
-
-    :param blob_id: Git blob id of the file.
-    :param head: Branch head the listing was made at.
-    :param count: ADR files in that listing.
-    :param path_tag: Tag of the configured ADR path.
-    """
-
-    blob_id: str
-    head: str
-    count: int
-    path_tag: str
-
-    def render(self) -> str:
-        """
-        Format the token.
-
-        :returns: ``<blob_id>:<head>:<count>:<path_tag>``.
-        """
-        return f"{self.blob_id}:{self.head}:{self.count}:{self.path_tag}"
-
-    @classmethod
-    def parse(cls, raw: str | None) -> _Token | None:
-        """
-        Parse a stored token.
-
-        :param raw: Stored token.
-        :returns: The token, or ``None`` if it is not one of ours.
-        """
-        parts = (raw or "").split(":")
-        if len(parts) != 4 or not parts[2].isdigit() or not parts[0]:
-            return None
-        return cls(parts[0], parts[1], int(parts[2]), parts[3])
-
-
-def _quoted(value: str) -> str:
-    """
-    URL-encode a path segment, including ``/``.
-
-    :param value: Raw value (project path, branch name).
-    :returns: The encoded segment.
-    """
-    return quote(value, safe="")
 
 
 class GitLabAdapter:
@@ -267,7 +207,7 @@ class GitLabAdapter:
             read or was renamed.
         :raises SourceAccessError: If GitLab refuses the token.
         """
-        found: dict[int, _Project] = {}
+        found: dict[int, Project] = {}
         problems: list[str] = []
         issues: list[ProjectIssue] = []
         for group in self._groups:
@@ -290,9 +230,9 @@ class GitLabAdapter:
 
     async def _gather(
         self,
-        request: Awaitable[list[_Project]],
+        request: Awaitable[list[Project]],
         what: str,
-        found: dict[int, _Project],
+        found: dict[int, Project],
         problems: list[str],
     ) -> None:
         """
@@ -321,7 +261,7 @@ class GitLabAdapter:
     async def _explicit(
         self,
         path: str,
-        found: dict[int, _Project],
+        found: dict[int, Project],
         issues: list[ProjectIssue],
     ) -> None:
         """
@@ -372,14 +312,14 @@ class GitLabAdapter:
         if not item.archived:
             found[item.id] = item
 
-    async def _group_projects(self, group: str) -> list[_Project]:
+    async def _group_projects(self, group: str) -> list[Project]:
         """
         List the projects of one group (paginated).
 
         :param group: Group path.
         :returns: The projects.
         """
-        url = f"groups/{_quoted(group)}/projects"
+        url = f"groups/{quoted(group)}/projects"
         params = {
             "archived": "false",
             "include_subgroups": str(self._scope.include_subgroups).lower(),
@@ -389,19 +329,19 @@ class GitLabAdapter:
             "sort": "asc",
         }
         items = await self._api.get_pages(url, params)
-        return [parse_model(_Project, item, url) for item in items]
+        return [parse_model(Project, item, url) for item in items]
 
-    async def _one_project(self, path: str) -> _Project:
+    async def _one_project(self, path: str) -> Project:
         """
         Read one explicitly scoped project.
 
         :param path: Project path.
         :returns: The project (under its current path if renamed).
         """
-        url = f"projects/{_quoted(path)}"
-        return parse_model(_Project, await self._api.get_json(url), url)
+        url = f"projects/{quoted(path)}"
+        return parse_model(Project, await self._api.get_json(url), url)
 
-    def _source_project(self, item: _Project) -> SourceProject | None:
+    def _source_project(self, item: Project) -> SourceProject | None:
         """
         Resolve the published ref and remember the web URL.
 
@@ -440,15 +380,17 @@ class GitLabAdapter:
         :raises SourceError: If GitLab cannot be read.
         """
         head = await self._branch_head(project)
-        skipped = self._unchanged(project, previous_tokens, head)
+        skipped = unchanged_listing(
+            project, previous_tokens, head, self._path_tag
+        )
         if skipped is not None:
             return skipped
         entries = await self._tree(project, head)
         count = len(entries)
         documents: list[SourceDocument] = []
         for entry in entries:
-            token = _Token(entry.id, head, count, self._path_tag)
-            stored = _Token.parse(previous_tokens.get(entry.path))
+            token = ChangeToken(entry.id, head, count, self._path_tag)
+            stored = ChangeToken.parse(previous_tokens.get(entry.path))
             documents.append(
                 SourceDocument(
                     project=project,
@@ -467,57 +409,16 @@ class GitLabAdapter:
         :returns: The commit id.
         :raises SourceNotFoundError: If the branch does not exist.
         """
-        url = (
-            f"projects/{project.id}/repository/branches/{_quoted(project.ref)}"
-        )
+        url = f"projects/{project.id}/repository/branches/{quoted(project.ref)}"
         try:
             data = await self._api.get_json(url)
         except SourceNotFoundError as exc:
             raise SourceNotFoundError(
                 f"published ref {project.ref!r} of {project.path} not found"
             ) from exc
-        return parse_model(_Branch, data, url).commit.id
+        return parse_model(Branch, data, url).commit.id
 
-    def _unchanged(
-        self,
-        project: SourceProject,
-        previous_tokens: Mapping[str, str | None],
-        head: str,
-    ) -> DocumentListing | None:
-        """
-        Build the listing of an unchanged branch from stored tokens.
-
-        :param project: The project.
-        :param previous_tokens: Stored tokens by path.
-        :param head: Current branch head.
-        :returns: All stored documents as unchanged, or ``None`` if the
-            tokens do not prove that the last listing was fully stored
-            at this head and path.
-        """
-        if not previous_tokens:
-            return None
-        for raw in previous_tokens.values():
-            token = _Token.parse(raw)
-            if (
-                token is None
-                or token.head != head
-                or token.path_tag != self._path_tag
-                or token.count != len(previous_tokens)
-            ):
-                return None
-        logger.debug("%s: branch head unchanged; tree skipped", project.path)
-        return DocumentListing(
-            documents=tuple(
-                SourceDocument(
-                    project=project, path=path, change_token=raw, changed=False
-                )
-                for path, raw in previous_tokens.items()
-            )
-        )
-
-    async def _tree(
-        self, project: SourceProject, head: str
-    ) -> list[_TreeEntry]:
+    async def _tree(self, project: SourceProject, head: str) -> list[TreeEntry]:
         """
         List the ADR blobs under ``path`` at ``head`` (paginated).
 
@@ -533,7 +434,7 @@ class GitLabAdapter:
             items = await self._api.get_pages(url, params)
         except SourceNotFoundError:
             return []
-        entries = [parse_model(_TreeEntry, item, url) for item in items]
+        entries = [parse_model(TreeEntry, item, url) for item in items]
         return [
             entry
             for entry in entries
@@ -548,7 +449,7 @@ class GitLabAdapter:
         :returns: Its exact bytes and web URL; ``author`` is ``None``.
         :raises SourceError: If the blob cannot be read.
         """
-        token = _Token.parse(document.change_token)
+        token = ChangeToken.parse(document.change_token)
         if token is None:
             raise SourceError(
                 f"{document.path}: no blob id in the listing; relist"

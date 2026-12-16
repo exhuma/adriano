@@ -226,19 +226,19 @@ async def test_removed_registration_clears_its_entries(
     assert entries(provider) == []
 
 
-async def test_removed_namespace_clears_its_entries(
+async def test_removed_namespace_keeps_its_entries(
     tmp_path: Path, provider: PostgresStoreProvider, world: FakeSource
 ) -> None:
-    """Ensure entries of a namespace dropped from the config are cleared."""
+    """Ensure entries of a namespace dropped from the config stay."""
     gone = make_config(tmp_path, {"two": world}, ["two"], {"two": "second"})
-    await service(provider, gone).poll_all()
-    before = [entry.namespace for entry in entries(provider)]
+    await service(provider, gone, "second").poll_all()
+    before = entries(provider)
     config = make_config(tmp_path, {"one": FakeSource()}, ["one"])
 
     await service(provider, config).poll_all()
 
-    assert before == ["second"]
-    assert entries(provider) == []
+    assert [entry.namespace for entry in before] == ["second"]
+    assert entries(provider) == before
 
 
 async def test_removed_registration_clears_its_push_entries(

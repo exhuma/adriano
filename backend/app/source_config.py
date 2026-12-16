@@ -58,13 +58,19 @@ class ConfigProblem:
     One configuration finding.
 
     :param severity: ``error`` (something is disabled) or ``warning``.
-    :param location: Where in the file, e.g. ``sources[1] (central)``.
+    :param location: Where in the file, e.g. ``sources[1] (central)``
+        (see :func:`entry_location`).
     :param message: Readable, secret-free description.
+    :param namespace: The namespace it concerns; ``None`` when it
+        concerns the file as a whole.
+    :param source_id: The registration it concerns, if any.
     """
 
     severity: Severity
     location: str
     message: str
+    namespace: str | None = None
+    source_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,7 +92,8 @@ class SourceRegistration:
     :param intake: Enabled intake mechanisms.
     :param push_tokens: Resolved CI push tokens (never logged).
     :param binding: Adapter factory; ``None`` when disabled.
-    :param warnings: Non-fatal findings for this registration.
+    :param warnings: Non-fatal findings for this registration: its
+        push tokens that are not set (names only).
     """
 
     id: str
@@ -178,30 +185,75 @@ class ConfigContext:
     :param registry: Source type registry.
     :param base_dir: Directory for relative paths in source settings.
     :param problems: Findings collected so far.
+    :param push_tokens: ``False`` leaves every registration without push
+        tokens and never reads their env vars (a process that takes no
+        push).
     """
 
     env: Mapping[str, str]
     registry: SourceTypeRegistry
     base_dir: Path
     problems: list[ConfigProblem] = field(default_factory=list)
+    push_tokens: bool = True
 
-    def error(self, location: str, message: str) -> None:
+    def error(
+        self,
+        location: str,
+        message: str,
+        *,
+        namespace: str | None = None,
+        source_id: str | None = None,
+    ) -> None:
         """
         Record an error.
 
         :param location: Where in the file.
         :param message: Description.
+        :param namespace: The namespace it concerns, if any.
+        :param source_id: The registration it concerns, if any.
         """
-        self.problems.append(ConfigProblem(Severity.ERROR, location, message))
+        self.problems.append(
+            ConfigProblem(
+                Severity.ERROR, location, message, namespace, source_id
+            )
+        )
 
-    def warning(self, location: str, message: str) -> None:
+    def warning(
+        self,
+        location: str,
+        message: str,
+        *,
+        namespace: str | None = None,
+        source_id: str | None = None,
+    ) -> None:
         """
         Record a warning.
 
         :param location: Where in the file.
         :param message: Description.
+        :param namespace: The namespace it concerns, if any.
+        :param source_id: The registration it concerns, if any.
         """
-        self.problems.append(ConfigProblem(Severity.WARNING, location, message))
+        self.problems.append(
+            ConfigProblem(
+                Severity.WARNING, location, message, namespace, source_id
+            )
+        )
+
+
+def entry_location(
+    section: str, position: int, entry_id: str | None = None
+) -> str:
+    """
+    Name an entry of a list section, for :attr:`ConfigProblem.location`.
+
+    :param section: Section name, e.g. ``sources``.
+    :param position: Index of the entry in the section.
+    :param entry_id: Its id, if it has a usable one.
+    :returns: ``section[position]``, followed by `` (id)`` when known.
+    """
+    location = f"{section}[{position}]"
+    return location if entry_id is None else f"{location} ({entry_id})"
 
 
 def entry_id(item: object) -> str | None:
@@ -343,7 +395,9 @@ def _source(
         binding = ctx.registry.validate(settings, ctx.env)
     except SourceConfigError as exc:
         return _disabled(item, position, exc.message, exc.config_code)
-    tokens, warnings = _push_tokens(entry, ctx.env)
+    tokens, warnings = (
+        _push_tokens(entry, ctx.env) if ctx.push_tokens else ((), ())
+    )
     return SourceRegistration(
         id=entry.id,
         namespace=entry.namespace,
@@ -421,16 +475,16 @@ def parse_sources(
         return ()
     result: list[SourceRegistration] = []
     for position, item in enumerate(raw):
-        location = f"sources[{position}]"
         reason = _rejection(item, result, namespaces)
         if reason is not None:
-            ctx.error(location, reason)
+            ctx.error(entry_location("sources", position), reason)
             continue
         source = _source(item, position, ctx)
-        location = f"{location} ({source.id})"
+        location = entry_location("sources", position, source.id)
+        owner = {"namespace": source.namespace, "source_id": source.id}
         if source.config_error is not None:
-            ctx.error(location, f"disabled: {source.config_error}")
+            ctx.error(location, f"disabled: {source.config_error}", **owner)
         for message in source.warnings:
-            ctx.warning(location, message)
+            ctx.warning(location, message, **owner)
         result.append(source)
     return tuple(result)

@@ -10,7 +10,7 @@ the configuration or the database: problems are logged and reported by
 ``/healthz``. The one exception is the outbound TLS context
 (:mod:`app.tls`): :func:`create_app` builds it, so an unloadable
 ``ADRIANO_EXTRA_CA_CERTS`` entry stops every worker at startup instead
-of failing the first sign-in or poll.
+of failing the first sign-in.
 
 Authentication: every ``/api/v1`` route requires the session cookie
 (:mod:`app.auth`, Backend-for-Frontend), except the read routes, which
@@ -59,6 +59,7 @@ from app.routers import (
     health,
     me,
     not_indexed,
+    poll_jobs,
     records,
     sources,
 )
@@ -157,6 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(me.router)
     app.include_router(records.router)
     app.include_router(sources.router)
+    app.include_router(poll_jobs.router)
     app.include_router(facets.router)
     app.include_router(not_indexed.router)
     app.include_router(decisions.router)

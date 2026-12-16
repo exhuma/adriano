@@ -4,6 +4,9 @@
 :Status: Accepted; amended by :doc:`0027-namespaces`.
    ``approval_policy`` and ``rbac`` became ``approval_policies``,
    ``access`` and ``namespaces``.
+   Also amended by :doc:`0029-ingest-runner-per-namespace`: secrets
+   named in the file are read by the process that uses them, not when
+   the file loads.
 :Date: 2026-10-19
 
 Context

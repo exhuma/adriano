@@ -52,6 +52,29 @@ class SourceError(AdrianoError):
     """A source could not be read; prior content must be preserved."""
 
 
+class SourceSecretMissingError(SourceError):
+    """
+    A secret the source needs is not set in this process.
+
+    The poll fails with the problem code ``token_env_missing``; the
+    registration stays enabled, so push intake keeps working.
+
+    :param env_name: Name of the missing environment variable (the
+        value is never part of the message).
+    """
+
+    def __init__(self, env_name: str) -> None:
+        """
+        Store the message and the stable code.
+
+        :param env_name: Name of the missing environment variable.
+        """
+        super().__init__(
+            f"environment variable {env_name} is not set or empty",
+            code="token_env_missing",
+        )
+
+
 class ConfigErrorCode(StrEnum):
     """
     Stable, machine-readable reason why a registration is disabled.
@@ -67,8 +90,6 @@ class ConfigErrorCode(StrEnum):
       this build.
     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
       the type.
-    - ``token_env_missing`` -- the env var named by ``token_env`` is
-      not set.
     - ``removed_from_config`` -- the registration is stored but no
       longer in ``catalog.yaml``.
     - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
@@ -81,7 +102,6 @@ class ConfigErrorCode(StrEnum):
     UNKNOWN_TYPE = "unknown_type"
     TYPE_UNAVAILABLE = "type_unavailable"
     INVALID_PUBLISHED_REF = "invalid_published_ref"
-    TOKEN_ENV_MISSING = "token_env_missing"
     REMOVED_FROM_CONFIG = "removed_from_config"
     NAMESPACE_CHANGED = "namespace_changed"
     OTHER = "other"

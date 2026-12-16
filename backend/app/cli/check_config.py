@@ -10,24 +10,37 @@ namespace), the sign-in mechanisms (``oidc``, ``dev``, ``oidc+dev`` or
 ``unconfigured``) and every problem. Needs no database. Exit code 0
 without errors (warnings allowed), 1 otherwise.
 
+``--namespace X`` checks what a runner of namespace ``X`` needs: its
+registrations, and for each whether every environment variable its
+source reads is set (names only, never values). Push-token warnings
+and the problems of other namespaces are left out. Exit code 1 when
+the catalog file did not load or ``X`` is not configured (phrased by
+:func:`app.cli.common.resolve_namespace`), a problem it prints has
+error severity, or an enabled pollable registration of ``X`` lacks a
+secret.
+
 Public API: :func:`add_parser`, :func:`check_config`.
 """
 
 import argparse
+import os
+from collections.abc import Mapping, Sequence
 from typing import TextIO
 
 from app.auth.status import auth_status
 from app.catalog_config import (
     CatalogConfig,
+    ConfigProblem,
     Grants,
     NamespaceConfig,
     PolicyConfig,
     SourceRegistration,
 )
-from app.cli.common import EXIT_OK, EXIT_PROBLEMS
+from app.cli.common import EXIT_OK, EXIT_PROBLEMS, resolve_namespace
 from app.composition import load_catalog
 from app.config import Settings
 from app.domain.approval import Policy
+from app.domain.issues import has_errors
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -36,8 +49,13 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
 
     :param commands: Subparsers action of the main parser.
     """
-    commands.add_parser(
+    parser = commands.add_parser(
         "check-config", help="validate catalog.yaml and print its status"
+    )
+    parser.add_argument(
+        "--namespace",
+        metavar="ID",
+        help="check what a runner of this namespace needs",
     )
 
 
@@ -141,6 +159,50 @@ def _print_policies(config: CatalogConfig, out: TextIO) -> None:
         print(f"  {_describe_policy(policy)}", file=out)
 
 
+def _print_file(config: CatalogConfig, out: TextIO) -> None:
+    """
+    Print the configuration file and whether it loaded.
+
+    :param config: Loaded configuration.
+    :param out: Output stream.
+    """
+    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+
+
+def _print_registrations(
+    sources: Sequence[SourceRegistration],
+    out: TextIO,
+    env: Mapping[str, str] | None = None,
+) -> None:
+    """
+    Print registrations, each with its secrets when *env* is given.
+
+    :param sources: The registrations.
+    :param out: Output stream.
+    :param env: Environment to check the secrets in, if any.
+    """
+    print(f"Registrations ({len(sources)}):", file=out)
+    for source in sources:
+        print(_describe_source(source), file=out)
+        if env is not None:
+            print(_describe_secrets(source, env), file=out)
+
+
+def _print_problems(problems: Sequence[ConfigProblem], out: TextIO) -> None:
+    """
+    Print configuration problems.
+
+    :param problems: The findings.
+    :param out: Output stream.
+    """
+    print(f"Problems ({len(problems)}):", file=out)
+    for problem in problems:
+        print(
+            f"  {problem.severity}: {problem.location}: {problem.message}",
+            file=out,
+        )
+
+
 def _print_config(config: CatalogConfig, out: TextIO) -> None:
     """
     Print the configuration summary.
@@ -148,28 +210,87 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
     :param config: Loaded configuration.
     :param out: Output stream.
     """
-    print(f"Configuration file: {config.path} ({config.file_status})", file=out)
+    _print_file(config, out)
     _print_namespaces(config, out)
     _print_policies(config, out)
-    print(f"Registrations ({len(config.sources)}):", file=out)
-    for source in config.sources:
-        print(_describe_source(source), file=out)
-    print(f"Problems ({len(config.problems)}):", file=out)
-    for problem in config.problems:
-        print(
-            f"  {problem.severity}: {problem.location}: {problem.message}",
-            file=out,
-        )
+    _print_registrations(config.sources, out)
+    _print_problems(config.problems, out)
 
 
-def check_config(settings: Settings, out: TextIO) -> int:
+def _missing_env(
+    source: SourceRegistration, env: Mapping[str, str]
+) -> tuple[str, ...]:
+    """
+    List the environment variables a registration reads but lacks.
+
+    :param source: The registration.
+    :param env: Environment to check.
+    :returns: Names of the unset or empty variables.
+    """
+    if source.binding is None:
+        return ()
+    return tuple(n for n in source.binding.required_env if not env.get(n))
+
+
+def _describe_secrets(
+    source: SourceRegistration, env: Mapping[str, str]
+) -> str:
+    """
+    Phrase whether the variables a registration reads are set.
+
+    :param source: The registration.
+    :param env: Environment to check.
+    :returns: An indented line (names only, never values).
+    """
+    names = source.binding.required_env if source.binding else ()
+    if not names:
+        return "    secrets: none needed"
+    missing = _missing_env(source, env)
+    return "    secrets: " + ", ".join(
+        f"{name} ({'NOT SET' if name in missing else 'set'})" for name in names
+    )
+
+
+def _check_namespace(
+    settings: Settings, namespace: str, out: TextIO, env: Mapping[str, str]
+) -> int:
+    """
+    Run ``check-config --namespace``.
+
+    :param settings: Application settings.
+    :param namespace: The runner's namespace.
+    :param out: Output stream.
+    :param env: Environment to check the secrets in.
+    :returns: Exit code.
+    """
+    config = load_catalog(settings)
+    found = resolve_namespace(config, namespace)
+    if found is None:
+        return EXIT_PROBLEMS
+    sources = [s for s in config.sources if s.namespace == namespace]
+    problems = config.ingest_problems(namespace)
+    _print_file(config, out)
+    print(f"Namespace: {namespace} ({found.title})", file=out)
+    _print_registrations(sources, out, env)
+    _print_problems(problems, out)
+    missing = [s for s in sources if s.pollable and _missing_env(s, env)]
+    return EXIT_PROBLEMS if has_errors(problems) or missing else EXIT_OK
+
+
+def check_config(
+    settings: Settings, out: TextIO, namespace: str | None = None
+) -> int:
     """
     Run ``check-config``.
 
     :param settings: Application settings.
     :param out: Output stream.
+    :param namespace: Check what a runner of this namespace needs
+        instead of printing the whole configuration.
     :returns: Exit code.
     """
+    if namespace is not None:
+        return _check_namespace(settings, namespace, out, os.environ)
     config = load_catalog(settings)
     _print_config(config, out)
     print(f"Authentication: {auth_status(settings)}", file=out)

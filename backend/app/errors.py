@@ -22,8 +22,9 @@ unknown objects, so no service needs to know who asks. The
 authentication dependency marks such a request with
 :func:`mark_anonymous`; signed-in callers get the body unchanged.
 
-Public API: :data:`SIGN_IN_HINT`, :func:`mark_anonymous`,
-:func:`register_handlers` and the error classes.
+Public API: :data:`SIGN_IN_HINT`, :data:`CONFIG_FILE_HINT`,
+:func:`mark_anonymous`, :func:`register_handlers` and the error
+classes.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -193,11 +194,31 @@ class AuthUnavailableError(AdrianoError):
 
 class RegistrationsNotSyncedError(AdrianoError):
     """
-    Raised when polls and pushes cannot run safely (HTTP 503).
+    Raised when pushes cannot run safely (HTTP 503).
 
     The source registrations are not synced with the database, so the
     configuration may disagree with the stored registrations (see
     :class:`app.composition.CatalogState`).
+    """
+
+
+class ConfigUnavailableError(AdrianoError):
+    """
+    Raised when the catalog file was not loaded (HTTP 503).
+
+    Without it no namespace or registration is known, so a request
+    that acts on them cannot be checked. The file is read at startup
+    only: fixing it needs a restart.
+    """
+
+
+class LeaseLostError(AdrianoError):
+    """
+    Raised when an ingest runner no longer holds its namespace's lease.
+
+    Its lease connection dropped, so the lock may already belong to
+    another runner. Never answered over HTTP: ``adriano runner`` exits
+    with code 1 and the orchestrator restarts it.
     """
 
 
@@ -206,6 +227,7 @@ _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
     AuthenticationError: 401,
     AuthUnavailableError: 503,
     RegistrationsNotSyncedError: 503,
+    ConfigUnavailableError: 503,
     NotFoundError: 404,
     ConflictError: 409,
     ForbiddenError: 403,
@@ -216,6 +238,12 @@ _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
 
 #: The hint an anonymous caller gets on :class:`UnknownOrHiddenError`.
 SIGN_IN_HINT = "sign in to see more"
+
+#: The hint of an error caused by a catalog file that did not load at
+#: startup: the file is read only then.
+CONFIG_FILE_HINT = (
+    "fix the catalog file (adriano check-config) and restart Adriano"
+)
 
 #: The request state attribute :func:`mark_anonymous` sets.
 _ANONYMOUS_STATE = "anonymous_caller"

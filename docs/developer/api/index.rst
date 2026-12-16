@@ -18,6 +18,7 @@ Everything that is not part of a package below lives here.
 
    app
    app.catalog_config
+   app.clock
    app.config_access
    app.composition
    app.config_namespaces
@@ -28,6 +29,7 @@ Everything that is not part of a package below lives here.
    app.http_headers
    app.main
    app.nul_bytes
+   app.runner_composition
    app.source_config
    app.tls
    app.validation_messages
@@ -70,6 +72,7 @@ The ``adriano`` console script, one module per command.
    app.cli.common
    app.cli.migrate
    app.cli.poll
+   app.cli.runner
    app.cli.seed_synthetic
    app.cli.serve
 
@@ -116,6 +119,7 @@ to services.
    app.routers.health
    app.routers.me
    app.routers.not_indexed
+   app.routers.poll_jobs
    app.routers.records
    app.routers.request_params
    app.routers.sources
@@ -132,6 +136,7 @@ Pydantic request and response models of the HTTP API.
    app.schemas.approval
    app.schemas.auth
    app.schemas.not_indexed
+   app.schemas.poll_jobs
    app.schemas.records
    app.schemas.sources
 
@@ -153,6 +158,8 @@ storage port.
    app.services.diff
    app.services.errata_view
    app.services.ingest
+   app.services.ingest_jobs
+   app.services.ingest_runner
    app.services.intake
    app.services.intake_checks
    app.services.intake_queue
@@ -160,14 +167,17 @@ storage port.
    app.services.oidc_login
    app.services.poll_apply
    app.services.poll_collect
+   app.services.poll_jobs
    app.services.poll_plan
-   app.services.poll_trigger
    app.services.polling
    app.services.record_detail
    app.services.record_lookup
    app.services.record_relationships
    app.services.record_siblings
    app.services.registrations
+   app.services.runner_heartbeat
+   app.services.runner_schedule
+   app.services.runner_status
    app.services.search
    app.services.session_values
    app.services.seed_synthetic
@@ -205,8 +215,10 @@ The storage port and its PostgreSQL implementation.
    app.storage.approval_values
    app.storage.errata_values
    app.storage.intake_values
+   app.storage.job_values
    app.storage.port
    app.storage.port_approval
+   app.storage.port_jobs
    app.storage.port_queue
    app.storage.port_records
    app.storage.port_search
@@ -222,13 +234,17 @@ The storage port and its PostgreSQL implementation.
    app.storage.postgres.events
    app.storage.postgres.migrations
    app.storage.postgres.models
+   app.storage.postgres.poll_jobs
    app.storage.postgres.record_listings
    app.storage.postgres.record_sync
    app.storage.postgres.records
    app.storage.postgres.registrations
+   app.storage.postgres.runner_lease
+   app.storage.postgres.runners
    app.storage.postgres.search
    app.storage.postgres.sessions
    app.storage.postgres.store
+   app.storage.postgres.store_jobs
    app.storage.postgres.visibility_sql
    app.storage.values
 

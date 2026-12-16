@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.visibility import Visibility
 from app.services.ingest import (
     IncomingDocument,
     ingest_document,
@@ -160,29 +159,15 @@ def _publish_in_removed_namespace(
     """
     Publish an ADR in a namespace removed from ``catalog.yaml``.
 
-    Its registration is stored the way a sync leaves one that is no
-    longer configured: disabled, its rows kept.
+    Its registration is stored disabled, its rows kept.
 
     :param provider: Store provider.
     :param extra: Extra frontmatter lines (its links).
     """
     with provider.unit_of_work() as store:
-        stored = store.list_registrations(
-            visibility=Visibility.internal([A, B])
-        )
         store.sync_registrations(
+            REMOVED,
             [
-                *(
-                    RegistrationConfig(
-                        id=row.id,
-                        namespace=row.namespace,
-                        type=row.type,
-                        config=row.config,
-                        enabled=row.enabled,
-                        config_error=row.config_error,
-                    )
-                    for row in stored
-                ),
                 RegistrationConfig(
                     id="removed-src",
                     namespace=REMOVED,
@@ -190,7 +175,7 @@ def _publish_in_removed_namespace(
                     config={},
                     enabled=False,
                 ),
-            ]
+            ],
         )
     document = IncomingDocument(
         source_id="removed-src",

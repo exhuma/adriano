@@ -128,7 +128,8 @@ of its registration:
 A holder's file releases its UUID only when it is known not to carry
 it any more: its location is gone from a complete listing
 (also when its project left a complete project listing or its
-registration was removed from the configuration),
+registration was removed from the configuration of a namespace that is
+still configured),
 or it was read in this poll and carries another UUID or none.
 A holder whose registration was not polled, or whose file could not
 be read, keeps the UUID.
@@ -186,8 +187,9 @@ Entries are cleared only by intake:
 
 * when a poll indexes a document at that location;
 * when a complete listing no longer contains the location;
-* when its registration is removed from the configuration, whatever
-  the origin of the entry;
+* when its registration is removed from the configuration of a
+  namespace that is still configured, whatever the origin of the
+  entry;
 * for a push entry, when a successful push or a poll indexes a
   document at the same file location, whatever the ref.
 

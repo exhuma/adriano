@@ -27,7 +27,12 @@ these images predate namespaces and no longer match the UI.
   the filter bar without the **Drafts** select and without the
   **Namespace** filter.
 - The Sources images (``sources-*.png``) show the table without the
-  **Namespace** column.
+  **Namespace** column and without the runner chips, the job chips
+  and the "No runner" alert.
+- ``sources-operator-config-problem.png`` shows a missing access
+  token as a configuration problem that disables the source.
+  A missing token is a failed poll, and the source stays enabled;
+  no page uses the image.
 - No kept image shows the **Not indexed** list; one captured now shows
   the namespace before each entry's source and a **Namespace** filter.
 - The dev sign-in dialog (listed under "Missing screens") has a new

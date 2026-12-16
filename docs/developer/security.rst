@@ -93,8 +93,8 @@ Token storage
    Claims and the IdP tokens are encrypted with a Fernet key
    (``ADRIANO_SESSION_KEY``) in the ``auth_session`` table.
    The browser never receives a token.
-   A session has an idle and an absolute expiry; ``adriano poll``
-   purges expired rows.
+   A session has an idle and an absolute expiry; every sign-in
+   deletes expired rows.
    Changing the key makes every stored session unreadable, which ends
    them.
 
@@ -219,7 +219,7 @@ Route classes
      needs ``read`` or ``operate`` on some namespace (403
      ``permission_required``).
      An anonymous caller gets 401 before anything else.
-     Sources and both poll triggers, Not indexed, and recording a
+     Sources, poll jobs and runners, Not indexed, and recording a
      decision.
    * *Push*: the push-token check, no session.
 
@@ -337,15 +337,21 @@ Sources
    namespace; ``config_error``, ``last_error`` and poll problems are
    returned only for namespaces the caller operates, and are ``null``
    otherwise.
-   ``POST /api/v1/sources/poll`` polls the registrations of the
-   namespaces the caller operates; ``POST /api/v1/sources/{id}/poll``
-   answers 404 when the caller can neither read nor operate its
-   namespace, and 403 when they can only read it.
-   Polls and pushes act only on the configuration of a successful
-   registration sync, which keeps each registration in the namespace
-   it was stored with; until one has succeeded they answer 503
+   The web never polls: ``POST /api/v1/ns/{namespace}/sources/jobs``
+   only queues a poll job for the namespace's ingest runner.
+   It answers 404 when the caller can neither read nor operate the
+   namespace, the same as for an unknown one, and 403 when they can
+   only read it; a job of a namespace the caller can neither read nor
+   operate answers 404 like an unknown job.
+   The runner checks the job against its own registration sync.
+   A job's ``outcome`` holds statuses only and its ``error`` a code
+   with a fixed message, never a registration's configuration error:
+   everyone who reads the namespace sees its jobs.
+   Pushes act only on the configuration of a successful registration
+   sync, which keeps each registration in the namespace it was stored
+   with; until one has succeeded they answer 503
    ``registrations_not_synced``.
-   The next poll or push retries a failed sync
+   The next push retries a failed sync, and so does the next restart
    (:class:`~app.composition.CatalogState`).
 
 Reviewing
@@ -366,6 +372,8 @@ Known limits
    ``/api/v1/me`` and ``/healthz`` together tell an anonymous visitor
    how many namespaces are configured and which are public, so how
    many are private, but not their ids.
+   ``/healthz`` also tells whether the ingest runners are live, as one
+   value for all namespaces.
 
 Untrusted content
 -----------------
@@ -466,8 +474,19 @@ Secrets
 
 * ``catalog.yaml`` holds env var **names** (``token_env``,
   ``push_tokens_env``), never values.
-  Values are resolved once at startup by :mod:`app.composition` and held
-  as ``pydantic.SecretStr``.
+  Push tokens are resolved once at startup by :mod:`app.composition`
+  and held as ``pydantic.SecretStr``.
+  A GitLab token is read by the runner of its namespace when it opens
+  an adapter, never when the catalog loads; a missing or empty value
+  is the poll problem ``token_env_missing``.
+* The web process loads the catalog without adapter openers
+  (:func:`app.composition.start_catalog`): it never opens a source and
+  never reads a source token.
+  Only the ingest runners and ``adriano poll`` do, each for its own
+  namespace: they keep the adapter openers of their namespace's
+  registrations only, and no push tokens
+  (:func:`app.runner_composition.load_runner_catalog`), even when
+  another namespace's secrets are in their environment.
 * Secrets never appear in log lines, error messages, stored
   ``config`` JSON or ``intake_run`` rows;
   secret-looking keys in ``config`` are redacted defensively.

@@ -38,6 +38,7 @@ from app.source_config import (
     NonEmptyStr,
     duplicate_id_message,
     entry_id,
+    entry_location,
 )
 from app.validation_messages import describe_validation_error
 
@@ -179,9 +180,7 @@ def _add_entry(
     :param ctx: Parse context.
     """
     policy_id = entry_id(item)
-    location = f"{_SECTION}[{position}]"
-    if policy_id is not None:
-        location = f"{location} ({policy_id})"
+    location = entry_location(_SECTION, position, policy_id)
     if collected.taken(policy_id):
         ctx.error(location, duplicate_id_message(policy_id))
         return

@@ -71,19 +71,17 @@ describe("SourceProblemCell", () => {
       props: {
         problem: {
           kind: "config",
-          code: "token_env_missing",
-          text: "token_env: GitLab token env var GL_TOKEN is not set",
+          code: "invalid_published_ref",
+          text: "published_ref: must be a branch name",
         },
         hint: null,
         canOperate: true,
       },
     });
     expect(wrapper.text()).toContain("Configuration problem");
+    expect(wrapper.text()).toContain("The published ref setting is not valid");
     expect(wrapper.text()).toContain(
-      "The access token's environment variable is not set",
-    );
-    expect(wrapper.text()).toContain(
-      "Details: token_env: GitLab token env var GL_TOKEN is not set",
+      "Details: published_ref: must be a branch name",
     );
   });
 
@@ -104,8 +102,8 @@ describe("SourceProblemCell", () => {
       props: {
         problem: {
           kind: "config",
-          code: "token_env_missing",
-          text: "token_env: GitLab token env var GL_TOKEN is not set",
+          code: "invalid_published_ref",
+          text: "published_ref: must be a branch name",
         },
         hint: null,
         canOperate: false,

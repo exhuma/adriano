@@ -21,8 +21,8 @@ Authentication
      search, facets, a record, a candidate and the diff (which refuses
      with 401 or 403, see below).
    * *Session only* routes need the ``__Host-adriano-session``
-     cookie, set by the sign-in flow below: the sources list and poll
-     triggers, Not indexed, and ``POST .../decisions``.
+     cookie, set by the sign-in flow below: the sources list, poll
+     jobs and runners, Not indexed, and ``POST .../decisions``.
      A request without a session answers 401 before anything else.
    * *Push* routes take a push token (see below).
 
@@ -89,6 +89,36 @@ Hidden is not found
    Registration errors (``config_error``, ``last_error``) are
    returned only for namespaces the caller operates and are ``null``
    otherwise.
+   Poll jobs and runners are shown for the namespaces the caller can
+   read or operate; a job of any other namespace, or of another
+   namespace than the one in its address, answers 404
+   ``job_not_found`` like an unknown job.
+
+Poll jobs
+   "Poll now" asks the namespace's ingest runner to poll; the web
+   process never polls itself.
+   ``POST /api/v1/ns/{namespace}/sources/jobs`` (``operate`` on the
+   namespace; body ``{"source_id": ...}``, omitted or ``null`` for
+   the whole namespace) answers 202 with the job and a ``Location``
+   header naming ``/api/v1/ns/{namespace}/sources/jobs/{job_id}``.
+   A pending job that already covers the request (the same
+   registration, or the whole namespace) is answered the same way.
+   It refuses with 503 ``config_unavailable`` when the catalog file
+   was not loaded, 404 ``namespace_not_found`` for a namespace the
+   caller can neither read nor operate (the same as for one that is
+   not configured), 403 ``permission_required`` for a reader, 404
+   ``source_not_found`` for a registration of another namespace, and
+   409 ``not_pollable`` when nothing it names can be polled.
+   A job goes ``pending``, ``running``, then ``done`` or ``failed``;
+   its ``runner`` says whether a runner will run it (``ok``,
+   ``stale`` or ``none``).
+   A failed job's ``error`` is a code (``source_not_found``,
+   ``not_pollable``, ``runner_lost`` or ``internal_error``) with a
+   fixed message: why a registration cannot be polled is shown on the
+   Sources page, to the namespace's operators only.
+   ``GET /api/v1/sources/runners`` lists, per namespace, its runner
+   (``ok``, ``stale``, ``none`` or ``stopped``) and its ten newest
+   jobs.
 
 Push tokens
    Candidate intake (``/api/v1/candidates``) is the exception.

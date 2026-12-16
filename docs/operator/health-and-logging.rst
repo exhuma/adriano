@@ -13,13 +13,14 @@ container's port 8000.
 
    {"status": "ok", "database": "ok", "config": "ok",
     "namespaces": 2, "policies": "ok", "registrations": "synced",
-    "auth": "oidc", "version": "2026.10.1"}
+    "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
 **503** when it is not.
 Only the database decides the HTTP status:
-configuration problems are reported in the body but keep the answer
-at 200, because restarting the container would not fix them.
+configuration problems and missing ingest runners are reported in the
+body but keep the answer at 200, because restarting the web container
+would not fix them.
 Wire readiness checks to the HTTP status, and alert on the body
 fields.
 Do not use it as a liveness check: restarting a container does not
@@ -48,13 +49,32 @@ bring the database back.
    ``synced``; ``skipped`` (the catalog file could not be loaded at
    start-up); or ``failed`` (the database was unreachable at
    start-up).
-   Until it reads ``synced``, polls from the web UI and the API, and
-   CI pushes, answer 503 ``registrations_not_synced``.
-   After ``failed``, the next poll or push stores the sources once the
-   database is back (at most one try every 30 seconds), and the value
-   changes to ``synced``.
+   Until it reads ``synced``, CI pushes answer 503
+   ``registrations_not_synced``.
+   After ``failed``, the next push stores the sources once the
+   database is back (at most one try every 30 seconds), and so does
+   the next restart; the value then changes to ``synced``.
    After ``skipped``, fix the file and restart the container.
-   The scheduled ``adriano poll`` is not affected.
+   The ingest runners and ``adriano poll`` are not affected: they
+   store the sources of their namespace themselves.
+``runners``
+   Whether every namespace that has a source to poll has a live
+   ingest runner (``adriano runner --namespace <id>``), which runs
+   its scheduled polls and the polls requested with **Poll now**:
+   ``ok`` when each of them has one (also when no namespace has a
+   source to poll); ``none`` when none of them has one; ``stale``
+   when only some have one.
+   A runner is live while its heartbeat is less than a minute old;
+   a stopped runner does not count.
+   ``null`` when Adriano cannot tell: the catalog file was not loaded,
+   the database could not be read, or start-up did not finish.
+   The endpoint is public, so it never names the namespaces.
+   The Sources page shows a signed-in user the runner of each
+   namespace they can read or operate, and
+   ``GET /api/v1/sources/runners`` returns the same detail: its state,
+   its last heartbeat, its next poll and its newest jobs.
+   Alert on ``runners`` other than ``ok``, and on ``null`` for longer
+   than a restart takes.
 ``auth``
    Which sign-in methods the API accepts:
    ``oidc`` (production), ``unconfigured`` (nobody can sign in),
@@ -81,6 +101,12 @@ seconds; the container is unhealthy when it fails (that is, when the
 database is unreachable).
 Kubernetes ignores this check and uses probes instead; the example in
 :doc:`deploy/kubernetes` explains which probe uses which check.
+An ingest runner serves no port, so the Compose file replaces the
+check of its services with one on the heartbeat file the runner
+touches (:doc:`polling`).
+Compose only reports an unhealthy container and does not restart it;
+a runner whose loop hangs exits by itself, and the restart policy
+starts it again.
 
 Check the state with ``docker compose ps`` or
 ``docker inspect --format='{{.State.Health.Status}}' <container>``.
@@ -94,7 +120,7 @@ Collect them with your container platform's log driver:
 
 .. code-block:: sh
 
-   docker compose logs -f adriano
+   docker compose logs -f adriano runner-platform
 
 Secret values (tokens, passwords) are never logged;
 messages name the environment variable instead.
@@ -110,11 +136,14 @@ Log lines worth alerting on:
    A problem in the catalog file, logged at start-up (as an error
    when something is disabled, else as a warning).
 ``source registrations not synced``
-   The database was unreachable at start-up, or when a poll or push
-   tried again.
-   Polls and pushes are refused until a try succeeds
+   The database was unreachable at start-up, or when a push tried
+   again.
+   Pushes are refused until a try succeeds
    (``source registrations synced on retry``).
 
-The scheduled ``adriano poll`` prints its results to standard output
-and its warnings and errors to standard error;
-keep both (see :doc:`polling`).
+An ingest runner logs when it starts and stops, which jobs it
+recovered from a lost runner (``job(s) of a lost runner failed``) and
+what went wrong with a poll.
+``adriano poll`` prints its results to standard output and its
+warnings and errors to standard error.
+Keep both (see :doc:`polling`).

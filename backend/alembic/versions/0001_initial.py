@@ -9,9 +9,13 @@ Beyond the tables it creates what autogenerate cannot express: the
 partial unique index ``uq_record_published_uuid`` (one published row
 per namespace and UUID, next to the primary key ``(namespace, adr_uuid,
 kind, ref)``), the GIN index of ``record.search`` and the partial
-expression index on ``(links ->> 'corrects')``. The triggers and the
-``COMMENT ON`` documentation of the non-obvious objects follow in
-``0002_triggers_and_search``.
+expression index on ``(links ->> 'corrects')``. The ingest runners'
+tables ``poll_job`` (the poll requests, deduplicated per namespace and
+source by the partial unique index ``uq_poll_job_pending``, ``NULLS NOT
+DISTINCT`` so a whole-namespace request counts once) and
+``ingest_runner`` (one row per namespace runner) have no foreign keys,
+like ``intake_run``. The triggers and the ``COMMENT ON`` documentation
+of the non-obvious objects follow in ``0002_triggers_and_search``.
 
 Revision ID: 0001_initial
 Revises:
@@ -328,6 +332,84 @@ def _create_auth_tables() -> None:
     op.create_index("ix_auth_login_expires_at", "auth_login", ["expires_at"])
 
 
+def _create_poll_job() -> None:
+    op.create_table(
+        "poll_job",
+        sa.Column("id", UUID(as_uuid=True), server_default=_UUID_DEFAULT),
+        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("source_id", sa.Text),
+        sa.Column("trigger", sa.Text, nullable=False),
+        sa.Column("requested_by", JSONB),
+        sa.Column("state", sa.Text, nullable=False, server_default="pending"),
+        _now("requested_at"),
+        _ts("started_at", nullable=True),
+        _ts("finished_at", nullable=True),
+        sa.Column("runner_id", sa.Text),
+        sa.Column("outcome", JSONB),
+        sa.Column("error", JSONB),
+        sa.PrimaryKeyConstraint("id", name="pk_poll_job"),
+        sa.CheckConstraint(
+            "trigger IN ('api', 'cli', 'schedule')",
+            name="ck_poll_job_trigger",
+        ),
+        sa.CheckConstraint(
+            "state IN ('pending', 'running', 'done', 'failed')",
+            name="ck_poll_job_state",
+        ),
+        sa.CheckConstraint(
+            "(state = 'pending') = (started_at IS NULL)",
+            name="ck_poll_job_started",
+        ),
+        sa.CheckConstraint(
+            "(state IN ('done', 'failed')) = (finished_at IS NOT NULL)",
+            name="ck_poll_job_finished",
+        ),
+    )
+    op.create_index(
+        "uq_poll_job_pending",
+        "poll_job",
+        ["namespace", "source_id"],
+        unique=True,
+        postgresql_nulls_not_distinct=True,
+        postgresql_where=sa.text("state = 'pending'"),
+    )
+    op.create_index(
+        "ix_poll_job_claim",
+        "poll_job",
+        ["namespace", "requested_at"],
+        postgresql_where=sa.text("state = 'pending'"),
+    )
+    op.execute(
+        "CREATE INDEX ix_poll_job_namespace_requested ON poll_job "
+        "(namespace, requested_at DESC)"
+    )
+
+
+def _create_ingest_runner() -> None:
+    op.create_table(
+        "ingest_runner",
+        sa.Column("namespace", sa.Text),
+        sa.Column("instance_id", sa.Text, nullable=False),
+        sa.Column("version", sa.Text, nullable=False),
+        sa.Column("poll_interval_minutes", sa.Integer, nullable=False),
+        _ts("started_at"),
+        _ts("heartbeat_at"),
+        _ts("stopped_at", nullable=True),
+        sa.Column("activity", sa.Text, nullable=False),
+        sa.Column("current_job_id", UUID(as_uuid=True)),
+        _ts("next_poll_at", nullable=True),
+        sa.PrimaryKeyConstraint("namespace", name="pk_ingest_runner"),
+        sa.CheckConstraint(
+            "activity IN ('idle', 'polling')",
+            name="ck_ingest_runner_activity",
+        ),
+        sa.CheckConstraint(
+            "poll_interval_minutes >= 0",
+            name="ck_ingest_runner_poll_interval_minutes",
+        ),
+    )
+
+
 def upgrade() -> None:
     """Create the catalog schema."""
     _create_source_registration()
@@ -337,11 +419,15 @@ def upgrade() -> None:
     _create_not_indexed()
     _create_intake_run()
     _create_auth_tables()
+    _create_poll_job()
+    _create_ingest_runner()
 
 
 def downgrade() -> None:
     """Drop the catalog schema."""
     for table in (
+        "ingest_runner",
+        "poll_job",
         "auth_login",
         "auth_session",
         "intake_run",

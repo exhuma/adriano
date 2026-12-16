@@ -43,6 +43,7 @@ def test_healthz_reports_degraded_with_an_unreachable_database(
     body = response.json()
     assert body["status"] == "degraded"
     assert body["database"] == "unavailable"
+    assert body["runners"] is None
 
 
 def test_healthz_and_openapi_report_the_version(

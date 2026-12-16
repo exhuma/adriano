@@ -40,7 +40,7 @@ def test_dev_login_requires_csrf(
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/v1/sources/poll",
+        "/api/v1/ns/test/sources/jobs",
         f"{record_path(ZERO_UUID)}/decisions",
     ],
 )
@@ -63,7 +63,9 @@ def test_foreign_origin_is_403(make_client: ClientFactory) -> None:
     sign_in(client, roles=["admin"])
 
     response = client.post(
-        "/api/v1/sources/poll", headers={"Origin": "https://evil.example"}
+        "/api/v1/ns/test/sources/jobs",
+        json={},
+        headers={"Origin": "https://evil.example"},
     )
 
     assert response.status_code == 403
@@ -78,7 +80,9 @@ def test_same_origin_post_with_header_passes(
     sign_in(client, roles=["admin"])
 
     response = client.post(
-        "/api/v1/sources/poll", headers={"Origin": "https://testserver"}
+        "/api/v1/ns/test/sources/jobs",
+        json={},
+        headers={"Origin": "https://testserver"},
     )
 
     assert response.status_code == 202

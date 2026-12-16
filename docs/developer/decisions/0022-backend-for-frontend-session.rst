@@ -4,6 +4,8 @@
 :Status: Accepted; amended by :doc:`0028-public-namespaces`.
    ``GET`` and ``HEAD`` requests without a session read the public
    namespaces.
+   Amended by :doc:`0029-ingest-runner-per-namespace`:
+   a sign-in purges the expired sessions, not a poll.
 :Date: 2026-10-22
 
 Context
@@ -43,7 +45,7 @@ talks to the identity provider.
   (``ADRIANO_SESSION_KEY``).
   A session has an idle expiry and an absolute expiry
   (``ADRIANO_SESSION_IDLE_MINUTES``, ``ADRIANO_SESSION_MAX_HOURS``);
-  ``adriano poll`` purges the expired rows.
+  a sign-in purges the expired rows.
 * The browser holds one cookie,
   ``__Host-adriano-session``: ``Secure; HttpOnly; SameSite=Strict;
   Path=/``, no ``Domain``, no ``Max-Age``.

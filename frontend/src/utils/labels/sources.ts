@@ -6,7 +6,13 @@
  * follow-up for the hint). Split from the former `utils/labels.ts` by
  * domain (module-code-structure-limits); see `index.ts`.
  */
-import type { ConfigErrorCode, PollStatus } from "@/types/sources";
+import type {
+  ConfigErrorCode,
+  JobError,
+  PollJobState,
+  PollStatus,
+  RunnerState,
+} from "@/types/sources";
 import type { SourceProblemDisplay } from "@/utils/sourceErrors";
 
 import type { StatusLabel } from "./shared";
@@ -90,6 +96,7 @@ const POLL_PROBLEM_HEADLINES: Record<string, string> = {
     "The file list could not be fully read; some files may be missing",
   fetch_failed: "Couldn't fetch a changed file",
   not_pollable: "This registration can't be polled",
+  token_env_missing: "The access token's environment variable is not set",
   project_not_found:
     "A project listed in the configuration no longer exists; " +
     "its records are kept",
@@ -117,6 +124,28 @@ export function pollProblemLabel(code: string | undefined): string | null {
   return POLL_PROBLEM_HEADLINES[code] ?? null;
 }
 
+/** Why a job failed as a whole (`PollJobOut.error`), by the stable
+ *  codes of `backend/app/services/ingest_jobs.py` and
+ *  `ingest_runner.py`. A code a poll problem already has keeps its
+ *  headline. */
+const JOB_ERROR_HEADLINES: Record<string, string> = {
+  runner_lost: "The runner stopped before this poll finished",
+  source_not_found:
+    "The runner's configuration doesn't have this registration",
+  not_pollable: POLL_PROBLEM_HEADLINES.not_pollable,
+  internal_error: POLL_PROBLEM_HEADLINES.internal_error,
+};
+
+/**
+ * Plain-language text for a failed job's error.
+ *
+ * :param error: The job's error: a stable code and the server's message.
+ * :returns: The headline for a known code, else the server's message.
+ */
+export function jobErrorLabel(error: JobError): string {
+  return JOB_ERROR_HEADLINES[error.code] ?? error.message;
+}
+
 /**
  * Plain-language headline for every stable source configuration
  * error code (`SourceOut.config_error_code`).
@@ -132,7 +161,6 @@ const CONFIG_ERROR_HEADLINES: Record<ConfigErrorCode, string> = {
   unknown_type: "This registration uses a source type the catalog doesn't know",
   type_unavailable: "This source type isn't available in this build yet",
   invalid_published_ref: "The published ref setting is not valid",
-  token_env_missing: "The access token's environment variable is not set",
   removed_from_config: "This registration was removed from catalog.yaml",
   namespace_changed:
     "This registration was moved to another namespace in catalog.yaml",
@@ -175,9 +203,6 @@ const CONFIG_ERROR_HINTS: Record<ConfigErrorCode, string> = {
   invalid_published_ref:
     "Fix this registration's published_ref in catalog.yaml, then " +
     "restart the backend.",
-  token_env_missing:
-    "Set the access token's environment variable, then restart the " +
-    "backend.",
   removed_from_config:
     "This registration is no longer in catalog.yaml. Restore it " +
     "there if it should keep polling; otherwise, no action is needed.",
@@ -214,6 +239,9 @@ const POLL_PROBLEM_HINTS: Record<string, string | null> = {
     "Poll again; if it keeps failing, check whether the file still " +
     "exists at that path and ref.",
   not_pollable: null,
+  token_env_missing:
+    "Set the access token's environment variable for this namespace's " +
+    "runner and restart it, then poll again.",
   project_not_found:
     "Fix or remove the project under `projects:` in catalog.yaml; " +
     "prefer listing its group instead.",
@@ -270,4 +298,58 @@ export function recoveryHint(
     return GENERIC_SOURCE_TYPE_HINTS[sourceType] ?? null;
   }
   return null;
+}
+
+/**
+ * Describe a poll job's state for display: one chip's worth, icon
+ * and text, so the state is never shown by colour alone.
+ *
+ * :param state: The job's state.
+ * :returns: Icon, label text and colour.
+ */
+export function jobStateLabel(state: PollJobState): StatusLabel {
+  switch (state) {
+    case "pending":
+      return { icon: "mdi-timer-sand", text: "Queued" };
+    case "running":
+      return { icon: "mdi-sync", text: "Running", color: "primary" };
+    case "done":
+      return { icon: "mdi-check-circle", text: "Done", color: "success" };
+    case "failed":
+      return { icon: "mdi-close-circle", text: "Failed", color: "error" };
+  }
+}
+
+/**
+ * Describe a namespace's ingest runner for display.
+ *
+ * :param state: The runner's state.
+ * :returns: Icon, label text and colour.
+ */
+export function runnerStateLabel(state: RunnerState): StatusLabel {
+  switch (state) {
+    case "ok":
+      return { icon: "mdi-check-circle", text: "Runner OK", color: "success" };
+    case "stale":
+      return {
+        icon: "mdi-clock-alert-outline",
+        text: "Runner not responding",
+        color: "warning",
+      };
+    case "stopped":
+      return { icon: "mdi-stop-circle-outline", text: "Runner stopped" };
+    case "none":
+      return { icon: "mdi-help-circle-outline", text: "No runner" };
+  }
+}
+
+/**
+ * Whether a requested poll can be expected to run: only while a
+ * runner is checked in.
+ *
+ * :param state: The runner state a job or namespace reports.
+ * :returns: `true` unless the runner is missing, stale or stopped.
+ */
+export function runnerIsLive(state: RunnerState): boolean {
+  return state === "ok";
 }

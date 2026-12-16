@@ -28,6 +28,7 @@ from tests.routers.approval.support import (
 )
 from tests.routers.conftest import get_detail
 from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b01")
 LINKER = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b02")
@@ -43,9 +44,9 @@ def _write(root: Path, text: str, name: str = FILE) -> None:
 
 
 def _poll(client: TestClient, settings: Settings) -> None:
-    """Poll ``central`` as an admin through the operator route."""
+    """Poll ``central`` inline and sign the client in as an admin."""
+    poll_now(settings, "test", "central")
     sign_in(client, roles=["admin"])
-    assert client.post("/api/v1/sources/central/poll").status_code == 202
 
 
 def _published(client: TestClient) -> list[str]:

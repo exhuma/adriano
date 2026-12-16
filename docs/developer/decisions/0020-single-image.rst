@@ -1,7 +1,9 @@
 0020: One container image for the API and the web UI
 ====================================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0029-ingest-runner-per-namespace`.
+   Compose and Kubernetes also run one runner per namespace, from the
+   same image.
 :Date: 2026-10-21
 
 Context
@@ -58,8 +60,9 @@ Consequences
 ------------
 
 * Operators deploy and pin one artifact.
-  Compose has two services (``db`` and ``adriano``); Kubernetes needs
-  a Deployment, a Service and an optional CronJob.
+  Compose has ``db``, ``adriano`` and one runner service per
+  namespace; Kubernetes needs a Deployment, a Service and one runner
+  Deployment per namespace.
 * The SPA is served by Python.
   That is adequate for an internal tool; a CDN or ingress cache in
   front can take over static assets without changing the image.
