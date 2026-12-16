@@ -52,3 +52,5 @@ What you must take care of
 - Restarting a runner during a poll stops the poll at the end of its
   stop timeout; the registration keeps its previous content, the job
   is recorded as ``runner_lost``, and the next poll catches up.
+- Give every runner a restart policy for processes that exit: a
+  runner whose loop hangs exits with code 1 by itself.

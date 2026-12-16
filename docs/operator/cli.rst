@@ -173,11 +173,14 @@ breaks the lock.
 Liveness: the runner touches the file ``/tmp/adriano-runner-alive``
 at least every 15 seconds while it works normally, also while it waits
 for the database schema or, as a standby, for the lock.
-Restart the runner when the file is older than 90 seconds.
 The file goes stale when the runner is stuck, for example on a
 database that does not answer, and when a single poll runs for more
-than 30 minutes; the next runner marks that poll as failed
-(``runner_lost``).
+than 30 minutes.
+Once it has started, the runner then logs a critical message and exits
+with code 1, so a restart policy that restarts exited processes brings
+it back; the next runner marks that poll as failed (``runner_lost``).
+While it still waits for the schema or the lock, only the file goes
+stale: restart the runner when the file is older than 90 seconds.
 
 SIGTERM or SIGINT (Ctrl+C) lets the current poll finish, records the
 stop and exits.

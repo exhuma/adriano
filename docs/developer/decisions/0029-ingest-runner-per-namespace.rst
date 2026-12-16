@@ -136,9 +136,15 @@ The decisions inside that design:
    ``/tmp/adriano-runner-alive`` every 15 seconds, but only while the
    main loop is healthy: it made progress in the last minute, or its
    current job started less than 30 minutes ago.
-   A longer job counts as hung; the heartbeat goes stale, the
-   orchestrator restarts the runner and the next one fails the job
-   with ``runner_lost``.
+   A longer job counts as hung.
+   When the thread finds the loop unhealthy it withholds the
+   heartbeat, logs at critical level and ends the process with exit
+   code 1, since the stuck main thread cannot unwind; PostgreSQL
+   releases the lease with the dropped connections, the orchestrator
+   restarts the exited runner and the next leader fails the job with
+   ``runner_lost``.
+   Exiting does not depend on an orchestrator that restarts unhealthy
+   containers, which a Compose restart policy does not.
    There is no separate job timeout.
    A runner counts as alive when it has not stopped and its heartbeat
    is less than 60 seconds old, which the database computes so clock

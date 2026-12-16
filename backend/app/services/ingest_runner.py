@@ -28,7 +28,8 @@ as a standby until the lease is free.
 6. enqueues a ``schedule`` job for the whole namespace, so a
    configuration change (which restarts the runner) takes effect at
    once;
-7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`).
+7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`),
+   which also ends the process when the loop hangs.
 
 Each :meth:`IngestRunner.step` enqueues a ``schedule`` job when one is
 due, prunes old jobs (keeping :data:`RETENTION`) when that is due, then
@@ -57,6 +58,7 @@ Public API: :data:`FALLBACK_SECONDS`, :data:`SCHEMA_RETRY_SECONDS`,
 
 import datetime
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -71,6 +73,7 @@ from app.services.runner_heartbeat import (
     HeartbeatTarget,
     LoopHealth,
     RunnerHeartbeat,
+    Terminate,
 )
 from app.services.runner_schedule import RunnerSchedule
 from app.services.runner_status import HEARTBEAT_SECONDS
@@ -164,6 +167,8 @@ class RunnerParts:
         database cannot be used: the heartbeat and the record of the
         stop.
     :param clock: Monotonic time source (tests inject one).
+    :param terminate: Ends the process when the heartbeat's watchdog
+        finds the loop hung (tests inject one).
     """
 
     provider: CatalogStoreProvider
@@ -172,6 +177,7 @@ class RunnerParts:
     context: ContextFactory
     best_effort: BestEffort
     clock: MonotonicClock = field(default=time.monotonic)
+    terminate: Terminate = field(default=os._exit)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -225,6 +231,7 @@ class IngestRunner:
             HeartbeatTarget(
                 options.namespace, options.instance_id, options.liveness_path
             ),
+            parts.terminate,
         )
         self._schedule = RunnerSchedule(
             parts.clock, options.poll_interval_minutes

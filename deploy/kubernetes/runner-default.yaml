@@ -82,8 +82,9 @@ spec:
             #   readOnly: true
           # The runner touches /tmp/adriano-runner-alive every 15
           # seconds while its main loop makes progress. A poll that
-          # runs for more than 30 minutes counts as hung: the file
-          # goes stale and the pod restarts. There is no HTTP port, so
+          # runs for more than 30 minutes counts as hung: the runner
+          # exits by itself, and the probe restarts one whose file goes
+          # stale before it started. There is no HTTP port, so
           # no readiness probe and no Service.
           livenessProbe:
             exec:

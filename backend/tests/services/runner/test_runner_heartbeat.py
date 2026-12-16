@@ -2,7 +2,8 @@
 Tests for the runner heartbeat.
 
 It is written only while the loop is healthy, and only to the
-runner's own row.
+runner's own row; an unhealthy loop ends the process (an injected
+recorder stands in for ``os._exit``).
 
 Time is a fake monotonic clock; the thread test waits on a deadline,
 never a fixed sleep.
@@ -18,6 +19,7 @@ import pytest
 
 from app.runner_composition import BestEffortWrites
 from app.services.runner_heartbeat import (
+    HUNG_EXIT_CODE,
     HUNG_JOB_SECONDS,
     HeartbeatTarget,
     LoopHealth,
@@ -36,7 +38,10 @@ from tests.support.jobs import (
 
 
 def heartbeat(
-    provider: PostgresStoreProvider, health: LoopHealth, tmp_path: Path
+    provider: PostgresStoreProvider,
+    health: LoopHealth,
+    tmp_path: Path,
+    exits: list[int] | None = None,
 ) -> RunnerHeartbeat:
     """
     Build the heartbeat of runner ``runner-test``.
@@ -44,10 +49,14 @@ def heartbeat(
     :param provider: Store provider.
     :param health: The loop's health.
     :param tmp_path: Temporary directory (liveness file ``alive``).
+    :param exits: Receives the exit codes the watchdog asks for.
     :returns: The heartbeat, thread not started.
     """
     target = HeartbeatTarget("test", "runner-test", tmp_path / "alive")
-    return RunnerHeartbeat(BestEffortWrites(provider), health, target)
+    codes = [] if exits is None else exits
+    return RunnerHeartbeat(
+        BestEffortWrites(provider), health, target, codes.append
+    )
 
 
 def test_beat_records_the_activity_and_touches_the_file(
@@ -77,19 +86,25 @@ def test_beat_records_the_activity_and_touches_the_file(
     )
 
 
-def test_stalled_loop_withholds_the_heartbeat(
-    provider: PostgresStoreProvider, tmp_path: Path
+def test_stalled_loop_withholds_the_heartbeat_and_exits(
+    provider: PostgresStoreProvider,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Ensure no row write and no file without progress for a minute."""
+    """Ensure no row write, no file, and an exit without progress."""
     start_runner(provider, "test", "runner-test")
     clock = FakeClock()
     health = LoopHealth(clock)
-    beating = heartbeat(provider, health, tmp_path)
+    exits: list[int] = []
+    beating = heartbeat(provider, health, tmp_path, exits)
     clock.advance(STALE_AFTER_SECONDS)
 
-    beaten = beating.beat()
+    with caplog.at_level(logging.CRITICAL):
+        beaten = beating.beat()
 
     assert beaten is False
+    assert exits == [HUNG_EXIT_CODE]
+    assert "runner loop is stuck" in caplog.text
     assert not (tmp_path / "alive").exists()
     unchanged = read_runners(provider)["test"]
     assert unchanged.heartbeat_at == unchanged.started_at
@@ -98,22 +113,25 @@ def test_stalled_loop_withholds_the_heartbeat(
 def test_running_job_keeps_the_heartbeat_until_it_counts_as_hung(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a long job beats for 30 minutes, then the heartbeat stops."""
+    """Ensure a long job beats for 30 minutes, then the runner exits."""
     start_runner(provider, "test", "runner-test")
     clock = FakeClock()
     health = LoopHealth(clock)
-    beating = heartbeat(provider, health, tmp_path)
+    exits: list[int] = []
+    beating = heartbeat(provider, health, tmp_path, exits)
     health.job_started(uuid.uuid4())
 
     clock.advance(HUNG_JOB_SECONDS - 1)
     long_job = beating.beat()
     touched = (tmp_path / "alive").exists()
     (tmp_path / "alive").unlink()
+    exits_while_long = list(exits)
     clock.advance(1)
     hung_job = beating.beat()
 
-    assert (long_job, touched) == (True, True)
+    assert (long_job, touched, exits_while_long) == (True, True, [])
     assert hung_job is False
+    assert exits == [HUNG_EXIT_CODE]
     assert not (tmp_path / "alive").exists()
 
 

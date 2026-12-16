@@ -104,6 +104,9 @@ Kubernetes ignores this check and uses probes instead; the example in
 An ingest runner serves no port, so the Compose file replaces the
 check of its services with one on the heartbeat file the runner
 touches (:doc:`polling`).
+Compose only reports an unhealthy container and does not restart it;
+a runner whose loop hangs exits by itself, and the restart policy
+starts it again.
 
 Check the state with ``docker compose ps`` or
 ``docker inspect --format='{{.State.Health.Status}}' <container>``.
