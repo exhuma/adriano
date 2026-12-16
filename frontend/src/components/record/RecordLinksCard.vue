@@ -70,6 +70,22 @@ defineProps<{
 }>();
 
 const { namespaceTitle } = useMe();
+
+/**
+ * Inline style for a link row's subtitle: full opacity when the row
+ * holds a live link, so `text-primary` is not refaded (see above).
+ * Restricted rows and outbound links with a missing target are plain
+ * labels and keep the default fade. Inbound links have no `resolved`
+ * flag; they always resolve unless restricted.
+ */
+function linkSubtitleStyle(link: {
+  restricted: boolean;
+  resolved?: boolean;
+}): string | undefined {
+  return !link.restricted && link.resolved !== false
+    ? "--v-list-item-subtitle-opacity: 1"
+    : undefined;
+}
 </script>
 
 <template>
@@ -85,11 +101,7 @@ const { namespaceTitle } = useMe();
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
         <v-list-item-subtitle
-          :style="
-            link.resolved && !link.restricted
-              ? '--v-list-item-subtitle-opacity: 1'
-              : undefined
-          "
+          :style="linkSubtitleStyle(link)"
         >
           <RestrictedLinkLabel
             v-if="link.restricted"
@@ -146,9 +158,7 @@ const { namespaceTitle } = useMe();
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
         <v-list-item-subtitle
-          :style="
-            link.restricted ? undefined : '--v-list-item-subtitle-opacity: 1'
-          "
+          :style="linkSubtitleStyle(link)"
         >
           <RestrictedLinkLabel
             v-if="link.restricted"
