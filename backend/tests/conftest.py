@@ -21,13 +21,11 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-os.environ.setdefault(
-    "ADRIANO_DATABASE_URL",
-    os.environ.get(
-        "ADRIANO_TEST_DATABASE_URL",
-        "postgresql://adriano:adriano@localhost:55432/adriano_test",
-    ),
+TEST_DATABASE_URL = os.environ.get(
+    "ADRIANO_TEST_DATABASE_URL",
+    "postgresql://adriano:adriano@localhost:55432/adriano_test",
 )
+os.environ.setdefault("ADRIANO_DATABASE_URL", TEST_DATABASE_URL)
 
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
@@ -82,7 +80,7 @@ def build_test_settings() -> Settings:
     settings = Settings()
     return settings.model_copy(
         update={
-            "database_url": settings.test_database_url,
+            "database_url": TEST_DATABASE_URL,
             "config_file": str(Path(__file__).parent / "no-catalog.yaml"),
             "oidc_authority": None,
             "oidc_issuer": None,

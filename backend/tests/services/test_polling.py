@@ -1,35 +1,22 @@
 """Tests for poll orchestration (driven through the fake adapter)."""
 
-import uuid
 from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, text
 
 from app.catalog_config import CatalogConfig
-from app.services.polling import PollingService, PollOutcome
-from app.services.registrations import IngestScope, sync_registrations
+from app.services.polling import PollOutcome
 from app.sources.registry import default_registry
-from app.storage.port import ChangeTokenEntry, PollStatus
+from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
 from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import adr, service, tokens
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
-
-
-def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
-    :returns: The text.
-    """
-    adr_uuid = adr_uuid or uuid.uuid4()
-    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
 
 
 def make_config(
@@ -79,40 +66,6 @@ def world() -> FakeSource:
     source.put("platform", "doc/decisions/README.md", "# not an ADR", "t1")
     source.put("payments", A, adr("Pay"), "t1")
     return source
-
-
-def service(
-    provider: PostgresStoreProvider,
-    config: CatalogConfig,
-    namespace: str = "test",
-) -> PollingService:
-    """
-    Sync registrations and build the service of one namespace.
-
-    :param provider: Store provider.
-    :param config: Configuration.
-    :param namespace: The namespace to poll.
-    :returns: The service.
-    """
-    effective = sync_registrations(provider, config)
-    assert effective is not None
-    scope = IngestScope.of(effective, namespace)
-    return PollingService(provider, scope, concurrency=2)
-
-
-def tokens(
-    provider: PostgresStoreProvider, source_id: str = "one"
-) -> dict[tuple[str, str], ChangeTokenEntry]:
-    """
-    Read stored published rows of a registration.
-
-    :param provider: Store provider.
-    :param source_id: Registration id.
-    :returns: Entries by ``(project, path)``.
-    """
-    with provider.unit_of_work() as store:
-        entries = store.list_change_tokens(source_id)
-    return {(e.project, e.path): e for e in entries}
 
 
 def run_row(engine: Engine, outcome: PollOutcome) -> dict[str, object]:

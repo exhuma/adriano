@@ -7,7 +7,7 @@
  */
 
 /** What one rendered diff line represents. */
-export type DiffLineKind = "header" | "hunk" | "added" | "removed" | "context";
+type DiffLineKind = "header" | "hunk" | "added" | "removed" | "context";
 
 /** One line of a unified diff, classified for rendering. */
 export interface DiffLine {

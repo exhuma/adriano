@@ -20,9 +20,6 @@ response bodies, streamed ones included, pass through untouched.
 A crash that no exception handler catches is answered by Starlette's
 outermost error middleware, outside this one, with a bare 500 that
 carries no caller data and that caches do not store by default.
-
-Public API: :data:`PRIVATE_PREFIXES`, :data:`NO_STORE`,
-:func:`is_below`, :class:`CacheHeadersMiddleware`.
 """
 
 from collections.abc import Iterable

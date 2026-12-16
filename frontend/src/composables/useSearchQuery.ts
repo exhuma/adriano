@@ -143,7 +143,7 @@ export function readSort(value: unknown, hasQuery: boolean): SearchSort {
 /**
  * Normalise a raw `sort` URL value to an *explicit* choice, or
  * `null` when there is none -- missing, or not one of the three
- * valid literals (P11-R-02). `null` is the "no explicit choice yet"
+ * valid literals. `null` is the "no explicit choice yet"
  * state: {@link useSearchQuery}'s `sort` getter falls back to
  * {@link defaultSort} for it on every read, so the default tracks
  * `q` through ordinary reactivity (typing a query turns the
@@ -180,7 +180,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
   const recordType = ref<RecordTypeFilter>(readRecordType(route.query.record_type));
   const draft = ref<DraftFilter>(readDraftFilter(route.query.draft));
   // The user's last explicit sort choice, or `null` when none has
-  // been made yet (P11-R-02) -- *not* a concrete `SearchSort` read
+  // been made yet -- *not* a concrete `SearchSort` read
   // once at mount time, which would otherwise permanently shadow
   // `defaultSort`: typing a query from the landing page must turn
   // the *default* into Relevance, which only happens while no
@@ -222,7 +222,7 @@ export function useSearchQuery(options: UseSearchQueryOptions = {}) {
     // no `sort` param must restore "no explicit choice" (`null`),
     // not a concrete value locked in via the `sort` setter below
     // -- otherwise navigating back to a plain `?q=...` URL would
-    // re-introduce the P11-R-02 lock-in bug this ref exists to
+    // re-introduce the lock-in bug this ref exists to
     // avoid. Assigned straight to `rawSort`, bypassing the `sort`
     // computed's setter (which only ever accepts a concrete
     // `SearchSort`, never `null`).

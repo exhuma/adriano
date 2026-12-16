@@ -19,7 +19,7 @@ SOURCE = """
 
 def registry() -> SourceTypeRegistry:
     """
-    Build a registry with the fake type plus the pending Phase 1 types.
+    Build the default registry plus the fake type.
 
     :returns: The registry.
     """

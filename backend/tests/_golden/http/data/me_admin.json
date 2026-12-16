@@ -1,0 +1,57 @@
+{
+  "body": {
+    "display": "Test User",
+    "email": "tester@example.com",
+    "issuer": "adriano-dev",
+    "namespaces": [
+      {
+        "id": "test",
+        "permissions": [
+          "operate",
+          "read"
+        ],
+        "public": false,
+        "reviewer": {
+          "eligible": false,
+          "reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles"
+        },
+        "title": "Test"
+      },
+      {
+        "id": "second",
+        "permissions": [
+          "operate",
+          "read"
+        ],
+        "public": false,
+        "reviewer": {
+          "eligible": false,
+          "reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles"
+        },
+        "title": "Second"
+      },
+      {
+        "id": "open",
+        "permissions": [
+          "operate",
+          "read"
+        ],
+        "public": true,
+        "reviewer": {
+          "eligible": false,
+          "reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles"
+        },
+        "title": "Open"
+      }
+    ],
+    "roles": [
+      "admin"
+    ],
+    "signed_in": true,
+    "subject": "tester"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

@@ -31,12 +31,6 @@ use ``clock_timestamp()``; retention is measured with the database's
 
 Reads return only jobs of namespaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
-
-Public API: :data:`POLL_JOB_CHANNEL`, :func:`enqueue_poll_job`,
-:func:`claim_next_poll_job`, :func:`claim_poll_job`,
-:func:`hold_poll_job`, :func:`finish_poll_job`,
-:func:`fail_running_poll_jobs`, :func:`prune_poll_jobs`,
-:func:`get_poll_job`, :func:`list_poll_jobs`.
 """
 
 import datetime

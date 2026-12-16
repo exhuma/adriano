@@ -7,12 +7,12 @@
  * empty card when the erratum's content was never indexed.
  */
 import { mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import ErratumBody from "@/components/record/ErratumBody.vue";
 import type { ErratumContentOut, ErratumForOut } from "@/types/records";
+import { stubRecordRouter } from "../../support/router";
 
 function content(): ErratumContentOut {
   return {
@@ -30,17 +30,7 @@ async function mountBody(
   erratumFor: ErratumForOut | null,
   erratum: ErratumContentOut | null = content(),
 ) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   const wrapper = mount(ErratumBody, {
     props: { erratum, erratumFor },

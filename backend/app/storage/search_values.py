@@ -4,9 +4,6 @@ Value types of the catalog search, crossing the storage port.
 Plain frozen dataclasses, independent of any ORM; kept apart from
 :mod:`app.storage.values` only to keep modules small. Import them
 through :mod:`app.storage.port`, which re-exports them.
-
-Public API: :class:`SearchFilters`, :class:`SearchQuery`,
-:class:`SearchItem`, :class:`SearchPage`, :class:`FacetEntry`.
 """
 
 import datetime

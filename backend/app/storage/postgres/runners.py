@@ -10,9 +10,6 @@ the runners never meet.
 
 Reads return only rows of namespaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
-
-Public API: :func:`upsert_runner`, :func:`heartbeat_runner`,
-:func:`set_next_poll`, :func:`stop_runner`, :func:`list_runners`.
 """
 
 import datetime

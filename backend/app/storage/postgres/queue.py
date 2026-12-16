@@ -8,11 +8,6 @@ list filter uses. An upsert keeps ``first_seen_at`` and moves
 to intake (:mod:`app.services.poll_apply`). Reads return only entries
 of namespaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
-
-Public API: :func:`put_not_indexed`, :func:`list_not_indexed`,
-:func:`clear_pushed_at`,
-:func:`page_not_indexed`, :func:`get_not_indexed`,
-:func:`count_not_indexed`, :func:`delete_not_indexed`.
 """
 
 from collections.abc import Collection

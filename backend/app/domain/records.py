@@ -44,24 +44,14 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   (unverified)"; it never implies approval.
 
 The value types and helpers live in :mod:`app.domain.values`,
-:mod:`app.domain.titles` and :mod:`app.domain.validation`; this module
-re-exports them so callers need a single import.
-
-Public API:
-
-- :data:`ADR_FILENAME_RE`, :data:`KNOWN_FIELDS`
-- :class:`RecordKind`, :class:`TitleSource`, :class:`LinkType`,
-  :class:`Links`, :class:`ParsedRecord`
-- :class:`ErratumContent`, :class:`ErratumType`
-- :func:`is_adr_filename`, :func:`filename_date`, :func:`derive_title`,
-  :func:`parse_record`
+:mod:`app.domain.titles` and :mod:`app.domain.validation`.
 """
 
 import datetime
 import uuid
 from dataclasses import dataclass
 
-from app.domain.errata import ErratumContent, ErratumType, build_erratum
+from app.domain.errata import ErratumContent, build_erratum
 from app.domain.frontmatter import (
     JsonValue,
     json_safe,
@@ -71,30 +61,14 @@ from app.domain.frontmatter import (
 from app.domain.hashing import canonicalize, canonicalize_text
 from app.domain.issues import Issue, IssueCode, Severity, error, has_errors
 from app.domain.titles import (
-    ADR_FILENAME_RE,
     derive_title,
     erratum_title,
     filename_date,
-    is_adr_filename,
 )
-from app.domain.validation import KNOWN_FIELDS, FieldValues, parse_fields
-from app.domain.values import Links, LinkType, RecordKind, TitleSource
+from app.domain.validation import FieldValues, parse_fields
+from app.domain.values import Links, RecordKind, TitleSource
 
-__all__ = [
-    "ADR_FILENAME_RE",
-    "KNOWN_FIELDS",
-    "ErratumContent",
-    "ErratumType",
-    "LinkType",
-    "Links",
-    "ParsedRecord",
-    "RecordKind",
-    "TitleSource",
-    "derive_title",
-    "filename_date",
-    "is_adr_filename",
-    "parse_record",
-]
+__all__ = ["ParsedRecord", "parse_record"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,14 +167,6 @@ class ParsedRecord:
         return reasons or (
             error(IssueCode.MISSING_UUID, "the document has no valid `uuid`"),
         )
-
-    def issue_dicts(self) -> list[dict[str, str]]:
-        """
-        Convert :attr:`issues` to the stored JSON shape.
-
-        :returns: One mapping per issue.
-        """
-        return [issue.to_dict() for issue in self.issues]
 
 
 def _decode(raw: bytes) -> tuple[str, Issue | None]:

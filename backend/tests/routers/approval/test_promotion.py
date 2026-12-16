@@ -18,17 +18,16 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.auth_helpers import sign_in
 from tests.routers.approval.support import (
     adr_text,
     as_user,
     candidate,
     decide,
+    poll_as_admin,
     push,
 )
 from tests.routers.conftest import get_detail
 from tests.storage.conftest import EVERYTHING
-from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b01")
 LINKER = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b02")
@@ -41,12 +40,6 @@ def _write(root: Path, text: str, name: str = FILE) -> None:
     path = root / "platform" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
-
-def _poll(client: TestClient, settings: Settings) -> None:
-    """Poll ``central`` inline and sign the client in as an admin."""
-    poll_now(settings, "test", "central")
-    sign_in(client, roles=["admin"])
 
 
 def _published(client: TestClient) -> list[str]:
@@ -77,7 +70,7 @@ def promoted(
     as_user(client)
     assert decide(client, pushed["adr_uuid"]).status_code == 201
     _write(root, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
     (published_id,) = _published(client)
     return {
         "candidate": pushed["adr_uuid"],
@@ -148,7 +141,7 @@ def test_divergent_published_content_stays_decidable(
     as_user(client)
     assert decide(client, pushed["adr_uuid"]).status_code == 201
     _write(root, adr_text(ADR, body="Published differently."))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
     (published_id,) = _published(client)
     as_user(client)
 
@@ -174,7 +167,7 @@ def test_link_to_promoted_record_resolves_once(
         "decision-date:", f"obsoletes: [{ADR}]\ndecision-date:"
     )
     _write(root, linker, "doc/decisions/2024-04-01-replace.md")
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
     published = get_detail(client, promoted["published"])
 
     inbound = published["inbound_links"]
@@ -193,7 +186,7 @@ def test_second_file_with_an_indexed_uuid_is_not_indexed(
     """Ensure the first file (by path) holds a UUID, the copy is queued."""
     _write(root, adr_text(ADR))
     _write(root, adr_text(ADR), "doc/decisions/2024-03-02-copy.md")
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     [held] = _published(client)
     with provider.unit_of_work() as store:

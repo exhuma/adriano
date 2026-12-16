@@ -25,16 +25,10 @@ callers who cannot read it see its published records (ADR 0028). In
 the top-level block ``public`` is an error and is ignored, so one line
 cannot open every namespace.
 
-The former top-level ``rbac`` section is an error that names its
-replacement (see :mod:`app.catalog_config`); it is ignored.
-
 Warnings, reported per namespace by :func:`warn_access`: a namespace
 no role can read, and a reviewer role of the namespace's policy that
 cannot read it. Reviewer *users* cannot be checked: their roles are
 only known at sign-in.
-
-Public API: :data:`SIGNED_IN_ROLE`, :class:`Permission`,
-:class:`Grants`, :func:`parse_grants`, :func:`warn_access`.
 """
 
 from collections.abc import Iterable

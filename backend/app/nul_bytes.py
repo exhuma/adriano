@@ -16,8 +16,6 @@ deliberately not mapped to an answer globally: that would hide real
 bugs. The middleware sits inside
 :class:`~app.http_headers.CacheHeadersMiddleware`, so its answer
 carries the cache headers like every other answer under ``/api/``.
-
-Public API: :data:`INVALID_PARAMETER`, :class:`NulBytesMiddleware`.
 """
 
 from starlette.datastructures import QueryParams

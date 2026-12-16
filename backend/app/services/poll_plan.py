@@ -14,10 +14,6 @@ Listings know paths before content is fetched, so change detection is
 keyed by location: the stored published rows of the registration
 (:attr:`StoredState.own`) and its poll entries of the not-indexed list
 (:attr:`StoredState.queued`), both by project and path.
-
-Public API: :class:`PollProblem`, :class:`PollCounts`,
-:class:`PollOutcome`, :class:`PollPlan`, :class:`StoredState`,
-:func:`bounded`, :func:`plan_project`, :func:`plan_vanished_project`.
 """
 
 import asyncio

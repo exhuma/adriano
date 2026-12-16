@@ -10,8 +10,6 @@ changed documents (bounded concurrency) and prepares them with the
 shared ingest path (:func:`app.services.ingest.prepare_document`),
 in the registration's namespace. Applying the plan is
 :mod:`app.services.poll_apply`.
-
-Public API: :class:`PollCollector`.
 """
 
 from collections.abc import Awaitable, Callable, Sequence

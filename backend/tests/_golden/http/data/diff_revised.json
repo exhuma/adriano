@@ -1,0 +1,25 @@
+{
+  "body": {
+    "adr_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+    "base": {
+      "decided_at": null,
+      "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
+      "label": "previous revision"
+    },
+    "identical": false,
+    "lines_added": 2,
+    "lines_removed": 2,
+    "namespace": "test",
+    "reason": null,
+    "target": {
+      "decided_at": null,
+      "digest": "sha256-v1:9d077119d04cc5831dcab7e91e27886ecadf6713b01118eb9adec2607ab8e16b",
+      "label": "current revision"
+    },
+    "unified_diff": "--- sha256-v1:601c3f2d4bc6 (previous revision)\n+++ sha256-v1:9d077119d04c (current revision)\n@@ -1,7 +1,7 @@\n ---\n uuid: a0a0a0a0-0000-4000-8000-000000000001\n-title: Alpha\n+title: Alpha, revised\n decision-date: 2024-01-01\n updates: [second:b0b0b0b0-0000-4000-8000-000000000006]\n ---\n-Body text.\n+Changed body.\n"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

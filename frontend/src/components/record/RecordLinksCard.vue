@@ -11,7 +11,7 @@
  * shown short with copy, never as full running text. The caller
  * (`useRecordDetailView`'s `sidebarInboundLinks`) already removes
  * whichever inbound link the page's lifecycle notice currently
- * states, so "Referenced by" never repeats that fact (P11-R-21).
+ * states, so "Referenced by" never repeats that fact.
  * each link got `d-inline-block py-1` so its own
  * clickable box is >=24px tall -- `.v-list-item-subtitle`'s
  * `line-height: 1rem` left the link only as tall as its 16px text
@@ -29,7 +29,7 @@
  * override) -- left alone, that would refade `text-primary` back
  * under 4.5:1 in light (measured 2.92:1). Vuetify's own
  * `--v-list-item-subtitle-opacity` CSS variable (read by that same
- * rule, see `plugins/vuetify.ts`'s P11-R-03 comment) is the ladder's
+ * rule, see the `medium-emphasis-opacity` note in `plugins/vuetify.ts`) is the ladder's
  * hook for overriding it per-instance, set inline to `1` only on the
  * subtitle rows that actually hold this link -- the
  * missing-target rows keep the default fade, unchanged.
@@ -70,6 +70,22 @@ defineProps<{
 }>();
 
 const { namespaceTitle } = useMe();
+
+/**
+ * Inline style for a link row's subtitle: full opacity when the row
+ * holds a live link, so `text-primary` is not refaded (see above).
+ * Restricted rows and outbound links with a missing target are plain
+ * labels and keep the default fade. Inbound links have no `resolved`
+ * flag; they always resolve unless restricted.
+ */
+function linkSubtitleStyle(link: {
+  restricted: boolean;
+  resolved?: boolean;
+}): string | undefined {
+  return !link.restricted && link.resolved !== false
+    ? "--v-list-item-subtitle-opacity: 1"
+    : undefined;
+}
 </script>
 
 <template>
@@ -85,11 +101,7 @@ const { namespaceTitle } = useMe();
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
         <v-list-item-subtitle
-          :style="
-            link.resolved && !link.restricted
-              ? '--v-list-item-subtitle-opacity: 1'
-              : undefined
-          "
+          :style="linkSubtitleStyle(link)"
         >
           <RestrictedLinkLabel
             v-if="link.restricted"
@@ -146,9 +158,7 @@ const { namespaceTitle } = useMe();
           {{ linkTypeLabel(link.link_type) }}
         </v-list-item-title>
         <v-list-item-subtitle
-          :style="
-            link.restricted ? undefined : '--v-list-item-subtitle-opacity: 1'
-          "
+          :style="linkSubtitleStyle(link)"
         >
           <RestrictedLinkLabel
             v-if="link.restricted"

@@ -3,37 +3,26 @@
 import datetime
 import functools
 import logging
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from app.catalog_config import CatalogConfig, load_catalog_config
-from app.services.polling import PollingService
-from app.services.registrations import IngestScope, sync_registrations
 from app.sources import gitlab
 from app.sources.registry import SourceTypeRegistry, default_registry
-from app.storage.port import ChangeTokenEntry, PollStatus
+from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.gitlab_fake import BASE_URL, TOKEN, FakeGitLab, FakeRepo
 from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import adr, service
+from tests.support.ingest import tokens as stored_tokens
+
+tokens = functools.partial(stored_tokens, source_id="gl")
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
 C = "doc/decisions/2024-02-02-c.md"
-
-
-def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
-    :returns: The text.
-    """
-    adr_uuid = adr_uuid or uuid.uuid4()
-    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
 
 
 async def no_sleep(_seconds: float) -> None:
@@ -96,36 +85,6 @@ def make_config(
         env={"GL_TOKEN": TOKEN} if env is None else env,
         registry=registry(fake),
     )
-
-
-def service(
-    provider: PostgresStoreProvider, config: CatalogConfig
-) -> PollingService:
-    """
-    Sync registrations and build the service.
-
-    :param provider: Store provider.
-    :param config: Configuration.
-    :returns: The service.
-    """
-    effective = sync_registrations(provider, config)
-    assert effective is not None
-    scope = IngestScope.of(effective, "test")
-    return PollingService(provider, scope, concurrency=2)
-
-
-def tokens(
-    provider: PostgresStoreProvider,
-) -> dict[tuple[str, str], ChangeTokenEntry]:
-    """
-    Read stored published rows of the registration.
-
-    :param provider: Store provider.
-    :returns: Entries by ``(project, path)``.
-    """
-    with provider.unit_of_work() as store:
-        entries = store.list_change_tokens("gl")
-    return {(e.project, e.path): e for e in entries}
 
 
 @pytest.fixture

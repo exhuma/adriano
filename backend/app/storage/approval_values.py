@@ -10,9 +10,6 @@ A stored one (:class:`DecisionEvent`) does not when it is read at the
 published level of a public namespace (ADR 0028): the store returns
 its reviewer, comment and provenance as ``None``. What they share, and
 what the approval state is derived from, is :class:`DecisionFacts`.
-
-Public API: :class:`DecisionFacts`, :class:`NewDecision`,
-:class:`DecisionEvent`.
 """
 
 import datetime

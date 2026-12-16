@@ -17,10 +17,10 @@ import type { MeOut, Permission } from "@/types/auth";
 import { errorDetail } from "@/utils/apiErrors";
 
 /** Why `/api/v1/me` could not be loaded, for a tailored message. */
-export type MeErrorKind = "forbidden" | "unavailable" | "unknown";
+type MeErrorKind = "forbidden" | "unavailable" | "unknown";
 
 /** A failure to load the caller's identity. */
-export interface MeError {
+interface MeError {
   /** Category driving which message/recovery UI to show. */
   kind: MeErrorKind;
   /** Server-provided detail, when available. */

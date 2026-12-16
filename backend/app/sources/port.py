@@ -29,15 +29,6 @@ to carry project-level state (such as a branch head) in the token.
 
 Adapters raise :class:`SourceError` subclasses for source problems;
 messages must be actionable and must never contain secrets.
-
-Public API: :class:`SourceProject`, :class:`ProjectListing`,
-:class:`SourceDocument`, :class:`DocumentListing`,
-:class:`FetchedDocument`, :class:`ProjectIssueCode`,
-:data:`KEEP_RECORDS`, :class:`ProjectIssue`, :class:`SourceAdapter`,
-:class:`SourceError`,
-:class:`ConfigErrorCode`, :class:`SourceConfigError`,
-:class:`SourceUnavailableError`,
-:class:`SourceAccessError`, :class:`SourceNotFoundError`.
 """
 
 from collections.abc import Mapping
@@ -86,8 +77,7 @@ class ConfigErrorCode(StrEnum):
       options or its ``scope`` failed validation (missing, wrong type,
       bad URL, unknown key, ...).
     - ``unknown_type`` -- the ``type`` is not a known source type.
-    - ``type_unavailable`` -- the type is known but has no adapter in
-      this build.
+    - ``type_unavailable`` -- reserved; no code path raises it now.
     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
       the type.
     - ``removed_from_config`` -- the registration is stored but no

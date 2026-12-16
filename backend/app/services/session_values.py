@@ -3,10 +3,6 @@ Value types of the sign-in sessions (plain, never encrypted).
 
 Used by :mod:`app.services.auth_sessions` and
 :mod:`app.services.oidc_login`.
-
-Public API: :class:`SessionPolicy`, :class:`SessionTokens`,
-:class:`ActiveSession`, :class:`EndedSession`, :func:`utc_now`,
-:func:`session_id_for`, :func:`access_expiry`.
 """
 
 import datetime
@@ -25,17 +21,7 @@ __all__ = [
     "SessionTokens",
     "access_expiry",
     "session_id_for",
-    "utc_now",
 ]
-
-
-def utc_now() -> datetime.datetime:
-    """
-    Read the current UTC time.
-
-    :returns: An aware datetime.
-    """
-    return datetime.datetime.now(datetime.UTC)
 
 
 def session_id_for(cookie: str) -> str:

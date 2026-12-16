@@ -7,8 +7,6 @@ kept apart to keep the store module small. It delegates each method of
 :class:`~app.storage.port_jobs.RunnerStore` to
 :mod:`~app.storage.postgres.poll_jobs` or
 :mod:`~app.storage.postgres.runners`.
-
-Public API: :class:`JobStoreMixin`.
 """
 
 import datetime

@@ -6,7 +6,6 @@ import pytest
 
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import Links, LinkType, RecordKind
 from app.domain.relationships import (
     DisplayStatus,
     HiddenLink,
@@ -17,6 +16,7 @@ from app.domain.relationships import (
     RelationshipView,
     ResolvedLink,
 )
+from app.domain.values import Links, LinkType, RecordKind
 from app.domain.visibility import Visibility
 
 NS = "test"

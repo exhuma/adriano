@@ -13,7 +13,7 @@ the event all come from it. Checks, in this order (the same rules give
 the detail page's ``can_decide`` through :func:`decision_blocker`):
 
 1. the record exists and the caller can read its namespace
-   (:attr:`~app.auth.access.CallerAccess.decide_visibility`; deciding
+   (:attr:`~app.auth.access.CallerAccess.read_visibility`; deciding
    needs read) -> else 404 ``record_not_found`` (an unknown namespace
    answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
@@ -41,10 +41,6 @@ Events are append-only (database trigger); nothing here updates or
 deletes one. Their ``provenance`` is a historical snapshot of the
 decided row (kind, source, project, ref, path, source URL), not a
 reference to it.
-
-Public API: :class:`Reviewer`, :class:`DecisionRequest`,
-:class:`DecisionBlocker`, :class:`Approvable`, :func:`approval_blocker`,
-:func:`decision_blocker`, :func:`record_decision`.
 """
 
 from collections.abc import Sequence
@@ -369,7 +365,7 @@ def record_decision(
         namespace (which is the record's), or ``None`` when no
         configuration was loaded.
     :param visibility: Where the caller may decide: a user's is
-        :attr:`~app.auth.access.CallerAccess.decide_visibility` (full
+        :attr:`~app.auth.access.CallerAccess.read_visibility` (full
         visibility of the namespaces they read; deciding needs read).
         Being full only, it never reads a redacted decision event.
     :returns: The stored event.

@@ -3,13 +3,13 @@
  * a decision and an erratum, and picks the right competing-candidate
  * chip vocabulary for each.
  */
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
 import type { CompetingCandidateOut } from "@/types/approval";
+import { stubRecordRouter } from "../support/router";
 
 function candidate(
   overrides: Partial<CompetingCandidateOut> = {},
@@ -30,17 +30,7 @@ async function mountBanner(
   recordKind: "decision" | "erratum",
   overrides: Partial<CompetingCandidateOut> = {},
 ) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   const wrapper = mount(DivergenceBanner, {
     props: {
@@ -87,16 +77,7 @@ describe("DivergenceBanner", () => {
   );
 
   it("links each other row of the ADR to its candidate page by UUID and ref", async () => {
-    const router: Router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: { template: "<div />" } },
-        {
-          path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
-          component: { template: "<div />" },
-        },
-      ],
-    });
+    const router = stubRecordRouter();
     await router.push("/");
     const wrapper = mount(DivergenceBanner, {
       props: {

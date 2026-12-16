@@ -1,10 +1,4 @@
-"""
-Exit codes and error phrasing shared by the ``adriano`` commands.
-
-Public API: :data:`EXIT_OK`, :data:`EXIT_PROBLEMS`, :data:`EXIT_USAGE`,
-:func:`load_outbound_tls`, :func:`print_database_error`,
-:func:`resolve_namespace`.
-"""
+"""Exit codes and error phrasing shared by the ``adriano`` commands."""
 
 import sys
 

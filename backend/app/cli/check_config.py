@@ -18,8 +18,6 @@ the catalog file did not load or ``X`` is not configured (phrased by
 :func:`app.cli.common.resolve_namespace`), a problem it prints has
 error severity, or an enabled pollable registration of ``X`` lacks a
 secret.
-
-Public API: :func:`add_parser`, :func:`check_config`.
 """
 
 import argparse

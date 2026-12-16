@@ -36,12 +36,6 @@ They depend on other records, which can change without this record
 changing, so they are computed at read time
 (:mod:`app.services.record_relationships`). Stored ``issues`` hold only
 the per-document findings of :func:`~app.domain.records.parse_record`.
-
-Public API: :class:`IncomingDocument`, :class:`PreparedDocument`,
-:class:`IngestResult`, :func:`render_markdown`,
-:func:`render_erratum`, :func:`prepare_document`,
-:func:`ingest_document`, :func:`not_indexed_entry`,
-:func:`queue_document`.
 """
 
 import uuid

@@ -17,6 +17,7 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     ClientFactory,
     adr_text,
+    approval_of,
     as_user,
     candidate,
     decide,
@@ -40,11 +41,6 @@ def _push_draft(client: TestClient) -> str:
     response = push(client, body)
     assert response.status_code == 201, response.text
     return str(adr_uuid)
-
-
-def _approval(client: TestClient, record_id: str) -> dict[str, object]:
-    """Read the approval block of a record's detail."""
-    return get_detail(client, record_id)["approval"]
 
 
 def test_draft_candidate_cannot_be_accepted(
@@ -79,7 +75,7 @@ def test_detail_explains_why_a_draft_cannot_be_decided(
     record_id = _push_draft(client)
     as_user(client)
 
-    approval = _approval(client, record_id)
+    approval = approval_of(client, record_id)
 
     assert (approval["can_decide"], approval["decide_blocked_code"]) == (
         False,

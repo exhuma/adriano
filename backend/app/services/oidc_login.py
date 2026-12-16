@@ -29,10 +29,6 @@ token (best effort) and build the IdP's RP-initiated logout URL.
 
 Every failure of :meth:`LoginService.complete` raises
 :class:`LoginFailedError`; no session is created then.
-
-Public API: :data:`LOGIN_TTL`, :func:`safe_return_to`,
-:class:`LoginFailedError`, :class:`LoginStart`,
-:class:`CompletedLogin`, :class:`LoginService`, :func:`end_session`.
 """
 
 import base64
@@ -41,15 +37,15 @@ import hashlib
 import hmac
 import logging
 import secrets
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from app.auth.cipher import CipherError, SessionCipher
 from app.auth.idp import IdpClient, IdpGrantError, TokenSet
+from app.clock import Clock, utc_now
 from app.errors import AdrianoError, AuthenticationError, AuthUnavailableError
 from app.services.auth_sessions import SessionService
-from app.services.session_values import SessionTokens, access_expiry, utc_now
+from app.services.session_values import SessionTokens, access_expiry
 from app.storage.session_port import (
     PendingLogin,
     SessionKind,
@@ -181,7 +177,7 @@ class LoginService:
         idp: IdpClient,
         sessions: SessionService,
         *,
-        clock: Callable[[], datetime.datetime] = utc_now,
+        clock: Clock = utc_now,
     ) -> None:
         """
         Store the collaborators.

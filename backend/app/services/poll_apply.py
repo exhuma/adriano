@@ -53,9 +53,6 @@ the push entries at a file location where it now indexes a document,
 whatever their ref or reason (an invalid or mismatched push, or a
 duplicate, that the author fixed and merged). Nothing else removes an
 entry.
-
-Public API: :class:`PollRun`, :func:`apply_plan`,
-:func:`clear_removed_sources`.
 """
 
 from collections.abc import Collection, Iterable

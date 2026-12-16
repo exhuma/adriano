@@ -21,8 +21,10 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from app.auth.dev import DEV_ISSUER
+from app.config import Settings
 from tests.auth_helpers import sign_in
-from tests.routers.conftest import record_path
+from tests.routers.conftest import get_detail, record_path
+from tests.support.ingest import poll_now
 
 type ClientFactory = Callable[[str | None], TestClient]
 
@@ -273,3 +275,30 @@ def decide(
         f"{record_path(record_id)}/decisions",
         json={"action": action, **extra},
     )
+
+
+def approval_of(
+    client: TestClient, record_id: str, ref: str | None = None
+) -> dict[str, object]:
+    """
+    Read the approval block of a record.
+
+    :param client: Test client.
+    :param record_id: The record id (UUID).
+    :param ref: Candidate ref, ``None`` for the published record.
+    :returns: The approval block.
+    """
+    approval = get_detail(client, record_id, ref)["approval"]
+    assert isinstance(approval, dict)
+    return approval
+
+
+def poll_as_admin(client: TestClient, settings: Settings) -> None:
+    """
+    Poll ``central`` inline and sign the client in as an admin.
+
+    :param client: Test client.
+    :param settings: Settings of the app under test.
+    """
+    poll_now(settings, "test", "central")
+    sign_in(client, roles=["admin"])

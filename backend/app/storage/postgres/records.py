@@ -13,11 +13,6 @@ The ingest-sync queries live in :mod:`app.storage.postgres.record_sync`,
 the listing queries in :mod:`app.storage.postgres.record_listings`.
 Reads add :func:`~app.storage.postgres.visibility_sql.rows_visible` to
 their ``WHERE``.
-
-Public API: :data:`RECORD`, :data:`REVISION`, :data:`PUBLISHED`,
-:func:`is_adr`, :func:`put_revision`, :func:`get_revision`,
-:func:`upsert_record`, :func:`create_candidate`, :func:`get_record`,
-:func:`list_records`.
 """
 
 from typing import Any

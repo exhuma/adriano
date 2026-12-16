@@ -252,14 +252,3 @@ Exit codes:
    database is unreachable.
 
 See :doc:`polling` for what the statuses mean.
-
-Development-only commands
--------------------------
-
-These commands exist for development and benchmarking.
-Do not use them on a production deployment.
-
-``adriano seed-synthetic``
-   Fills the database with generated test records for benchmarking.
-   It refuses databases whose name does not look like a development
-   or test database.

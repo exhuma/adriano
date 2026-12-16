@@ -45,9 +45,69 @@ def _write_openapi(_app):
     )
 
 
+# -- Python API stubs -------------------------------------------------
+
+# Modules whose automodule stub needs more than the defaults.
+_EXTRA_OPTIONS = {"app.database": [":exclude-members: metadata"]}
+
+
+def _write_api_stubs(_app):
+    """Write one ``automodule`` stub per module of the ``app`` package.
+
+    ``developer/api/index.rst`` keeps the curated grouping and pulls the
+    stubs in from ``_generated/api``, so the reference follows the code
+    without hand-maintained per-module files.
+    """
+    import shutil
+
+    api_dir = GENERATED_DIR / "api"
+    shutil.rmtree(api_dir, ignore_errors=True)
+    api_dir.mkdir(parents=True)
+
+    package_dir = BACKEND_DIR / "app"
+    names = []
+    for path in sorted(package_dir.rglob("*.py")):
+        rel = path.relative_to(BACKEND_DIR).with_suffix("")
+        parts = list(rel.parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        elif parts[-1].startswith("__"):
+            continue
+        names.append(".".join(parts))
+
+    for name in names:
+        title = f"``{name}``"
+        lines = [
+            title,
+            "=" * len(title),
+            "",
+            f".. automodule:: {name}",
+            "   :members:",
+            "   :undoc-members:",
+            "   :show-inheritance:",
+            *(f"   {o}" for o in _EXTRA_OPTIONS.get(name, [])),
+            "",
+        ]
+        (api_dir / f"{name}.rst").write_text("\n".join(lines), encoding="utf-8")
+
+    # Top-level modules cannot be matched by a toctree glob (``*`` also
+    # matches dots), so the index includes this generated list.
+    top = [n for n in names if n.count(".") <= 1 and n != "app"]
+    entries = ["   /_generated/api/app"] + [
+        f"   /_generated/api/{n}"
+        for n in top
+        if not (package_dir / n.split(".", 1)[1]).is_dir()
+    ]
+    directive = [".. toctree::", "   :maxdepth: 1", "", *entries]
+    (api_dir / "top-level.inc").write_text(
+        "\n".join(directive) + "\n", encoding="utf-8"
+    )
+
+
 def setup(app):
     """Register the build-time hooks."""
     app.connect("builder-inited", _write_openapi)
+    app.connect("builder-inited", _write_api_stubs)
 
 
 # -- Project information ---------------------------------------------
@@ -76,7 +136,6 @@ extensions = [
 # authors, not a page of the site.
 exclude_patterns = [
     "_build",
-    "_generated",
     "Thumbs.db",
     ".DS_Store",
     "_static/**/*.rst",

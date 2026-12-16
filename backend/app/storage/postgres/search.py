@@ -40,8 +40,6 @@ The ``namespaces`` filter restricts the rows to the given namespaces.
 condition shared by both paths): a namespace filter naming a hidden
 namespace matches nothing, and where only published rows are visible
 an ADR without a published row has no hit.
-
-Public API: :func:`search`.
 """
 
 from collections.abc import Mapping

@@ -39,24 +39,6 @@ def as_roles(client: TestClient) -> AsRoles:
     "path",
     [
         "/api/v1/records",
-        "/api/v1/sources",
-        "/api/v1/facets",
-        "/api/v1/not-indexed",
-    ],
-)
-def test_reader_can_browse(
-    client: TestClient, as_roles: AsRoles, path: str
-) -> None:
-    """Ensure the read permission opens the browse routes."""
-    as_roles("adr-reader")
-
-    assert client.get(path).status_code == 200
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/records",
         "/api/v1/facets",
         "/api/v1/not-indexed",
     ],

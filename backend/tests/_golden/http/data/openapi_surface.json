@@ -1,0 +1,151 @@
+{
+  "paths": {
+    "/api/v1/candidates": [
+      "post",
+      "put"
+    ],
+    "/api/v1/facets": [
+      "get"
+    ],
+    "/api/v1/me": [
+      "get"
+    ],
+    "/api/v1/not-indexed": [
+      "get"
+    ],
+    "/api/v1/not-indexed/entry": [
+      "get"
+    ],
+    "/api/v1/ns/{namespace}/records/{adr_uuid}": [
+      "get"
+    ],
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}": [
+      "get"
+    ],
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions": [
+      "post"
+    ],
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/diff": [
+      "get"
+    ],
+    "/api/v1/ns/{namespace}/sources/jobs": [
+      "post"
+    ],
+    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": [
+      "get"
+    ],
+    "/api/v1/records": [
+      "get"
+    ],
+    "/api/v1/sources": [
+      "get"
+    ],
+    "/api/v1/sources/runners": [
+      "get"
+    ],
+    "/auth/callback": [
+      "get"
+    ],
+    "/auth/dev/login": [
+      "post"
+    ],
+    "/auth/dev/roles": [
+      "get"
+    ],
+    "/auth/landing.js": [
+      "get"
+    ],
+    "/auth/login": [
+      "get"
+    ],
+    "/auth/logout": [
+      "post"
+    ],
+    "/auth/session": [
+      "get"
+    ],
+    "/healthz": [
+      "get"
+    ]
+  },
+  "schemas": [
+    "ApprovalOut",
+    "ApprovalStateCode",
+    "CandidateResultOut",
+    "CompetingCandidateOut",
+    "ConfigErrorCode",
+    "DecisionAction",
+    "DecisionIn",
+    "DecisionProvenanceOut",
+    "DecisionSummaryOut",
+    "DevLoginIn",
+    "DevNamespaceReviewersOut",
+    "DevRoleNamespaceOut",
+    "DevRoleOut",
+    "DevRolesOut",
+    "DiffEndpointOut",
+    "DisplayStatus",
+    "DivergenceKind",
+    "DivergenceOut",
+    "ErrataSummaryOut",
+    "ErratumContentOut",
+    "ErratumForOut",
+    "ErratumOut",
+    "ErratumType",
+    "FacetNamespaceOut",
+    "FacetProjectOut",
+    "FacetSourceOut",
+    "FacetsOut",
+    "FreshnessOut",
+    "HTTPValidationError",
+    "InboundLinkOut",
+    "InboundType",
+    "IntakeKind",
+    "IssueCode",
+    "IssueCountsOut",
+    "IssueOut",
+    "JobErrorOut",
+    "JobOutcomeOut",
+    "JobRunnerState",
+    "JsonValue",
+    "LinkType",
+    "LogoutOut",
+    "MeNamespaceOut",
+    "MeOut",
+    "MetadataOut",
+    "NamespaceRunnerOut",
+    "NotIndexedDetailOut",
+    "NotIndexedItemOut",
+    "NotIndexedPageOut",
+    "OutboundLinkOut",
+    "Permission",
+    "PolicyStatus",
+    "PolicySummaryOut",
+    "PollJobIn",
+    "PollJobOut",
+    "PollJobState",
+    "PollStatus",
+    "PollTrigger",
+    "ProvenanceOut",
+    "RecordDetailOut",
+    "RecordDiffOut",
+    "RecordKind",
+    "RecordRefOut",
+    "RecordState",
+    "RecordTypeFilter",
+    "ReviewerOut",
+    "RunnerActivity",
+    "RunnerOut",
+    "RunnerState",
+    "SearchItemOut",
+    "SearchPageOut",
+    "SearchSort",
+    "SessionOut",
+    "Severity",
+    "SiblingOut",
+    "SourceOut",
+    "TitleSource",
+    "ValidationError",
+    "_Health"
+  ]
+}

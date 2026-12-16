@@ -15,11 +15,6 @@ last reported itself; whether it is alive is computed by the database
 Plain frozen dataclasses, independent of any ORM; kept apart from
 :mod:`app.storage.values` only to keep modules small. Import them
 through :mod:`app.storage.port`, which re-exports them.
-
-Public API: :class:`PollTrigger`, :class:`PollJobState`,
-:class:`RunnerActivity`, :class:`PollJobRequest`, :class:`JobOutcome`,
-:class:`JobError`, :class:`PollJob`, :class:`RunnerStart`,
-:class:`RunnerRecord`.
 """
 
 import datetime

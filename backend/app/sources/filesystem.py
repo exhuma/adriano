@@ -24,8 +24,6 @@ that is simply absent is not an error (no files); one that exists but
 cannot be listed (or whose walk hits an unreadable subdirectory) is
 reported as an incomplete document listing for that project only, so
 polling preserves its stored records.
-
-Public API: :func:`validate_settings`, :class:`FilesystemAdapter`.
 """
 
 import asyncio

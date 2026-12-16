@@ -1,10 +1,7 @@
 /**
  * Types and constants shared across the `utils/labels/*` modules
- * (module-code-structure-limits: the former single `labels.ts` grew
- * past the 500-line module limit and was split by domain -- approval,
- * records, errata, search, sources, issues -- with this module
- * holding what more than one of those domains needs. Re-exported
- * through `index.ts` so `@/utils/labels` imports keep working.
+ * (approval, records, errata, search, sources, issues).
+ * Re-exported through `index.ts`, the public `@/utils/labels` entry point.
  */
 
 /** An icon + text + colour triple rendered as a `StatusChip`. */
@@ -25,7 +22,7 @@ export interface StatusLabel {
 
 /**
  * Neutral status for content that cannot be decided at all because
- * of a content problem (R-02), e.g. a missing/invalid `uuid` or
+ * of a content problem, e.g. a missing/invalid `uuid` or
  * invalid encoding (`ApprovalOut.approvable === false`). The icon is
  * error-ish (an alert glyph) but the chip carries no colour: text
  * and icon carry the meaning, not an error-red fill

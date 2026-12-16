@@ -11,16 +11,12 @@ from hypothesis import strategies as st
 from app.domain.errata import ErratumContent, ErratumType, parse_erratum_body
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
-from app.domain.records import (
-    LinkType,
-    ParsedRecord,
-    RecordKind,
-    TitleSource,
-    parse_record,
-)
+from app.domain.records import ParsedRecord, parse_record
 from app.domain.relationships import RecordSummary, RelationshipIndex
+from app.domain.values import LinkType, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
 from tests.domain.test_relationships import READS_EVERYTHING
+from tests.support.issues import codes
 
 ERRATUM_UUID = "7c1e0000-1a2b-4c3d-8e9f-001122334455"
 TARGET_UUID = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
@@ -45,16 +41,6 @@ def erratum_doc(extra: str = "type: technical\n", body: str = BODY) -> bytes:
         f"---\nuuid: {ERRATUM_UUID}\nerratum-for: {TARGET_UUID}\n"
         f"{extra}---\n{body}"
     ).encode()
-
-
-def codes(issues: tuple[Issue, ...]) -> list[IssueCode]:
-    """
-    List the codes of some issues.
-
-    :param issues: Issues to inspect.
-    :returns: Their codes in order.
-    """
-    return [issue.code for issue in issues]
 
 
 def only(issues: tuple[Issue, ...], code: IssueCode) -> Issue:

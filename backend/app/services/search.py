@@ -48,11 +48,6 @@ shows the corrected erratum's title, as its detail page does (where
 
 **Visibility.** Hits and target titles come only from rows the caller
 may see; a namespace filter naming a hidden namespace matches nothing.
-
-Public API: :class:`RecordTypeFilter`, :class:`SearchRequest`,
-:class:`IssueCounts`, :class:`CatalogSearchItem`,
-:class:`CatalogSearchPage`, :func:`resolve_sort`,
-:func:`search_records`.
 """
 
 import uuid

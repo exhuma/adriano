@@ -6,16 +6,6 @@ through :mod:`app.storage.port`, which re-exports everything here.
 The search, approval and intake-run values live in
 :mod:`app.storage.search_values`, :mod:`app.storage.approval_values` and
 :mod:`app.storage.intake_values`.
-
-Public API:
-
-- enums :class:`RecordState`, :class:`PollStatus`, :class:`IntakeKind`,
-  :class:`IntakeStatus`, :class:`SearchSort`; constant
-  :data:`MAX_PAGE_SIZE`; alias :data:`JsonObject`
-- values :class:`RegistrationConfig`, :class:`Registration`,
-  :class:`Revision`, :class:`Location`, :class:`RecordWrite`,
-  :class:`StoredRecord`, :class:`ErratumRow`, :class:`UpsertResult`,
-  :class:`ChangeTokenEntry`
 """
 
 import datetime

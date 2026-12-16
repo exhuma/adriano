@@ -19,8 +19,6 @@ database cannot be used.
 
 This module only phrases results; the work is done by
 :mod:`app.services`.
-
-Public API: :func:`add_parser`, :func:`poll`.
 """
 
 import argparse

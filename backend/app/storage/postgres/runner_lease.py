@@ -27,8 +27,6 @@ driver until the next :meth:`RunnerLease.wait`, which returns as soon
 as one carries the lease's namespace and ignores the others. A wait is
 one bounded receive; the runner cuts its long waits into short ones
 itself, to check its stop event and the lease in between.
-
-Public API: :func:`lease_key`, :class:`RunnerLease`.
 """
 
 import hashlib

@@ -15,12 +15,6 @@ the bare UUID. :func:`parse_link_target` resolves both forms into an
 ``bad_uuid`` issue and the value is dropped. Whether the namespace is
 configured is only known at read time
 (:mod:`app.domain.relationships`).
-
-Public API: :data:`ISO_DATE_RE`, :data:`UUID_RE`, :func:`parse_uuid`,
-:func:`parse_link_target`, :func:`parse_link_list`,
-:func:`parse_iso_date`, :func:`parse_date`, :func:`parse_text`,
-:func:`parse_erratum_type`, :func:`parse_text_list`, :func:`parse_flag`,
-:func:`parse_single`, :func:`parse_link_list_field`.
 """
 
 import datetime

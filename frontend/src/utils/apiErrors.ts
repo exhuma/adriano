@@ -50,14 +50,34 @@ export function forbiddenText(error: ApiError): string {
 }
 
 /**
- * Whether *error* signals the backend cannot authenticate anyone
- * right now (no auth configured, or the IdP is unreachable).
+ * Text for a failed list/page load: the permission message on a 403,
+ * the status number for any other API error, a plain retry hint
+ * otherwise.
  *
- * :param error: Caught value, typically from an `api.*` call.
- * :returns: `true` for an `ApiError` with `status === 503`.
+ * :param error: Caught value from an `api.*` call.
+ * :param subject: Sentence start naming what failed, without a
+ *   trailing period (e.g. "The list could not be loaded").
+ * :returns: The message to show.
  */
-export function isAuthUnavailable(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.status === 503;
+export function loadErrorText(error: unknown, subject: string): string {
+  if (isForbidden(error)) {
+    return forbiddenText(error);
+  }
+  const status = error instanceof ApiError ? ` (status ${error.status})` : "";
+  return `${subject}${status}. Check your connection and try again.`;
+}
+
+/**
+ * Heading for a failed load: "No access" on a 403, otherwise
+ * "Couldn't load <subject>".
+ *
+ * :param error: Caught value from an `api.*` call.
+ * :param subject: What failed, without article-leading capital (e.g.
+ *   "this record", "source status").
+ * :returns: The heading to show.
+ */
+export function loadErrorTitle(error: unknown, subject: string): string {
+  return isForbidden(error) ? "No access" : `Couldn't load ${subject}`;
 }
 
 /**

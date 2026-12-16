@@ -18,11 +18,6 @@ and never raise.
 namespace; :func:`other_namespace_issue` reports that
 (``erratum_target_other_namespace``) and the caller then treats the file as a
 decision.
-
-Public API: :class:`ErratumFor`, :func:`read_erratum_for`,
-:func:`erratum_header`, :func:`erratum_target`, :func:`not_self`,
-:func:`other_namespace_issue`, :func:`erratum_links`,
-:func:`legacy_erratum`.
 """
 
 import uuid

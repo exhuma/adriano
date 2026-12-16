@@ -19,9 +19,6 @@ the corrected erratum's title, as its detail page does.
 
 Both queries return only rows the caller may see
 (:func:`~app.storage.postgres.visibility_sql.rows_visible`).
-
-Public API: :data:`CORRECTS_TARGET`, :func:`list_errata_for`,
-:func:`published_titles`.
 """
 
 from collections.abc import Collection

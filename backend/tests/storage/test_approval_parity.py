@@ -127,6 +127,12 @@ def _all_pages(
         page += 1
 
 
+#: Filter composition depends on the policy only through "needs approval
+#: or not", so the filter tests run under the two uniform mappings that
+#: differ there; the full policy axis stays in the core parity tests.
+FILTER_POLICIES = ["required/required", "not_required/not_required"]
+
+
 @pytest.mark.parametrize("kind", list(EXPECTED_TOTAL))
 @pytest.mark.parametrize("query", [None, "divergent", "body"])
 @pytest.mark.parametrize("policy_name", list(POLICIES))
@@ -274,7 +280,7 @@ def test_decisions_stay_in_their_namespace(
 @pytest.mark.parametrize(
     "record_kind", [None, RecordKind.DECISION, RecordKind.ERRATUM]
 )
-@pytest.mark.parametrize("policy_name", list(POLICIES))
+@pytest.mark.parametrize("policy_name", FILTER_POLICIES)
 def test_record_kind_filter_matches_unfiltered_rows(
     scenarios: PostgresStoreProvider,
     policy_name: str,
@@ -322,7 +328,7 @@ def test_fixture_covers_every_erratum_state(
 
 @pytest.mark.parametrize("needs_approval", [False, True])
 @pytest.mark.parametrize("draft", [True, False])
-@pytest.mark.parametrize("policy_name", list(POLICIES))
+@pytest.mark.parametrize("policy_name", FILTER_POLICIES)
 def test_draft_filter_matches_unfiltered_rows(
     scenarios: PostgresStoreProvider,
     policy_name: str,

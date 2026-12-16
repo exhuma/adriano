@@ -34,26 +34,14 @@
  * breaks those assumptions should be reformatted to fit them rather
  * than the checker being made to understand arbitrary CSS.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const SRC_DIR = path.join(process.cwd(), "src");
+import { collectFiles } from "./support/walk";
 
-/** Recursively collect every `.vue` file path under `dir`. */
-function collectVueFiles(dir: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const entryPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectVueFiles(entryPath));
-    } else if (entry.name.endsWith(".vue")) {
-      files.push(entryPath);
-    }
-  }
-  return files;
-}
+const SRC_DIR = path.join(process.cwd(), "src");
 
 /** Extract every `<style ...>...</style>` block's inner text. */
 function extractStyleBlocks(content: string): string[] {
@@ -186,7 +174,7 @@ function findUnjustifiedRules(css: string): string[] {
 }
 
 describe("custom CSS guard", () => {
-  const vueFiles = collectVueFiles(SRC_DIR);
+  const vueFiles = collectFiles(SRC_DIR, [".vue"]);
 
   it("found source files to scan", () => {
     // A guard against the scan itself silently finding nothing, e.g.

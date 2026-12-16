@@ -10,10 +10,6 @@ accepts as reviewers -- never the reviewer users (``issuer|subject``
 pairs), which a sign-in preset cannot use anyway, and never the
 pseudo-role :data:`~app.config_access.SIGNED_IN_ROLE`, which every
 signed-in user holds whatever their roles, so there is nothing to pick.
-
-Public API: :class:`DevRole`, :class:`DevRoleNamespace`,
-:class:`DevNamespaceReviewers`, :class:`DevRoleCatalog`,
-:func:`dev_role_catalog`.
 """
 
 from dataclasses import dataclass

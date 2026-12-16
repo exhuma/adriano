@@ -1,0 +1,106 @@
+{
+  "body": [
+    {
+      "config_error": "A-ERROR central is broken",
+      "config_error_code": "other",
+      "enabled": true,
+      "id": "central",
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_error": {
+        "message": "A-ERROR central is broken"
+      },
+      "last_status": "failed",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 1,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "opensrc",
+      "intake": [
+        "poll"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_error": {
+        "message": "OPEN-HIDDEN opensrc is broken"
+      },
+      "last_status": "failed",
+      "last_success_at": null,
+      "namespace": "open",
+      "not_indexed_count": 1,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "other",
+      "intake": [
+        "push"
+      ],
+      "last_attempt_at": null,
+      "last_error": null,
+      "last_status": "never",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 0,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "pollonly",
+      "intake": [
+        "poll"
+      ],
+      "last_attempt_at": null,
+      "last_error": null,
+      "last_status": "never",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 0,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": "CANARY-B remote is broken",
+      "config_error_code": "other",
+      "enabled": true,
+      "id": "remote",
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_error": {
+        "message": "CANARY-B remote is broken"
+      },
+      "last_status": "failed",
+      "last_success_at": null,
+      "namespace": "second",
+      "not_indexed_count": 1,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    }
+  ],
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

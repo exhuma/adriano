@@ -1,0 +1,107 @@
+{
+  "body": {
+    "approval": {
+      "approvable": true,
+      "approval_blocker": null,
+      "can_decide": false,
+      "competing_candidates": [],
+      "decide_blocked_code": "not_eligible",
+      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
+      "divergence": null,
+      "history": [],
+      "last_accepted_digest": null,
+      "needs_approval": true,
+      "policy": {
+        "allow_self_approval": false,
+        "id": "global",
+        "required": true,
+        "status": "configured",
+        "version": 3
+      },
+      "redacted": false,
+      "state": "pending"
+    },
+    "diff_available": true,
+    "errata": [],
+    "errata_summary": {
+      "changed": 0,
+      "draft": 0,
+      "proposed": 0,
+      "rejected": 0,
+      "reported": 0,
+      "total": 0,
+      "verified": 0
+    },
+    "erratum": null,
+    "erratum_for": null,
+    "freshness": {
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "stale": true
+    },
+    "inbound_links": [
+      {
+        "draft": false,
+        "link_type": "obsoleted_by",
+        "restricted": true,
+        "source_namespace": "second",
+        "source_title": null,
+        "source_uuid": null
+      },
+      {
+        "draft": false,
+        "link_type": "updated_by",
+        "restricted": true,
+        "source_namespace": "second",
+        "source_title": null,
+        "source_uuid": null
+      }
+    ],
+    "issues": [],
+    "legacy_signoff_unverified": [],
+    "metadata": {
+      "adr_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+      "decision_date": "2024-01-01",
+      "decision_date_inferred": false,
+      "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
+      "draft": false,
+      "kind": "published",
+      "namespace": "test",
+      "previous_digest": null,
+      "record_kind": "decision",
+      "title": "Alpha",
+      "title_source": "frontmatter"
+    },
+    "outbound_links": [
+      {
+        "link_type": "updates",
+        "resolved": false,
+        "restricted": true,
+        "target_namespace": "second",
+        "target_title": null,
+        "target_uuid": "b0b0b0b0-0000-4000-8000-000000000006"
+      }
+    ],
+    "provenance": {
+      "path": "doc/decisions/2024-01-01-a.md",
+      "project": "platform",
+      "ref": "local",
+      "source_id": "central",
+      "source_url": null,
+      "updated_at": "<timestamp>"
+    },
+    "rendered_html": "<p>Body text.</p>\n",
+    "siblings": [],
+    "status": "obsoleted"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

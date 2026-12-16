@@ -10,8 +10,6 @@ Every read takes the caller's :class:`~app.domain.visibility.Visibility`;
 jobs and runners are visible only where it is ``full``, like
 registrations. The writes are the runner's and the enqueuing caller's
 own bookkeeping.
-
-Public API: :class:`PollJobStore`, :class:`RunnerStore`.
 """
 
 import datetime

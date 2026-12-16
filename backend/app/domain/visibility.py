@@ -18,8 +18,6 @@ database:
 A namespace in neither set is invisible, and an empty visibility sees
 nothing. System callers (ingest, polls, push intake, seeding, the CLI)
 see the namespaces they work in fully, through :meth:`Visibility.internal`.
-
-Public API: :class:`Visibility`.
 """
 
 from collections.abc import Iterable

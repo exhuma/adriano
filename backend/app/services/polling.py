@@ -56,11 +56,6 @@ Statuses: ``failed`` when no project listing could be produced, the
 adapter could not be opened or the write failed (prior content is kept);
 ``partial`` when any listing was incomplete or any fetch failed;
 otherwise ``ok``. A failure in one registration never affects others.
-
-Public API: :data:`DEFAULT_CONCURRENCY`, :data:`Fence`, :func:`no_fence`,
-:class:`PollingService`, and
-re-exported from :mod:`app.services.poll_plan`: :class:`PollProblem`,
-:class:`PollCounts`, :class:`PollOutcome`.
 """
 
 import datetime
@@ -70,6 +65,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
 from app.catalog_config import SourceRegistration
+from app.clock import Clock, utc_now
 from app.domain.frontmatter import JsonValue
 from app.errors import LeaseLostError
 from app.services.poll_apply import (
@@ -121,8 +117,6 @@ _INTAKE_STATUS = {
 logger = logging.getLogger(__name__)
 
 
-type Clock = Callable[[], datetime.datetime]
-
 #: Called first in each writing unit of work of a poll run, with its
 #: store; raises :class:`~app.errors.LeaseLostError` to stop the run.
 type Fence = Callable[[CatalogStore], None]
@@ -134,15 +128,6 @@ def no_fence(store: CatalogStore) -> None:
 
     :param store: Store of the unit of work.
     """
-
-
-def _utcnow() -> datetime.datetime:
-    """
-    Read the current time.
-
-    :returns: Timezone-aware UTC now.
-    """
-    return datetime.datetime.now(datetime.UTC)
 
 
 @dataclass(slots=True)
@@ -192,7 +177,7 @@ class PollingService:
         scope: IngestScope,
         *,
         concurrency: int = DEFAULT_CONCURRENCY,
-        clock: Clock = _utcnow,
+        clock: Clock = utc_now,
     ) -> None:
         """
         Store the collaborators.

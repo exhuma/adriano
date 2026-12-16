@@ -30,9 +30,9 @@ def test_sources_listing_sees_read_and_operated_namespaces() -> None:
     assert ACCESS.sources_visibility == expected
 
 
-def test_deciding_sees_only_read_namespaces() -> None:
+def test_read_visibility_covers_only_read_namespaces() -> None:
     """Ensure operate never makes a record decidable."""
-    assert ACCESS.decide_visibility == Visibility(full=frozenset({"a"}))
+    assert ACCESS.read_visibility == Visibility(full=frozenset({"a"}))
 
 
 def test_no_grant_sees_nothing() -> None:
@@ -42,8 +42,7 @@ def test_no_grant_sees_nothing() -> None:
     assert {
         access.visibility,
         access.sources_visibility,
-        access.decide_visibility,
-        access.compare_visibility,
+        access.read_visibility,
     } == {Visibility()}
 
 
@@ -59,8 +58,7 @@ def test_published_namespaces_join_only_the_catalog_visibility() -> None:
         full=frozenset({"a"}), published=frozenset({"p"})
     )
     assert access.sources_visibility == Visibility(full=frozenset({"a", "b"}))
-    assert access.decide_visibility == Visibility(full=frozenset({"a"}))
-    assert access.compare_visibility == Visibility(full=frozenset({"a"}))
+    assert access.read_visibility == Visibility(full=frozenset({"a"}))
 
 
 def test_comparing_needs_read() -> None:
@@ -71,7 +69,7 @@ def test_comparing_needs_read() -> None:
         published=frozenset({"p"}),
     )
 
-    assert [access.can_compare(ns) for ns in ("a", "b", "p", "x")] == [
+    assert [access.can_read(ns) for ns in ("a", "b", "p", "x")] == [
         True,
         False,
         False,
@@ -87,7 +85,7 @@ def test_comparing_follows_the_full_level() -> None:
         published=frozenset({"p"}),
     )
 
-    assert [access.can_compare(ns) for ns in ("a", "b", "p", "x")] == [
+    assert [access.can_read(ns) for ns in ("a", "b", "p", "x")] == [
         access.visibility.reads_fully(ns) for ns in ("a", "b", "p", "x")
     ]
 

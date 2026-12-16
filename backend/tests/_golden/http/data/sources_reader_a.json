@@ -1,0 +1,63 @@
+{
+  "body": [
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "central",
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_error": null,
+      "last_status": "failed",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 1,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "other",
+      "intake": [
+        "push"
+      ],
+      "last_attempt_at": null,
+      "last_error": null,
+      "last_status": "never",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 0,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    },
+    {
+      "config_error": null,
+      "config_error_code": null,
+      "enabled": true,
+      "id": "pollonly",
+      "intake": [
+        "poll"
+      ],
+      "last_attempt_at": null,
+      "last_error": null,
+      "last_status": "never",
+      "last_success_at": null,
+      "namespace": "test",
+      "not_indexed_count": 0,
+      "published_ref": "local",
+      "stale": true,
+      "type": "filesystem"
+    }
+  ],
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

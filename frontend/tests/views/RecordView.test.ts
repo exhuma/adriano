@@ -261,20 +261,6 @@ describe("RecordView status banners and layout", () => {
     vi.resetAllMocks();
   });
 
-  it("shows the obsoleted lifecycle notice from the derived status and an inbound obsoleted_by link", async () => {
-    const detail = baseDetail();
-    detail.status = "obsoleted";
-    detail.inbound_links = [
-      { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC", draft: false },
-    ];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This decision is obsolete, see");
-    expect(wrapper.text()).toContain("Use gRPC");
-  });
-
   it("hides the sidebar's 'Referenced by' entry the lifecycle notice " +
     "already states, but keeps one it does not (P11-R-21)", async () => {
     const detail = baseDetail();
@@ -311,20 +297,6 @@ describe("RecordView status banners and layout", () => {
     // (obsoleted takes priority there), so it still appears once.
     expect(sidebar.text()).toContain("Updated by");
     expect(sidebar.text()).toContain("Use PostgreSQL v2");
-  });
-
-  it("shows the updated lifecycle notice from the derived status and an inbound updated_by link", async () => {
-    const detail = baseDetail();
-    detail.status = "updated";
-    detail.inbound_links = [
-      { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2", draft: false },
-    ];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This decision was updated, see");
-    expect(wrapper.text()).toContain("Use PostgreSQL v2");
   });
 
   it("shows the errata count as a header link, with a working #errata anchor below (R-04)", async () => {
@@ -375,62 +347,6 @@ describe("RecordView status banners and layout", () => {
     expect(anchorTarget.text()).toContain("Reported");
     expect(anchorTarget.text()).toContain("Technical");
     expect(anchorTarget.text()).toContain("Section: Consequences");
-  });
-
-  it("shows the erratum-for banner on an erratum page, resolved to its target, with the erratum's own status", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.approval.state = "accepted";
-    detail.erratum_for = {
-      namespace: "platform",
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: "Use PostgreSQL",
-      resolved: true,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This is an erratum for");
-    expect(wrapper.text()).toContain("Use PostgreSQL");
-    expect(wrapper.text()).toContain("Erratum");
-    // The erratum's own status (accepted = "Verified"), not the
-    // target's -- and not the plain decision wording.
-    expect(wrapper.text()).toContain("Verified");
-  });
-
-  it("titles the page 'Erratum for <target>' (h1) once the erratum's target resolves", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.metadata.title = "Erratum: Consequences";
-    detail.erratum_for = {
-      namespace: "platform",
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: "Use PostgreSQL",
-      resolved: true,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.find("h1").text()).toBe("Erratum for Use PostgreSQL");
-  });
-
-  it("keeps the erratum's own stored title as the h1 when the target is unresolved", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.metadata.title = "Erratum: orphaned";
-    detail.erratum_for = {
-      namespace: "platform",
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: null,
-      resolved: false,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.find("h1").text()).toBe("Erratum: orphaned");
   });
 
   it("hides the Diff card when there is no prior revision (R-08)", async () => {

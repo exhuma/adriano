@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "already_decided",
+    "detail": "a decision for this exact content already exists",
+    "hint": "decisions are final per content hash; changed content gets its own decision"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 409
+}

@@ -391,16 +391,6 @@ Every record of a namespace says the approval policy is missing
    *Check:* ``check-config`` names the namespace and the reason; fix
    the policy and restart the container.
 
-``check-config`` reports that ``approval_policy`` or ``rbac`` was replaced
-   *Cause:* the catalog file still has a top-level ``approval_policy``
-   or ``rbac`` section.
-   Adriano ignores both.
-
-   *Check:* declare the policies under ``approval_policies`` and name
-   one in each ``namespaces[].approval_policy``; move the grants to
-   ``access`` and ``namespaces[].access``
-   (:doc:`catalog-file`).
-
 A registration is disabled with "its namespace changed"
    *Cause:* the catalog file gives a stored registration another
    namespace than the one it was stored with

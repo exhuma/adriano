@@ -22,9 +22,8 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { ApiError } from "@/api";
 import { searchRecords } from "@/api/records";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
@@ -216,7 +215,7 @@ function clearFilter(key: FilterKey): void {
 
 /** Clears every active filter mode (every chip `ActiveFilterRow`
  *  shows), but leaves the free-text query and the sort order alone
- *  (P11-R-05): "Clear filters", beside the chips, should only undo
+ *  "Clear filters", beside the chips, should only undo
  *  what those chips represent -- unlike the empty-state "Clear
  *  search and filters" action below, which deliberately also clears
  *  `q`. */
@@ -230,17 +229,6 @@ function clearActiveFilters(): void {
   draft.value = DEFAULT_DRAFT_FILTER;
 }
 
-function describeError(error: unknown): string {
-  if (isForbidden(error)) {
-    return forbiddenText(error);
-  }
-  if (error instanceof ApiError) {
-    return `The catalog could not be searched (status ${error.status}). ` +
-      "Check your connection and try again.";
-  }
-  return "The catalog could not be searched. Check your connection and try again.";
-}
-
 async function fetchResults(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
@@ -249,8 +237,8 @@ async function fetchResults(): Promise<void> {
     results.value = page_result;
     loadState.value = "loaded";
   } catch (error) {
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load search results";
-    errorText.value = describeError(error);
+    errorTitle.value = loadErrorTitle(error, "search results");
+    errorText.value = loadErrorText(error, "The catalog could not be searched");
     loadState.value = "error";
   }
 }
@@ -264,7 +252,7 @@ const pageCount = computed(() =>
 /**
  * The result-count line, naming the active filters (S-04: "the count
  * line doesn't mention [the filter]") while always keeping the page
- * range (P11-R-21: paging context must not vanish, even when "Needs
+ * range (paging context must not vanish, even when "Needs
  * approval" is the only active filter). When it is the only active
  * filter, the range reads directly into "... that need approval."
  * instead of the generic "N filters active." suffix, since there is
@@ -357,7 +345,7 @@ const clearActionLabel = computed(() =>
       the results -- always mounted (never `v-if`-removed), per the
       module-vue-vuetify mode-indicator rules. See
       `components/search/ActiveFilterRow.vue` for the live-region and
-      "Clear filters" scope/placement rules (P11-R-05).
+      "Clear filters" scope/placement rules.
     -->
     <ActiveFilterRow
       :chips="activeChips"
@@ -369,9 +357,10 @@ const clearActionLabel = computed(() =>
       {{ resultSummary }}
     </p>
 
-    <div v-if="loadState === 'loading'">
-      <LoadingState text="Searching the catalog…" />
-    </div>
+    <LoadingState
+      v-if="loadState === 'loading'"
+      text="Searching the catalog…"
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
@@ -438,12 +427,3 @@ const clearActionLabel = computed(() =>
     </template>
   </section>
 </template>
-
-<style scoped>
-.results-list {
-  /* No Vuetify utility removes a <ul>'s marker/indent; margin and
-     padding are zeroed/set through utility classes on the element
-     instead (`ma-0 mt-2 pa-0`, ladder step 4). */
-  list-style: none;
-}
-</style>

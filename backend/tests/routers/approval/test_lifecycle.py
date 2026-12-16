@@ -19,6 +19,7 @@ from tests.auth_helpers import sign_in
 from tests.routers.approval.support import (
     ClientFactory,
     adr_text,
+    approval_of,
     as_user,
     candidate,
     decide,
@@ -63,15 +64,6 @@ def _published_id(client: TestClient) -> str:
     return items[0]["adr_uuid"]
 
 
-def _approval(
-    client: TestClient, record_id: str, ref: str | None = None
-) -> dict[str, object]:
-    """Read the approval block of a record."""
-    approval = get_detail(client, record_id, ref)["approval"]
-    assert isinstance(approval, dict)
-    return approval
-
-
 def _write(root: Path, text: str) -> None:
     """Write the ADR into the polled tree with CRLF and a BOM."""
     path = root / "platform" / FILE
@@ -106,7 +98,7 @@ def test_identical_content_is_accepted_when_published(
     _poll(client, router_settings)
     published_id = _published_id(client)
     detail = get_detail(client, published_id)
-    approval = _approval(client, published_id)
+    approval = approval_of(client, published_id)
 
     metadata = detail["metadata"]
     assert isinstance(metadata, dict)
@@ -118,7 +110,7 @@ def test_identical_content_is_accepted_when_published(
     assert history[0]["current_digest"] is True
     assert history[0]["provenance"]["kind"] == "candidate"
     assert approval["divergence"] is None
-    candidate_state = _approval(client, accepted["adr_uuid"], REF)["state"]
+    candidate_state = approval_of(client, accepted["adr_uuid"], REF)["state"]
     assert candidate_state == "accepted"
     diff = client.get(f"{record_path(published_id)}/diff").json()
     assert diff["base"] is None
@@ -138,7 +130,7 @@ def test_edited_content_needs_new_approval_and_diffs(
     _write(root, adr_text(ADR, body="We use a catalog and a review."))
 
     _poll(client, router_settings)
-    approval = _approval(client, published_id)
+    approval = approval_of(client, published_id)
     diff = client.get(f"{record_path(published_id)}/diff")
 
     assert approval["state"] == "changed_since_acceptance"
@@ -154,7 +146,7 @@ def test_edited_content_needs_new_approval_and_diffs(
     assert divergence["other_rows"] == [
         {"namespace": "test", "adr_uuid": accepted["adr_uuid"], "ref": REF}
     ]
-    candidate_view = _approval(client, accepted["adr_uuid"], REF)
+    candidate_view = approval_of(client, accepted["adr_uuid"], REF)
     assert candidate_view["state"] == "accepted"
     candidate_divergence = candidate_view["divergence"]
     assert isinstance(candidate_divergence, dict)

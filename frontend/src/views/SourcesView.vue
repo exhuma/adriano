@@ -17,8 +17,8 @@
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
 
-import { ApiError } from "@/api";
 import { listRunners, listSources } from "@/api/sources";
+import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
@@ -30,7 +30,7 @@ import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -45,7 +45,7 @@ const canOperateAny = computed(() => canAnywhere("operate"));
 // text instead of their own columns, so the row's remaining columns
 // (Registration, Status, Last attempt, Last success, and an
 // operator's Action) fit without the table ever needing to scroll
-// horizontally to reach "Poll now" (P11-R-11).
+// horizontally to reach "Poll now".
 const { smAndDown } = useDisplay();
 
 const loadState = ref<LoadState>("loading");
@@ -59,17 +59,6 @@ const errorTitle = ref("Couldn't load source status");
 const sources = shallowRef<SourceOut[]>([]);
 const runners = shallowRef<NamespaceRunner[]>([]);
 
-function describeError(error: unknown): string {
-  if (isForbidden(error)) {
-    return forbiddenText(error);
-  }
-  if (error instanceof ApiError) {
-    return `Source status could not be loaded (status ${error.status}). ` +
-      "Check your connection and try again.";
-  }
-  return "Source status could not be loaded. Check your connection and try again.";
-}
-
 async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
@@ -77,8 +66,8 @@ async function load(): Promise<void> {
     sources.value = await withLoading(() => listSources());
     loadState.value = "loaded";
   } catch (error) {
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load source status";
-    errorText.value = describeError(error);
+    errorTitle.value = loadErrorTitle(error, "source status");
+    errorText.value = loadErrorText(error, "Source status could not be loaded");
     loadState.value = "error";
   }
 }
@@ -136,7 +125,7 @@ const { rows } = useSourceRows(sources);
 // Registration, Status, Last attempt, Last success and Not indexed are
 // always their
 // own columns; Namespace/Type/Intake/Published ref fold into Registration below
-// `sm` (P11-R-11); Action is an operator's own column. Used as the
+// `sm`; Action is an operator's own column. Used as the
 // problem sub-row's `colspan` so it always spans every visible column
 //.
 const columnCount = computed(
@@ -338,7 +327,7 @@ const columnCount = computed(
               </tr>
               <!-- Problem & recovery as a full-width sub-row, not a
                    ninth column: at 200% zoom the
-                   table no longer has to grow a dedicated, far-right
+                   table does not have to grow a dedicated, far-right
                    column to show it -- the detail a failing source's
                    operator needs most sits directly under that row
                    instead, and healthy rows (the common case) add no
@@ -358,9 +347,12 @@ const columnCount = computed(
         </v-table>
       </div>
 
-      <p v-else class="text-body-medium text-medium-emphasis">
-        No source registrations are configured yet.
-      </p>
+      <EmptyState
+        v-else
+        icon="mdi-database-outline"
+        title="No source registrations yet"
+        text="No source registrations are configured yet."
+      />
     </template>
 
     <p
@@ -391,9 +383,9 @@ const columnCount = computed(
 
 <!-- No local <style> block: `v-table`'s own `.v-table__wrapper` already
      scrolls horizontally (`overflow: auto` in Vuetify's VTable.css), so
-     the formerly-added `.sources-table-scroll` wrapper only duplicated
-     that scroll container without changing behaviour (P11-R-10). The
+     an extra `.sources-table-scroll` wrapper would only duplicate
+     that scroll container. The
      `smAndDown` column fold above keeps every column, including the
      operator's Action button, reachable without any horizontal scroll
-     at the 200%-zoom width that prompted it (P11-R-11); the table's
+     at the 200%-zoom width; the table's
      built-in scroll remains the fallback for any still-wider content. -->

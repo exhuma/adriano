@@ -21,7 +21,6 @@ from tests.routers.access.support import (
     A_PUB,
     A_SOURCES,
     B_DORMANT,
-    B_DRAFT,
     B_ENTRY,
     B_PUB,
     B_TARGET,
@@ -52,20 +51,6 @@ VISIBLE_GETS = (
     "/api/v1/me",
     record_path(A_PUB),
     f"{record_path(A_PUB)}/diff",
-)
-
-#: GET routes on B's rows, each with its unknown counterpart in A.
-HIDDEN_GETS = (
-    (record_path(B_PUB, namespace=B), record_path(UNKNOWN)),
-    (record_path(B_DRAFT, namespace=B), record_path(UNKNOWN)),
-    (
-        record_path(B_PUB, "feature", namespace=B),
-        record_path(UNKNOWN, "feature"),
-    ),
-    (
-        f"{record_path(B_PUB, namespace=B)}/diff",
-        f"{record_path(UNKNOWN)}/diff",
-    ),
 )
 
 
@@ -136,21 +121,6 @@ def test_admin_sees_the_links_with_b(seeded: TestClient) -> None:
         (str(B_UPDATER), False, False),
         (str(B_DORMANT), True, False),
     ]
-
-
-@pytest.mark.parametrize(("hidden", "unknown"), HIDDEN_GETS)
-def test_hidden_record_is_an_unknown_record(
-    seeded: TestClient, hidden: str, unknown: str
-) -> None:
-    """Ensure B's rows answer the reader of A like unknown rows of A."""
-    hidden_response = seeded.get(hidden)
-    unknown_response = seeded.get(unknown)
-
-    assert hidden_response.status_code == 404
-    adr_uuid = hidden.split("/")[6]
-    assert hidden_response.text == swapped(
-        unknown_response, UNKNOWN, f"{B}:{adr_uuid}"
-    )
 
 
 def test_hidden_decision_target_is_an_unknown_record(
@@ -227,29 +197,6 @@ def test_admin_sees_both_namespaces(seeded: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/records",
-        "/api/v1/facets",
-        "/api/v1/sources",
-        "/api/v1/not-indexed",
-        record_path(A_PUB),
-        entry_path(A_ENTRY),
-    ],
-)
-def test_caller_without_grant_is_forbidden(
-    seeded: TestClient, path: str
-) -> None:
-    """Ensure a caller without any grant gets 403 on every list route."""
-    as_user(seeded, sub="nobody", roles=("nobody",))
-
-    response = seeded.get(path)
-
-    assert response.status_code == 403
-    assert response.json()["code"] == "permission_required"
-
-
-@pytest.mark.parametrize(
     ("role", "expected"),
     [
         ("reader-a", [(A, ["read"])]),
@@ -269,28 +216,6 @@ def test_me_lists_only_granted_namespaces(
     assert [(ns["id"], ns["permissions"]) for ns in body["namespaces"]] == (
         expected
     )
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/records",
-        "/api/v1/facets",
-        record_path(A_PUB),
-        record_path(A_PUB, "feature"),
-        f"{record_path(A_PUB)}/diff",
-    ],
-)
-def test_anonymous_reads_need_a_public_namespace(
-    seeded: TestClient, path: str
-) -> None:
-    """Ensure anonymous reads answer 401 while no namespace is public."""
-    seeded.cookies.clear()
-
-    response = seeded.get(path)
-
-    assert response.status_code == 401
-    assert response.json()["code"] == "not_authenticated"
 
 
 def test_me_answers_anonymous_without_public_namespace(

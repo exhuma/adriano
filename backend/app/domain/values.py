@@ -1,9 +1,4 @@
-"""
-Value types shared by record parsing, relationships and storage.
-
-Public API: :class:`RecordKind`, :class:`TitleSource`, :class:`LinkType`,
-:class:`Links` (``to_dict`` / ``from_dict`` for the stored JSON shape).
-"""
+"""Value types shared by record parsing, relationships and storage."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass

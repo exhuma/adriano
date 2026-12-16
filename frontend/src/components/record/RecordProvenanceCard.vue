@@ -6,7 +6,7 @@
  * has a copy button. The path and its copy
  * button sit in a `d-flex align-start ga-1` row, with the path text
  * in a `text-break flex-1-1` span, so the button never wraps onto
- * its own line below the path (P11-R-20). Heading level and list
+ * its own line below the path. Heading level and list
  * typography -- including the one-line clamp override -- come from
  * `RecordSidebar`'s scoped defaults; the list is static content, so
  * it is not a tab stop (G-10).

@@ -40,7 +40,7 @@ const subheaderId = useId();
 
 <template>
   <!--
-    P11-R-14: a theme choice is a mutually-exclusive selection, not a
+    A theme choice is a mutually-exclusive selection, not a
     plain list of actions, so each item is a radio button
     (`role="menuitemradio"` + `aria-checked`) rather than a bare
     `v-list-item` with an `aria-current` that assistive tech has no

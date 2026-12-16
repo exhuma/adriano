@@ -1,0 +1,12 @@
+{
+  "body": {
+    "code": "not_authenticated",
+    "detail": "a push token is required",
+    "hint": "send `Authorization: Bearer <push token>` with a token listed in the registration's `push_tokens_env`"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer"
+  },
+  "status": 401
+}

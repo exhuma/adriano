@@ -1,6 +1,5 @@
 """Unit tests for the GitLab source adapter (``httpx.MockTransport``)."""
 
-import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -23,20 +22,11 @@ from app.sources.port import (
 )
 from app.sources.registry import SourceSettings
 from tests.gitlab_fake import BASE_URL, TOKEN, FakeGitLab
+from tests.support.ingest import adr
 
 ENV = {"GL_TOKEN": TOKEN}
 ADR = "doc/decisions/2024-01-01-a.md"
 ADR_B = "doc/decisions/sub/2024-01-02-b.md"
-
-
-def adr(title: str) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :returns: The text.
-    """
-    return f"---\nuuid: {uuid.uuid4()}\ntitle: {title}\n---\nBody.\n"
 
 
 def settings(

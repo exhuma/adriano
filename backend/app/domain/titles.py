@@ -1,9 +1,4 @@
-"""
-ADR file names, filename dates and display-title derivation.
-
-Public API: :data:`ADR_FILENAME_RE`, :func:`is_adr_filename`,
-:func:`filename_date`, :func:`derive_title`, :func:`erratum_title`.
-"""
+"""ADR file names, filename dates and display-title derivation."""
 
 import datetime
 import re

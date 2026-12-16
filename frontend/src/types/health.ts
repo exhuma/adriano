@@ -5,30 +5,30 @@
  */
 
 /** Overall application health status. */
-export type HealthStatus = "ok" | "degraded";
+type HealthStatus = "ok" | "degraded";
 
 /** Database connectivity status as reported by `/healthz`. */
-export type DatabaseStatus = "ok" | "unavailable";
+type DatabaseStatus = "ok" | "unavailable";
 
 /** Catalog configuration file status, as loaded at startup. */
-export type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
+type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
 
 /** Approval policy status across namespaces, as loaded at startup:
  *  `"problems"` when some namespace has no usable policy;
  *  `"unknown"` before start-up has finished. */
-export type PolicyConfigStatus = "ok" | "problems" | "unknown";
+type PolicyConfigStatus = "ok" | "problems" | "unknown";
 
 /** Source registration sync status, as performed at startup. */
-export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
+type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
 
 /** Which token validators the backend has configured.
  *  `"unconfigured"`: every protected route answers 503 -- nobody can
  *  sign in at all. */
-export type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
+type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
 
 /** Liveness of the ingest runners, summed over the namespaces that
  *  need one; `null` when it cannot be computed. */
-export type RunnersStatus = "ok" | "stale" | "none";
+type RunnersStatus = "ok" | "stale" | "none";
 
 /** Response body of `GET /healthz`. */
 export interface HealthPayload {

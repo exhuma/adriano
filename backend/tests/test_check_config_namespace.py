@@ -205,13 +205,15 @@ def test_file_problem_fails_every_namespace(
     """Ensure an error of the file as a whole fails each namespace."""
     monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
     monkeypatch.setenv("TOKEN_BETA", SECRET_VALUE)
-    settings = with_catalog(tmp_path, test_settings, CATALOG + "rbac: {}\n")
+    settings = with_catalog(
+        tmp_path, test_settings, CATALOG + "approval_policies: 5\n"
+    )
 
     results = [run(settings, capsys, ns) for ns in ("alpha", "beta")]
 
     for code, out, _ in results:
         assert code == 1
-        assert "error: rbac: `rbac` was replaced" in out
+        assert "error: approval_policies: " in out
 
 
 def test_push_only_registration_without_its_token_exits_0(

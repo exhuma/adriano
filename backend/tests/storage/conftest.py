@@ -22,7 +22,6 @@ from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, text
 
 from alembic import command
-from app.config import Settings
 from app.database import _make_engine_url
 from app.domain.approval import DecisionAction
 from app.domain.hashing import content_digest
@@ -38,6 +37,7 @@ from app.storage.port import (
     RegistrationConfig,
 )
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.conftest import TEST_DATABASE_URL
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
@@ -88,7 +88,7 @@ def database_url_for_tests() -> str:
 
     :returns: ``ADRIANO_TEST_DATABASE_URL``.
     """
-    return str(Settings().test_database_url)
+    return TEST_DATABASE_URL
 
 
 def make_engine() -> Engine:

@@ -27,9 +27,6 @@ something else.
 
 :class:`SecurityHeadersMiddleware` adds the headers nginx used to set
 to every response (see :data:`CONTENT_SECURITY_POLICY`).
-
-Public API: :func:`mount_spa`, :func:`render_config_js`,
-:data:`CONTENT_SECURITY_POLICY`, :class:`SecurityHeadersMiddleware`.
 """
 
 import json

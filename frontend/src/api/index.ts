@@ -2,10 +2,9 @@
  * Central fetch-based HTTP client (module-vue-vuetify "HTTP client").
  *
  * Every API call in the application goes through `api.get` /
- * `api.post` / `api.put` / `api.patch` / `api.delete` so that the
- * session cookie, the CSRF header, the 401 handler, and error
- * shaping live in exactly one place. No component calls `fetch`
- * directly.
+ * `api.post` so that the session cookie, the CSRF header, the 401
+ * handler, and error shaping live in exactly one place. No component
+ * calls `fetch` directly.
  *
  * Authentication is a server-side session (Backend-for-Frontend): the
  * browser holds only an HttpOnly cookie, sent automatically on
@@ -46,7 +45,7 @@ type AuthSuccessHandler = () => void;
 let authSuccessHandler: AuthSuccessHandler | null = null;
 
 /**
- * Register a handler invoked after any request that previously
+ * Register a handler invoked after any request that
  * triggered the unauthorized handler succeeds again, so the
  * application can clear a stale "please sign in" banner.
  *
@@ -70,7 +69,7 @@ async function parseBody(response: Response): Promise<unknown> {
 }
 
 /** HTTP methods that change state and so need the CSRF header. */
-const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const UNSAFE_METHODS = new Set(["POST"]);
 
 /** Custom header the backend requires on unsafe requests. A
  *  cross-site form or "simple" request cannot set it. */
@@ -155,35 +154,4 @@ export const api = {
     body?: unknown,
     options?: RequestOptions,
   ): Promise<T> => request<T>("POST", path, body, options),
-
-  /**
-   * Issue a PUT request.
-   *
-   * :param path: Request path, appended to the configured API base
-   *     URL.
-   * :param body: Optional JSON-serializable request body.
-   * :returns: The parsed JSON (or text) response body.
-   */
-  put: <T>(path: string, body?: unknown): Promise<T> =>
-    request<T>("PUT", path, body),
-
-  /**
-   * Issue a PATCH request.
-   *
-   * :param path: Request path, appended to the configured API base
-   *     URL.
-   * :param body: Optional JSON-serializable request body.
-   * :returns: The parsed JSON (or text) response body.
-   */
-  patch: <T>(path: string, body?: unknown): Promise<T> =>
-    request<T>("PATCH", path, body),
-
-  /**
-   * Issue a DELETE request.
-   *
-   * :param path: Request path, appended to the configured API base
-   *     URL.
-   * :returns: The parsed JSON (or text) response body.
-   */
-  delete: <T>(path: string): Promise<T> => request<T>("DELETE", path),
 };

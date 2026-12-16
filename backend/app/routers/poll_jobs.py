@@ -32,36 +32,28 @@ can read or operate.
 
 import uuid
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Path, Response
 
-from app.auth.deps import SignedInCaller, require_any, require_session
+from app.auth.deps import SignedInCaller, require_session
 from app.catalog_config import CatalogConfig
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
     get_store_provider,
 )
-from app.config_access import Permission
+from app.routers.request_params import error_responses, read_or_operate
 from app.schemas.poll_jobs import NamespaceRunnerOut, PollJobIn, PollJobOut
 from app.services import poll_jobs
 from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["sources"])
 
-_read_or_operate = require_any(Permission.READ, Permission.OPERATE)
-
-_ERROR = {"description": "Error body `{detail, code, hint}`."}
-_POST_RESPONSES: dict[int | str, dict[str, Any]] = {
-    403: _ERROR,
-    404: _ERROR,
-    409: _ERROR,
-    503: _ERROR,
-}
-_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {403: _ERROR, 404: _ERROR}
-_RUNNERS_RESPONSES: dict[int | str, dict[str, Any]] = {403: _ERROR}
+_POST_RESPONSES = error_responses(403, 404, 409, 503)
+_JOB_RESPONSES = error_responses(403, 404)
+_RUNNERS_RESPONSES = error_responses(403)
 
 _NamespacePath = Annotated[str, Path(description="The namespace.")]
 _JobIdPath = Annotated[uuid.UUID, Path(description="The job id.")]
@@ -150,7 +142,7 @@ def request_poll(
 def get_poll_job(
     namespace: _NamespacePath,
     job_id: _JobIdPath,
-    caller: SignedInCaller = Depends(_read_or_operate),
+    caller: SignedInCaller = Depends(read_or_operate),
     jobs: _Jobs = Depends(_jobs),
 ) -> PollJobOut:
     """
@@ -174,7 +166,7 @@ def get_poll_job(
     responses=_RUNNERS_RESPONSES,
 )
 def list_runners(
-    caller: SignedInCaller = Depends(_read_or_operate),
+    caller: SignedInCaller = Depends(read_or_operate),
     jobs: _Jobs = Depends(_jobs),
 ) -> list[NamespaceRunnerOut]:
     """

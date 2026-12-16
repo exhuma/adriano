@@ -129,11 +129,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping" \
-            "dev:frontend (frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run dev
 
   poll:
@@ -172,7 +167,7 @@ tasks:
     desc: >-
       Reset and migrate the ephemeral dev database (NEVER the test
       database), then seed the deterministic synthetic benchmark ADR
-      corpus into it via `adriano seed-synthetic` (default 20,000
+      corpus into it via `python -m bench.seed_synthetic` (default 20,000
       records / 100 projects; override with e.g.
       `task bench:seed -- --records 2000 --projects 100`). See
       bench/catalog.bench.yaml and docs/developer/performance.rst.
@@ -181,7 +176,8 @@ tasks:
       - task: migrate
       - |
         ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml \
-          uv run --project backend adriano seed-synthetic \
+          PYTHONPATH=backend \
+          uv run --project backend python -m bench.seed_synthetic \
           --source-id synthetic --records 20000 --projects 100 \
           {{.CLI_ARGS}}
 
@@ -265,11 +261,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping frontend" \
-            "lint/typecheck (frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run lint && npm run typecheck
 
   test:
@@ -283,11 +274,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping frontend" \
-            "tests (frontend not scaffolded yet)."
-          exit 0
-        fi
         # A developer's .env may set VITE_DEV_AUTH=true for `task dev`;
         # unit tests must not depend on it.
         cd frontend && env -u VITE_DEV_AUTH npm run test
@@ -297,11 +283,6 @@ tasks:
     deps: [frontend:install]
     cmds:
       - |
-        if [ ! -f frontend/package.json ]; then
-          echo "frontend/package.json not found; skipping build" \
-            "(frontend not scaffolded yet)."
-          exit 0
-        fi
         cd frontend && npm run build
 
   demo:env:

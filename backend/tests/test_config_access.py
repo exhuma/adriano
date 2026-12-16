@@ -160,21 +160,6 @@ def test_invalid_namespace_block_grants_nothing(tmp_path: Path) -> None:
     )
 
 
-def test_rbac_section_is_replaced_and_ignored(tmp_path: Path) -> None:
-    """Ensure the former rbac section is an error and grants nothing."""
-    rbac = "rbac:\n  roles:\n    admin: [read, operate]\n"
-    config = load(tmp_path, POLICY + rbac + NAMESPACES)
-
-    errors = problems(config, Severity.ERROR)
-
-    assert errors["rbac"] == (
-        "`rbac` was replaced by `access` and `namespaces[].access`; "
-        "it is ignored"
-    )
-    assert config.access == Grants()
-    assert grants(config)["b"].permissions_for(["admin"]) == set()
-
-
 def test_namespace_block_makes_it_public(tmp_path: Path) -> None:
     """Ensure public: true in a namespace's block makes it public alone."""
     text = NAMESPACES.replace("operate: [operator]", "public: true")

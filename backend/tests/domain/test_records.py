@@ -10,14 +10,11 @@ from hypothesis import strategies as st
 
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
-from app.domain.records import (
-    Links,
-    RecordKind,
-    TitleSource,
-    is_adr_filename,
-    parse_record,
-)
+from app.domain.records import parse_record
+from app.domain.titles import is_adr_filename
+from app.domain.values import Links, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
+from tests.support.issues import codes
 
 UUID_A = "0b0c2f4e-1a2b-4c3d-8e9f-001122334455"
 UUID_B = "11111111-2222-4333-8444-555555555555"
@@ -35,16 +32,6 @@ def doc(frontmatter: str, body: str = "# Use PostgreSQL\n\nText.\n") -> bytes:
     :returns: The encoded file.
     """
     return f"---\n{frontmatter}---\n{body}".encode()
-
-
-def codes(issues: tuple[Issue, ...]) -> list[IssueCode]:
-    """
-    List the codes of some issues.
-
-    :param issues: Issues to inspect.
-    :returns: Their codes in order.
-    """
-    return [issue.code for issue in issues]
 
 
 def issue_for(issues: tuple[Issue, ...], code: IssueCode) -> Issue:
@@ -413,15 +400,15 @@ def test_result_is_json_serialisable() -> None:
         {
             "metadata": record.metadata,
             "links": record.links.to_dict(),
-            "issues": record.issue_dicts(),
+            "issues": [i.to_dict() for i in record.issues],
         }
     )
 
     assert f"{NS}:{UUID_B}" in payload
     assert Links.from_dict(record.links.to_dict()) == (record.links)
-    assert [Issue.from_dict(d) for d in record.issue_dicts()] == list(
-        record.issues
-    )
+    assert [
+        Issue.from_dict(d) for d in [i.to_dict() for i in record.issues]
+    ] == list(record.issues)
 
 
 def test_document_without_uuid_has_not_indexed_reasons() -> None:

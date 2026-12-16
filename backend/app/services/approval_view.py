@@ -32,9 +32,6 @@ Divergence (``divergence``, at most one):
   published row).
 
 The result types live in :mod:`app.services.approval_summary`.
-
-Public API: :class:`ApprovalViewer`, :func:`is_approvable`,
-:func:`decision_summary`, :func:`build_approval`.
 """
 
 from collections.abc import Iterable, Sequence

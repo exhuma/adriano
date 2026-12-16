@@ -10,8 +10,6 @@ Every read takes the caller's :class:`~app.domain.visibility.Visibility`
 (content-addressed: callers only pass digests of rows they can see) and
 :meth:`RecordStore.list_change_tokens` (write side, scoped by one
 registration).
-
-Public API: :class:`RecordStore`.
 """
 
 import uuid

@@ -39,13 +39,6 @@ included. Every route that reads the catalog has one guard:
 
 The other checks per namespace happen where the addressed object is
 known.
-
-Public API: :data:`ANONYMOUS_METHODS`, :class:`Caller`,
-:class:`SignedInCaller`, :func:`get_oidc_validator`,
-:func:`get_idp_client`, :func:`get_session_service`,
-:func:`get_login_service`, :func:`get_principal`, :func:`get_access`,
-:func:`get_caller`, :func:`require_visible`, :func:`require_session`,
-:func:`require_any`, :func:`require_comparable`.
 """
 
 from collections.abc import Callable
@@ -454,7 +447,7 @@ def require_comparable(
     FastAPI dependency: refuse a diff to a caller who cannot compare.
 
     Comparing revisions needs ``read`` on the addressed namespace
-    (:meth:`~app.auth.access.CallerAccess.can_compare`, ADR 0028). It
+    (:meth:`~app.auth.access.CallerAccess.can_read`, ADR 0028). It
     runs before the record is looked up, so the answer is the same for
     every UUID of the namespace. A namespace the caller cannot see at
     all passes, and its lookup answers 404 like an unknown one.
@@ -469,7 +462,7 @@ def require_comparable(
         the published level (HTTP 403 ``permission_required``).
     """
     access = caller.access
-    if access.can_compare(namespace):
+    if access.can_read(namespace):
         return caller
     if caller.principal is None:
         raise _not_authenticated("sign in to compare revisions")

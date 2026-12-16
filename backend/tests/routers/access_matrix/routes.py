@@ -19,12 +19,20 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.storage.port import NotIndexedKey
-from tests.routers.access.public.support import P_ENTRY, P_PUB, P
+from tests.routers.access.public.support import (
+    P_DRAFT,
+    P_ENTRY,
+    P_HIDDEN,
+    P_PUB,
+    P,
+)
 from tests.routers.access.support import (
     A_ENTRY,
     A_PUB,
+    B_DRAFT,
     B_ENTRY,
     B_PUB,
+    CANARY,
     UNKNOWN,
     A,
     B,
@@ -67,6 +75,9 @@ RECORDS: tuple[tuple[str, uuid.UUID], ...] = (
     (B, B_PUB),
     (NOWHERE, UNKNOWN),
 )
+#: Draft records, called by the record route after :data:`RECORDS`:
+#: only an admin (a full reader) sees them.
+DRAFTS: tuple[tuple[str, uuid.UUID], ...] = ((B, B_DRAFT), (P, P_DRAFT))
 #: The index of A in :data:`RECORDS`, where the unknown record of the
 #: byte-identical 404 checks lives.
 A_INDEX = 1
@@ -225,7 +236,13 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         "/api/v1/records",
         ANON,
-        _filtered("/api/v1/records", "namespace", NAMESPACES),
+        (
+            *_filtered("/api/v1/records", "namespace", NAMESPACES),
+            *(
+                f"/api/v1/records?q={text}"
+                for text in (B_PUB, CANARY, "Alpha", P_HIDDEN)
+            ),
+        ),
         every(200),
     ),
     _single(ANON, "GET", "/api/v1/facets", expected=every(200)),
@@ -233,20 +250,31 @@ ROUTES: tuple[Route, ...] = (
         "GET",
         RECORD,
         ANON,
-        _records(),
+        (
+            *_records(),
+            *(record_path(uuid_, namespace=ns) for ns, uuid_ in DRAFTS),
+        ),
         Statuses(
-            "200 404 404 404",
-            "200 404 404 404",
-            "200 200 404 404",
-            "200 200 200 404",
+            "200 404 404 404 404 404",
+            "200 404 404 404 404 404",
+            "200 200 404 404 404 404",
+            "200 200 200 404 200 200",
         ),
     ),
     Route(
         "GET",
         CANDIDATE,
         ANON,
-        _records(ref="feature"),
-        Statuses("404", "404", "404 200 404 404", "200 200 200 404"),
+        (
+            *_records(ref="feature"),
+            record_path(P_PUB, "local", namespace=P),
+        ),
+        Statuses(
+            "404 404 404 404 200",
+            "404 404 404 404 200",
+            "404 200 404 404 200",
+            "200 200 200 404 200",
+        ),
     ),
     Route(
         "GET",

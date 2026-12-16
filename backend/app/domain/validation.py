@@ -38,10 +38,6 @@ draft decidable.
 
 The erratum-specific fields are validated in
 :mod:`app.domain.validation_errata`.
-
-Public API: :data:`KNOWN_FIELDS`, :data:`DECISION_FIELDS`,
-:data:`ERRATUM_FIELDS`, :data:`LEGACY_ERRATUM_FIELDS`,
-:class:`FieldValues`, :func:`parse_fields`.
 """
 
 import datetime

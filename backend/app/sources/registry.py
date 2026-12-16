@@ -11,9 +11,8 @@ poll, plus the scope check used by push intake. Invalid settings raise
 disabled with that message, the rest of the catalog keeps working.
 
 Adapter modules plug in at :func:`default_registry` (the only place that
-names concrete adapters). A type listed in :data:`SUPPORTED_TYPES` but
-not registered yet yields a readable "not available" error instead of a
-crash; an unknown type yields an "unknown source type" error.
+names concrete adapters). An unknown type yields an "unknown source
+type" error.
 
 Validator contract (implemented by ``app.sources.filesystem`` and
 ``app.sources.gitlab``)::
@@ -29,15 +28,10 @@ Validator contract (implemented by ``app.sources.filesystem`` and
 - resolve relative paths against ``settings.base_dir`` (the directory of
   ``catalog.yaml``);
 - do not perform I/O; open clients only inside ``open_adapter``.
-
-Public API: :data:`SUPPORTED_TYPES`, :class:`SourceSettings`,
-:data:`AdapterOpener`, :class:`SourceBinding`,
-:class:`SourceTypeValidator`, :class:`SourceTypeRegistry`,
-:func:`parse_options`, :func:`default_registry`.
 """
 
 import ssl
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from functools import partial
@@ -53,9 +47,6 @@ from app.sources.port import (
     SourceConfigError,
 )
 from app.validation_messages import describe_validation_error
-
-#: Source types supported by the catalog.
-SUPPORTED_TYPES = ("filesystem", "gitlab")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -140,25 +131,20 @@ class SourceTypeRegistry:
     Maps source type names to their validators.
 
     :param validators: Initially registered validators by type name.
-    :param pending: Known type names whose adapter is not available.
     """
 
     def __init__(
         self,
         validators: Mapping[str, SourceTypeValidator] | None = None,
-        *,
-        pending: Collection[str] = (),
     ) -> None:
         """
         Store the initial validators.
 
         :param validators: Initially registered validators.
-        :param pending: Known but unavailable type names.
         """
         self._validators: dict[str, SourceTypeValidator] = dict(
             validators or {}
         )
-        self._pending = set(pending) - set(self._validators)
 
     def register(self, name: str, validator: SourceTypeValidator) -> None:
         """
@@ -168,16 +154,6 @@ class SourceTypeRegistry:
         :param validator: The validator.
         """
         self._validators[name] = validator
-        self._pending.discard(name)
-
-    @property
-    def available(self) -> tuple[str, ...]:
-        """
-        Type names with a registered adapter.
-
-        :returns: Sorted names.
-        """
-        return tuple(sorted(self._validators))
 
     def validate(
         self, settings: SourceSettings, env: Mapping[str, str]
@@ -188,19 +164,13 @@ class SourceTypeRegistry:
         :param settings: Common settings plus type-specific options.
         :param env: Environment used to resolve secret env var names.
         :returns: The binding.
-        :raises SourceConfigError: If the type is unknown or unavailable,
-            or its settings are invalid.
+        :raises SourceConfigError: If the type is unknown or its
+            settings are invalid.
         """
         validator = self._validators.get(settings.type)
         if validator is not None:
             return validator(settings, env)
-        if settings.type in self._pending:
-            raise SourceConfigError(
-                f"source type {settings.type!r} is not available yet in "
-                f"this build (its adapter is not implemented)",
-                config_code=ConfigErrorCode.TYPE_UNAVAILABLE,
-            )
-        known = ", ".join(sorted(self._pending | set(self._validators)))
+        known = ", ".join(sorted(self._validators))
         raise SourceConfigError(
             f"unknown source type {settings.type!r}; supported: {known}",
             config_code=ConfigErrorCode.UNKNOWN_TYPE,
@@ -249,7 +219,7 @@ def default_registry(
     """
     from app.sources import filesystem, gitlab
 
-    registry = SourceTypeRegistry(pending=SUPPORTED_TYPES)
+    registry = SourceTypeRegistry()
     registry.register(
         "filesystem", _with_openers(filesystem.validate_settings, openers)
     )

@@ -30,11 +30,6 @@ So every unit of work that writes for a job is fenced
 a recovery under way. A job that is no longer running, or no longer
 this process's, raises :class:`~app.errors.LeaseLostError` and nothing
 of it is written; the error ends the job's process like a lost lease.
-
-Public API: :data:`SOURCE_NOT_FOUND`, :data:`NOT_POLLABLE`,
-:data:`INTERNAL_ERROR`, :class:`JobContext`, :class:`JobResult`,
-:func:`request_problem`, :func:`request_error`, :func:`claim_next`,
-:func:`job_fence`, :func:`run_job`, :func:`poll_once`.
 """
 
 import asyncio

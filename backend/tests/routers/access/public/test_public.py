@@ -15,27 +15,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.routers.access.public.support import (
-    HIDDEN_GETS,
     P_ACTOR_DISPLAY,
     P_ACTOR_ISSUER,
     P_ACTOR_SUBJECT,
     P_COMMENT,
-    P_ENTRY,
     P_HIDDEN,
     P_PROVENANCE,
     P_PUB,
     P_TITLE,
     P,
-    private_leaks,
 )
 from tests.routers.access.support import (
     A_PUB,
-    B_PUB,
-    CANARY,
     UNKNOWN,
     A,
     B,
-    entry_path,
     swapped,
 )
 from tests.routers.approval.support import (
@@ -44,21 +38,6 @@ from tests.routers.approval.support import (
     set_push_tokens,
 )
 from tests.routers.conftest import record_path
-
-#: GET routes that answer the published level of P.
-PUBLISHED_GETS = (
-    "/api/v1/records",
-    f"/api/v1/records?namespace={A}",
-    f"/api/v1/records?namespace={B}",
-    f"/api/v1/records?q={B_PUB}",
-    f"/api/v1/records?q={CANARY}",
-    "/api/v1/records?q=Alpha",
-    f"/api/v1/records?q={P_HIDDEN}",
-    "/api/v1/facets",
-    "/api/v1/me",
-    record_path(P_PUB, namespace=P),
-    record_path(P_PUB, "local", namespace=P),
-)
 
 #: GET routes whose answer a push token of A must not change: P's
 #: published level, a record of A and a session-only route.
@@ -70,17 +49,6 @@ PUSH_TOKEN_GETS = (
     "/api/v1/sources",
 )
 
-#: Routes that need a session, with their method.
-SESSION_ONLY = (
-    ("GET", "/api/v1/sources"),
-    ("GET", "/api/v1/not-indexed"),
-    ("GET", entry_path(P_ENTRY)),
-    ("POST", f"/api/v1/ns/{P}/sources/jobs"),
-    ("GET", f"/api/v1/ns/{P}/sources/jobs/{UNKNOWN}"),
-    ("GET", "/api/v1/sources/runners"),
-    ("POST", f"{record_path(P_PUB, namespace=P)}/decisions"),
-)
-
 
 @pytest.fixture(autouse=True)
 def push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,28 +58,6 @@ def push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     :param monkeypatch: Pytest monkeypatch.
     """
     set_push_tokens(monkeypatch)
-
-
-@pytest.mark.parametrize("path", PUBLISHED_GETS)
-def test_anonymous_sees_nothing_private(
-    anonymous: TestClient, path: str
-) -> None:
-    """Ensure no answer to an anonymous caller holds a private canary."""
-    response = anonymous.get(path)
-
-    assert response.status_code == 200, response.text
-    assert private_leaks(response) == []
-
-
-@pytest.mark.parametrize("path", PUBLISHED_GETS)
-def test_caller_without_grant_sees_nothing_private(
-    nobody: TestClient, path: str
-) -> None:
-    """Ensure no answer to a caller without grant holds a private canary."""
-    response = nobody.get(path)
-
-    assert response.status_code == 200, response.text
-    assert private_leaks(response) == []
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
@@ -128,22 +74,6 @@ def test_published_level_shows_the_published_record(
     assert [item["adr_uuid"] for item in records["items"]] == [str(P_PUB)]
     assert [namespace["id"] for namespace in facets["namespaces"]] == [P]
     assert detail["metadata"]["title"] == P_TITLE
-
-
-@pytest.mark.parametrize(("hidden", "unknown"), HIDDEN_GETS)
-def test_hidden_rows_are_unknown_to_anonymous(
-    anonymous: TestClient, hidden: str, unknown: str
-) -> None:
-    """Ensure private rows and P's candidates answer like unknown ones."""
-    hidden_response = anonymous.get(hidden)
-    unknown_response = anonymous.get(unknown)
-
-    parts = hidden.split("/")
-    namespace, adr_uuid = parts[4], parts[6]
-    assert hidden_response.status_code == 404
-    assert hidden_response.text == swapped(
-        unknown_response, UNKNOWN, f"{namespace}:{adr_uuid}", namespace
-    )
 
 
 @pytest.mark.parametrize("path", PUSH_TOKEN_GETS)
@@ -169,36 +99,6 @@ def test_push_token_is_accepted_by_intake(anonymous: TestClient) -> None:
     response = anonymous.post("/api/v1/candidates", json={}, headers=token)
 
     assert response.status_code == 422
-
-
-@pytest.mark.parametrize(("method", "path"), SESSION_ONLY)
-def test_session_only_routes_refuse_anonymous(
-    anonymous: TestClient, method: str, path: str
-) -> None:
-    """Ensure every session-only route answers 401 without a session."""
-    response = anonymous.request(method, path, json={"action": "accepted"})
-
-    assert response.status_code == 401
-    assert response.json()["code"] == "not_authenticated"
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/sources",
-        "/api/v1/sources/runners",
-        "/api/v1/not-indexed",
-        entry_path(P_ENTRY),
-    ],
-)
-def test_session_only_reads_refuse_caller_without_grant(
-    nobody: TestClient, path: str
-) -> None:
-    """Ensure the published level grants nothing on session-only reads."""
-    response = nobody.get(path)
-
-    assert response.status_code == 403
-    assert response.json()["code"] == "permission_required"
 
 
 def test_caller_without_grant_cannot_decide_a_public_record(

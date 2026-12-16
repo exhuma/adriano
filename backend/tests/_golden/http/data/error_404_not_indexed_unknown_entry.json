@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "not_indexed_not_found",
+    "detail": "no not-indexed entry at this location"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

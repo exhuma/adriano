@@ -53,11 +53,6 @@ leave the target's display status unchanged until the flag is removed.
 - a hidden link from a namespace that is no longer configured has no
   effect for any reader (:meth:`LinkScope.admits`): such rows stay in
   the database but are invisible to everyone.
-
-Public API: :class:`DisplayStatus`, :class:`InboundType`,
-:class:`LinkScope`, :class:`RecordSummary`, :class:`HiddenLink`,
-:class:`ResolvedLink`, :class:`InboundLink`, :class:`RelationshipView`,
-:class:`RelationshipIndex`.
 """
 
 from collections import defaultdict

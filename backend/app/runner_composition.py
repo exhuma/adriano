@@ -17,10 +17,6 @@ sync the namespace and build the context of its jobs with
 
 The writes a runner may skip (:class:`BestEffortWrites`) catch the
 database errors here, so the services never see the database library.
-
-Public API: :func:`load_runner_catalog`, :func:`new_instance_id`,
-:func:`open_lease`, :func:`job_context`, :class:`BestEffortWrites`,
-:func:`build_runner`.
 """
 
 import functools

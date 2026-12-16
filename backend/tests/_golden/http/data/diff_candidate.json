@@ -1,0 +1,25 @@
+{
+  "body": {
+    "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+    "base": {
+      "decided_at": "<timestamp>",
+      "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
+      "label": "last accepted"
+    },
+    "identical": false,
+    "lines_added": 2,
+    "lines_removed": 3,
+    "namespace": "second",
+    "reason": null,
+    "target": {
+      "decided_at": null,
+      "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
+      "label": "current revision"
+    },
+    "unified_diff": "--- sha256-v1:f430038c89e0 (last accepted)\n+++ sha256-v1:e0b7aa8d4eda (current revision)\n@@ -1,7 +1,6 @@\n ---\n uuid: b0b0b0b0-0000-4000-8000-000000000001\n-title: CANARY-B title\n+title: CANARY-B candidate\n decision-date: 2024-01-01\n-obsoletes: [test:a0a0a0a0-0000-4000-8000-000000000001]\n ---\n-CANARY-B.\n+Body text.\n"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

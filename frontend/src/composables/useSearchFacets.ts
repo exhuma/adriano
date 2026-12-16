@@ -92,7 +92,7 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
   });
 
   // Changing the source narrows the project list; drop a project
-  // that no longer belongs to it rather than silently keeping an
+  // that does not belong to it rather than silently keeping an
   // invisible filter active.
   watch(source, () => {
     if (project.value && !projectOptions.value.some((o) => o.value === project.value)) {

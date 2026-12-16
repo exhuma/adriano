@@ -1,0 +1,12 @@
+{
+  "body": {
+    "items": [],
+    "page": 1,
+    "page_size": 20,
+    "total": 0
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

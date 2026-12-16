@@ -33,6 +33,7 @@ from app.composition import (
     get_catalog_state,
     get_store_provider,
 )
+from app.routers.request_params import error_responses
 from app.schemas.approval import CandidateResultOut
 from app.schemas.records import IssueOut
 from app.services.intake import (
@@ -64,15 +65,7 @@ _OPENAPI: dict[str, Any] = {
     }
 }
 
-_ERROR = {"description": "Error body `{detail, code, hint}`."}
-_RESPONSES: dict[int | str, dict[str, Any]] = {
-    401: _ERROR,
-    403: _ERROR,
-    409: _ERROR,
-    413: _ERROR,
-    422: _ERROR,
-    503: _ERROR,
-}
+_RESPONSES = error_responses(401, 403, 409, 413, 422, 503)
 
 
 @dataclass(frozen=True, slots=True)

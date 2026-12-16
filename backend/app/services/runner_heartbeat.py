@@ -33,10 +33,6 @@ waiting loop keeps only the liveness file fresh
 The heartbeat, like the record of a stop, is a write the runner may
 skip (:class:`BestEffort`): when the database cannot be used, the row
 goes stale, which is what it should say.
-
-Public API: :data:`LIVENESS_PATH`, :data:`HUNG_JOB_SECONDS`,
-:data:`HUNG_EXIT_CODE`, :data:`Terminate`, :class:`BestEffort`,
-:class:`LoopHealth`, :class:`HeartbeatTarget`, :class:`RunnerHeartbeat`.
 """
 
 import logging

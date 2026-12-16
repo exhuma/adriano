@@ -30,7 +30,7 @@ def test_published_level_caller_cannot_compare(
         )
         with pytest.raises(NotFoundError) as caught:
             diff_record(
-                store, ADDRESS, visibility=PUBLIC_READER.compare_visibility
+                store, ADDRESS, visibility=PUBLIC_READER.read_visibility
             )
     assert readable.adr_uuid == X
     assert caught.value.code == "record_not_found"

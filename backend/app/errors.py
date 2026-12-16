@@ -21,13 +21,10 @@ answered like an unknown one: :class:`UnknownOrHiddenError`, the same
 unknown objects, so no service needs to know who asks. The
 authentication dependency marks such a request with
 :func:`mark_anonymous`; signed-in callers get the body unchanged.
-
-Public API: :data:`SIGN_IN_HINT`, :data:`CONFIG_FILE_HINT`,
-:func:`mark_anonymous`, :func:`register_handlers` and the error
-classes.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
+from typing import cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -314,14 +311,11 @@ def _make_handler(
         :param exc: The raised domain exception.
         :returns: A JSON response carrying the error detail.
         """
-        if not isinstance(exc, AdrianoError):
-            return JSONResponse(
-                status_code=status_code, content={"detail": str(exc)}
-            )
+        error = cast(AdrianoError, exc)
         return JSONResponse(
             status_code=status_code,
-            content=_error_body(exc, request),
-            headers=dict(exc.headers),
+            content=_error_body(error, request),
+            headers=dict(error.headers),
         )
 
     return _handler

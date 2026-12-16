@@ -9,11 +9,10 @@
  * (titles, chips, banners) live in `useRecordDetailView`, and
  * everything else is composed from `components/record/*`. After a
  * decision or a digest-changed refresh, the record is re-fetched in
- * place (P11-R-16): the loaded content stays mounted (only the app
+ * place: the loaded content stays mounted (only the app
  * bar's `v-progress-linear`, via `useLoading`, signals the fetch) so
- * focus and scroll position are never reset the way they were when
- * that refresh swapped in the `loading` state and unmounted the
- * page; a request counter discards a stale response if a newer
+ * focus and scroll position are kept (a `loading` swap would unmount
+ * the page and reset both); a request counter discards a stale response if a newer
  * refresh or route change started first. Once the refreshed detail
  * is in, focus moves to the sidebar's status heading (a `tabindex=
  * -1` target, `RecordApprovalSummaryCard`'s `h2`) so a screen-reader
@@ -27,7 +26,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { ApiError } from "@/api";
 import { getRecord } from "@/api/records";
-import { errorHint, isForbidden } from "@/utils/apiErrors";
+import { errorHint, loadErrorTitle } from "@/utils/apiErrors";
 import ApprovalCard from "@/components/ApprovalCard.vue";
 import DiffPanel from "@/components/DiffPanel.vue";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
@@ -81,7 +80,7 @@ const digestChangedBanner = ref(false);
 
 /** Identifies the most recent `getRecord` request (initial load,
  *  route change, or post-decision refresh); a response is applied
- *  only when it is still the latest one requested (P11-R-16). */
+ *  only when it is still the latest one requested. */
 const requestId = ref(0);
 
 const {
@@ -140,7 +139,7 @@ async function load(): Promise<void> {
   try {
     const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
-      return; // Superseded by a newer request; discard (P11-R-16).
+      return; // Superseded by a newer request; discard.
     }
     detail.value = nextDetail;
     loadState.value = "loaded";
@@ -153,7 +152,7 @@ async function load(): Promise<void> {
       loadState.value = "not-found";
       return;
     }
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load this record";
+    errorTitle.value = loadErrorTitle(error, "this record");
     errorText.value = describeRecordLoadError(error);
     loadState.value = "error";
   }
@@ -161,7 +160,7 @@ async function load(): Promise<void> {
 
 /**
  * Re-fetch the record after a decision or a digest-changed conflict
- * without unmounting the already-loaded page (P11-R-16): `loadState`
+ * without unmounting the already-loaded page: `loadState`
  * stays `"loaded"` throughout, so the main/sidebar content, scroll
  * position and focus are undisturbed; `useLoading`'s app-bar
  * progress bar is the only loading feedback. A stale response (an
@@ -188,8 +187,8 @@ async function refreshInPlace(): Promise<void> {
 
 /** Move focus to the sidebar's status heading once the refreshed
  *  detail has rendered, so a screen-reader user lands on the
- *  outcome rather than on a control that may no longer exist
- *  (P11-R-16). The heading is a `tabindex="-1"` target solely for
+ *  outcome rather than on a control that may have been removed
+ *  The heading is a `tabindex="-1"` target solely for
  *  this programmatic focus; it is never a tab stop. */
 async function focusSidebarHeading(): Promise<void> {
   await nextTick();

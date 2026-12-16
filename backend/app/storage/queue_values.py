@@ -14,10 +14,6 @@ Entries are never dismissed by hand; intake clears them (see
 Plain frozen dataclasses, independent of any ORM; kept apart from
 :mod:`app.storage.values` only to keep modules small. Import them
 through :mod:`app.storage.port`, which re-exports them.
-
-Public API: :class:`NotIndexedKey`, :class:`NotIndexedWrite`,
-:class:`NotIndexedEntry`, :class:`NotIndexedFilters`,
-:class:`NotIndexedPage`.
 """
 
 import datetime

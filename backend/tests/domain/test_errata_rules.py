@@ -4,7 +4,7 @@ import pytest
 
 from app.domain.errata import parse_erratum_body
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import RecordKind
+from app.domain.values import RecordKind
 from tests.domain.test_errata import (
     BODY,
     ERRATUM_UUID,

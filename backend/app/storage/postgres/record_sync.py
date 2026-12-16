@@ -9,9 +9,6 @@ by the row's expected location, so a row that moved meanwhile is left
 alone. These queries serve the poll of one registration; only
 :func:`list_published_entries` spans a namespace, so it applies the
 poller's (internal) visibility.
-
-Public API: :func:`list_change_tokens`, :func:`list_published_entries`,
-:func:`set_change_token`, :func:`delete_published`.
 """
 
 import uuid

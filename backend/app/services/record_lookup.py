@@ -8,9 +8,6 @@ through its most recently updated candidate. An unknown namespace, and
 a row the caller may not see, find nothing, exactly like an unknown
 UUID. :func:`require_record` turns "nothing" into the one 404 every
 route that addresses a record answers.
-
-Public API: :class:`RecordAddress`, :func:`find_record`,
-:func:`require_record`.
 """
 
 from dataclasses import dataclass

@@ -4,7 +4,8 @@ import pytest
 
 from app.domain.hashing import content_digest
 from app.domain.issues import IssueCode, Severity
-from app.domain.records import RecordKind, parse_record
+from app.domain.records import parse_record
+from app.domain.values import RecordKind
 from tests.domain.test_records import NAME, NS, UUID_A, UUID_B, doc
 
 _HEADER = f"uuid: {UUID_A}\ntitle: Use PostgreSQL\ndecision-date: 2024-12-24\n"

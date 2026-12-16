@@ -45,20 +45,16 @@ from tests.routers.access.support import (
     A_ERROR,
     A_PUB,
     ACCESS,
-    B_DRAFT,
-    B_PUB,
     CANARIES,
     CANARY,
     GRANTS,
     PUBLISHED_PLACEHOLDER_KEYS,
-    UNKNOWN,
-    B,
     accept_published,
     leaks,
     not_indexed_entry,
 )
 from tests.routers.approval.support import CatalogExtra, catalog_yaml
-from tests.routers.conftest import adr, record_path, seed
+from tests.routers.conftest import adr, seed
 
 P = "open"
 P_PUB = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000001")
@@ -128,19 +124,6 @@ PRIVATE = (
     A_TO_P_TITLE,
     str(B_TO_P),
     *PUBLISHED_LEVEL,
-)
-
-#: Rows hidden at the published level, each with its unknown
-#: counterpart in the same namespace.
-HIDDEN_GETS = (
-    (record_path(A_PUB), record_path(UNKNOWN)),
-    (record_path(B_PUB, namespace=B), record_path(UNKNOWN, namespace=B)),
-    (record_path(B_DRAFT, namespace=B), record_path(UNKNOWN, namespace=B)),
-    (
-        record_path(P_PUB, "feature", namespace=P),
-        record_path(UNKNOWN, "feature", namespace=P),
-    ),
-    (record_path(P_DRAFT, namespace=P), record_path(UNKNOWN, namespace=P)),
 )
 
 OPEN_NAMESPACE = """  - id: open

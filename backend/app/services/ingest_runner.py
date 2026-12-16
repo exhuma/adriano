@@ -49,11 +49,6 @@ releases the lease. A lost lease connection raises
 :class:`~app.errors.LeaseLostError`; so does a job whose writes the
 fence refuses (:func:`~app.services.ingest_jobs.job_fence`), because a
 new leader recovered it.
-
-Public API: :data:`FALLBACK_SECONDS`, :data:`SCHEMA_RETRY_SECONDS`,
-:data:`STANDBY_RETRY_SECONDS`, :data:`RETENTION`, :data:`RUNNER_LOST`,
-:class:`Lease`, :data:`ContextFactory`, :class:`RunnerParts`,
-:class:`RunnerOptions`, :class:`IngestRunner`.
 """
 
 import datetime
