@@ -21,7 +21,7 @@ import type {
 import type { SiblingOut } from "@/types/records";
 import { errorDetail } from "@/utils/apiErrors";
 import { classifyDiffLines } from "@/utils/diff";
-import { formatDateTime } from "@/utils/dates";
+import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import { shortDigest } from "@/utils/digest";
 
 const props = defineProps<{
@@ -141,7 +141,9 @@ watch([fromDigest, toDigest], load);
     <v-card-title tag="h2" class="text-title-large">Diff</v-card-title>
     <v-card-subtitle class="text-wrap">
       {{ sourceId }} / {{ project }} @ {{ refName }} — last indexed
-      {{ lastIndexedAt ? formatDateTime(lastIndexedAt) : "never" }}
+      <span :title="formatDateTime(lastIndexedAt) ?? undefined">
+        {{ formatRelativeTime(lastIndexedAt) ?? "never" }}
+      </span>
     </v-card-subtitle>
 
     <v-card-text
