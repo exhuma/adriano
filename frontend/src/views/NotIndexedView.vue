@@ -30,7 +30,7 @@ import {
   useNotIndexedQuery,
 } from "@/composables/useNotIndexedQuery";
 import type { NotIndexedPage, NotIndexedParams } from "@/types/notIndexed";
-import { loadErrorText } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import { notIndexedReasonOptions } from "@/utils/labels";
 
 const PAGE_SIZE = 20;
@@ -44,6 +44,7 @@ const { readableNamespaces, namespaceTitle } = useMe();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
+const errorTitle = ref("Couldn't load the not-indexed list");
 const results = ref<NotIndexedPage | null>(null);
 // `shallowRef`: replaced wholesale; `SourceOut.last_error` is the
 // recursive `JsonValue` type that Vue's deep unwrapping cannot handle.
@@ -102,6 +103,7 @@ async function fetchEntries(): Promise<void> {
     if (current !== latestRequest) {
       return;
     }
+    errorTitle.value = loadErrorTitle(error, "the not-indexed list");
     errorText.value = loadErrorText(error, "The list could not be loaded");
     loadState.value = "error";
   }
@@ -159,7 +161,7 @@ const resultSummary = computed(() => {
 
     <ErrorState
       v-else-if="loadState === 'error'"
-      title="Couldn't load the not-indexed list"
+      :title="errorTitle"
       :text="errorText ?? undefined"
       @retry="fetchEntries"
     />

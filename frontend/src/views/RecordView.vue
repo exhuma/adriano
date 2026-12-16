@@ -26,7 +26,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { ApiError } from "@/api";
 import { getRecord } from "@/api/records";
-import { errorHint, isForbidden } from "@/utils/apiErrors";
+import { errorHint, loadErrorTitle } from "@/utils/apiErrors";
 import ApprovalCard from "@/components/ApprovalCard.vue";
 import DiffPanel from "@/components/DiffPanel.vue";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
@@ -152,7 +152,7 @@ async function load(): Promise<void> {
       loadState.value = "not-found";
       return;
     }
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load this record";
+    errorTitle.value = loadErrorTitle(error, "this record");
     errorText.value = describeRecordLoadError(error);
     loadState.value = "error";
   }

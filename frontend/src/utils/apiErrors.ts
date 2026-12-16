@@ -68,6 +68,19 @@ export function loadErrorText(error: unknown, subject: string): string {
 }
 
 /**
+ * Heading for a failed load: "No access" on a 403, otherwise
+ * "Couldn't load <subject>".
+ *
+ * :param error: Caught value from an `api.*` call.
+ * :param subject: What failed, without article-leading capital (e.g.
+ *   "this record", "source status").
+ * :returns: The heading to show.
+ */
+export function loadErrorTitle(error: unknown, subject: string): string {
+  return isForbidden(error) ? "No access" : `Couldn't load ${subject}`;
+}
+
+/**
  * Read the stable `code` string out of an error body shaped
  * `{detail, code, hint?}`, when present.
  *

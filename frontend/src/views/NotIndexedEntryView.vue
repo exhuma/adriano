@@ -24,7 +24,7 @@ import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
 import { readString } from "@/composables/urlQuery";
 import type { NotIndexedDetail, NotIndexedLocation } from "@/types/notIndexed";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { forbiddenText, isForbidden, loadErrorTitle } from "@/utils/apiErrors";
 import { formatDateTime } from "@/utils/dates";
 import { originLabel } from "@/utils/labels";
 import { notIndexedListLocation } from "@/utils/notIndexedPaths";
@@ -35,6 +35,7 @@ const route = useRoute();
 const { namespaceTitle } = useMe();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
+const errorTitle = ref("Couldn't load this entry");
 const entry = ref<NotIndexedDetail | null>(null);
 
 const location = computed<NotIndexedLocation>(() => ({
@@ -55,6 +56,7 @@ async function load(): Promise<void> {
       loadState.value = "cleared";
       return;
     }
+    errorTitle.value = loadErrorTitle(error, "this entry");
     errorText.value = isForbidden(error)
       ? forbiddenText(error)
       : "The entry could not be loaded. Check your connection and try again.";
@@ -92,7 +94,7 @@ watch(location, load, { immediate: true });
 
     <ErrorState
       v-else-if="loadState === 'error'"
-      title="Couldn't load this entry"
+      :title="errorTitle"
       :text="errorText ?? undefined"
       @retry="load"
     />

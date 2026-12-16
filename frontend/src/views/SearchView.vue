@@ -23,7 +23,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { searchRecords } from "@/api/records";
-import { isForbidden, loadErrorText } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
@@ -237,7 +237,7 @@ async function fetchResults(): Promise<void> {
     results.value = page_result;
     loadState.value = "loaded";
   } catch (error) {
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load search results";
+    errorTitle.value = loadErrorTitle(error, "search results");
     errorText.value = loadErrorText(error, "The catalog could not be searched");
     loadState.value = "error";
   }

@@ -30,7 +30,7 @@ import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
 import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
-import { isForbidden, loadErrorText } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -66,7 +66,7 @@ async function load(): Promise<void> {
     sources.value = await withLoading(() => listSources());
     loadState.value = "loaded";
   } catch (error) {
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load source status";
+    errorTitle.value = loadErrorTitle(error, "source status");
     errorText.value = loadErrorText(error, "Source status could not be loaded");
     loadState.value = "error";
   }

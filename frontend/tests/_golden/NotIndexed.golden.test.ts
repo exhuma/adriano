@@ -116,14 +116,13 @@ describe("golden: NotIndexedView", () => {
     expect(wrapper.text()).toContain("Loading the list…");
   });
 
-  it("forbidden shows the server detail under the load-failed title", async () => {
+  it("forbidden shows the server detail under the No access title", async () => {
     listNotIndexed.mockRejectedValue(new ApiError(403, { detail: "read permission required" }));
     const { wrapper } = await mountList();
     const t = alertText(wrapper);
-    // Unlike the other views, this one does not retitle a 403 "No access".
-    expect(t).toContain("Couldn't load the not-indexed list");
+    expect(t).toContain("No access");
     expect(t).toContain("read permission required");
-    expect(t).not.toContain("No access");
+    expect(t).not.toContain("Couldn't load the not-indexed list");
   });
 
   it("load failed with status / without", async () => {
@@ -163,7 +162,9 @@ describe("golden: NotIndexedEntryView", () => {
 
   it("forbidden shows server detail; other failures generic text", async () => {
     getNotIndexedEntry.mockRejectedValue(new ApiError(403, { detail: "no read" }));
-    expect(alertText(await mountEntry())).toContain("no read");
+    const forbidden = alertText(await mountEntry());
+    expect(forbidden).toContain("no read");
+    expect(forbidden).toContain("No access");
     getNotIndexedEntry.mockRejectedValue(new ApiError(500, null));
     const t = alertText(await mountEntry());
     expect(t).toContain("Couldn't load this entry");
