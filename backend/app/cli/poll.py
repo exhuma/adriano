@@ -10,11 +10,12 @@ cleared. While an ``adriano runner`` holds the lease, ``poll`` refuses
 and names the ways to ask the runner instead.
 
 Exit code 0 when every polled registration is ``ok``; 1 when any is
-``partial`` or ``failed``, when the registration cannot be polled, or
-when the job failed; 2 for usage errors (a catalog file that
-did not load, a namespace that is not configured, a ``--source`` that is
-not a registration of the namespace), when a runner holds the
-namespace's lease, or when the database cannot be used.
+``partial`` or ``failed``, when the registration cannot be polled,
+when the job failed, or when the lease was lost while polling; 2 for
+usage errors (a catalog file that did not load, a namespace that is not
+configured, a ``--source`` that is not a registration of the
+namespace), when a runner holds the namespace's lease, or when the
+database cannot be used.
 
 This module only phrases results; the work is done by
 :mod:`app.services`.
@@ -22,6 +23,7 @@ This module only phrases results; the work is done by
 
 import argparse
 import sys
+from dataclasses import replace
 from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -36,7 +38,7 @@ from app.cli.common import (
 )
 from app.composition import build_store_provider, log_problems
 from app.config import Settings
-from app.errors import ConflictError, NotFoundError
+from app.errors import ConflictError, LeaseLostError, NotFoundError
 from app.runner_composition import (
     job_context,
     load_runner_catalog,
@@ -44,6 +46,7 @@ from app.runner_composition import (
     open_lease,
 )
 from app.services.ingest_jobs import JobResult, poll_once
+from app.services.ingest_runner import Lease
 from app.services.polling import PollOutcome
 from app.storage.port import PollStatus
 
@@ -104,6 +107,7 @@ def _run(
     settings: Settings,
     config: CatalogConfig,
     namespace: str,
+    lease: Lease,
     source_id: str | None,
 ) -> JobResult:
     """
@@ -112,14 +116,17 @@ def _run(
     :param settings: Application settings.
     :param config: Loaded configuration (with adapter openers).
     :param namespace: A configured namespace.
+    :param lease: Its lease, held; the job's writes check it.
     :param source_id: Only this registration, or all of the namespace.
     :returns: The finished job and its outcomes.
     :raises NotFoundError: If *source_id* is not a registration of the
         namespace.
     :raises ConflictError: If the registration cannot be polled.
+    :raises LeaseLostError: If the lease was lost while polling.
     """
     provider = build_store_provider(settings)
     context = job_context(provider, config, namespace, new_instance_id())
+    context = replace(context, check_lease=lease.check)
     return poll_once(context, source_id)
 
 
@@ -174,11 +181,11 @@ def poll(
             if not lease.try_acquire():
                 _print_lease_held(namespace)
                 return EXIT_USAGE
-            result = _run(settings, config, namespace, source_id)
+            result = _run(settings, config, namespace, lease, source_id)
     except NotFoundError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_USAGE
-    except ConflictError as exc:
+    except (ConflictError, LeaseLostError) as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_PROBLEMS
     except SQLAlchemyError as exc:

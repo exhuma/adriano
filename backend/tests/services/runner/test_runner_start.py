@@ -18,7 +18,7 @@ from app.domain.frontmatter import JsonValue
 from app.errors import LeaseLostError
 from app.runner_composition import BestEffortWrites, job_context
 from app.services.ingest_jobs import JobContext
-from app.services.polling import PollingService, PollOutcome
+from app.services.polling import Fence, PollingService, PollOutcome, no_fence
 from app.services.registrations import IngestScope
 from app.storage.port import (
     PollJob,
@@ -170,15 +170,18 @@ class StoppingService(PollingService):
         super().__init__(provider, scope)
         self.stop = stop
 
-    async def poll_all(self, *, trigger: JsonValue = None) -> list[PollOutcome]:
+    async def poll_all(
+        self, *, trigger: JsonValue = None, fence: Fence = no_fence
+    ) -> list[PollOutcome]:
         """
         Set the stop event, then poll.
 
         :param trigger: Who triggered the poll.
+        :param fence: The job's fence.
         :returns: The outcomes.
         """
         self.stop.set()
-        return await super().poll_all(trigger=trigger)
+        return await super().poll_all(trigger=trigger, fence=fence)
 
 
 def test_stop_event_lets_the_job_finish_and_stops_the_runner(

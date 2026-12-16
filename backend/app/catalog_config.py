@@ -269,6 +269,7 @@ def parse_catalog_config(
     env: Mapping[str, str],
     registry: SourceTypeRegistry,
     base_dir: Path,
+    push_tokens: bool = True,
 ) -> CatalogConfig:
     """
     Validate an already parsed configuration mapping.
@@ -278,9 +279,13 @@ def parse_catalog_config(
     :param env: Environment used to resolve secret env var names.
     :param registry: Source type registry.
     :param base_dir: Directory for relative paths in source settings.
+    :param push_tokens: ``False`` resolves no push token: their env
+        vars are never read.
     :returns: The configuration with all problems found.
     """
-    ctx = ConfigContext(env=env, registry=registry, base_dir=base_dir)
+    ctx = ConfigContext(
+        env=env, registry=registry, base_dir=base_dir, push_tokens=push_tokens
+    )
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
     access = parse_grants(data.get("access"), "access", ctx, namespace=None)
@@ -338,6 +343,7 @@ def load_catalog_config(
     *,
     env: Mapping[str, str],
     registry: SourceTypeRegistry,
+    push_tokens: bool = True,
 ) -> CatalogConfig:
     """
     Load and validate ``catalog.yaml``. Never raises for bad content.
@@ -345,6 +351,8 @@ def load_catalog_config(
     :param path: Configuration file path.
     :param env: Environment used to resolve secret env var names.
     :param registry: Source type registry.
+    :param push_tokens: ``False`` resolves no push token: their env
+        vars are never read.
     :returns: The configuration with all problems found.
     """
     file_path = Path(path)
@@ -374,6 +382,7 @@ def load_catalog_config(
         env=env,
         registry=registry,
         base_dir=file_path.resolve().parent,
+        push_tokens=push_tokens,
     )
 
 

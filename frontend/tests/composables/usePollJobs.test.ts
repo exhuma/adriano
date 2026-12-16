@@ -1,7 +1,8 @@
 /**
  * Ensure the poll-job flow requests a job, follows it with a growing
- * delay until it is done or failed, refreshes the caller, maps every
- * refusal code to text, and stops reading once its scope ends.
+ * delay until it is done or failed (however long that takes),
+ * refreshes the caller, maps every refusal code to text, and stops
+ * reading once its scope ends.
  */
 import { effectScope } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,6 @@ import { flushPromises } from "@vue/test-utils";
 import { ApiError } from "@/api";
 import {
   JOB_POLL_DELAYS_MS,
-  MAX_JOB_READS,
   pollErrorMessage,
   usePollJobs,
 } from "@/composables/usePollJobs";
@@ -93,22 +93,55 @@ describe("usePollJobs", () => {
     expect(jobs.jobFor("payments", "central")).toBeNull();
   });
 
-  it("waits longer between reads and stops after the read limit", async () => {
+  it("waits longer between reads, then reads at the longest delay", async () => {
     requestPoll.mockResolvedValue(job());
     getPollJob.mockResolvedValue(job());
-    const { jobs, refresh } = setup();
-
+    const { jobs } = setup();
     await jobs.poll("platform");
-    for (let read = 0; read < MAX_JOB_READS + 5; read += 1) {
-      await vi.advanceTimersByTimeAsync(
-        JOB_POLL_DELAYS_MS[JOB_POLL_DELAYS_MS.length - 1],
-      );
+
+    const reads: number[] = [];
+    for (const delay of [...JOB_POLL_DELAYS_MS, 15000, 15000]) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      const before = getPollJob.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1);
+      reads.push(getPollJob.mock.calls.length - before);
     }
 
-    expect(getPollJob).toHaveBeenCalledTimes(MAX_JOB_READS);
-    // Never settled: the list was only refreshed for the request.
+    expect(reads).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("keeps following a job until it settles after 20 minutes", async () => {
+    requestPoll.mockResolvedValue(job());
+    const settlesAt = Date.now() + 20 * 60_000;
+    getPollJob.mockImplementation(async () =>
+      job({ state: Date.now() < settlesAt ? "running" : "done" }),
+    );
+    const { jobs, refresh } = setup();
+    await jobs.poll("platform");
+
+    await vi.advanceTimersByTimeAsync(20 * 60_000 + 15_000);
+    const readsWhenSettled = getPollJob.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(jobs.jobFor("platform", "x")?.state).toBe("done");
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(getPollJob).toHaveBeenCalledTimes(readsWhenSettled);
+  });
+
+  it("stops following a long-running job when the scope ends", async () => {
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(job({ state: "running" }));
+    const { jobs, refresh, scope } = setup();
+    await jobs.poll("platform");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const readsBeforeStop = getPollJob.mock.calls.length;
+
+    scope.stop();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+    expect(readsBeforeStop).toBeGreaterThan(40);
+    expect(getPollJob).toHaveBeenCalledTimes(readsBeforeStop);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(jobs.jobFor("platform", "x")?.state).toBe("pending");
   });
 
   it("does not read the job again once the scope has ended", async () => {

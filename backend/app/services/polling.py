@@ -34,6 +34,14 @@ Finally, in a separate unit of work per registration, the run is
 finished and the registration's ``last_attempt_at / last_success_at /
 last_status / last_error`` are set.
 
+**Fence.** The caller may pass a fence
+(:data:`Fence`): every unit of work that writes for the run (the run
+log, the apply, the finish, and clearing removed registrations) calls
+it first, inside its transaction, and the fence raises
+:class:`~app.errors.LeaseLostError` when the caller no longer owns the
+poll. That error is not a registration's failure: it ends the run at
+once, without writing anything more.
+
 Reconciliation rules: nothing is deleted unless the project listing was
 complete; within a project, nothing is deleted unless its document
 listing was complete. A vanished project (complete project listing)
@@ -53,12 +61,13 @@ otherwise ``ok``. A failure in one registration never affects others.
 import datetime
 import logging
 import uuid
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
 from app.catalog_config import SourceRegistration
 from app.clock import Clock, utc_now
 from app.domain.frontmatter import JsonValue
+from app.errors import LeaseLostError
 from app.services.poll_apply import (
     PollRun,
     apply_plan,
@@ -77,6 +86,7 @@ from app.sources.port import (
     SourceSecretMissingError,
 )
 from app.storage.port import (
+    CatalogStore,
     CatalogStoreProvider,
     IntakeKind,
     IntakeStatus,
@@ -85,6 +95,8 @@ from app.storage.port import (
 
 __all__ = [
     "DEFAULT_CONCURRENCY",
+    "Fence",
+    "no_fence",
     "PollCounts",
     "PollOutcome",
     "PollProblem",
@@ -103,6 +115,19 @@ _INTAKE_STATUS = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+#: Called first in each writing unit of work of a poll run, with its
+#: store; raises :class:`~app.errors.LeaseLostError` to stop the run.
+type Fence = Callable[[CatalogStore], None]
+
+
+def no_fence(store: CatalogStore) -> None:
+    """
+    Let every write of the run through (no fence).
+
+    :param store: Store of the unit of work.
+    """
 
 
 @dataclass(slots=True)
@@ -168,22 +193,31 @@ class PollingService:
         self._sources = tuple(sorted(scope.sources, key=lambda s: s.position))
         self._clock = clock
 
-    async def poll_all(self, *, trigger: JsonValue = None) -> list[PollOutcome]:
+    async def poll_all(
+        self, *, trigger: JsonValue = None, fence: Fence = no_fence
+    ) -> list[PollOutcome]:
         """
         Poll every pollable registration of the scope, in order.
 
         :param trigger: Who triggered the poll (stored, no secrets).
+        :param fence: Checked first in each writing unit of work.
         :returns: One outcome per pollable registration.
+        :raises LeaseLostError: If the fence refused a write.
         """
         with self._provider.unit_of_work() as store:
+            fence(store)
             clear_removed_sources(
                 store, self._namespace, (s.id for s in self._sources)
             )
         sources = [source for source in self._sources if source.pollable]
-        return await self._poll(sources, trigger)
+        return await self._poll(sources, trigger, fence)
 
     async def poll_source(
-        self, source_id: str, *, trigger: JsonValue = None
+        self,
+        source_id: str,
+        *,
+        trigger: JsonValue = None,
+        fence: Fence = no_fence,
     ) -> PollOutcome:
         """
         Poll one registration.
@@ -194,9 +228,11 @@ class PollingService:
 
         :param source_id: A pollable registration of the scope.
         :param trigger: Who triggered the poll (stored, no secrets).
+        :param fence: Checked first in each writing unit of work.
         :returns: The outcome.
         :raises ValueError: If the scope has no such pollable
             registration.
+        :raises LeaseLostError: If the fence refused a write.
         """
         source = next(
             (s for s in self._sources if s.id == source_id and s.pollable),
@@ -204,22 +240,28 @@ class PollingService:
         )
         if source is None:
             raise ValueError(f"{source_id!r} is not a pollable registration")
-        return (await self._poll([source], trigger))[0]
+        return (await self._poll([source], trigger, fence))[0]
 
     async def _poll(
-        self, sources: Sequence[SourceRegistration], trigger: JsonValue
+        self,
+        sources: Sequence[SourceRegistration],
+        trigger: JsonValue,
+        fence: Fence,
     ) -> list[PollOutcome]:
         """
         Collect every registration, then apply them in order.
 
         :param sources: Pollable registrations, in configuration order.
         :param trigger: Who triggered the poll.
+        :param fence: Checked first in each writing unit of work.
         :returns: One outcome per registration.
+        :raises LeaseLostError: If the fence refused a write.
         """
         jobs: list[_Job] = []
         for source in sources:
             attempted_at = self._clock()
             with self._provider.unit_of_work() as store:
+                fence(store)
                 run = store.start_intake_run(
                     source.id, IntakeKind.POLL, identity=trigger
                 )
@@ -233,20 +275,26 @@ class PollingService:
         outcomes = []
         for job in jobs:
             if job.status is None:
-                await self._guarded(job, self._apply(job, run_state))
-            outcomes.append(self._finish(job))
+                await self._guarded(job, self._apply(job, run_state, fence))
+            outcomes.append(self._finish(job, fence))
         return outcomes
 
     async def _guarded(self, job: _Job, step: Awaitable[None]) -> None:
         """
         Run one step of a registration, turning failures into ``failed``.
 
+        A refused fence is not the registration's failure: it ends the
+        run.
+
         :param job: The registration's job.
         :param step: The collect or apply coroutine.
+        :raises LeaseLostError: If the fence refused a write.
         """
         source_id, plan = job.source.id, job.plan
         try:
             await step
+        except LeaseLostError:
+            raise
         except SourceError as exc:
             logger.warning("poll %s failed: %s", source_id, exc.message)
             code = "source_error"
@@ -264,21 +312,24 @@ class PollingService:
             )
             job.status = PollStatus.FAILED
 
-    async def _apply(self, job: _Job, run_state: PollRun) -> None:
+    async def _apply(self, job: _Job, run_state: PollRun, fence: Fence) -> None:
         """
-        Apply one registration's plan under its lock.
+        Apply one registration's plan under its lock, behind the fence.
 
         :param job: The registration's job.
         :param run_state: Knowledge of the whole run.
+        :param fence: Checked once the registration is locked.
         """
         with self._provider.lock_registration(job.source.id) as store:
+            fence(store)
             apply_plan(store, job.plan, run_state, job.source)
 
-    def _finish(self, job: _Job) -> PollOutcome:
+    def _finish(self, job: _Job, fence: Fence) -> PollOutcome:
         """
         Finish the run and update the registration poll status.
 
         :param job: The registration's job.
+        :param fence: Checked first in the unit of work.
         :returns: The outcome.
         """
         status, plan = job.final_status, job.plan
@@ -286,6 +337,7 @@ class PollingService:
             p.to_json() for p in plan.problems[:_MAX_STORED_PROBLEMS]
         ]
         with self._provider.unit_of_work() as store:
+            fence(store)
             store.finish_intake_run(
                 job.run_id,
                 _INTAKE_STATUS[status],

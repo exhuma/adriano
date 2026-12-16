@@ -21,22 +21,33 @@ code with a fixed message. Neither carries a registration's
 configuration error, which only the namespace's operators see.
 
 The caller holds the namespace's runner lease, so it is the only
-process claiming the namespace's jobs.
+process claiming the namespace's jobs. Its lease can still drop while a
+job runs, and a new leader then fails the job as lost and polls again.
+So every unit of work that writes for a job is fenced
+(:data:`~app.services.polling.Fence`): it first checks the lease
+(:attr:`JobContext.check_lease`), then holds the job
+(:meth:`~app.storage.port.CatalogStore.hold_poll_job`), which waits for
+a recovery under way. A job that is no longer running, or no longer
+this process's, raises :class:`~app.errors.LeaseLostError` and nothing
+of it is written; the error ends the job's process like a lost lease.
 """
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from app.domain.frontmatter import JsonValue
 from app.errors import (
     ConflictError,
+    LeaseLostError,
     NotFoundError,
     UnknownOrHiddenError,
 )
-from app.services.polling import PollingService, PollOutcome
+from app.services.polling import Fence, PollingService, PollOutcome
 from app.services.registrations import IngestScope
 from app.storage.port import (
+    CatalogStore,
     CatalogStoreProvider,
     JobError,
     JobOutcome,
@@ -55,6 +66,10 @@ NOT_POLLABLE = "not_pollable"
 INTERNAL_ERROR = "internal_error"
 
 
+def _no_lease() -> None:
+    """Check nothing: the context was built without a lease."""
+
+
 @dataclass(frozen=True, slots=True)
 class JobContext:
     """
@@ -64,12 +79,16 @@ class JobContext:
     :param scope: The namespace's registrations, as synced.
     :param polling: The namespace's polling service.
     :param runner_id: Instance id of the claiming process.
+    :param check_lease: Raises :class:`~app.errors.LeaseLostError` when
+        the process no longer holds the namespace's lease
+        (:meth:`app.services.ingest_runner.Lease.check`).
     """
 
     provider: CatalogStoreProvider
     scope: IngestScope
     polling: PollingService
     runner_id: str
+    check_lease: Callable[[], None] = field(default=_no_lease)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,35 +166,72 @@ def claim_next(context: JobContext) -> PollJob | None:
         )
 
 
-async def _poll(polling: PollingService, job: PollJob) -> list[PollOutcome]:
+def job_fence(context: JobContext, job: PollJob) -> Fence:
+    """
+    Build the fence of a job's writes.
+
+    :param context: The namespace's job context.
+    :param job: The job, claimed by this process.
+    :returns: The fence: checks the lease, then holds the job.
+    """
+
+    def fence(store: CatalogStore) -> None:
+        """
+        Let a write through only while this process owns the job.
+
+        :param store: Store of the writing unit of work.
+        :raises LeaseLostError: If the lease is lost, or the job is no
+            longer running or no longer this process's.
+        """
+        context.check_lease()
+        if not store.hold_poll_job(job.id, context.runner_id):
+            raise LeaseLostError(
+                f"poll job {job.id} is no longer running in this process"
+            )
+
+    return fence
+
+
+async def _poll(
+    polling: PollingService, job: PollJob, fence: Fence
+) -> list[PollOutcome]:
     """
     Poll what a job asks for.
 
     :param polling: The namespace's polling service.
     :param job: The running job.
+    :param fence: The job's fence (:func:`job_fence`).
     :returns: One outcome per polled registration.
+    :raises LeaseLostError: If the fence refused a write.
     """
     trigger: JsonValue = {"trigger": job.trigger.value, "job_id": str(job.id)}
     if job.source_id is None:
-        return await polling.poll_all(trigger=trigger)
-    return [await polling.poll_source(job.source_id, trigger=trigger)]
+        return await polling.poll_all(trigger=trigger, fence=fence)
+    source_id = job.source_id
+    return [await polling.poll_source(source_id, trigger=trigger, fence=fence)]
 
 
 def run_job(context: JobContext, job: PollJob) -> JobResult:
     """
     Check, run and finish a claimed job.
 
-    Blocking: starts an event loop of its own for the poll.
+    Blocking: starts an event loop of its own for the poll. Every write
+    is fenced (:func:`job_fence`).
 
     :param context: The namespace's job context.
     :param job: The job, claimed by this process.
     :returns: The finished job and the poll outcomes.
+    :raises LeaseLostError: If the process lost the lease or the job;
+        nothing more of the job is written.
     """
+    fence = job_fence(context, job)
     error = request_problem(context.scope, job.source_id)
     outcomes: tuple[PollOutcome, ...] = ()
     if error is None:
         try:
-            outcomes = tuple(asyncio.run(_poll(context.polling, job)))
+            outcomes = tuple(asyncio.run(_poll(context.polling, job, fence)))
+        except LeaseLostError:
+            raise
         except Exception:
             logger.exception("poll job %s failed unexpectedly", job.id)
             error = JobError(
@@ -183,6 +239,7 @@ def run_job(context: JobContext, job: PollJob) -> JobResult:
             )
     stored = [JobOutcome(o.source_id, o.status, o.run_id) for o in outcomes]
     with context.provider.unit_of_work() as store:
+        fence(store)
         finished = store.finish_poll_job(job.id, stored, error)
     logger.info("poll job %s %s", job.id, finished.state)
     return JobResult(finished, outcomes)
@@ -203,6 +260,7 @@ def poll_once(context: JobContext, source_id: str | None) -> JobResult:
     :raises NotFoundError: If the scope has no such registration.
     :raises ConflictError: If the registration cannot be polled.
     :raises RuntimeError: If another process claimed the job.
+    :raises LeaseLostError: If the process lost the lease or the job.
     """
     problem = request_problem(context.scope, source_id)
     if problem is not None:

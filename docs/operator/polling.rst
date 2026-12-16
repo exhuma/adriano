@@ -73,8 +73,12 @@ A runner writes a heartbeat to the database and touches
 normally.
 Both stop when the runner is stuck, for example on a database that
 does not answer, or when one poll runs for more than 30 minutes.
-Restart a runner whose file is older than a minute and a half; the
-Compose and Kubernetes examples check it for you.
+A started runner then exits with code 1 by itself, and a restart
+policy (``restart: unless-stopped`` in the Compose example, the
+Deployment in Kubernetes) starts it again.
+A runner that still waits for the schema or the lock only lets the
+file go stale: restart a runner whose file is older than a minute and
+a half; the Kubernetes example's liveness probe does so.
 
 The runner's state is visible in three places:
 

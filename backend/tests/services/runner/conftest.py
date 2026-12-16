@@ -75,7 +75,8 @@ def build(
 
     Keyword arguments replace fields of :class:`RunnerParts` or
     :class:`RunnerOptions`. Each runner gets a lease of its own unless
-    one is given.
+    one is given. The watchdog's exit is recorded, never carried out:
+    a fake clock moved far makes the loop look hung.
 
     :param provider: Store provider.
     :param config: The runner's catalog.
@@ -85,6 +86,7 @@ def build(
     """
     with ExitStack() as stack:
         built: list[IngestRunner] = []
+        exits: list[int] = []
 
         def make(**changes: Any) -> IngestRunner:
             lease = changes.pop("lease", None) or stack.enter_context(
@@ -97,6 +99,7 @@ def build(
                 "context": functools.partial(job_context, provider, config),
                 "best_effort": BestEffortWrites(provider),
                 "clock": clock,
+                "terminate": exits.append,
             }
             options: dict[str, Any] = {
                 "namespace": "test",

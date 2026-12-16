@@ -167,6 +167,10 @@ longer.
 Compose marks a runner healthy while its heartbeat file is fresh;
 the image's own health check, which asks the web port, is replaced for
 runners.
+Compose does not restart an unhealthy container: a runner whose loop
+hangs (a poll longer than 30 minutes, a database that does not
+answer) exits with code 1 by itself, and ``restart: unless-stopped``
+starts it again.
 
 Bring-up
 --------

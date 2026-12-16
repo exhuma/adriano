@@ -251,9 +251,12 @@ Shutdown:
 Liveness:
    The runner has no port.
    Its heartbeat touches ``/tmp/adriano-runner-alive`` every 15
-   seconds while it makes progress, and the liveness probe restarts
-   the pod when the file is older than 90 seconds, for example when a
-   poll has run for more than 30 minutes.
+   seconds while it makes progress.
+   A started runner whose loop hangs, for example a poll that has run
+   for more than 30 minutes, exits with code 1 and its container
+   restarts.
+   The liveness probe restarts it when the file is older than 90
+   seconds, which also covers a runner stuck before it started.
    There is no readiness probe and no Service.
 
 Set :envvar:`ADRIANO_STALE_AFTER_MINUTES` to a few poll intervals.

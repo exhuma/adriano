@@ -30,7 +30,7 @@ from app.storage.job_values import (
 
 
 class PollJobStore(Protocol):
-    """Poll jobs: enqueue, claim, finish, prune and read."""
+    """Poll jobs: enqueue, claim, hold, finish, prune and read."""
 
     def enqueue_poll_job(self, request: PollJobRequest) -> PollJob:
         """
@@ -90,6 +90,23 @@ class PollJobStore(Protocol):
         :param error: Why the job failed as a whole, or ``None``.
         :returns: The finished job.
         :raises LookupError: If the job is not running.
+        """
+        ...
+
+    def hold_poll_job(self, job_id: uuid.UUID, runner_id: str) -> bool:
+        """
+        Lock a running job for the unit of work, if *runner_id* owns it.
+
+        Fences the writes of a job: a unit of work that writes for a
+        job holds it first and writes nothing when this returns
+        ``False``. :meth:`fail_running_poll_jobs` locks the same job, so
+        it waits for a unit of work that holds the job, and a unit of
+        work that starts after it finds the job failed.
+
+        :param job_id: Job id.
+        :param runner_id: The process that claimed the job.
+        :returns: Whether the job is still running and claimed by
+            *runner_id*.
         """
         ...
 

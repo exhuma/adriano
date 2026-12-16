@@ -282,14 +282,17 @@ A runner exits with code 2
 A runner exits with code 1 or restarts repeatedly
    *Cause:* it lost its database connection, or the connection goes
    through a pooler in transaction mode, which breaks the lock and the
-   notification the runner relies on.
+   notification the runner relies on; or its loop got stuck (a
+   critical ``runner loop is stuck`` message), for example on a
+   database that does not answer.
 
    *Check:* its log, and that its database address reaches PostgreSQL
    directly or through a pooler in session mode.
 
 A job ends ``failed`` with ``runner_lost``
    *Cause:* the runner stopped or died while it ran the job, or one
-   poll ran longer than 30 minutes and the runner was restarted.
+   poll ran longer than 30 minutes and the runner exited (its log has
+   a critical ``runner loop is stuck`` message) and was restarted.
 
    *Check:* the stop timeout of the runner (a poll longer than it is
    killed) and the runner's log.

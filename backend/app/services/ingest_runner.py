@@ -18,7 +18,9 @@ as a standby until the lease is free.
    :data:`~app.services.runner_status.HEARTBEAT_SECONDS`, but writes
    no runner row);
 3. syncs the namespace's registrations, logs what the sync found and
-   builds the context of its jobs (:attr:`RunnerParts.context`);
+   builds the context of its jobs (:attr:`RunnerParts.context`), whose
+   job writes check the lease
+   (:attr:`~app.services.ingest_jobs.JobContext.check_lease`);
 4. fails the namespace's ``running`` jobs with :data:`RUNNER_LOST` (a
    previous runner died while running them) and records itself in the
    runner row;
@@ -26,7 +28,8 @@ as a standby until the lease is free.
 6. enqueues a ``schedule`` job for the whole namespace, so a
    configuration change (which restarts the runner) takes effect at
    once;
-7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`).
+7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`),
+   which also ends the process when the loop hangs.
 
 Each :meth:`IngestRunner.step` enqueues a ``schedule`` job when one is
 due, prunes old jobs (keeping :data:`RETENTION`) when that is due, then
@@ -43,15 +46,18 @@ comes on top of the schedule.
 (the CLI sets it on SIGTERM), lets the current job finish, then
 :meth:`IngestRunner.close` stops the heartbeat, records the stop and
 releases the lease. A lost lease connection raises
-:class:`~app.errors.LeaseLostError`.
+:class:`~app.errors.LeaseLostError`; so does a job whose writes the
+fence refuses (:func:`~app.services.ingest_jobs.job_fence`), because a
+new leader recovered it.
 """
 
 import datetime
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -62,6 +68,7 @@ from app.services.runner_heartbeat import (
     HeartbeatTarget,
     LoopHealth,
     RunnerHeartbeat,
+    Terminate,
 )
 from app.services.runner_schedule import RunnerSchedule
 from app.services.runner_status import HEARTBEAT_SECONDS
@@ -155,6 +162,8 @@ class RunnerParts:
         database cannot be used: the heartbeat and the record of the
         stop.
     :param clock: Monotonic time source (tests inject one).
+    :param terminate: Ends the process when the heartbeat's watchdog
+        finds the loop hung (tests inject one).
     """
 
     provider: CatalogStoreProvider
@@ -163,6 +172,7 @@ class RunnerParts:
     context: ContextFactory
     best_effort: BestEffort
     clock: MonotonicClock = field(default=time.monotonic)
+    terminate: Terminate = field(default=os._exit)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -216,6 +226,7 @@ class IngestRunner:
             HeartbeatTarget(
                 options.namespace, options.instance_id, options.liveness_path
             ),
+            parts.terminate,
         )
         self._schedule = RunnerSchedule(
             parts.clock, options.poll_interval_minutes
@@ -242,8 +253,9 @@ class IngestRunner:
             "standby: another runner holds the lease of this namespace",
         ):
             return False
-        self._context = self._parts.context(
-            options.namespace, options.instance_id
+        self._context = replace(
+            self._parts.context(options.namespace, options.instance_id),
+            check_lease=self._parts.lease.check,
         )
         self._recover()
         self._parts.lease.listen()
@@ -264,7 +276,8 @@ class IngestRunner:
         :param max_wait: Longest wait for a NOTIFY when there is no
             job; ``0`` only looks.
         :returns: The job run in this step, if any.
-        :raises LeaseLostError: If the lease connection is lost.
+        :raises LeaseLostError: If the lease connection is lost, or the
+            job was recovered by a new leader.
         """
         context = self._started()
         self._parts.lease.check()

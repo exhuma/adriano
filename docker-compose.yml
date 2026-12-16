@@ -33,7 +33,9 @@ x-runner: &runner
   stop_grace_period: 2m
   # The image's own HEALTHCHECK probes /healthz on port 8000, which a
   # runner does not serve. The runner touches this file every 15
-  # seconds while its main loop makes progress. CMD-SHELL, not the
+  # seconds while its main loop makes progress. Compose only reports
+  # an unhealthy container: a runner whose loop hangs exits by itself
+  # and the restart policy above starts it again. CMD-SHELL, not the
   # exec form: podman's Docker-compatible API splits an exec-form
   # argument on spaces, which breaks the Python one-liner.
   healthcheck:
