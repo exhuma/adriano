@@ -157,7 +157,7 @@ describe("golden: NotIndexedEntryView", () => {
   it("404 reads as cleared on its own", async () => {
     getNotIndexedEntry.mockRejectedValue(new ApiError(404, null));
     const wrapper = await mountEntry();
-    expect(wrapper.find("h1").text()).toBe("This entry is gone");
+    expect(wrapper.find("h2").text()).toBe("This entry is gone");
     expect(wrapper.text()).toContain("cleared on its own");
   });
 

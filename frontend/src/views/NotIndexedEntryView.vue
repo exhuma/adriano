@@ -14,6 +14,7 @@ import { useRoute } from "vue-router";
 
 import { ApiError } from "@/api";
 import { getNotIndexedEntry } from "@/api/notIndexed";
+import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import StatusChip from "@/components/StatusChip.vue";
@@ -65,7 +66,11 @@ watch(location, load, { immediate: true });
 </script>
 
 <template>
-  <section aria-labelledby="not-indexed-entry-heading">
+  <section
+    :aria-labelledby="
+      loadState === 'loaded' ? 'not-indexed-entry-heading' : undefined
+    "
+  >
     <v-btn
       :to="notIndexedListLocation(location.source_id)"
       variant="text"
@@ -78,27 +83,12 @@ watch(location, load, { immediate: true });
 
     <LoadingState v-if="loadState === 'loading'" text="Loading the entry…" />
 
-    <div
+    <EmptyState
       v-else-if="loadState === 'cleared'"
-      class="d-flex flex-column align-center text-center py-12 px-4"
-    >
-      <v-icon
-        icon="mdi-check-circle-outline"
-        size="48"
-        color="medium-emphasis"
-        aria-hidden="true"
-      />
-      <h1
-        id="not-indexed-entry-heading"
-        class="text-headline-medium font-weight-medium mt-2"
-      >
-        This entry is gone
-      </h1>
-      <p class="text-body-medium text-medium-emphasis">
-        The file was fixed or removed since the list was loaded, so the
-        entry cleared on its own.
-      </p>
-    </div>
+      icon="mdi-check-circle-outline"
+      title="This entry is gone"
+      text="The file was fixed or removed since the list was loaded, so the entry cleared on its own."
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
