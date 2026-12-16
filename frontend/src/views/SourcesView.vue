@@ -18,6 +18,7 @@ import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
 
 import { listRunners, listSources } from "@/api/sources";
+import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
@@ -346,9 +347,12 @@ const columnCount = computed(
         </v-table>
       </div>
 
-      <p v-else class="text-body-medium text-medium-emphasis">
-        No source registrations are configured yet.
-      </p>
+      <EmptyState
+        v-else
+        icon="mdi-database-outline"
+        title="No source registrations yet"
+        text="No source registrations are configured yet."
+      />
     </template>
 
     <p
