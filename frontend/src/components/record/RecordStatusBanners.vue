@@ -78,7 +78,7 @@ const lifecycleNotice = computed(() => {
     type="info"
     variant="tonal"
     icon="mdi-file-document-edit-outline"
-    class="mb-3"
+    class="mb-4"
   >
     This is a draft. Its links have no effect yet, and nobody can decide
     it until its author removes "draft: true" from its header.
@@ -89,7 +89,7 @@ const lifecycleNotice = computed(() => {
     type="warning"
     variant="tonal"
     :icon="lifecycleNotice.icon"
-    class="mb-3"
+    class="mb-4"
   >
     This decision {{ lifecycleNotice.verb }}, see
     <template v-for="(link, index) in lifecycleNotice.links" :key="`${link.source_namespace}:${link.source_uuid ?? index}`">
@@ -112,7 +112,7 @@ const lifecycleNotice = computed(() => {
     type="info"
     variant="tonal"
     icon="mdi-file-alert-outline"
-    class="mb-3"
+    class="mb-4"
   >
     <template v-if="erratumFor.resolved">
       This is an erratum for
