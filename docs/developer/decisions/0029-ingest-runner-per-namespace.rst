@@ -192,6 +192,8 @@ Consequences
   That is a known limit of this design, not a goal; per-namespace
   database roles would be a separate decision.
 * Push tokens stay in the web, which resolves them at start-up.
+  A runner loads the catalog without resolving them, so it never
+  reads a push token's environment variable.
   Moving them is a separate change (issue #22).
 * Cron and the ``CronJob`` are gone.
   Operators run one long-lived process per namespace and scale it to

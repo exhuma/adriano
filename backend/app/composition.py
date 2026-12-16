@@ -223,7 +223,9 @@ class CatalogState:
         return retried
 
 
-def load_catalog(settings: Settings, *, openers: bool = True) -> CatalogConfig:
+def load_catalog(
+    settings: Settings, *, openers: bool = True, push_tokens: bool = True
+) -> CatalogConfig:
     """
     Load ``catalog.yaml`` with the default source types.
 
@@ -233,6 +235,9 @@ def load_catalog(settings: Settings, *, openers: bool = True) -> CatalogConfig:
     :param settings: Application settings.
     :param openers: ``False`` loads the registrations without adapter
         openers (a process that never polls); they stay pollable.
+    :param push_tokens: ``False`` loads them without push tokens and
+        never reads the push tokens' env vars (a process that takes no
+        push).
     :returns: The configuration (never raises for bad content).
     :raises app.errors.ConfigurationError: If an extra CA path
         (``ADRIANO_EXTRA_CA_CERTS``) cannot be loaded.
@@ -244,6 +249,7 @@ def load_catalog(settings: Settings, *, openers: bool = True) -> CatalogConfig:
             ssl_context=ssl_context_from_settings(settings),
             openers=openers,
         ),
+        push_tokens=push_tokens,
     )
 
 

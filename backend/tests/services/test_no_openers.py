@@ -1,5 +1,13 @@
-"""Tests for a registry built without adapter openers."""
+"""
+Tests for loading the catalog without openers or push tokens.
 
+A registry built without adapter openers keeps the registrations
+pollable; the runner's catalog holds only its namespace's openers and
+no push token, and never reads one.
+"""
+
+import os
+from collections.abc import Iterator, Mapping, MutableMapping
 from pathlib import Path
 
 import pytest
@@ -15,6 +23,85 @@ from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
+
+#: The push-token env vars of :data:`EXAMPLE`.
+PUSH_TOKENS = (
+    "ADRIANO_PUSH_TOKEN_CENTRAL",
+    "ADRIANO_PUSH_TOKEN_PLATFORM",
+    "ADRIANO_PUSH_TOKEN_PAYMENTS",
+)
+
+
+class RecordingEnviron(MutableMapping[str, str]):
+    """
+    An environment that records every name read from it.
+
+    :param values: The variables.
+    """
+
+    def __init__(self, values: Mapping[str, str]) -> None:
+        """
+        Copy the variables.
+
+        :param values: The variables.
+        """
+        self.values = dict(values)
+        self.read: set[str] = set()
+
+    def __getitem__(self, name: str) -> str:
+        """
+        Read a variable and record its name.
+
+        :param name: Its name.
+        :returns: Its value.
+        """
+        self.read.add(name)
+        return self.values[name]
+
+    def __setitem__(self, name: str, value: str) -> None:
+        """
+        Set a variable (pytest's own fixtures do).
+
+        :param name: Its name.
+        :param value: Its value.
+        """
+        self.values[name] = value
+
+    def __delitem__(self, name: str) -> None:
+        """
+        Unset a variable.
+
+        :param name: Its name.
+        """
+        del self.values[name]
+
+    def __contains__(self, name: object) -> bool:
+        """
+        Tell whether a variable is set, recording its name.
+
+        :param name: Its name.
+        :returns: Whether it is set.
+        """
+        if isinstance(name, str):
+            self.read.add(name)
+        return name in self.values
+
+    def __iter__(self) -> Iterator[str]:
+        """
+        Iterate the names; reading them all counts as reading each.
+
+        :returns: The names.
+        """
+        self.read.update(self.values)
+        return iter(self.values)
+
+    def __len__(self) -> int:
+        """
+        Count the variables.
+
+        :returns: How many are set.
+        """
+        return len(self.values)
 
 
 def test_bindings_without_openers_keep_scope_secrets_and_pollable() -> None:
@@ -66,12 +153,7 @@ def test_runner_catalog_holds_its_openers_only_and_no_push_token(
     test_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ensure a runner holds no push token, no other namespace's opener."""
-    for name in (
-        "ADRIANO_PUSH_TOKEN_CENTRAL",
-        "ADRIANO_PUSH_TOKEN_PLATFORM",
-        "ADRIANO_PUSH_TOKEN_PAYMENTS",
-        "ADRIANO_GITLAB_TOKEN_PAYMENTS",
-    ):
+    for name in (*PUSH_TOKENS, "ADRIANO_GITLAB_TOKEN_PAYMENTS"):
         monkeypatch.setenv(name, f"{name}-value")
     settings = test_settings.model_copy(update={"config_file": str(EXAMPLE)})
     assert all(s.push_tokens for s in load_catalog(settings).sources)
@@ -89,6 +171,25 @@ def test_runner_catalog_holds_its_openers_only_and_no_push_token(
     }
     assert [s.push_tokens for s in config.sources] == [(), (), ()]
     assert all(s.pollable for s in config.sources)
+
+
+def test_runner_catalog_never_reads_a_push_token(
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure no push-token env var is read, not only none returned."""
+    environ = RecordingEnviron(
+        {**os.environ, **{name: f"{name}-value" for name in PUSH_TOKENS}}
+    )
+    monkeypatch.setattr(os, "environ", environ)
+    settings = test_settings.model_copy(update={"config_file": str(EXAMPLE)})
+    load_catalog(settings)
+    read_by_default = environ.read & set(PUSH_TOKENS)
+    environ.read.clear()
+
+    load_runner_catalog(settings, "platform")
+
+    assert read_by_default == set(PUSH_TOKENS)
+    assert environ.read & set(PUSH_TOKENS) == set()
 
 
 async def test_collection_refuses_a_binding_without_an_opener(

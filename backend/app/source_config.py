@@ -185,12 +185,16 @@ class ConfigContext:
     :param registry: Source type registry.
     :param base_dir: Directory for relative paths in source settings.
     :param problems: Findings collected so far.
+    :param push_tokens: ``False`` leaves every registration without push
+        tokens and never reads their env vars (a process that takes no
+        push).
     """
 
     env: Mapping[str, str]
     registry: SourceTypeRegistry
     base_dir: Path
     problems: list[ConfigProblem] = field(default_factory=list)
+    push_tokens: bool = True
 
     def error(
         self,
@@ -391,7 +395,9 @@ def _source(
         binding = ctx.registry.validate(settings, ctx.env)
     except SourceConfigError as exc:
         return _disabled(item, position, exc.message, exc.config_code)
-    tokens, warnings = _push_tokens(entry, ctx.env)
+    tokens, warnings = (
+        _push_tokens(entry, ctx.env) if ctx.push_tokens else ((), ())
+    )
     return SourceRegistration(
         id=entry.id,
         namespace=entry.namespace,
