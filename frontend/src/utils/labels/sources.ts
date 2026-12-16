@@ -49,8 +49,6 @@ export function pollStatusLabel(
         return { icon: "mdi-close-circle", text: "Failed", color: "error" };
       case "disabled":
         return { icon: "mdi-cancel", text: "Disabled" };
-      default:
-        return { icon: "mdi-help-circle-outline", text: status };
     }
   })();
   if (stale && status !== "failed") {

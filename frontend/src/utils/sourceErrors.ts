@@ -10,7 +10,7 @@
 import type { ConfigErrorCode } from "@/types/sources";
 
 /** One problem entry from a `problems[]` array, display-ready. */
-export interface SourceProblemItem {
+interface SourceProblemItem {
   /** Human-readable description. */
   message: string;
   /** Stable machine code, shown as secondary text when present. */
