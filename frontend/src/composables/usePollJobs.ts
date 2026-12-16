@@ -14,12 +14,10 @@ import { getPollJob, requestPoll } from "@/api/sources";
 import type { PollJob } from "@/types/sources";
 import { errorCode, errorDetail, errorHint, forbiddenText } from "@/utils/apiErrors";
 
-/** Delays between two reads of a job; the last one repeats. */
+/** Delays between two reads of a job; the last one repeats until
+ *  the job settles (a poll may run for up to 30 minutes, and a queued
+ *  job may wait longer). */
 export const JOB_POLL_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
-
-/** Reads of one job before it is left alone (it keeps its last
- *  state; a job nobody runs stays queued indefinitely). */
-export const MAX_JOB_READS = 40;
 
 /** A refusal as the page shows it: what happened and, when the
  *  server explains it, how to recover. */
@@ -130,9 +128,9 @@ interface JobFollower {
   dispose: () => void;
 }
 
-// Reads a job until it settles, up to `MAX_JOB_READS` times. Every
-// wait is a timer the follower can clear, so a disposed follower
-// sends no request.
+// Reads a job until it settles, however long that takes. Every wait
+// is a timer the follower can clear, so a disposed follower sends no
+// request.
 function createJobFollower(hooks: FollowerHooks): JobFollower {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let disposed = false;
@@ -149,7 +147,7 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
 
   async function follow(first: PollJob): Promise<void> {
     let job = first;
-    for (let read = 0; read < MAX_JOB_READS && !jobIsSettled(job); read += 1) {
+    for (let read = 0; !jobIsSettled(job); read += 1) {
       await wait(JOB_POLL_DELAYS_MS[Math.min(read, JOB_POLL_DELAYS_MS.length - 1)]);
       if (disposed) {
         return;
@@ -165,9 +163,7 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
       }
       hooks.store(job);
     }
-    if (jobIsSettled(job)) {
-      await hooks.refresh();
-    }
+    await hooks.refresh();
   }
 
   function dispose(): void {
