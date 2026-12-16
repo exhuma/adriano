@@ -357,9 +357,10 @@ const clearActionLabel = computed(() =>
       {{ resultSummary }}
     </p>
 
-    <div v-if="loadState === 'loading'">
-      <LoadingState text="Searching the catalog…" />
-    </div>
+    <LoadingState
+      v-if="loadState === 'loading'"
+      text="Searching the catalog…"
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
