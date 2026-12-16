@@ -427,12 +427,3 @@ const clearActionLabel = computed(() =>
     </template>
   </section>
 </template>
-
-<style scoped>
-.results-list {
-  /* No Vuetify utility removes a <ul>'s marker/indent; margin and
-     padding are zeroed/set through utility classes on the element
-     instead (`ma-0 mt-2 pa-0`, ladder step 4). */
-  list-style: none;
-}
-</style>

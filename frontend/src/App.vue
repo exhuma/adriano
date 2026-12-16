@@ -410,6 +410,15 @@ async function handleSignOut(): Promise<void> {
   outline-offset: 2px;
 }
 
+/* Shared by SearchView's result list and ErrataSection's erratum
+   lists: no Vuetify utility removes a <ul>'s marker (margin and
+   padding are zeroed through utility classes on the elements).
+   Unscoped so one rule serves both components. */
+.results-list,
+.erratum-list {
+  list-style: none;
+}
+
 /* Shared by `RecordDecisionCard.vue` and `ErratumTextBlocks.vue`
    (the only `v-html` call sites); unscoped because the sanitized HTML
    is injected at runtime and carries no scope attribute. */

@@ -75,10 +75,3 @@ const heading = computed(() =>
     </template>
   </section>
 </template>
-
-<style scoped>
-/* No Vuetify utility removes a <ul>'s marker. */
-.erratum-list {
-  list-style: none;
-}
-</style>
