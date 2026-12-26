@@ -519,7 +519,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
     );
     // The page content stayed mounted throughout -- it never fell
     // back to the loading state and lost the already-rendered record.
-    expect(wrapper.text()).not.toContain("Loading record");
+    expect(wrapper.find(".loading-state").exists()).toBe(false);
     expect(wrapper.find("h1").exists()).toBe(true);
     expect(wrapper.text()).toContain("Use PostgreSQL");
     // `v-snackbar` teleports its content to `document.body`, outside

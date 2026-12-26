@@ -113,7 +113,11 @@ describe("golden: NotIndexedView", () => {
   it("loading text while pending", async () => {
     listNotIndexed.mockReturnValue(new Promise(() => {}));
     const { wrapper } = await mountList();
-    expect(wrapper.text()).toContain("Loading the list…");
+    // Shown only after a second.
+    await vi.waitFor(
+      () => expect(wrapper.text()).toContain("Loading the list…"),
+      { timeout: 3000 },
+    );
   });
 
   it("forbidden shows the server detail under the No access title", async () => {
@@ -175,6 +179,10 @@ describe("golden: NotIndexedEntryView", () => {
   it("loading text while pending", async () => {
     getNotIndexedEntry.mockReturnValue(new Promise(() => {}));
     const wrapper = await mountEntry();
-    expect(wrapper.text()).toContain("Loading the entry…");
+    // Shown only after a second.
+    await vi.waitFor(
+      () => expect(wrapper.text()).toContain("Loading the entry…"),
+      { timeout: 3000 },
+    );
   });
 });

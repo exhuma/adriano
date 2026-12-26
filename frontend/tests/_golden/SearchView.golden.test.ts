@@ -110,7 +110,11 @@ describe("golden: SearchView", () => {
     const { wrapper } = await mountAt("/");
     expect(wrapper.text()).not.toContain("No indexed records yet");
     expect(alertText(wrapper)).toBe("");
-    expect(wrapper.text()).toContain("Searching the catalog…");
+    // Shown only after a second.
+    await vi.waitFor(
+      () => expect(wrapper.text()).toContain("Searching the catalog…"),
+      { timeout: 3000 },
+    );
   });
 
   it("forbidden: 'No access' title with the server detail", async () => {

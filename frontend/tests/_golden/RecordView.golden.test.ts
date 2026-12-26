@@ -135,7 +135,11 @@ describe("golden: RecordView", () => {
   it("loading text while pending", async () => {
     getRecord.mockReturnValue(new Promise(() => {}));
     const wrapper = await mountRecordView();
-    expect(wrapper.text()).toContain("Loading record…");
+    // Shown only after a second.
+    await vi.waitFor(
+      () => expect(wrapper.text()).toContain("Loading record…"),
+      { timeout: 3000 },
+    );
   });
 
   it("404: not-found page with heading and text", async () => {
