@@ -59,10 +59,12 @@ defineProps<{
 </script>
 
 <template>
-  <header class="record-header d-flex flex-wrap align-center ga-3 mb-2">
+  <!-- The top margin sits here, not on the `h1`: the browser's own
+       heading margin would count when the chips are centred on it. -->
+  <header class="record-header d-flex flex-wrap align-center ga-3 mt-5 mb-2">
     <h1
       id="record-heading"
-      class="text-headline-medium font-weight-medium mb-0"
+      class="text-headline-medium font-weight-medium my-0"
     >
       {{ title }}
     </h1>
