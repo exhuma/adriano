@@ -11,6 +11,12 @@ import vuetify from "vite-plugin-vuetify";
 const backendDevUrl =
   process.env.VITE_DEV_PROXY_TARGET ?? "http://localhost:8100";
 
+// `changeOrigin` is spelled out because Vite turns it on for a target
+// given as a plain string. The browser's `Host` has to reach the
+// backend unchanged, or its CSRF check sees an `Origin` that does not
+// match and refuses every sign-in and every other write.
+const backend = { target: backendDevUrl, changeOrigin: false };
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [vue(), vuetify({ autoImport: true })],
@@ -24,19 +30,16 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": backendDevUrl,
-      "/healthz": backendDevUrl,
+      "/api": backend,
+      "/healthz": backend,
       // Backend-for-Frontend auth routes: sign-in redirect and
       // callback, session check, sign-out, and (dev only) dev login.
       // The backend is the OIDC client; the SPA has no
-      // `/auth/callback` route of its own. Proxied as-is: leave
-      // `changeOrigin` at its default (`false`) so the browser's
-      // `Host` and `Origin` still match and the backend's CSRF
-      // origin check passes.
-      "/auth": backendDevUrl,
+      // `/auth/callback` route of its own.
+      "/auth": backend,
       // Runtime config (`window.__APP_CONFIG__`), rendered by the
       // backend, wins over the empty stub in `public/`.
-      "/config.js": backendDevUrl,
+      "/config.js": backend,
     },
   },
 });
