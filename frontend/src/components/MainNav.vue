@@ -42,13 +42,7 @@ const current = computed(() =>
     <template #more="{ entries }">
       <v-menu>
         <template #activator="{ props: activatorProps }">
-          <!-- `text-label-large`: the font of the links. Vuetify's reset
-               overrides it on a real <button> (it loads after VBtn). -->
-          <v-btn
-            v-bind="activatorProps"
-            class="px-2 px-md-4 text-label-large"
-            variant="text"
-          >
+          <v-btn v-bind="activatorProps" class="px-2 px-md-4" variant="text">
             More
           </v-btn>
         </template>
