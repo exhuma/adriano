@@ -19,7 +19,8 @@ of the details.
 Open the page
 -------------
 
-Select **Sources** in the top bar (on a phone, in the menu).
+Select **Sources** in the top bar (on a phone, it can be under
+**More**).
 The link appears only if you hold the ``read`` or ``operate``
 permission on some namespace.
 Each row is one source.

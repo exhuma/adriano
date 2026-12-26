@@ -5,10 +5,10 @@
  * environment), the blocking "auth not configured" screen on
  * `/healthz` `auth: "unconfigured"`, and the normal shell once
  * `/api/v1/me` resolves, and a neutral loading state (never the
- * sign-in screen) while the startup session check is pending. Also covers the xs/sm app-bar layout: the
- * product name and the DEV LOGIN mode chip stay inline while
- * everything else collapses into `AppBarMenu` (module-ux-principles
- * "UI modes" + "Fitt's/Hick's law").
+ * sign-in screen) while the startup session check is pending. Also
+ * covers the xs/sm app-bar layout: the product name, the pages and the
+ * DEV LOGIN mode chip stay inline while everything else collapses into
+ * `AppBarMenu` (module-ux-principles "UI modes" + "Fitt's/Hick's law").
  */
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
@@ -272,19 +272,20 @@ describe("App", () => {
       expect(wrapper.text().includes("Configuration issue")).toBe(c.sources);
     });
 
-    it.each(cases)("collapsed menu links for $name", async (c) => {
+    it.each(cases)("app bar and collapsed menu on a phone for $name", async (c) => {
       mdAndUpRef.value = false;
       meRef.value = c.me;
-      await mountApp(document.body);
+      const { wrapper } = await mountApp(document.body);
 
       (document.querySelector('button[aria-label="Open menu"]') as HTMLButtonElement).click();
       await flushPromises();
 
-      const text = document.body.textContent ?? "";
-      expect(text).toContain("Catalog");
-      expect(text.includes("Sources")).toBe(c.sources);
-      expect(text.includes("Not indexed")).toBe(c.notIndexed);
-      expect(text.includes("Configuration issue")).toBe(c.sources);
+      expect(wrapper.text()).toContain("Catalog");
+      expect(wrapper.text().includes("Sources")).toBe(c.sources);
+      expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
+      expect(
+        (document.body.textContent ?? "").includes("Configuration issue"),
+      ).toBe(c.sources);
     });
   });
 
@@ -337,7 +338,7 @@ describe("App", () => {
       expect(wrapper.text()).not.toContain("Sign in to see this page");
     });
 
-    it("offers Sign in and the catalog link, but no Sources, in the collapsed menu", async () => {
+    it("offers Sign in and the catalog link, but no Sources, on a phone", async () => {
       mdAndUpRef.value = false;
       await mountApp(document.body);
 
@@ -394,14 +395,14 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Sign out");
     });
 
-    it("keeps the product name and a shortened DEV chip visible, collapsing the rest behind 'Open menu'", async () => {
+    it("keeps the product name, the pages and a shortened DEV chip visible, collapsing the rest behind 'Open menu'", async () => {
       authModeRef.value = "dev";
       meRef.value = alice;
       const { wrapper } = await mountApp(document.body);
 
       expect(wrapper.text()).toContain("adriano");
       expect(wrapper.text()).toContain("DEV");
-      expect(wrapper.text()).not.toContain("Catalog");
+      expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text()).not.toContain("Sign out");
 
       // StatusChip no longer puts `aria-label` on the chip itself
@@ -424,7 +425,7 @@ describe("App", () => {
       ).not.toBeNull();
     });
 
-    it("opens to reveal Catalog/Sources, backend status, the configuration warning, the theme choice, and the signed-in user's name/Sign out", async () => {
+    it("opens to reveal backend status, the configuration warning, the theme choice, and the signed-in user's name/Sign out", async () => {
       // Degraded, not "ok": decision 1 hides the health row entirely
       // while healthy, so a non-default state is needed to see it.
       healthState.value = "degraded";
@@ -443,8 +444,6 @@ describe("App", () => {
       menuButton.click();
       await flushPromises();
 
-      expect(document.body.textContent).toContain("Catalog");
-      expect(document.body.textContent).toContain("Sources");
       expect(document.body.textContent).toContain("Backend degraded");
       expect(document.body.textContent).toContain("Configuration issue");
       expect(document.body.textContent).toContain("Alice");

@@ -40,6 +40,14 @@ Everything below is under ``frontend/src``.
    The ``record/`` and ``search/`` subfolders hold the parts of the
    record page and the search page.
 
+   Unstyled components shared with other applications come from the
+   git submodule ``frontend/vendor/vue-trellis`` and are imported
+   through ``@trellis``: ``MainNav`` gives its ``OverflowNav`` the
+   Vuetify look.
+   Change them in `their own repository
+   <https://github.com/exhuma/vue-trellis>`_, then update the
+   submodule.
+
 ``composables/``
    Stateful logic shared by components, for example ``useAuth``,
    ``useSearchQuery``, ``useRecordDetailView`` and

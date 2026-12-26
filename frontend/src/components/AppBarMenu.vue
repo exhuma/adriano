@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * Collapsed app-bar contents for narrow viewports (xs/sm): the
- * primary nav, backend status, configuration-issue warning, the
- * theme choice, and the signed-in user's identity/sign-out action,
- * all reachable from one "Open menu" button instead of overflowing
- * the toolbar (module-ux-principles "Fitt's law & Hick's law": one
- * large, edge-anchored target instead of several cramped ones).
+ * backend status, configuration-issue warning, the theme choice, and
+ * the signed-in user's identity/sign-out action, all reachable from
+ * one "Open menu" button instead of overflowing the toolbar
+ * (module-ux-principles "Fitt's law & Hick's law": one large,
+ * edge-anchored target instead of several cramped ones). The pages
+ * are not in here: `MainNav` shows them on every width.
  * Mirrors the desktop app bar's `UserMenu` contents (theme choice +
  * sign-out) so the two never drift into duplicate or conflicting
  * controls.
@@ -23,16 +24,9 @@ import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
 import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
-  /** Which of the primary nav to list: nothing ("none"), the Catalog
-   *  link alone ("catalog", a signed-out visitor), or Catalog plus
-   *  the links the two flags below allow ("full"). */
-  nav: "none" | "catalog" | "full";
-  /** With `nav` "full": list Sources (the caller may read or operate
-   *  on some namespace). */
-  showSources: boolean;
-  /** With `nav` "full": list Not indexed (the caller may read some
-   *  namespace). */
-  showNotIndexed: boolean;
+  /** Whether to offer signing in: a signed-out visitor who browses
+   *  the public catalog. */
+  canSignIn: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -64,19 +58,6 @@ const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
     </template>
 
     <v-list density="comfortable" nav>
-      <template v-if="nav !== 'none'">
-        <v-list-item to="/" title="Catalog" />
-        <template v-if="nav === 'full'">
-          <v-list-item v-if="showSources" to="/sources" title="Sources" />
-          <v-list-item
-            v-if="showNotIndexed"
-            to="/not-indexed"
-            title="Not indexed"
-          />
-        </template>
-        <v-divider class="my-1" />
-      </template>
-
       <v-list-item
         v-if="hasConfigProblem"
         to="/sources"
@@ -95,22 +76,22 @@ const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
         <v-list-item-title>{{ health.text }}</v-list-item-title>
       </v-list-item>
 
-      <template v-if="userDisplay === null">
+      <template v-if="canSignIn">
         <v-list-item
-          v-if="nav !== 'none' && oidcEnabled"
+          v-if="oidcEnabled"
           prepend-icon="mdi-login"
           title="Sign in"
           @click="signInWithOidc"
         />
         <v-list-item
-          v-if="nav !== 'none' && devAuthEnabled"
+          v-if="devAuthEnabled"
           prepend-icon="mdi-flask-outline"
           title="Dev sign-in"
           @click="openDevLogin"
         />
       </template>
-      <template v-else>
-        <v-divider class="my-1" />
+      <template v-if="userDisplay !== null">
+        <v-divider v-if="hasConfigProblem || health" class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />
         <ThemeMenuItems />
         <v-divider class="my-1" />

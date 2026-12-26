@@ -24,6 +24,7 @@ import { useDisplay } from "vuetify";
 import AppBarMenu from "@/components/AppBarMenu.vue";
 import AuthBlockingScreen from "@/components/AuthBlockingScreen.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import MainNav from "@/components/MainNav.vue";
 import SignInButtons from "@/components/SignInButtons.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
@@ -57,8 +58,8 @@ const DevLoginDialog =
 const { state: healthState, payload: healthPayload, check: recheckHealth } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
- *  inline (unchanged layout); on xs/sm everything but the product
- *  name and the mode indicator collapses into `AppBarMenu`
+ *  inline; on xs/sm everything but the product name, the pages and
+ *  the mode indicator collapses into `AppBarMenu`
  *  (module-ux-principles "Fitt's/Hick's law": fewer, larger targets
  *  on a narrow viewport instead of cramped, shrinking controls). */
 const { mdAndUp } = useDisplay();
@@ -106,21 +107,28 @@ const needsSession = computed(
   () => route.meta.requiresSession === true && !signedIn.value,
 );
 
-const navLevel = computed(() => {
-  if (!showCatalog.value) {
-    return "none";
-  }
-  return signedIn.value ? "full" : "catalog";
-});
-
 /** Sources needs `read` or `operate` on some namespace; a signed-in
  *  caller with only public namespaces would land on "No access". */
 const showSources = computed(
   () => canAnywhere("read") || canAnywhere("operate"),
 );
 
-/** Not indexed needs `read` on some namespace. */
-const showNotIndexed = computed(() => canAnywhere("read"));
+/** The pages to link in the app bar: none without a catalog to show,
+ *  the catalog alone for a signed-out visitor. */
+const pages = computed(() => {
+  if (!showCatalog.value) {
+    return [];
+  }
+  const links = [{ title: "Catalog", to: "/" }];
+  if (signedIn.value && showSources.value) {
+    links.push({ title: "Sources", to: "/sources" });
+  }
+  // Not indexed needs `read` on some namespace.
+  if (signedIn.value && canAnywhere("read")) {
+    links.push({ title: "Not indexed", to: "/not-indexed" });
+  }
+  return links;
+});
 
 /** Whether the config-problem chip is worth showing: it links to
  *  Sources, so it follows the same rule as that link. */
@@ -200,34 +208,23 @@ async function handleSignOut(): Promise<void> {
         viewport edges. `flex-0-0` ("flex: 0 0 auto") on the title
         overrides Vuetify's `.v-toolbar-title { flex: 1 1 }` (basis
         0%, so `flex-grow-0` alone collapses it to zero width): it
-        otherwise competes with `v-spacer` for leftover space, which
+        otherwise competes with the nav for leftover space, which
         is what made the nav's position drift with the signed-in
         user's display-name width -- G-02's evidence.
       -->
       <v-container class="d-flex align-center h-100">
         <v-app-bar-title class="flex-0-0 mr-2">adriano</v-app-bar-title>
 
-        <template v-if="mdAndUp && navLevel !== 'none'">
-          <v-btn to="/" variant="text">Catalog</v-btn>
-          <template v-if="navLevel === 'full'">
-            <v-btn v-if="showSources" to="/sources" variant="text">
-              Sources
-            </v-btn>
-            <v-btn v-if="showNotIndexed" to="/not-indexed" variant="text">
-              Not indexed
-            </v-btn>
-          </template>
-        </template>
-
-        <v-spacer />
+        <MainNav v-if="pages.length" :pages="pages" />
+        <v-spacer v-else />
 
         <!--
           Mode indicator for an active dev-login session
           (module-ux-principles "UI modes"): always expanded, never
           hidden behind a hover or an overflow menu, states what is in
-          effect, on every viewport -- including xs/sm, where it is the
-          only app-bar item besides the product name that stays outside
-          `AppBarMenu` below. `role="status" aria-live="polite"` on the
+          effect, on every viewport -- including xs/sm, where it stays
+          outside `AppBarMenu` below, like the product name and the
+          pages. `role="status" aria-live="polite"` on the
           wrapper so entering/leaving the mode is announced, not just
           shown. Below md the label shortens to "DEV" to fit; the full
           meaning moves to `aria-label`/`title` so it is never lost.
@@ -290,16 +287,14 @@ async function handleSignOut(): Promise<void> {
         </template>
 
         <!--
-          xs/sm: everything above besides the product name and the mode
-          indicator collapses into one menu button, instead of shrinking
+          xs/sm: everything above besides the product name, the pages
+          and the mode indicator collapses into one menu button, instead of shrinking
           or clipping (Fitt's/Hick's law: one large, edge-anchored
           target beats several cramped ones).
         -->
         <AppBarMenu
           v-else
-          :nav="navLevel"
-          :show-sources="showSources"
-          :show-not-indexed="showNotIndexed"
+          :can-sign-in="!signedIn && showCatalog"
           :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"

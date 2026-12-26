@@ -7,7 +7,8 @@ The **Not indexed** page lists these files and says why each one is
 missing.
 It lists the files of the namespaces you may read.
 
-Select **Not indexed** in the top bar (on a phone, in the menu).
+Select **Not indexed** in the top bar (on a phone, it can be under
+**More**).
 The link appears only if you hold the ``read`` permission on some
 namespace.
 
