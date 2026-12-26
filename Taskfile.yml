@@ -25,12 +25,22 @@ vars:
   DEMO_IMAGE_TAG: demo
 
 tasks:
+  frontend:submodule:
+    internal: true
+    desc: Check out the shared Vue components if they are missing.
+    run: once
+    status:
+      - test -f frontend/vendor/vue-trellis/package.json
+    cmds:
+      - git submodule update --init frontend/vendor/vue-trellis
+
   frontend:install:
     desc: >-
       Install the frontend dependencies with `npm ci` (skipped while
       node_modules matches package.json / package-lock.json).
     run: once
     dir: frontend
+    deps: [frontend:submodule]
     sources:
       - package.json
       - package-lock.json
@@ -339,6 +349,7 @@ tasks:
 
   demo:build:
     internal: true
+    deps: [frontend:submodule]
     env:
       ADRIANO_IMAGE_TAG: "{{.DEMO_IMAGE_TAG}}"
     cmds:

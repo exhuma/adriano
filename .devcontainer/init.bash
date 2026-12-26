@@ -22,6 +22,7 @@ echo "Syncing backend dependencies (uv sync)..."
 
 if [ -f frontend/package.json ]; then
   echo "Installing frontend dependencies (npm ci)..."
+  git submodule update --init
   (cd frontend && npm ci)
 else
   echo "frontend/package.json not found; skipping npm ci" \

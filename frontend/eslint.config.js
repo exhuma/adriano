@@ -11,6 +11,8 @@ export default withVueTs(
   {
     name: "adriano/ignores",
     ignores: [
+      // Shared components (submodule), checked in their own repository.
+      "vendor/**",
       "**/dist/**",
       "**/node_modules/**",
       "**/coverage/**",

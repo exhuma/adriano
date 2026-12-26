@@ -22,8 +22,8 @@ The repository ships a dev container in ``.devcontainer/``.
 It is based on the Ubuntu dev container image with Python 3.14,
 Node 24 and Docker-outside-of-Docker.
 Its ``init.bash`` post-create script installs ``uv`` and ``task`` if
-they are missing, runs ``uv sync`` in ``backend/`` and ``npm ci`` in
-``frontend/``.
+they are missing, checks out the git submodule, and runs ``uv sync``
+in ``backend/`` and ``npm ci`` in ``frontend/``.
 It forwards the ports 8100 (backend), 5173 (frontend dev server) and
 55432 (database).
 Inside the container only the environment file and the catalog below
@@ -270,7 +270,8 @@ Taskfile reference
 Pass extra arguments to the underlying command after ``--``.
 
 ``task frontend:install``
-   Install the frontend dependencies with ``npm ci``.
+   Check out the shared components if they are missing, and install
+   the frontend dependencies with ``npm ci``.
    Skipped while ``node_modules`` matches ``package-lock.json``;
    the other frontend tasks depend on it.
 

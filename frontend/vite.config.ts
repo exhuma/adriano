@@ -17,6 +17,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@trellis": fileURLToPath(
+        new URL("./vendor/vue-trellis/src", import.meta.url),
+      ),
     },
   },
   server: {
