@@ -11,13 +11,13 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
-  - cronjob.yaml
+  - runner-default.yaml
   - poddisruptionbudget.yaml
 
 # Pin the image to one full release version. REPLACE 2026.1.1 with the
 # release you deploy, and never use a moving channel tag (stable,
 # beta, alpha, edge) in production. This one setting changes the
-# Deployment, its migration init container and the poll CronJob
+# Deployment, its migration init container and every runner
 # together, so they can never run different versions.
 images:
   - name: ghcr.io/exhuma/adriano

@@ -1,47 +1,106 @@
 """
-``GET /api/v1/me``: caller identity, permissions, reviewer eligibility.
+``GET /api/v1/me``: who the caller is and what they may do per namespace.
 
-Needs authentication only (no permission), so a signed-in user without
-any role can still see why they cannot browse.
+Needs no permission and no session (ADR 0028): a signed-in user without
+any grant can still see why they cannot browse, and a signed-out
+visitor learns which namespaces are public. It lists the namespaces the
+caller has a grant on and the public ones, in configuration order, each
+with the caller's permissions there, whether it is public and whether
+the caller may decide in it: each namespace is decided under its own
+approval policy, and deciding needs ``read``. An anonymous caller
+(``signed_in: false``) has no identity and no roles, and decides
+nowhere.
 """
 
 from fastapi import APIRouter, Depends
 
-from app.auth.deps import Principal, get_permissions, get_principal
-from app.auth.rbac import Permission, reviewer_eligibility
+from app.auth.access import reviewer_eligibility
+from app.auth.deps import Caller, get_caller
+from app.catalog_config import CatalogConfig, NamespaceConfig
 from app.composition import CatalogRuntime, get_catalog_runtime
-from app.schemas.auth import MeOut, ReviewerOut
+from app.schemas.auth import MeNamespaceOut, MeOut, ReviewerOut
 
 router = APIRouter(prefix="/api/v1", tags=["me"])
 
 
+def _namespace(
+    config: CatalogConfig, namespace: NamespaceConfig, caller: Caller
+) -> MeNamespaceOut:
+    """
+    Describe one namespace for the caller.
+
+    :param config: The loaded configuration.
+    :param namespace: A namespace the caller has a grant on, or a
+        public one.
+    :param caller: The caller and their access.
+    :returns: Its id, title, whether it is public, the caller's
+        permissions and reviewer eligibility.
+    """
+    return MeNamespaceOut(
+        id=namespace.id,
+        title=namespace.title,
+        public=namespace.grants.public,
+        permissions=list(caller.access.permissions_on(namespace.id)),
+        reviewer=ReviewerOut.model_validate(
+            reviewer_eligibility(
+                config, namespace.id, caller.principal, caller.access
+            )
+        ),
+    )
+
+
+def _namespaces(
+    config: CatalogConfig | None, caller: Caller
+) -> list[MeNamespaceOut]:
+    """
+    Describe the namespaces the caller has a grant on, and public ones.
+
+    :param config: The loaded configuration, if any.
+    :param caller: The caller and their access.
+    :returns: One entry per namespace, in configuration order.
+    """
+    if config is None:
+        return []
+    listed = caller.access.namespaces | caller.access.published
+    return [
+        _namespace(config, namespace, caller)
+        for namespace in config.namespaces
+        if namespace.id in listed
+    ]
+
+
 @router.get("/me", response_model=MeOut)
 def get_me(
-    principal: Principal = Depends(get_principal),
-    permissions: frozenset[Permission] = Depends(get_permissions),
+    caller: Caller = Depends(get_caller),
     runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
 ) -> MeOut:
     """
     Describe the caller.
 
-    :param principal: The authenticated caller.
-    :param permissions: The caller's permissions.
-    :param runtime: Startup state (approval policy).
-    :returns: Identity, permissions and reviewer eligibility.
+    :param caller: The caller, signed in or anonymous, and their access.
+    :param runtime: Startup state (namespaces, grants and policies).
+    :returns: Identity, and per listed namespace the permissions,
+        whether it is public and reviewer eligibility.
     """
-    policy = runtime.config.policy if runtime is not None else None
-    reviewer = reviewer_eligibility(
-        policy,
-        issuer=principal.issuer,
-        subject=principal.subject,
-        roles=principal.roles,
-    )
+    config = runtime.config if runtime is not None else None
+    namespaces = _namespaces(config, caller)
+    principal = caller.principal
+    if principal is None:
+        return MeOut(
+            signed_in=False,
+            issuer=None,
+            subject=None,
+            display=None,
+            email=None,
+            roles=[],
+            namespaces=namespaces,
+        )
     return MeOut(
+        signed_in=True,
         issuer=principal.issuer,
         subject=principal.subject,
         display=principal.display,
         email=principal.email,
         roles=list(principal.roles),
-        permissions=sorted(permissions),
-        reviewer=ReviewerOut.model_validate(reviewer),
+        namespaces=namespaces,
     )

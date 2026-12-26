@@ -15,9 +15,6 @@ Dev issuer: ``ADRIANO_OIDC_ISSUER`` when set, else :data:`DEV_ISSUER`
 (``adriano-dev``). With a real issuer configured, a dev session can
 therefore act as any ``issuer|subject`` -- which is why dev auth must
 never be enabled in production.
-
-Public API: :data:`DEV_ISSUER`, :class:`DevIdentity`,
-:func:`dev_issuer`, :func:`dev_claims`.
 """
 
 from collections.abc import Sequence

@@ -1,17 +1,21 @@
 """
 Apply a registration's poll plan: the UUID holder rule and reconciliation.
 
-An ADR is identified by its UUID across every registration and project
-(``record.adr_uuid``); where its file lives is an attribute. Applying a
+An ADR is identified by its namespace and UUID
+(:class:`~app.domain.identity.AdrId`) across every registration and
+project of that namespace; where its file lives is an attribute. The
+same UUID in another namespace is another ADR and never holds or
+releases anything here. Applying a
 :class:`~app.services.poll_plan.PollPlan` therefore decides, per fetched
-document carrying UUID *U* at location *L*:
+document carrying UUID *U* at location *L* (in the namespace of its
+registration):
 
 - nothing holds *U* -> insert the published row;
 - the row of *U* lives at *L* -> update it;
 - the row of *U* lives elsewhere but its file **released** *U* (see
   below) -> **move**: update the row in place with the new location,
   keeping ``first_seen_at``, ``previous_digest`` and the approvals
-  (decisions are keyed by UUID and digest);
+  (decisions are keyed by namespace, UUID and digest);
 - otherwise the holder keeps *U* and the document goes to the
   not-indexed list as ``duplicate_uuid`` with ``holder_uuid`` = *U*.
 
@@ -27,9 +31,11 @@ Documents are applied in configuration order of their registration,
 then by project and path, so when two new files claim one UUID in the
 same run the first of them wins. :class:`PollRun` carries what every
 registration of one run (``poll_all``) found, so a file moved from one
-registration to another in the same run is a move, not a delete and an
-insert: the removal is skipped when a later registration of the run
-claims the UUID, and that registration moves the row.
+registration to another of the same namespace in the same run is a
+move, not a delete and an insert: the removal is skipped when a later
+registration of the run claims the ADR, and that registration moves
+the row. Each apply holds the published-rows lock of its namespace
+(:meth:`~app.storage.port.CatalogStore.lock_published`).
 
 Deletion: a stored row whose file released its UUID is deleted unless
 it was moved; deletes are guarded by the expected location, so a row
@@ -47,16 +53,14 @@ the push entries at a file location where it now indexes a document,
 whatever their ref or reason (an invalid or mismatched push, or a
 duplicate, that the author fixed and merged). Nothing else removes an
 entry.
-
-Public API: :class:`PollRun`, :func:`apply_plan`,
-:func:`clear_removed_sources`.
 """
 
-import uuid
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, error
+from app.domain.visibility import Visibility
 from app.services.ingest import (
     PreparedDocument,
     ingest_document,
@@ -64,6 +68,7 @@ from app.services.ingest import (
     queue_document,
 )
 from app.services.poll_plan import PollPlan
+from app.source_config import SourceRegistration
 from app.storage.port import (
     CatalogStore,
     ChangeTokenEntry,
@@ -80,19 +85,20 @@ class PollRun:
     """
     What every registration of one poll run found, for the holder rule.
 
-    :param configured: Ids of the configured registrations; a holder in
-        any other registration has released its UUIDs.
+    :param configured: Ids of the polled namespace's configured
+        registrations; a holder in any other registration has released
+        its UUIDs.
     :param vanished: Locations gone from a complete listing.
-    :param carried: UUID each successfully read location carries now
+    :param carried: ADR each successfully read location carries now
         (``None``: no valid UUID).
     :param claims: Configuration positions of the registrations whose
-        fetched documents claim each UUID.
+        fetched documents claim each ADR.
     """
 
     configured: frozenset[str]
     vanished: set[Location] = field(default_factory=set)
-    carried: dict[Location, uuid.UUID | None] = field(default_factory=dict)
-    claims: dict[uuid.UUID, list[int]] = field(default_factory=dict)
+    carried: dict[Location, AdrId | None] = field(default_factory=dict)
+    claims: dict[AdrId, list[int]] = field(default_factory=dict)
 
     def add(self, position: int, plan: PollPlan) -> None:
         """
@@ -104,7 +110,7 @@ class PollRun:
         self.vanished.update(entry.location for entry in plan.vanished)
         for prepared in plan.prepared:
             record = prepared.record
-            carried = None if record is None else record.adr_uuid
+            carried = None if record is None else record.id
             self.carried[_location(prepared)] = carried
             if carried is not None:
                 self.claims.setdefault(carried, []).append(position)
@@ -113,7 +119,7 @@ class PollRun:
         """
         Tell whether a holder's file no longer carries its UUID.
 
-        :param holder: The stored published row (UUID and location).
+        :param holder: The stored published row (ADR and location).
         :returns: ``True`` when the UUID is free to move or be removed.
         """
         location = holder.location
@@ -121,21 +127,18 @@ class PollRun:
             return True
         if location in self.vanished:
             return True
-        return (
-            location in self.carried
-            and self.carried[location] != holder.adr_uuid
-        )
+        return location in self.carried and self.carried[location] != holder.id
 
-    def claimed_after(self, adr_uuid: uuid.UUID, position: int) -> bool:
+    def claimed_after(self, adr: AdrId, position: int) -> bool:
         """
-        Tell whether a later registration of the run claims a UUID.
+        Tell whether a later registration of the run claims an ADR.
 
-        :param adr_uuid: The UUID.
+        :param adr: The ADR.
         :param position: Configuration position of the current one.
         :returns: ``True`` if a registration after *position* fetched a
-            document with this UUID.
+            document with this namespace and UUID.
         """
-        return any(p > position for p in self.claims.get(adr_uuid, []))
+        return any(p > position for p in self.claims.get(adr, []))
 
 
 def _location(prepared: PreparedDocument) -> Location:
@@ -172,7 +175,7 @@ class _Apply:
     :param store: The locked store.
     :param plan: The plan.
     :param run: Knowledge of the whole run.
-    :param holders: Published row per claimed UUID, kept current.
+    :param holders: Published row per claimed ADR, kept current.
     :param written: Not-indexed keys written by this apply.
     :param indexed: File location of every document indexed.
     """
@@ -180,7 +183,7 @@ class _Apply:
     store: CatalogStore
     plan: PollPlan
     run: PollRun
-    holders: dict[uuid.UUID, ChangeTokenEntry]
+    holders: dict[AdrId, ChangeTokenEntry]
     written: set[NotIndexedKey] = field(default_factory=set)
     indexed: list[Location] = field(default_factory=list)
 
@@ -194,7 +197,7 @@ class _Apply:
         if record is None:
             self.queue(prepared, not_indexed_entry(prepared, IntakeKind.POLL))
             return
-        holder = self.holders.get(record.adr_uuid)
+        holder = self.holders.get(record.id)
         location = _location(prepared)
         if holder is not None and holder.location != location:
             if not self.run.releases(holder):
@@ -218,7 +221,8 @@ class _Apply:
         record = prepared.record
         assert record is not None
         self.indexed.append(_location(prepared))
-        self.holders[record.adr_uuid] = ChangeTokenEntry(
+        self.holders[record.id] = ChangeTokenEntry(
+            namespace=record.namespace,
             adr_uuid=record.adr_uuid,
             source_id=record.source_id,
             project=record.project,
@@ -289,7 +293,10 @@ def _stale_keys(
 
 
 def apply_plan(
-    store: CatalogStore, plan: PollPlan, run: PollRun, position: int
+    store: CatalogStore,
+    plan: PollPlan,
+    run: PollRun,
+    source: SourceRegistration,
 ) -> None:
     """
     Write one registration's plan inside its locked unit of work.
@@ -297,11 +304,16 @@ def apply_plan(
     :param store: Store locked for the registration.
     :param plan: The collected plan.
     :param run: Knowledge of the whole poll run (see :class:`PollRun`).
-    :param position: The registration's configuration position.
+    :param source: The registration (namespace and configuration
+        position).
     """
-    store.lock_published()
+    namespace, position = source.namespace, source.position
+    store.lock_published(namespace)
     claimed = {p.record.adr_uuid for p in plan.prepared if p.record}
-    holders = {e.adr_uuid: e for e in store.list_published_entries(claimed)}
+    entries = store.list_published_entries(
+        namespace, claimed, visibility=Visibility.internal([namespace])
+    )
+    holders = {entry.id: entry for entry in entries}
     state = _Apply(store=store, plan=plan, run=run, holders=holders)
     for prepared in sorted(plan.prepared, key=_location):
         state.index(prepared)
@@ -315,7 +327,7 @@ def apply_plan(
     removed = [
         entry
         for entry in state.released_rows()
-        if not run.claimed_after(entry.adr_uuid, position)
+        if not run.claimed_after(entry.id, position)
     ]
     plan.counts.deleted = store.delete_published(removed)
     store.delete_not_indexed(_stale_keys(plan, state.written))
@@ -323,22 +335,26 @@ def apply_plan(
 
 
 def clear_removed_sources(
-    store: CatalogStore, configured: Iterable[str]
+    store: CatalogStore, namespace: str, configured: Iterable[str]
 ) -> int:
     """
-    Clear the entries of registrations no longer configured.
+    Clear a namespace's entries of registrations no longer configured.
 
     Both origins go: no push can arrive for an unconfigured
-    registration, so a push entry could never clear otherwise.
+    registration, so a push entry could never clear otherwise. Only
+    *namespace* is read and cleared; a namespace removed from the
+    configuration keeps its entries.
 
     :param store: Store of the caller's unit of work.
-    :param configured: Ids of the configured registrations.
+    :param namespace: The polled namespace.
+    :param configured: Ids of its configured registrations.
     :returns: Number of cleared entries.
     """
     known = set(configured)
+    scope = Visibility.internal([namespace])
     stale = [
         entry.key
-        for entry in store.list_not_indexed()
+        for entry in store.list_not_indexed(visibility=scope)
         if entry.key.source_id not in known
     ]
     return store.delete_not_indexed(stale)

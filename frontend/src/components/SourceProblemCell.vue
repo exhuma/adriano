@@ -19,10 +19,13 @@
  * gets a generic "Problem" headline instead.
  *
  * Operator-only detail (env-var names, recovery steps) is gated by
- * `canOperate` (decision 3, Task 8): a reader sees only the
- * Status/Last-attempt/Last-success columns elsewhere in the row, and
- * this cell renders the same dash fallback as "nothing to show" for
- * them, regardless of whether a problem exists.
+ * `canOperate`, the caller's `operate` grant on the registration's
+ * namespace: the backend withholds `config_error` and `last_error`
+ * from everyone else, so a reader sees only the Status/Last-attempt/
+ * Last-success columns elsewhere in the row. This cell then shows a
+ * neutral note that the details are withheld when the status says
+ * there is something to see (`detailsWithheld`), and the dash
+ * fallback otherwise -- never text that could be read as "healthy".
  */
 import type { SourceProblemDisplay } from "@/utils/sourceErrors";
 import { configErrorLabel, pollProblemLabel } from "@/utils/labels";
@@ -36,6 +39,10 @@ defineProps<{
    *  this cell's content entirely (decision 3: readers see status
    *  and dates only). */
   canOperate: boolean;
+  /** For a caller who cannot operate the namespace: whether the row's
+   *  status (failed, partial, disabled) says there is a problem whose
+   *  details were withheld. */
+  detailsWithheld?: boolean;
 }>();
 </script>
 
@@ -70,6 +77,9 @@ defineProps<{
       {{ hint }}
     </p>
   </template>
+  <span v-else-if="!canOperate && detailsWithheld" class="text-medium-emphasis">
+    Problem details are shown to operators of this namespace.
+  </span>
   <span v-else class="text-medium-emphasis">—</span>
 </template>
 

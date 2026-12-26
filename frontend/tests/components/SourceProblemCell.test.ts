@@ -71,19 +71,17 @@ describe("SourceProblemCell", () => {
       props: {
         problem: {
           kind: "config",
-          code: "token_env_missing",
-          text: "token_env: GitLab token env var GL_TOKEN is not set",
+          code: "invalid_published_ref",
+          text: "published_ref: must be a branch name",
         },
         hint: null,
         canOperate: true,
       },
     });
     expect(wrapper.text()).toContain("Configuration problem");
+    expect(wrapper.text()).toContain("The published ref setting is not valid");
     expect(wrapper.text()).toContain(
-      "The access token's environment variable is not set",
-    );
-    expect(wrapper.text()).toContain(
-      "Details: token_env: GitLab token env var GL_TOKEN is not set",
+      "Details: published_ref: must be a branch name",
     );
   });
 
@@ -104,8 +102,8 @@ describe("SourceProblemCell", () => {
       props: {
         problem: {
           kind: "config",
-          code: "token_env_missing",
-          text: "token_env: GitLab token env var GL_TOKEN is not set",
+          code: "invalid_published_ref",
+          text: "published_ref: must be a branch name",
         },
         hint: null,
         canOperate: false,
@@ -126,5 +124,39 @@ describe("SourceProblemCell", () => {
       },
     });
     expect(wrapper.text()).toBe("—");
+  });
+
+  it("says the details are withheld, not that all is well, when the status shows a problem", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: {
+        problem: { kind: "none" },
+        hint: null,
+        canOperate: false,
+        detailsWithheld: true,
+      },
+    });
+    expect(wrapper.text()).toBe(
+      "Problem details are shown to operators of this namespace.",
+    );
+  });
+
+  it("keeps the dash for a caller who cannot operate when nothing is withheld", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: { problem: { kind: "none" }, hint: null, canOperate: false },
+    });
+    expect(wrapper.text()).toBe("—");
+  });
+
+  it("never shows operator detail to a caller who cannot operate, even if given", () => {
+    const wrapper = mount(SourceProblemCell, {
+      props: {
+        problem: { kind: "text", text: "secret env var X" },
+        hint: "set X",
+        canOperate: false,
+        detailsWithheld: true,
+      },
+    });
+    expect(wrapper.text()).not.toContain("secret env var X");
+    expect(wrapper.text()).not.toContain("set X");
   });
 });

@@ -127,4 +127,4 @@ def test_logout_revokes_and_returns_the_end_session_url(
     assert idp.revoked == [refresh]
     assert session_rows(clean_engine) == []
     assert response.headers["set-cookie"].startswith(f"{SESSION_COOKIE}=;")
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v1/me").json()["signed_in"] is False

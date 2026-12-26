@@ -27,9 +27,6 @@ something else.
 
 :class:`SecurityHeadersMiddleware` adds the headers nginx used to set
 to every response (see :data:`CONTENT_SECURITY_POLICY`).
-
-Public API: :func:`mount_spa`, :func:`render_config_js`,
-:data:`CONTENT_SECURITY_POLICY`, :class:`SecurityHeadersMiddleware`.
 """
 
 import json
@@ -45,6 +42,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import Settings
 from app.errors import ConfigurationError
+from app.http_headers import is_below
 
 #: Path prefixes that never fall back to ``index.html``: an unknown
 #: path below them is a JSON 404. A prefix matches itself and anything
@@ -119,17 +117,6 @@ def render_config_js(settings: Settings) -> str:
     return f"window.__APP_CONFIG__ = {encoded};\n"
 
 
-def _is_below(path: str, prefixes: tuple[str, ...]) -> bool:
-    """
-    Tell whether *path* is one of *prefixes* or below one of them.
-
-    :param path: The request path.
-    :param prefixes: Path prefixes without a trailing slash.
-    :returns: Whether it matches.
-    """
-    return any(path == p or path.startswith(f"{p}/") for p in prefixes)
-
-
 class SecurityHeadersMiddleware:
     """
     Add the security headers to every HTTP response.
@@ -166,7 +153,7 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        docs = _is_below(scope["path"], DOCS_PATHS)
+        docs = is_below(scope["path"], DOCS_PATHS)
         defaults = (
             (b"x-content-type-options", b"nosniff"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
@@ -306,7 +293,7 @@ def mount_spa(app: FastAPI, settings: Settings) -> None:
             # Status-code handlers only ever receive HTTPException.
             raise exc
         path = request.url.path
-        if request.method not in ("GET", "HEAD") or _is_below(
+        if request.method not in ("GET", "HEAD") or is_below(
             path, NO_FALLBACK_PREFIXES
         ):
             return await http_exception_handler(request, exc)

@@ -18,7 +18,7 @@ import type { DecisionAction, DecisionSummaryOut } from "@/types/approval";
 import { errorCode, errorDetail, errorHint } from "@/utils/apiErrors";
 
 /** A decision was recorded. */
-export interface DecisionSuccess {
+interface DecisionSuccess {
   kind: "success";
   event: DecisionSummaryOut;
 }
@@ -26,13 +26,13 @@ export interface DecisionSuccess {
 /** The content changed since the reviewer loaded it (409
  *  `digest_changed`): there is nothing to retry, the record must be
  *  reloaded and re-reviewed. */
-export interface DecisionDigestChanged {
+interface DecisionDigestChanged {
   kind: "digest_changed";
   message: string;
 }
 
 /** Any other refusal (403/404/409), with the server's own wording. */
-export interface DecisionError {
+interface DecisionError {
   kind: "error";
   code: string | undefined;
   message: string;
@@ -52,6 +52,7 @@ export function useDecision() {
   /**
    * Submit an accept/reject decision for one record's exact digest.
    *
+   * :param namespace: The ADR's namespace id.
    * :param adrUuid: The ADR's UUID.
    * :param candidateRef: A candidate's ref; `null` for the published
    *     row.
@@ -63,6 +64,7 @@ export function useDecision() {
    * :returns: A typed outcome; this function never throws.
    */
   async function decide(
+    namespace: string,
     adrUuid: string,
     candidateRef: string | null,
     action: DecisionAction,
@@ -73,6 +75,7 @@ export function useDecision() {
     try {
       const trimmed = comment?.trim();
       const event = await postDecision(
+        namespace,
         adrUuid,
         {
           action,

@@ -2,13 +2,11 @@
  * Search-result-row view-model helpers: the compact decision/erratum
  * status chips (1-2 words, neutral "pending" text, no candidate/
  * published suffix duplicated inside the chip text) and the
- * candidate-branch secondary text. Split from the former
- * `utils/labels.ts` by domain (module-code-structure-limits); see
- * `index.ts`.
+ * candidate-branch secondary text. See `index.ts`.
  */
 import type { ApprovalStateCode, RecordState } from "@/types/records";
 
-import { BLOCKED_STATUS_LABEL } from "./shared";
+import { BLOCKED_STATUS_LABEL, DRAFT_STATUS_LABEL } from "./shared";
 import type { StatusLabel } from "./shared";
 
 /**
@@ -66,10 +64,9 @@ export function candidateBranchText(
  * stays visible on search rows but as neutral text; strong colour is
  * reserved for issues (error/warning) and rejection.
  *
- * Content that cannot be decided at all (`approvable === false`,
- * R-02) shows the same neutral "Blocked" status as the record page
+ * Content that cannot be decided at all (`approvable === false`) shows the same neutral "Blocked" status as the record page
  * ({@link import("./approval").approvalDisplayLabel}), never
- * "Pending approval".
+ * "Pending approval". A draft shows "Draft" either way.
  *
  * :param state: Approval state of the record's current content.
  * :param approvable: Whether the content can be decided at all
@@ -80,6 +77,9 @@ export function searchApprovalStateLabel(
   state: ApprovalStateCode,
   approvable = true,
 ): StatusLabel {
+  if (state === "draft") {
+    return DRAFT_STATUS_LABEL;
+  }
   if (!approvable) {
     return BLOCKED_STATUS_LABEL;
   }
@@ -128,13 +128,17 @@ export function searchApprovalStateLabel(
  *
  * :param state: Approval state of the erratum's current content.
  * :param approvable: Whether the content can be decided at all; when
- *     not, the neutral "Blocked" status replaces "Reported" (R-02).
+ *     not, the neutral "Blocked" status replaces "Reported",
+ *     except for a draft, which shows "Draft" either way.
  * :returns: Icon, label text, and colour (neutral chips omit it).
  */
 export function searchErratumStatusLabel(
   state: ApprovalStateCode,
   approvable = true,
 ): StatusLabel {
+  if (state === "draft") {
+    return DRAFT_STATUS_LABEL;
+  }
   if (!approvable) {
     return BLOCKED_STATUS_LABEL;
   }

@@ -13,44 +13,33 @@ Top-level modules
 Application wiring, configuration and cross-cutting helpers.
 Everything that is not part of a package below lives here.
 
-.. toctree::
-   :maxdepth: 1
-
-   app
-   app.catalog_config
-   app.cli
-   app.composition
-   app.config
-   app.database
-   app.errors
-   app.main
-   app.source_config
-   app.tls
-   app.validation_messages
-   app.web
+.. include:: ../../_generated/api/top-level.inc
 
 Authentication
 --------------
 
 The Backend-for-Frontend sign-in (confidential OIDC client, session
 cookies, CSRF), token validation, the dev login, push tokens and the
-role-based permission rules.
+per-namespace access rules.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.auth
-   app.auth.cipher
-   app.auth.cookies
-   app.auth.csrf
-   app.auth.deps
-   app.auth.dev
-   app.auth.idp
-   app.auth.oidc
-   app.auth.pages
-   app.auth.push
-   app.auth.rbac
-   app.auth.status
+   /_generated/api/app.auth
+   /_generated/api/app.auth.*
+
+Command line
+------------
+
+The ``adriano`` console script, one module per command.
+
+.. toctree::
+   :maxdepth: 1
+   :glob:
+
+   /_generated/api/app.cli
+   /_generated/api/app.cli.*
 
 Domain
 ------
@@ -60,19 +49,10 @@ approval rules. It does no I/O.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.domain
-   app.domain.approval
-   app.domain.errata
-   app.domain.fields
-   app.domain.frontmatter
-   app.domain.hashing
-   app.domain.issues
-   app.domain.records
-   app.domain.relationships
-   app.domain.titles
-   app.domain.validation
-   app.domain.values
+   /_generated/api/app.domain
+   /_generated/api/app.domain.*
 
 Routers
 -------
@@ -82,18 +62,10 @@ to services.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.routers
-   app.routers.auth
-   app.routers.auth_dev
-   app.routers.candidates
-   app.routers.decisions
-   app.routers.facets
-   app.routers.health
-   app.routers.me
-   app.routers.not_indexed
-   app.routers.records
-   app.routers.sources
+   /_generated/api/app.routers
+   /_generated/api/app.routers.*
 
 Schemas
 -------
@@ -102,13 +74,10 @@ Pydantic request and response models of the HTTP API.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.schemas
-   app.schemas.approval
-   app.schemas.auth
-   app.schemas.not_indexed
-   app.schemas.records
-   app.schemas.sources
+   /_generated/api/app.schemas
+   /_generated/api/app.schemas.*
 
 Services
 --------
@@ -118,36 +87,10 @@ storage port.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.services
-   app.services.approval_view
-   app.services.auth_sessions
-   app.services.decisions
-   app.services.dev_roles
-   app.services.diff
-   app.services.errata_view
-   app.services.ingest
-   app.services.intake
-   app.services.intake_checks
-   app.services.intake_queue
-   app.services.not_indexed_view
-   app.services.oidc_login
-   app.services.poll_apply
-   app.services.poll_collect
-   app.services.poll_plan
-   app.services.poll_trigger
-   app.services.polling
-   app.services.record_detail
-   app.services.record_lookup
-   app.services.record_relationships
-   app.services.registrations
-   app.services.search
-   app.services.session_values
-   app.services.seed_synthetic
-   app.services.seed_synthetic_errata
-   app.services.seed_synthetic_gen
-   app.services.seed_synthetic_text
-   app.services.sources_view
+   /_generated/api/app.services
+   /_generated/api/app.services.*
 
 Sources
 -------
@@ -157,14 +100,10 @@ adapters.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.sources
-   app.sources.filesystem
-   app.sources.gitlab
-   app.sources.gitlab_api
-   app.sources.gitlab_settings
-   app.sources.port
-   app.sources.registry
+   /_generated/api/app.sources
+   /_generated/api/app.sources.*
 
 Storage
 -------
@@ -173,31 +112,7 @@ The storage port and its PostgreSQL implementation.
 
 .. toctree::
    :maxdepth: 1
+   :glob:
 
-   app.storage
-   app.storage.approval_values
-   app.storage.errata_values
-   app.storage.intake_values
-   app.storage.port
-   app.storage.port_approval
-   app.storage.port_queue
-   app.storage.port_records
-   app.storage.port_search
-   app.storage.port_sources
-   app.storage.postgres.queue
-   app.storage.queue_values
-   app.storage.search_values
-   app.storage.session_port
-   app.storage.postgres
-   app.storage.postgres.convert
-   app.storage.postgres.errata
-   app.storage.postgres.events
-   app.storage.postgres.migrations
-   app.storage.postgres.models
-   app.storage.postgres.records
-   app.storage.postgres.registrations
-   app.storage.postgres.search
-   app.storage.postgres.sessions
-   app.storage.postgres.store
-   app.storage.values
-
+   /_generated/api/app.storage
+   /_generated/api/app.storage.*

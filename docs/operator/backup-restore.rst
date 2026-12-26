@@ -35,14 +35,16 @@ Restore
 -------
 
 Stop everything that writes to the database first:
-Adriano and the scheduled poll.
+Adriano and the ingest runners.
 A write during the restore can corrupt it or be lost.
 
-#. Stop Adriano and pause the poll schedule:
+#. Stop Adriano and the runners:
 
    .. code-block:: sh
 
-      docker compose stop adriano
+      docker compose stop adriano runner-platform runner-payments
+
+   On Kubernetes, scale the web and every runner Deployment to zero.
 
 #. Restore the dump:
 
@@ -63,13 +65,14 @@ A write during the restore can corrupt it or be lost.
    On Kubernetes, scale the Deployment to zero first and run
    ``adriano migrate`` as a one-off job with the same image.
 
-#. Start Adriano and resume the poll schedule:
+#. Start Adriano and the runners:
 
    .. code-block:: sh
 
       docker compose up -d
 
-#. Run a poll, so published records catch up with the sources.
+#. Each runner polls its namespace when it starts, so published
+   records catch up with the sources.
 
 Never restore a backup taken by a *newer* release into an older one.
 

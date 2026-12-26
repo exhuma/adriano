@@ -5,28 +5,30 @@
  */
 
 /** Overall application health status. */
-export type HealthStatus = "ok" | "degraded";
+type HealthStatus = "ok" | "degraded";
 
 /** Database connectivity status as reported by `/healthz`. */
-export type DatabaseStatus = "ok" | "unavailable";
+type DatabaseStatus = "ok" | "unavailable";
 
 /** Catalog configuration file status, as loaded at startup. */
-export type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
+type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
 
-/** Approval policy configuration status, as loaded at startup. */
-export type PolicyConfigStatus = "configured" | "missing" | "invalid" | "unknown";
+/** Approval policy status across namespaces, as loaded at startup:
+ *  `"problems"` when some namespace has no usable policy;
+ *  `"unknown"` before start-up has finished. */
+type PolicyConfigStatus = "ok" | "problems" | "unknown";
 
 /** Source registration sync status, as performed at startup. */
-export type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
+type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
 
 /** Which token validators the backend has configured.
  *  `"unconfigured"`: every protected route answers 503 -- nobody can
  *  sign in at all. */
-export type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
+type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
 
-/** Whether the `rbac` section of `catalog.yaml` grants any
- *  permission. */
-export type RbacStatus = "configured" | "empty" | "unknown";
+/** Liveness of the ingest runners, summed over the namespaces that
+ *  need one; `null` when it cannot be computed. */
+type RunnersStatus = "ok" | "stale" | "none";
 
 /** Response body of `GET /healthz`. */
 export interface HealthPayload {
@@ -36,16 +38,19 @@ export interface HealthPayload {
   database: DatabaseStatus;
   /** Status of the `catalog.yaml` file loaded at startup. */
   config?: ConfigFileStatus;
-  /** Status of the configured global approval policy. */
-  policy?: PolicyConfigStatus;
+  /** Number of namespaces configured (never their ids); `"unknown"`
+   *  before start-up has finished. */
+  namespaces?: number | "unknown";
+  /** Whether every namespace has a usable approval policy. */
+  policies?: PolicyConfigStatus;
   /** Outcome of syncing source registrations at startup. */
   registrations?: RegistrationsSyncStatus;
+  /** Liveness of the namespaces' ingest runners. */
+  runners?: RunnersStatus | null;
   /** Which token validators are configured. `"unconfigured"` means
    *  no one can authenticate; the app shell shows a blocking
    *  explanation rather than a sign-in screen in that case. */
   auth?: AuthStatus;
-  /** Whether any role grants a permission. */
-  rbac?: RbacStatus;
   /** Running application version (`ADRIANO_VERSION`; `"dev"` when
    *  not set by the image build). */
   version?: string;

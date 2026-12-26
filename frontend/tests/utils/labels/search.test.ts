@@ -16,6 +16,8 @@ import {
 } from "@/utils/labels";
 import type { ApprovalStateCode } from "@/types/records";
 
+import { ALL_APPROVAL_STATES } from "./approvalStates";
+
 describe("searchRecordStateLabel", () => {
   it("hides the chip for a published record (the default state)", () => {
     expect(searchRecordStateLabel("published")).toBeNull();
@@ -145,5 +147,20 @@ describe("searchErratumStatusLabel", () => {
     expect(searchErratumStatusLabel("changed_since_acceptance").color).toBe(
       "warning",
     );
+  });
+});
+
+describe("drafts in search rows", () => {
+  it.each(ALL_APPROVAL_STATES)(
+    "has its own decision and erratum label for every state: %s",
+    (state) => {
+      expect(searchApprovalStateLabel(state).text).not.toBe(state);
+      expect(searchErratumStatusLabel(state).text).not.toBe(state);
+    },
+  );
+
+  it("shows 'Draft', not 'Blocked', for a draft that is not approvable", () => {
+    expect(searchApprovalStateLabel("draft", false).text).toBe("Draft");
+    expect(searchErratumStatusLabel("draft", false).text).toBe("Draft");
   });
 });

@@ -18,6 +18,7 @@ import { ref, useId, watch } from "vue";
 import type { VTextField } from "vuetify/components";
 
 import { ApiError } from "@/api";
+import { errorDetail } from "@/utils/apiErrors";
 import {
   devSignIn,
   loadDevPresets,
@@ -142,8 +143,14 @@ async function submit(): Promise<void> {
       errorText.value =
         "Dev login is not available: the backend has no " +
         "ADRIANO_DEV_SHARED_SECRET configured.";
-    } else {
+    } else if (error instanceof ApiError && error.status === 422) {
       errorText.value = "Could not sign in. Check the fields and try again.";
+    } else {
+      const reason =
+        error instanceof ApiError
+          ? (errorDetail(error) ?? `the backend answered ${error.status}`)
+          : "the backend did not answer";
+      errorText.value = `Could not sign in: ${reason}.`;
     }
   } finally {
     submitting.value = false;
@@ -207,7 +214,8 @@ async function submit(): Promise<void> {
           label="Roles (comma-separated)"
           :hint="
             `Must match role names in this catalog's ` +
-              `rbac/approval_policy configuration.`
+              `access/approval_policies configuration ` +
+              `(and namespaces[].access).`
           "
           persistent-hint
           variant="outlined"

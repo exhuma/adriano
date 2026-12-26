@@ -12,13 +12,12 @@ at all (it goes to the not-indexed list).
 """
 
 import uuid
-from typing import Any
 
 from fastapi.testclient import TestClient
 
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, seed
 
 ADR_UUID = uuid.UUID("a9900000-0000-4000-8000-000000000001")
 TARGET = uuid.UUID("a9900000-0000-4000-8000-000000000002")
@@ -30,16 +29,6 @@ def _bad_encoding(content: bytes) -> bytes:
     """Make *content* invalid UTF-8 by Latin-1 encoding one ``é``."""
     assert "é".encode() in content
     return content.replace("é".encode(), b"\xe9")
-
-
-def _detail(
-    client: TestClient, adr_uuid: uuid.UUID, ref: str | None = None
-) -> dict[str, Any]:
-    """Read one record detail (a candidate when *ref* is given)."""
-    tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/records/{adr_uuid}{tail}")
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 def _seed_identity(provider: PostgresStoreProvider) -> None:
@@ -73,7 +62,7 @@ def test_siblings_and_competing_candidates_carry_approvable(
     """Ensure siblings and competing candidates match their own detail."""
     _seed_identity(provider)
 
-    detail = _detail(client, ADR_UUID)
+    detail = get_detail(client, ADR_UUID)
 
     siblings = {s["ref"]: s["approvable"] for s in detail["siblings"]}
     competing = {
@@ -85,7 +74,7 @@ def test_siblings_and_competing_candidates_carry_approvable(
     assert competing == expected
     assert {s["adr_uuid"] for s in detail["siblings"]} == {str(ADR_UUID)}
     for ref, flag in expected.items():
-        own = _detail(client, ADR_UUID, ref)
+        own = get_detail(client, ADR_UUID, ref)
         assert own["approval"]["approvable"] is flag
 
 
@@ -138,9 +127,9 @@ def test_errata_carry_approvable(
             content=_bad_encoding(erratum),
         )
 
-    detail = _detail(client, target)
+    detail = get_detail(client, target)
 
     [item] = detail["errata"]
     assert item["adr_uuid"] == str(erratum_id)
     assert item["approvable"] is False
-    assert _detail(client, erratum_id)["approval"]["approvable"] is False
+    assert get_detail(client, erratum_id)["approval"]["approvable"] is False

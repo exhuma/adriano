@@ -45,13 +45,13 @@ describe("useDecision", () => {
     postDecision.mockResolvedValue(event);
     const { decide, submitting } = useDecision();
 
-    const promise = decide("r1", null, "accepted", "sha256-v1:abc", "  looks good  ");
+    const promise = decide("platform", "r1", null, "accepted", "sha256-v1:abc", "  looks good  ");
     expect(submitting.value).toBe(true);
     const outcome = await promise;
 
     expect(submitting.value).toBe(false);
     expect(outcome).toEqual({ kind: "success", event });
-    expect(postDecision).toHaveBeenCalledWith("r1", {
+    expect(postDecision).toHaveBeenCalledWith("platform", "r1", {
       action: "accepted",
       comment: "looks good",
       expected_digest: "sha256-v1:abc",
@@ -62,9 +62,10 @@ describe("useDecision", () => {
     postDecision.mockResolvedValue(event);
     const { decide } = useDecision();
 
-    await decide("r1", "feature/x", "accepted", "sha256-v1:abc");
+    await decide("platform", "r1", "feature/x", "accepted", "sha256-v1:abc");
 
     expect(postDecision).toHaveBeenCalledWith(
+      "platform",
       "r1",
       {
         action: "accepted",
@@ -79,9 +80,9 @@ describe("useDecision", () => {
     postDecision.mockResolvedValue(event);
     const { decide } = useDecision();
 
-    await decide("r1", null, "accepted", "sha256-v1:abc", "   ");
+    await decide("platform", "r1", null, "accepted", "sha256-v1:abc", "   ");
 
-    expect(postDecision).toHaveBeenCalledWith("r1", {
+    expect(postDecision).toHaveBeenCalledWith("platform", "r1", {
       action: "accepted",
       comment: undefined,
       expected_digest: "sha256-v1:abc",
@@ -98,7 +99,7 @@ describe("useDecision", () => {
     );
     const { decide } = useDecision();
 
-    const outcome = await decide("r1", null, "accepted", "sha256-v1:stale");
+    const outcome = await decide("platform", "r1", null, "accepted", "sha256-v1:stale");
 
     expect(outcome.kind).toBe("digest_changed");
     expect(outcome).toMatchObject({
@@ -116,13 +117,13 @@ describe("useDecision", () => {
     );
     const { decide } = useDecision();
 
-    const outcome = await decide("r1", null, "accepted", "sha256-v1:abc");
+    const outcome = await decide("platform", "r1", null, "accepted", "sha256-v1:abc");
 
     expect(outcome).toEqual({
       kind: "error",
       code: "already_decided",
       message: "a decision for this exact content already exists",
-      hint: "reload the record to see the recorded decision",
+      hint: "Reload the record to see the recorded decision",
     });
   });
 
@@ -136,13 +137,13 @@ describe("useDecision", () => {
     );
     const { decide } = useDecision();
 
-    const outcome = await decide("r1", null, "rejected", "sha256-v1:abc");
+    const outcome = await decide("platform", "r1", null, "rejected", "sha256-v1:abc");
 
     expect(outcome).toEqual({
       kind: "error",
       code: "not_eligible",
       message: "you are not an eligible reviewer",
-      hint: "ask an operator to list you or one of your roles",
+      hint: "Ask an operator to list you or one of your roles",
     });
   });
 
@@ -150,7 +151,7 @@ describe("useDecision", () => {
     postDecision.mockRejectedValue(new TypeError("network down"));
     const { decide } = useDecision();
 
-    const outcome = await decide("r1", null, "accepted", "sha256-v1:abc");
+    const outcome = await decide("platform", "r1", null, "accepted", "sha256-v1:abc");
 
     expect(outcome.kind).toBe("error");
     expect((outcome as { message: string }).message).toContain(

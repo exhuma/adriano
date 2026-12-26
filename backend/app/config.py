@@ -48,7 +48,6 @@ class Settings(BaseSettings):
         application database, validated at startup. Required: there is
         no default. The SQLAlchemy ``+psycopg`` dialect modifier is
         injected at runtime, never stored here.
-    :cvar test_database_url: DSN used only by the test suite.
     :cvar config_file: Path to the ``catalog.yaml`` source and policy
         configuration file.
     :cvar oidc_authority: OIDC discovery authority base URL. Setting
@@ -86,6 +85,10 @@ class Settings(BaseSettings):
         of a registration before its freshness is reported as
         ``stale`` (see ``GET /api/v1/sources`` and the record detail
         freshness field).
+    :cvar poll_interval_minutes: Minutes between two scheduled polls
+        of a namespace by its ingest runner (``adriano runner``),
+        counted from the end of the last whole-namespace poll. ``0``
+        polls on request only, plus once when the runner starts.
     :cvar static_dir: Directory holding the built SPA (``index.html``,
         ``assets/``). When set, the API process also serves the SPA and
         ``/config.js`` (see :mod:`app.web`); unset, it serves the API
@@ -122,9 +125,6 @@ class Settings(BaseSettings):
     )
 
     database_url: PostgresDsn
-    test_database_url: PostgresDsn = PostgresDsn(
-        "postgresql://adriano:adriano@localhost:55432/adriano_test"
-    )
     config_file: str = "catalog.yaml"
 
     oidc_authority: str | None = None
@@ -143,6 +143,7 @@ class Settings(BaseSettings):
     session_max_hours: int = Field(default=24, ge=1)
 
     stale_after_minutes: int = 120
+    poll_interval_minutes: int = Field(default=15, ge=0)
 
     static_dir: Path | None = None
     migrate_on_start: bool = True

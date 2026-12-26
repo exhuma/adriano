@@ -9,11 +9,10 @@
  * (titles, chips, banners) live in `useRecordDetailView`, and
  * everything else is composed from `components/record/*`. After a
  * decision or a digest-changed refresh, the record is re-fetched in
- * place (P11-R-16): the loaded content stays mounted (only the app
+ * place: the loaded content stays mounted (only the app
  * bar's `v-progress-linear`, via `useLoading`, signals the fetch) so
- * focus and scroll position are never reset the way they were when
- * that refresh swapped in the `loading` state and unmounted the
- * page; a request counter discards a stale response if a newer
+ * focus and scroll position are kept (a `loading` swap would unmount
+ * the page and reset both); a request counter discards a stale response if a newer
  * refresh or route change started first. Once the refreshed detail
  * is in, focus moves to the sidebar's status heading (a `tabindex=
  * -1` target, `RecordApprovalSummaryCard`'s `h2`) so a screen-reader
@@ -27,12 +26,14 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import { ApiError } from "@/api";
 import { getRecord } from "@/api/records";
-import { isForbidden } from "@/utils/apiErrors";
+import { errorHint, loadErrorTitle } from "@/utils/apiErrors";
 import ApprovalCard from "@/components/ApprovalCard.vue";
 import DiffPanel from "@/components/DiffPanel.vue";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import NotFoundState from "@/components/NotFoundState.vue";
+import SignInButtons from "@/components/SignInButtons.vue";
 import ErrataSection from "@/components/record/ErrataSection.vue";
 import ErratumBody from "@/components/record/ErratumBody.vue";
 import RecordDecisionCard from "@/components/record/RecordDecisionCard.vue";
@@ -46,15 +47,18 @@ import {
   describeRecordLoadError,
   useRecordDetailView,
 } from "@/composables/useRecordDetailView";
+import { useAuth } from "@/composables/useAuth";
 import { withLoading } from "@/composables/useLoading";
 import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordDetail } from "@/types/records";
 
 const props = defineProps<{
-  /** The ADR's UUID from the route (`/records/:uuid`). */
+  /** The ADR's namespace id from the route (`/ns/:ns/...`). */
+  namespace: string;
+  /** The ADR's UUID from the route (`/ns/:ns/records/:uuid`). */
   uuid: string;
   /** The candidate's ref from the route
-   *  (`/records/:uuid/candidates/:ref`, slashes allowed); absent on
+   *  (`/ns/:ns/records/:uuid/candidates/:ref`, slashes allowed); absent on
    *  the ADR page, which shows the published row, else the newest
    *  candidate. */
   candidateRef?: string;
@@ -62,16 +66,21 @@ const props = defineProps<{
 
 type LoadState = "loading" | "loaded" | "not-found" | "error";
 
+const { namespaceTitle, signedIn } = useAuth();
+
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load this record");
+/** The `hint` of a 404 body ("Sign in to see more" for a signed-out
+ *  visitor), shown on the not-found page. */
+const notFoundHint = ref<string | null>(null);
 const detail = ref<RecordDetail | null>(null);
 const snackbarText = ref<string | null>(null);
 const digestChangedBanner = ref(false);
 
 /** Identifies the most recent `getRecord` request (initial load,
  *  route change, or post-decision refresh); a response is applied
- *  only when it is still the latest one requested (P11-R-16). */
+ *  only when it is still the latest one requested. */
 const requestId = ref(0);
 
 const {
@@ -87,8 +96,19 @@ const {
   obsoletedByLinks,
   updatedByLinks,
   sidebarInboundLinks,
+  comparable,
   showDiff,
 } = useRecordDetailView(detail);
+
+/** A signed-out visitor sees that revisions exist but cannot compare
+ *  them: the diff is for signed-in readers. A signed-in caller who
+ *  cannot compare sees nothing, since signing in would not help. */
+const showSignInToCompare = computed(
+  () =>
+    comparable.value &&
+    detail.value?.diff_available === false &&
+    !signedIn.value,
+);
 
 /** `v-snackbar`'s `v-model` is a boolean; this adapts the single
  *  `snackbarText` message into that shape. */
@@ -117,9 +137,9 @@ async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
-      return; // Superseded by a newer request; discard (P11-R-16).
+      return; // Superseded by a newer request; discard.
     }
     detail.value = nextDetail;
     loadState.value = "loaded";
@@ -128,10 +148,11 @@ async function load(): Promise<void> {
       return;
     }
     if (error instanceof ApiError && error.status === 404) {
+      notFoundHint.value = errorHint(error) ?? null;
       loadState.value = "not-found";
       return;
     }
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load this record";
+    errorTitle.value = loadErrorTitle(error, "this record");
     errorText.value = describeRecordLoadError(error);
     loadState.value = "error";
   }
@@ -139,7 +160,7 @@ async function load(): Promise<void> {
 
 /**
  * Re-fetch the record after a decision or a digest-changed conflict
- * without unmounting the already-loaded page (P11-R-16): `loadState`
+ * without unmounting the already-loaded page: `loadState`
  * stays `"loaded"` throughout, so the main/sidebar content, scroll
  * position and focus are undisturbed; `useLoading`'s app-bar
  * progress bar is the only loading feedback. A stale response (an
@@ -151,7 +172,7 @@ async function load(): Promise<void> {
 async function refreshInPlace(): Promise<void> {
   const currentRequest = ++requestId.value;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
       return;
     }
@@ -166,8 +187,8 @@ async function refreshInPlace(): Promise<void> {
 
 /** Move focus to the sidebar's status heading once the refreshed
  *  detail has rendered, so a screen-reader user lands on the
- *  outcome rather than on a control that may no longer exist
- *  (P11-R-16). The heading is a `tabindex="-1"` target solely for
+ *  outcome rather than on a control that may have been removed
+ *  The heading is a `tabindex="-1"` target solely for
  *  this programmatic focus; it is never a tab stop. */
 async function focusSidebarHeading(): Promise<void> {
   await nextTick();
@@ -175,7 +196,7 @@ async function focusSidebarHeading(): Promise<void> {
 }
 
 watch(
-  () => [props.uuid, props.candidateRef],
+  () => [props.namespace, props.uuid, props.candidateRef],
   () => {
     digestChangedBanner.value = false;
     snackbarText.value = null;
@@ -202,29 +223,14 @@ async function onDigestChanged(): Promise<void> {
   <section aria-labelledby="record-heading">
     <LoadingState v-if="loadState === 'loading'" text="Loading record…" />
 
-    <div
+    <NotFoundState
       v-else-if="loadState === 'not-found'"
-      class="d-flex flex-column align-center text-center py-12 px-4"
-    >
-      <v-icon
-        icon="mdi-file-question-outline"
-        size="48"
-        color="medium-emphasis"
-        aria-hidden="true"
-      />
-      <h1
-        id="record-heading"
-        class="text-headline-medium font-weight-medium mt-2"
-      >
-        Record not found
-      </h1>
-      <p class="text-body-medium text-medium-emphasis">
-        This record does not exist, or has been removed from the catalog.
-      </p>
-      <v-btn class="mt-4" color="primary" variant="tonal" to="/">
-        Back to search
-      </v-btn>
-    </div>
+      heading="Record not found"
+      heading-id="record-heading"
+      text="This record does not exist, or has been removed from the catalog."
+      icon="mdi-file-question-outline"
+      :hint="notFoundHint"
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
@@ -235,6 +241,7 @@ async function onDigestChanged(): Promise<void> {
 
     <template v-else-if="detail">
       <RecordHeader
+        :namespace-title="namespaceTitle(detail.metadata.namespace)"
         :title="pageTitle"
         :subtitle="pageSubtitle"
         :record-kind="detail.metadata.record_kind"
@@ -251,6 +258,7 @@ async function onDigestChanged(): Promise<void> {
       </v-snackbar>
 
       <RecordStatusBanners
+        :draft="detail.metadata.draft"
         :status="detail.status"
         :obsoleted-by="obsoletedByLinks"
         :updated-by="updatedByLinks"
@@ -291,6 +299,7 @@ async function onDigestChanged(): Promise<void> {
             :approval="detail.approval"
             :kind="detail.metadata.kind"
             :record-kind="detail.metadata.record_kind"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"
@@ -300,8 +309,22 @@ async function onDigestChanged(): Promise<void> {
             @digest-changed="onDigestChanged"
           />
 
+          <v-alert
+            v-if="showSignInToCompare"
+            type="info"
+            variant="tonal"
+            icon="mdi-file-compare"
+            class="mb-4"
+          >
+            Sign in to compare revisions.
+            <template #append>
+              <SignInButtons variant="tonal" />
+            </template>
+          </v-alert>
+
           <DiffPanel
             v-if="showDiff"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :current-digest="detail.metadata.digest"
@@ -309,7 +332,7 @@ async function onDigestChanged(): Promise<void> {
             :source-id="detail.provenance.source_id"
             :project="detail.provenance.project"
             :ref-name="detail.provenance.ref"
-            :last-indexed-at="detail.freshness.last_success_at"
+            :last-indexed-at="detail.freshness?.last_success_at ?? null"
             :history="detail.approval.history"
             :siblings="detail.siblings"
             :competing-candidates="detail.approval.competing_candidates"
@@ -320,6 +343,7 @@ async function onDigestChanged(): Promise<void> {
           <RecordSidebar
             :record-kind="detail.metadata.record_kind"
             :kind="detail.metadata.kind"
+            :namespace="detail.metadata.namespace"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"
@@ -329,6 +353,7 @@ async function onDigestChanged(): Promise<void> {
             :provenance="detail.provenance"
             :freshness="detail.freshness"
             :outbound-links="detail.outbound_links"
+            :draft="detail.metadata.draft"
             :inbound-links="sidebarInboundLinks"
             :siblings="detail.siblings"
             :legacy-signoff-entries="detail.legacy_signoff_unverified"

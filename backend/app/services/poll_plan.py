@@ -14,10 +14,6 @@ Listings know paths before content is fetched, so change detection is
 keyed by location: the stored published rows of the registration
 (:attr:`StoredState.own`) and its poll entries of the not-indexed list
 (:attr:`StoredState.queued`), both by project and path.
-
-Public API: :class:`PollProblem`, :class:`PollCounts`,
-:class:`PollOutcome`, :class:`PollPlan`, :class:`StoredState`,
-:func:`bounded`, :func:`plan_project`, :func:`plan_vanished_project`.
 """
 
 import asyncio
@@ -42,9 +38,10 @@ class PollProblem:
     """
     One finding of a poll run.
 
-    :param code: Stable code: ``source_error``, ``projects_incomplete``,
+    :param code: Stable code: ``source_error``, ``token_env_missing``,
+        ``projects_incomplete``,
         ``listing_failed``, ``listing_incomplete``, ``fetch_failed``,
-        ``not_pollable``, ``internal_error``, or a project issue
+        ``internal_error``, or a project issue
         (``project_not_found``, ``project_unavailable``,
         ``project_renamed``).
     :param message: Actionable, secret-free description.
@@ -114,7 +111,7 @@ class PollOutcome:
     Result of polling one registration.
 
     :param source_id: Registration id.
-    :param status: Outcome (``disabled`` when not pollable).
+    :param status: Outcome.
     :param run_id: Intake run id (``None`` when nothing ran).
     :param counts: Counters.
     :param problems: Findings.

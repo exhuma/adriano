@@ -69,6 +69,27 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    the database address, user and password
    (:doc:`configuration`).
 
+Pushes answer 503 ``registrations_not_synced``
+   *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
+   was unreachable when Adriano started) or ``registrations: skipped``
+   (the catalog file could not be loaded).
+   Adriano refuses CI pushes until it has stored the sources of the
+   catalog file.
+   After ``failed``, the next push tries again, at most every 30
+   seconds, and goes through once the database is reachable; a
+   restart tries again too.
+   After ``skipped``, only a restart reads the file again; until then
+   **Poll now** answers 503 ``config_unavailable`` as well.
+   The ingest runners and ``adriano poll`` are not affected: they
+   store the sources of their namespace themselves.
+
+   *Check:* ``/healthz`` answers 200 (the database is reachable).
+   For ``failed``, restart the container, or wait for the next CI
+   push; then ``/healthz`` shows ``registrations: synced``.
+   For ``skipped``, fix the file until ``adriano check-config`` loads
+   it, restart the container and check that ``/healthz`` shows
+   ``registrations: synced``.
+
 ``/healthz`` shows ``config: missing``
    *Cause:* the catalog file is not where Adriano expects it.
 
@@ -87,6 +108,32 @@ The catalog shows the sample records instead of yours
 
 Sign-in and access
 ------------------
+
+Signed-out visitors see the sign-in screen only
+   *Cause:* no namespace is public, so there is nothing for an
+   anonymous caller to read.
+   This is how Adriano behaves until you mark one
+   (:ref:`catalog-public`).
+
+   *Check:* ``adriano check-config`` prints ``public=true`` for the
+   namespaces that are public.
+
+A namespace does not show up for signed-out visitors
+   *Cause:* it is not public, or the visitor sees something else
+   than they expect: a signed-out visitor sees only the published ADRs
+   and errata, never candidates, the Not indexed list or sources.
+   ``public`` in the top-level ``access`` block is an error and opens
+   nothing.
+
+   *Check:* ``check-config`` for ``public=true`` on that namespace;
+   ``curl https://<your Adriano address>/api/v1/me`` lists the public
+   namespaces the server knows (``signed_in`` is ``false``).
+   If the namespace is there but its ADRs are not, no registration has
+   published records in it yet: look at the Sources page as an
+   operator.
+   If you changed the file, restart the container.
+   If a proxy or CDN sits in front, check it does not cache ``/api/``
+   (:doc:`authentication`).
 
 Nobody can sign in; the UI says no identity provider is configured
    *Cause:* ``/healthz`` reports ``auth: unconfigured``.
@@ -128,14 +175,22 @@ Requests answer 503 ``auth_unavailable``
    non-production instance only, :envvar:`ADRIANO_TLS_VERIFY`).
 
 Signed in, but every page says "permission required" (403)
-   *Cause:* none of the user's roles grants ``read`` in ``rbac``,
-   or the roles are not where :envvar:`ADRIANO_OIDC_ROLES_CLAIM`
-   points.
+   *Cause:* none of the user's roles grants ``read`` on any
+   namespace, or the roles are not where
+   :envvar:`ADRIANO_OIDC_ROLES_CLAIM` points.
 
-   *Check:* ``check-config`` lists the configured roles;
+   *Check:* ``check-config`` lists the roles granted per namespace;
    decode an access token and find the role list.
-   ``/healthz`` showing ``rbac: empty`` means no role grants
-   anything.
+
+A record or page answers "not found" for a user who should see it
+   *Cause:* the user's roles do not grant ``read`` on the record's
+   namespace.
+   Adriano answers 404 for anything in a namespace the caller cannot
+   read, exactly as for something that does not exist.
+
+   *Check:* the roles under the namespace in ``check-config``, and
+   ``GET /api/v1/me``, which lists the namespaces the user has a grant
+   on.
 
 Sign-in fails with a "redirect URI mismatch" at the provider
    *Cause:* Adriano builds the redirect address from the request's
@@ -199,18 +254,62 @@ Sources and polls
 -----------------
 
 A source shows "Disabled" with a configuration problem
-   *Cause:* its catalog entry is invalid, or its token variable is
-   not set.
+   *Cause:* its catalog entry is invalid.
 
    *Check:* ``check-config`` prints the exact problem.
-   Fix it, then recreate the container.
+   Fix it, then restart the web and the runner of its namespace.
 
-   .. figure:: /_static/screenshots/sources-operator-config-problem.png
-      :alt: The Sources table where a GitLab source is Disabled, with a
-            Configuration problem message and a hint to set the token
-            variable and restart.
+Poll now stays queued and the Sources page says no runner is checked in
+   *Cause:* the namespace's ingest runner is not running, is stuck, or
+   cannot reach the database.
+   The request is not lost; it runs as soon as a runner starts.
 
-      A source disabled because its token variable is not set.
+   *Check:* the runner's state on the Sources page (stopped, not
+   responding, none) and ``runners`` in ``/healthz``; then the
+   runner's container (``docker compose ps``, ``kubectl get pods``)
+   and its log.
+   Start or restart it (:doc:`polling`).
+
+A runner exits with code 2
+   *Cause:* the catalog file did not load, or the namespace is not
+   in it (for example it was removed or renamed).
+
+   *Check:* its log names which, and ``adriano check-config
+   --namespace <id>`` repeats it.
+   A namespace removed from the file has no runner; remove the
+   runner too.
+
+A runner exits with code 1 or restarts repeatedly
+   *Cause:* it lost its database connection, or the connection goes
+   through a pooler in transaction mode, which breaks the lock and the
+   notification the runner relies on; or its loop got stuck (a
+   critical ``runner loop is stuck`` message), for example on a
+   database that does not answer.
+
+   *Check:* its log, and that its database address reaches PostgreSQL
+   directly or through a pooler in session mode.
+
+A job ends ``failed`` with ``runner_lost``
+   *Cause:* the runner stopped or died while it ran the job, or one
+   poll ran longer than 30 minutes and the runner exited (its log has
+   a critical ``runner loop is stuck`` message) and was restarted.
+
+   *Check:* the stop timeout of the runner (a poll longer than it is
+   killed) and the runner's log.
+   Poll again.
+
+A poll ends ``failed`` with the problem ``token_env_missing``
+   *Cause:* the environment variable named by the source's
+   ``token_env`` is not set, or is empty, in the environment of the
+   namespace's runner.
+   The source stays enabled and push intake keeps working.
+
+   *Check:* ``adriano check-config --namespace <id>`` lists the
+   variables the namespace needs and marks each ``set`` or
+   ``NOT SET`` (names only, never values); run it in the runner's
+   container.
+   Set the variable in the runner's environment (not the web's),
+   restart the runner, then poll again.
 
 A poll ends ``failed``
    *Cause:* the source could not be listed:
@@ -219,8 +318,9 @@ A poll ends ``failed``
      lacking access (401/403).
    - Folder sources: the folder ``root`` missing or unreadable.
 
-   *Check:* the problem shown on the Sources page or printed by
-   ``adriano poll --source <id>``.
+   *Check:* the problem shown on the Sources page or, for a namespace
+   without a running runner, printed by
+   ``adriano poll --namespace <namespace> --source <id>``.
    Previously indexed records are kept; poll again after fixing it.
 
 A poll ends ``failed`` with a certificate verification error
@@ -243,8 +343,9 @@ Record pages say the content may be out of date
    *Cause:* the last poll failed or was partial, or the last success
    is older than :envvar:`ADRIANO_STALE_AFTER_MINUTES`.
 
-   *Check:* that the poll schedule runs (``adriano poll`` exit codes
-   in your cron log), and the Sources page.
+   *Check:* that the namespace's runner is running and polls
+   (``runners`` in ``/healthz``, the chip on the Sources page, the
+   runner's log), and the Sources page.
 
 A file is missing from the catalog
    *Cause:* the file is not indexed. Its name does not start with a
@@ -259,8 +360,10 @@ A file is missing from the catalog
    See :doc:`not-indexed`.
 
 A file appears on the Not indexed page with ``duplicate_uuid``
-   *Cause:* another file already holds the same UUID.
+   *Cause:* another file of the same namespace already holds the same
+   UUID.
    The file that was indexed first keeps it.
+   The same UUID in another namespace is no conflict.
    This usually comes from copying a file without changing its
    ``uuid``.
 
@@ -280,18 +383,32 @@ A moved file did not move its record
 Approval
 --------
 
-Every record says the approval policy is missing
-   *Cause:* ``approval_policy`` is missing or invalid in the catalog
-   file; ``/healthz`` shows ``policy: missing`` or ``invalid``.
+Every record of a namespace says the approval policy is missing
+   *Cause:* the namespace has no ``approval_policy``, or it names a
+   policy that is not in ``approval_policies`` or is invalid;
+   ``/healthz`` shows ``policies: problems``.
 
-   *Check:* ``check-config``; fix the policy and restart the container.
+   *Check:* ``check-config`` names the namespace and the reason; fix
+   the policy and restart the container.
+
+A registration is disabled with "its namespace changed"
+   *Cause:* the catalog file gives a stored registration another
+   namespace than the one it was stored with
+   (``namespace_changed``).
+   The registration keeps its stored namespace and its records.
+   The log names both namespaces ("namespace changed from A to B").
+
+   *Check:* put the registration back into its namespace, or give it a
+   new ``id`` to register the project in the new namespace.
 
 A reviewer cannot decide
    *Cause:* they are neither in ``reviewers.users`` nor hold a role in
    ``reviewers.roles``; or the record's file is not valid UTF-8; or they
    are the recorded author and self-approval is off.
 
-   *Check:* their ``issuer|subject`` and roles against the policy.
+   *Check:* their ``issuer|subject`` and roles against the policy of
+   the record's namespace, and that they have ``read`` on that
+   namespace: deciding needs it.
 
 CI pushes
 ---------

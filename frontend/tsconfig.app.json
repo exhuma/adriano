@@ -6,13 +6,18 @@
     "outDir": "./dist",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@trellis/*": ["./vendor/vue-trellis/src/*"]
     },
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "src/**/*.vue"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.vue",
+    "vendor/vue-trellis/src/**/*.vue"
+  ],
   "exclude": ["src/**/__tests__/*", "../tests/**/*"]
 }

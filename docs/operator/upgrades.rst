@@ -18,13 +18,18 @@ Upgrade steps
 
       docker compose run --rm --no-deps adriano adriano check-config
 
-#. Pause the poll schedule.
+#. Scale the runners to 0, so no poll runs during the schema update
+   (``docker compose stop runner-platform``, or
+   ``kubectl scale deployment/adriano-runner-default --replicas=0``,
+   for every runner).
 #. Roll out the new version, as described for your platform
    (:doc:`deploy/docker-compose` or :doc:`deploy/kubernetes`).
    While the schema update runs, the old release may keep serving;
    plan a short maintenance window anyway, since the old release may
    not work against the new schema.
-#. Verify as after a fresh deployment, then resume the poll schedule.
+#. Verify as after a fresh deployment, then scale the runners back
+   to 1 (``docker compose start``, or ``kubectl scale
+   deployment/adriano-runner-default --replicas=1``).
 
 Upgrading to the BFF session
 ----------------------------
@@ -97,3 +102,60 @@ does not serve.
    privileges of the owner) and start the new release again.
 #. If the release itself cannot be applied, restore the backup and
    go back to the previous version.
+
+Upgrading to public namespaces
+------------------------------
+
+The release that introduced public namespaces (ADR 0028) changes
+nothing until you mark a namespace public:
+without one, signed-out visitors still get the sign-in screen.
+Two things change for everyone:
+
+- Every response under ``/api/`` and ``/auth/`` now carries
+  ``Cache-Control: no-store`` and ``Vary: Cookie``, so the API is no
+  longer cacheable.
+  Check that a caching proxy in front of Adriano does not override
+  them (:doc:`authentication`).
+- ``adriano check-config`` prints ``public=`` for each namespace and
+  rejects ``public`` in the top-level ``access`` block.
+  Run it before rolling out (:doc:`catalog-file`).
+
+To open a namespace, set ``public: true`` in its own ``access`` block
+and restart the container.
+
+Upgrading to ingest runners
+---------------------------
+
+The release that introduced one ingest runner per namespace (ADR
+0029) replaces cron and the Kubernetes ``CronJob``, and moves the
+source access tokens out of the web.
+It is a breaking change; do these steps before rolling it out:
+
+#. Remove the poll schedule: the cron entries, systemd timers or the
+   ``CronJob`` (``kubectl delete cronjob adriano-poll``).
+#. Add one runner for every namespace that has a source with ``poll``
+   in its ``intake``: a ``runner-<namespace>`` service in Compose, a
+   Deployment and a Secret per namespace in Kubernetes
+   (:doc:`polling`).
+#. Move every source access token (``token_env`` of a ``gitlab``
+   source) from the web's ``.env`` or Secret to the env file or
+   Secret of the runner of the source's namespace.
+   The web needs none.
+   Give each runner its database address as well; a runner does not
+   read the web's ``.env``.
+#. Mount the folders of ``filesystem`` sources into the runner of
+   their namespace instead of the web.
+#. If the database goes through PgBouncer in transaction mode,
+   connect the runners to PostgreSQL directly or in session mode.
+#. Roll out as usual, and check that ``/healthz`` reports
+   ``runners: ok``.
+
+The routes ``POST /api/v1/sources/poll`` and
+``POST /api/v1/sources/{id}/poll`` no longer exist; scripts use
+``POST /api/v1/ns/<namespace>/sources/jobs`` instead
+(:doc:`/developer/http-api`).
+A missing access token no longer disables the source: it is a failed
+poll, and the source stays enabled.
+A namespace you remove from the catalog file keeps its rows, hidden.
+A database created by a development build from before this release
+has to be recreated, because the initial schema changed.

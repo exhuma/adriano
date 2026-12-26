@@ -24,45 +24,49 @@ when a non-blank query is set, otherwise ``title``; an explicit
 rank to order by). ``recent`` orders by ``record.updated_at``, which
 moves only when the content digest changes (``last_seen_at`` is the
 poll heartbeat), newest first. Every order ends with title and the
-row key (UUID, state, ref), so pages are stable.
+row key (namespace, UUID, state, ref), so pages are stable.
 
 **One hit per ADR.** A hit is the row the catalog shows for the ADR:
 its published row, else its most recently updated candidate (see
-:mod:`app.storage.postgres.search`). ``adr_uuid`` addresses the ADR
-(``/records/{uuid}``); ``kind`` and ``ref`` say which row the hit
-is. The ``state`` filter selects the row kind instead (``candidate``:
-the newest candidate of every ADR). The query and the other filters
-apply to that one row.
+:mod:`app.storage.postgres.search`). ``namespace`` and ``adr_uuid``
+address the ADR (``/ns/{namespace}/records/{uuid}``); ``kind`` and
+``ref`` say which row the hit is. The ``state`` filter selects the row
+kind instead (``candidate``: the newest candidate of every ADR). The
+query and the other filters apply to that one row; the ``namespaces``
+filter restricts the hits to the given namespaces.
 
 **Erratum target titles.** An erratum hit carries the title of the
 decision it corrects (``erratum_for_title``). The targets of all
 erratum hits of the page are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.published_titles`) and resolve
 like the detail page's ``erratum_for``: the published ADR with that
-UUID; a missing or self-targeting link simply yields no title.
+namespace and UUID; a missing or self-targeting link simply yields no
+title.
 Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
 
-Public API: :class:`RecordTypeFilter`, :class:`IssueCounts`,
-:class:`CatalogSearchItem`, :class:`CatalogSearchPage`,
-:func:`resolve_sort`, :func:`search_records`.
+**Visibility.** Hits and target titles come only from rows the caller
+may see; a namespace filter naming a hidden namespace matches nothing.
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.approval import ApprovalStateCode, Policy
+from app.domain.identity import AdrId
 from app.domain.issues import Issue, Severity
 from app.domain.values import RecordKind
+from app.domain.visibility import Visibility
 from app.services.approval_view import is_approvable
 from app.storage.port import (
     CatalogStore,
     RecordState,
     SearchFilters,
     SearchItem,
+    SearchQuery,
     SearchSort,
 )
 
@@ -71,6 +75,7 @@ __all__ = [
     "CatalogSearchPage",
     "IssueCounts",
     "RecordTypeFilter",
+    "SearchRequest",
     "resolve_sort",
     "search_records",
 ]
@@ -83,12 +88,37 @@ class RecordTypeFilter(StrEnum):
     ERRATUM = "erratum"
     ALL = "all"
 
+    @property
+    def record_kind(self) -> RecordKind | None:
+        """
+        Translate the choice into the store's ``record_kind`` filter.
 
-_RECORD_KIND = {
-    RecordTypeFilter.DECISION: RecordKind.DECISION,
-    RecordTypeFilter.ERRATUM: RecordKind.ERRATUM,
-    RecordTypeFilter.ALL: None,
-}
+        :returns: The record kind, or ``None`` for both.
+        """
+        return None if self is RecordTypeFilter.ALL else RecordKind(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchRequest:
+    """
+    What a caller asks the catalog search for.
+
+    :param query: Free text, or ``None``/blank for all records.
+    :param filters: The filters (see
+        :class:`~app.storage.port.SearchFilters`); their
+        ``needs_approval`` is evaluated in SQL by the store.
+    :param page: 1-based page number.
+    :param page_size: Page size, 1 to
+        :data:`~app.storage.port.MAX_PAGE_SIZE`.
+    :param sort: Result order, or ``None`` for the default (see
+        :func:`resolve_sort`).
+    """
+
+    query: str | None
+    filters: SearchFilters
+    page: int
+    page_size: int
+    sort: SearchSort | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -109,8 +139,9 @@ class CatalogSearchItem:
     """
     One search result row.
 
-    :param adr_uuid: The ADR's UUID (with :attr:`kind` and :attr:`ref`,
-        the row key).
+    :param namespace: The ADR's namespace.
+    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+        :attr:`kind` and :attr:`ref`, the row key).
     :param title: Display title.
     :param source_id: Registration id.
     :param project: Project path.
@@ -127,6 +158,7 @@ class CatalogSearchItem:
         decision it corrects, when that resolves.
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -173,37 +205,36 @@ def _issue_counts(issues: Iterable[Issue]) -> IssueCounts:
 
 
 def _target_titles(
-    store: CatalogStore, items: Sequence[SearchItem]
-) -> dict[uuid.UUID, str]:
+    store: CatalogStore, items: Sequence[SearchItem], visibility: Visibility
+) -> dict[AdrId, str]:
     """
     Resolve the corrected decision's title of every erratum hit.
 
     :param store: Store of the caller's unit of work.
     :param items: Hits of one page.
-    :returns: Title by target UUID, for targets that resolve.
+    :param visibility: What the caller may see.
+    :returns: Title by target ADR, for visible targets that resolve.
     """
     targets = {
         item.corrects
         for item in items
         if item.record_kind is RecordKind.ERRATUM and item.corrects
     }
-    return store.published_titles(targets)
+    return store.published_titles(targets, visibility=visibility)
 
 
-def _erratum_title(
-    item: SearchItem, titles: dict[uuid.UUID, str]
-) -> str | None:
+def _erratum_title(item: SearchItem, titles: dict[AdrId, str]) -> str | None:
     """
     Pick the corrected record's title of an erratum hit.
 
     :param item: The hit.
-    :param titles: Titles by target UUID (:func:`_target_titles`).
+    :param titles: Titles by target ADR (:func:`_target_titles`).
     :returns: The title, or ``None`` for a decision, a missing target or
         an erratum targeting itself.
     """
     if item.record_kind is not RecordKind.ERRATUM or item.corrects is None:
         return None
-    if item.corrects == item.adr_uuid:
+    if item.corrects == item.id:
         return None
     return titles.get(item.corrects)
 
@@ -219,6 +250,7 @@ def _search_item(
     :returns: The search result row.
     """
     return CatalogSearchItem(
+        namespace=item.namespace,
         adr_uuid=item.adr_uuid,
         title=item.title,
         source_id=item.source_id,
@@ -254,54 +286,35 @@ def resolve_sort(sort: SearchSort | None, query: str | None) -> SearchSort:
 
 def search_records(
     store: CatalogStore,
+    request: SearchRequest,
     *,
-    query: str | None,
-    source_id: str | None,
-    project: str | None,
-    kind: RecordState | None,
-    page: int,
-    page_size: int,
-    policy: Policy | None,
-    needs_approval: bool = False,
-    record_type: RecordTypeFilter = RecordTypeFilter.DECISION,
-    sort: SearchSort | None = None,
+    policies: Mapping[str, Policy | None],
+    visibility: Visibility,
 ) -> CatalogSearchPage:
     """
-    Search the catalog with the Phase 1 filters.
+    Search the catalog rows the caller may see.
+
+    Each hit's approval state is evaluated under the policy of its
+    namespace.
 
     :param store: Store of the caller's unit of work.
-    :param query: Free text, or ``None``/blank for all records.
-    :param source_id: Restrict to one registration, or ``None``.
-    :param project: Restrict to one project, or ``None``.
-    :param kind: Restrict to published or candidate, or ``None``.
-    :param page: 1-based page number.
-    :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
-    :param policy: The configured policy, or ``None``.
-    :param needs_approval: Only records whose current content does not
-        satisfy the policy (pending, rejected, changed since acceptance,
-        policy missing); evaluated in SQL by the store.
-    :param record_type: Decisions (default), errata, or both.
-    :param sort: Result order, or ``None`` for the default (see
-        :func:`resolve_sort`).
+    :param request: Query, filters, page and order.
+    :param policies: The approval policy of each namespace (``None``
+        when missing or invalid; see
+        :meth:`app.catalog_config.CatalogConfig.policies`).
+    :param visibility: What the caller may see.
     :returns: The page.
-    :raises ValueError: If *page* or *page_size* is out of bounds.
+    :raises ValueError: If the page or page size is out of bounds.
     """
-    filters = SearchFilters(
-        source_id=source_id,
-        project=project,
-        kind=kind,
-        needs_approval=needs_approval,
-        record_kind=_RECORD_KIND[record_type],
+    query = SearchQuery(
+        text=request.query,
+        filters=request.filters,
+        page=request.page,
+        page_size=request.page_size,
+        sort=resolve_sort(request.sort, request.query),
     )
-    page_result = store.search(
-        query,
-        filters,
-        page,
-        page_size,
-        policy=policy,
-        sort=resolve_sort(sort, query),
-    )
-    titles = _target_titles(store, page_result.items)
+    page_result = store.search(query, policies=policies, visibility=visibility)
+    titles = _target_titles(store, page_result.items, visibility)
     return CatalogSearchPage(
         items=tuple(
             _search_item(item, _erratum_title(item, titles))

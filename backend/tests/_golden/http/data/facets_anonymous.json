@@ -1,0 +1,28 @@
+{
+  "body": {
+    "namespaces": [
+      {
+        "count": 1,
+        "id": "open",
+        "title": "Open"
+      }
+    ],
+    "sources": [
+      {
+        "count": 1,
+        "namespace": "open",
+        "projects": [
+          {
+            "count": 1,
+            "project": "platform"
+          }
+        ],
+        "source_id": "opensrc"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

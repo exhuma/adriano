@@ -1,29 +1,32 @@
 <script setup lang="ts">
 /**
  * Collapsed app-bar contents for narrow viewports (xs/sm): the
- * primary nav, backend status, configuration-issue warning, the
- * theme choice, and the signed-in user's identity/sign-out action,
- * all reachable from one "Open menu" button instead of overflowing
- * the toolbar (module-ux-principles "Fitt's law & Hick's law": one
- * large, edge-anchored target instead of several cramped ones).
+ * backend status, configuration-issue warning, the theme choice, and
+ * the signed-in user's identity/sign-out action, all reachable from
+ * one "Open menu" button instead of overflowing the toolbar
+ * (module-ux-principles "Fitt's law & Hick's law": one large,
+ * edge-anchored target instead of several cramped ones). The pages
+ * are not in here: `MainNav` shows them on every width.
  * Mirrors the desktop app bar's `UserMenu` contents (theme choice +
  * sign-out) so the two never drift into duplicate or conflicting
  * controls.
  *
- * Pure: everything it shows comes from props, and the only side
- * effect it causes is emitting `signOut` for the parent to handle --
- * it owns no auth or health state itself (the theme choice is the
- * one exception, via the shared `useThemePreference` singleton
- * `ThemeMenuItems` calls directly). `v-menu`/`v-overlay` already
+ * Everything it shows comes from props, and the only side effect it
+ * causes is emitting `signOut` for the parent to handle, apart from
+ * the two signed-out entries: like `SignInButtons`, they read their
+ * availability and actions from `useAuth` (and the theme choice goes
+ * through the shared `useThemePreference` singleton `ThemeMenuItems`
+ * calls directly). `v-menu`/`v-overlay` already
  * close on Escape and return focus to the activator button, so no
  * extra focus-management code is needed here.
  */
 import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
+import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
-  /** Whether the primary nav (Catalog, Sources, Not indexed) should be
-   *  listed. */
-  showNav: boolean;
+  /** Whether to offer signing in: a signed-out visitor who browses
+   *  the public catalog. */
+  canSignIn: boolean;
   /** Whether `/healthz` reports a configuration problem. */
   hasConfigProblem: boolean;
   /** Backend status row to render (icon, label, theme colour), or
@@ -38,6 +41,9 @@ defineEmits<{
   /** The user chose "Sign out" from the menu. */
   signOut: [];
 }>();
+
+const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
+  useAuth();
 </script>
 
 <template>
@@ -52,13 +58,6 @@ defineEmits<{
     </template>
 
     <v-list density="comfortable" nav>
-      <template v-if="showNav">
-        <v-list-item to="/" title="Catalog" />
-        <v-list-item to="/sources" title="Sources" />
-        <v-list-item to="/not-indexed" title="Not indexed" />
-        <v-divider class="my-1" />
-      </template>
-
       <v-list-item
         v-if="hasConfigProblem"
         to="/sources"
@@ -77,8 +76,22 @@ defineEmits<{
         <v-list-item-title>{{ health.text }}</v-list-item-title>
       </v-list-item>
 
+      <template v-if="canSignIn">
+        <v-list-item
+          v-if="oidcEnabled"
+          prepend-icon="mdi-login"
+          title="Sign in"
+          @click="signInWithOidc"
+        />
+        <v-list-item
+          v-if="devAuthEnabled"
+          prepend-icon="mdi-flask-outline"
+          title="Dev sign-in"
+          @click="openDevLogin"
+        />
+      </template>
       <template v-if="userDisplay !== null">
-        <v-divider class="my-1" />
+        <v-divider v-if="hasConfigProblem || health" class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />
         <ThemeMenuItems />
         <v-divider class="my-1" />

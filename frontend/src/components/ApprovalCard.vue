@@ -8,14 +8,13 @@
  * Wording switches to the RFC "report → verify/reject" vocabulary
  * when the viewed record is itself an erratum; the decide logic
  * (`useDecision`) is unchanged -- actions stay accepted/rejected
- * either way. When content cannot be decided at all (R-02), the
+ * either way. When content cannot be decided at all, the
  * status chip becomes the neutral "Blocked" status and the
  * explanation above already states "can't be decided until its
  * problems are fixed" once, so the blocked-reason row below is not
  * repeated for that case; its raw secondary detail is shown only
  * when the issues card above did not already explain the problem
- * (`hasValidationIssues`), never as plain machine-worded text
- * (P11-R-07).
+ * (`hasValidationIssues`), never as plain machine-worded text.
  */
 import { computed } from "vue";
 
@@ -47,6 +46,8 @@ const props = defineProps<{
    *  wording, and the erratum ("Reported"/"Verified"/…) status chip
    *  vocabulary. */
   recordKind: RecordKind;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -61,7 +62,7 @@ const props = defineProps<{
   /** Whether the record page's issues card already lists validation
    *  problems for this record; when true, the secondary "Details"
    *  line below is skipped for `not_approvable` instead of repeating
-   *  what the issues card already explains (P11-R-07). */
+   *  what the issues card already explains. */
   hasValidationIssues?: boolean;
 }>();
 
@@ -96,7 +97,7 @@ const blockedCode = computed(
   () => props.approval.decide_blocked_code as DecideBlockedCode | null,
 );
 
-/** Plain-language reason decisions are blocked (R-10), falling back
+/** Plain-language reason decisions are blocked, falling back
  *  to the raw backend text only for an unrecognised code. */
 const blockedText = computed(
   () =>
@@ -113,7 +114,7 @@ const blockedIsMuted = computed(() => blockedCode.value === "not_eligible");
 /** `not_approvable`'s reader-facing reason is free text with no
  *  code of its own. When the issues card above already lists the
  *  validation problems, showing this raw text again is a machine-
- *  worded duplicate (P11-R-07), so it is kept, never parsed, as a
+ *  worded duplicate, so it is kept, never parsed, as a
  *  secondary "Details" fallback only when that card is empty. */
 const blockedDetails = computed(() =>
   blockedCode.value === "not_approvable" && !props.hasValidationIssues
@@ -126,10 +127,12 @@ const blockedDetails = computed(() =>
  * state explanation paragraph (`approvalStateExplanation`) already
  * renders the exact same "can't be decided until its problems are
  * fixed" sentence for that code, so showing it again would say the
- * same thing twice (P11-R-07).
+ * same thing twice. The same holds for `draft`, whose
+ * explanation already says the draft flag must go first.
  */
 const showBlockedReason = computed(
-  () => blockedCode.value !== "not_approvable",
+  () =>
+    blockedCode.value !== "not_approvable" && blockedCode.value !== "draft",
 );
 </script>
 
@@ -162,6 +165,7 @@ const showBlockedReason = computed(
       <DecideButtons
         v-if="approval.can_decide"
         class="mt-3"
+        :namespace="namespace"
         :adr-uuid="adrUuid"
         :candidate-ref="candidateRef"
         :record-kind="recordKind"
@@ -197,7 +201,11 @@ const showBlockedReason = computed(
       Decision history
     </v-card-title>
     <v-card-text>
-      <DecisionHistoryTable :history="approval.history" :record-kind="recordKind" />
+      <DecisionHistoryTable
+        :history="approval.history"
+        :record-kind="recordKind"
+        :redacted="approval.redacted"
+      />
     </v-card-text>
   </v-card>
 </template>

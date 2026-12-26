@@ -65,16 +65,22 @@ uuid : required
    Create it once and never change it.
    It is the decision's identity: every link, address and approval
    uses it.
-   It must be unique in the whole catalog, across all projects and
-   sources.
+   It must be unique in its namespace, across all projects and
+   sources of it.
+   The same ``uuid`` in another namespace is another decision.
    Because the catalog follows the identifier, you can rename the
-   file or move it to another folder, project or source, and the
-   decision keeps its address, history and approvals.
+   file or move it to another folder, project or source of the same
+   namespace, and the decision keeps its address, history and
+   approvals.
+   A file belongs to the namespace of the source it is read from.
+   Moving it to a source of another namespace makes a new decision
+   there; its approvals stay with the old one.
    When you copy a file to start a new decision, create a new
    ``uuid`` for the copy.
    Without a valid ``uuid`` the file is not indexed.
-   If another file already uses the same ``uuid``, the file that was
-   indexed first keeps it and the other is not indexed.
+   If another file of the same namespace already uses the same
+   ``uuid``, the file that was indexed first keeps it and the other is
+   not indexed.
 
 title : optional
    The name shown in the catalog.
@@ -96,6 +102,26 @@ obsoletes : optional
    replaces entirely.
    Write it on the **newer** decision.
    The older decision then shows "This decision is obsolete".
+
+An identifier in ``updates`` and ``obsoletes`` is a bare ``uuid``,
+which targets a decision in the **same namespace** as this one.
+To link to a decision in another namespace, write
+``<namespace>:<uuid>``, the namespace id, a colon and the ``uuid``:
+
+.. code-block:: yaml
+
+   updates: [platform:113c10a5-faad-4877-bd44-9f9ff69dc2eb]
+
+Readers who cannot read the other namespace see a placeholder that
+names it, and nothing else, in place of the link.
+A namespace id with a typo shows the same placeholder;
+only readers of every namespace see a warning that the namespace is
+unknown, so check the id when you write the link.
+
+draft : optional
+   ``true`` while you are still writing the decision.
+   Nobody can accept or reject a draft, and its ``updates`` and
+   ``obsoletes`` have no effect yet; see `Drafts`_.
 
 Fields that Adriano does not know produce a warning, which usually
 points to a typo.
@@ -131,6 +157,40 @@ Complete example
 
    Services that need external exposure carry a small amount of
    extra generated code.
+
+Drafts
+------
+
+To push a decision before it is finished, add ``draft: true`` to its
+header:
+
+.. code-block:: markdown
+
+   ---
+   title: Add a REST gateway in front of gRPC services
+   uuid: 1790fef2-54d8-4191-84a1-3b7104c4940c
+   draft: true
+   obsoletes: [70cba06c-46f1-4000-a088-0fe467a12a2c]
+   ---
+
+While the flag is there:
+
+* The decision is labelled **Draft** everywhere.
+  Reviewers can read it but cannot accept or reject it,
+  and it is not listed under **Needs approval**.
+* Its ``updates`` and ``obsoletes`` are listed on both decisions,
+  marked "Draft — no effect yet".
+  The older decision keeps its status.
+
+When the text is ready for review, remove the line.
+The catalog picks up the change on its next read,
+and the decision then waits for review like any other.
+Reviewers decide the version without the flag.
+
+Write ``true`` or ``false``.
+A value that YAML does not read as true or false, such as ``"true"``
+in quotes or ``soon``, is an error,
+and the decision is treated as a draft until you fix it.
 
 Older files
 -----------
@@ -169,6 +229,10 @@ uuid : required
 
 erratum-for : required
    The identifier of the decision being corrected.
+   It must be a decision of the erratum's own namespace: a bare
+   ``uuid``, or the namespace's own id in front.
+   An ``erratum-for`` naming another namespace is a problem in the
+   file, and the file is treated as a decision.
 
 type : required
    ``technical`` if the meaning changes, or ``editorial`` for
@@ -177,6 +241,11 @@ type : required
 section : optional
    Where the problem is, such as ``Consequences``.
    It also forms the title when you give none.
+
+draft : optional
+   ``true`` while you are still writing the erratum,
+   as for a decision (see `Drafts`_).
+   Nobody can verify or reject it until you remove the flag.
 
 reported-by : optional
    Who found the problem.
@@ -244,5 +313,7 @@ The most common causes are:
 * The ``uuid`` is missing, has a typo or is a copy of another
   decision's.
 * A date is not written ``YYYY-MM-DD``.
-* A link points to an identifier that does not exist.
+* A link points to an identifier that does not exist, or a bare
+  ``uuid`` is meant for another namespace and needs
+  ``<namespace>:<uuid>``.
 * The file is not saved as UTF-8 text.

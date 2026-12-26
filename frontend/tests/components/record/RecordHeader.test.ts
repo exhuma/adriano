@@ -16,6 +16,7 @@ import RecordHeader from "@/components/record/RecordHeader.vue";
 function mountHeader(overrides: Partial<Record<string, unknown>> = {}) {
   return mount(RecordHeader, {
     props: {
+      namespaceTitle: "Platform engineering",
       title: "Use PostgreSQL",
       subtitle: null,
       recordKind: "decision",
@@ -72,10 +73,11 @@ describe("RecordHeader", () => {
     expect(wrapper.text()).toContain("Section: Consequences");
   });
 
-  it("shows no chips at all when the caller passes none (the default state)", () => {
+  it("shows no status chips when the caller passes none (the default state)", () => {
     const wrapper = mountHeader();
 
-    expect(wrapper.findAllComponents({ name: "VChip" })).toHaveLength(0);
+    // The namespace chip is not a status chip and is always there.
+    expect(wrapper.findAllComponents({ name: "StatusChip" })).toHaveLength(0);
   });
 
   it("shows a chip only for each non-default label the caller passes", () => {
@@ -86,7 +88,7 @@ describe("RecordHeader", () => {
 
     expect(wrapper.text()).toContain("Candidate");
     expect(wrapper.text()).toContain("Erratum");
-    expect(wrapper.findAllComponents({ name: "VChip" })).toHaveLength(2);
+    expect(wrapper.findAllComponents({ name: "StatusChip" })).toHaveLength(2);
   });
 
   it("hides the errata link when there is nothing to link to", () => {
@@ -102,5 +104,13 @@ describe("RecordHeader", () => {
     const link = wrapper.find("a[href='#errata']");
     expect(link.exists()).toBe(true);
     expect(link.text()).toBe("View errata");
+  });
+
+  it("shows the record's namespace as a chip", () => {
+    const wrapper = mountHeader({ namespaceTitle: "Payments" });
+
+    const chip = wrapper.find("[aria-label='Namespace: Payments']");
+    expect(chip.exists()).toBe(true);
+    expect(chip.text()).toBe("Payments");
   });
 });

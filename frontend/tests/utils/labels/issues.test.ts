@@ -57,7 +57,6 @@ describe("issueCodeLabel", () => {
     "content_too_large",
     "legacy_alias",
     "legacy_signoff",
-    "corrects_on_non_erratum",
     "erratum_without_target",
     "bad_encoding",
     "bad_erratum_type",

@@ -14,15 +14,17 @@ import { useRoute } from "vue-router";
 
 import { ApiError } from "@/api";
 import { getNotIndexedEntry } from "@/api/notIndexed";
+import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import NotIndexedLinks from "@/components/notIndexed/NotIndexedLinks.vue";
 import NotIndexedReasons from "@/components/notIndexed/NotIndexedReasons.vue";
+import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
 import { readString } from "@/composables/urlQuery";
 import type { NotIndexedDetail, NotIndexedLocation } from "@/types/notIndexed";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { forbiddenText, isForbidden, loadErrorTitle } from "@/utils/apiErrors";
 import { formatDateTime } from "@/utils/dates";
 import { originLabel } from "@/utils/labels";
 import { notIndexedListLocation } from "@/utils/notIndexedPaths";
@@ -30,8 +32,10 @@ import { notIndexedListLocation } from "@/utils/notIndexedPaths";
 type LoadState = "loading" | "loaded" | "cleared" | "error";
 
 const route = useRoute();
+const { namespaceTitle } = useMe();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
+const errorTitle = ref("Couldn't load this entry");
 const entry = ref<NotIndexedDetail | null>(null);
 
 const location = computed<NotIndexedLocation>(() => ({
@@ -52,6 +56,7 @@ async function load(): Promise<void> {
       loadState.value = "cleared";
       return;
     }
+    errorTitle.value = loadErrorTitle(error, "this entry");
     errorText.value = isForbidden(error)
       ? forbiddenText(error)
       : "The entry could not be loaded. Check your connection and try again.";
@@ -63,7 +68,11 @@ watch(location, load, { immediate: true });
 </script>
 
 <template>
-  <section aria-labelledby="not-indexed-entry-heading">
+  <section
+    :aria-labelledby="
+      loadState === 'loaded' ? 'not-indexed-entry-heading' : undefined
+    "
+  >
     <v-btn
       :to="notIndexedListLocation(location.source_id)"
       variant="text"
@@ -76,31 +85,16 @@ watch(location, load, { immediate: true });
 
     <LoadingState v-if="loadState === 'loading'" text="Loading the entry…" />
 
-    <div
+    <EmptyState
       v-else-if="loadState === 'cleared'"
-      class="d-flex flex-column align-center text-center py-12 px-4"
-    >
-      <v-icon
-        icon="mdi-check-circle-outline"
-        size="48"
-        color="medium-emphasis"
-        aria-hidden="true"
-      />
-      <h1
-        id="not-indexed-entry-heading"
-        class="text-headline-medium font-weight-medium mt-2"
-      >
-        This entry is gone
-      </h1>
-      <p class="text-body-medium text-medium-emphasis">
-        The file was fixed or removed since the list was loaded, so the
-        entry cleared on its own.
-      </p>
-    </div>
+      icon="mdi-check-circle-outline"
+      title="This entry is gone"
+      text="The file was fixed or removed since the list was loaded, so the entry cleared on its own."
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
-      title="Couldn't load this entry"
+      :title="errorTitle"
       :text="errorText ?? undefined"
       @retry="load"
     />
@@ -113,7 +107,8 @@ watch(location, load, { immediate: true });
         {{ entry.path }}
       </h1>
       <p class="text-body-medium text-medium-emphasis mb-2">
-        {{ entry.source_id }} / {{ entry.project }} @ {{ entry.ref }}
+        {{ namespaceTitle(entry.namespace) }} · {{ entry.source_id }} /
+        {{ entry.project }} @ {{ entry.ref }}
       </p>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
         <StatusChip
@@ -146,6 +141,7 @@ watch(location, load, { immediate: true });
         </v-card-text>
         <v-card-actions>
           <NotIndexedLinks
+            :namespace="entry.namespace"
             :source-url="entry.source_url"
             :holder-uuid="entry.holder_uuid"
           />

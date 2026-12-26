@@ -11,10 +11,12 @@
  * This scans every `.vue`/`.ts` file under `src/` for those literal
  * class names and fails if any remain.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+
+import { collectFiles } from "./support/walk";
 
 const SRC_DIR = path.join(process.cwd(), "src");
 
@@ -34,22 +36,8 @@ const MD2_CLASS_PATTERN = new RegExp(
   `\\b(?:${MD2_CLASSES.join("|")})\\b`,
 );
 
-/** Recursively collect every `.vue`/`.ts` file path under `dir`. */
-function collectSourceFiles(dir: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const entryPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectSourceFiles(entryPath));
-    } else if (entry.name.endsWith(".vue") || entry.name.endsWith(".ts")) {
-      files.push(entryPath);
-    }
-  }
-  return files;
-}
-
 describe("MD2 typography class guard", () => {
-  const sourceFiles = collectSourceFiles(SRC_DIR);
+  const sourceFiles = collectFiles(SRC_DIR, [".vue", ".ts"]);
 
   it("found source files to scan", () => {
     // A guard against the scan itself silently finding nothing, e.g.

@@ -98,10 +98,10 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
 
 # CMD only (no ENTRYPOINT): admin processes such as
-# `docker run --rm <image> adriano poll` or `adriano migrate` replace
-# this whole command instead of being swallowed by a fixed entrypoint
-# (module-twelve-factor "admin processes"). `adriano serve` applies
-# the migrations under a lock, then execs uvicorn; tune it with
-# ADRIANO_WORKERS, ADRIANO_MIGRATE_ON_START and
+# `docker run --rm <image> adriano migrate` or `adriano poll --namespace
+# <id>` replace this whole command instead of being swallowed by a
+# fixed entrypoint (module-twelve-factor "admin processes").
+# `adriano serve` applies the migrations under a lock, then execs
+# uvicorn; tune it with ADRIANO_WORKERS, ADRIANO_MIGRATE_ON_START and
 # ADRIANO_FORWARDED_ALLOW_IPS (docs/operator/configuration.rst).
 CMD ["adriano", "serve"]

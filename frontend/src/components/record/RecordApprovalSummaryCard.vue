@@ -9,7 +9,7 @@
  * card. Why decisions are blocked is explained once, in the main
  * column's approval card, not repeated here. The heading carries
  * `tabindex="-1"` solely so `RecordView` can move focus to it after
- * an in-place refresh (P11-R-16); it is never a tab stop.
+ * an in-place refresh; it is never a tab stop.
  */
 import { computed } from "vue";
 
@@ -26,6 +26,8 @@ const props = defineProps<{
   kind: RecordState;
   /** Decision or erratum; picks the heading and status vocabulary. */
   recordKind: RecordKind;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -83,6 +85,7 @@ const statusLabel = computed(() =>
       </div>
       <DecideButtons
         v-if="approval.can_decide"
+        :namespace="namespace"
         :adr-uuid="adrUuid"
         :candidate-ref="candidateRef"
         :record-kind="recordKind"

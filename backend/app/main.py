@@ -10,19 +10,28 @@ the configuration or the database: problems are logged and reported by
 ``/healthz``. The one exception is the outbound TLS context
 (:mod:`app.tls`): :func:`create_app` builds it, so an unloadable
 ``ADRIANO_EXTRA_CA_CERTS`` entry stops every worker at startup instead
-of failing the first sign-in or poll.
+of failing the first sign-in.
 
 Authentication: every ``/api/v1`` route requires the session cookie
-(:mod:`app.auth`, Backend-for-Frontend), except candidate intake
-(``/api/v1/candidates``), which accepts only per-registration CI push
-tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI schema/docs
-(``/openapi.json``, ``/api/docs``) are public -- they expose no record
-data or secrets. The sign-in routes (``/auth/login``,
+(:mod:`app.auth`, Backend-for-Frontend), except the read routes, which
+answer ``GET`` requests without a session at the published level of the
+public namespaces (ADR 0028, :mod:`app.auth.deps`), and candidate
+intake (``/api/v1/candidates``), which accepts only per-registration CI
+push tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI
+schema/docs (``/openapi.json``, ``/api/docs``) are public -- they
+expose no record data or secrets. The sign-in routes (``/auth/login``,
 ``/auth/callback``, ``/auth/session``, ``/auth/logout``;
 :mod:`app.routers.auth`) are always mounted. The dev-only
 ``/auth/dev`` router is imported and mounted only when
 ``ADRIANO_DEV_AUTH_ENABLED`` is true and ``ADRIANO_DEV_SHARED_SECRET``
 is set (see ``module-dev-auth-bypass``).
+
+Every response under ``/api/`` and ``/auth/``, errors included, carries
+``Cache-Control: no-store`` and ``Vary: Cookie``
+(:class:`app.http_headers.CacheHeadersMiddleware`): what they answer
+depends on the session cookie. A request with a NUL character in its
+path or a query parameter is refused before any route
+(:class:`app.nul_bytes.NulBytesMiddleware`), inside the cache headers.
 
 When ``ADRIANO_STATIC_DIR`` is set, the same process also serves the
 built SPA, its ``/config.js`` and the security headers
@@ -40,6 +49,8 @@ from app.auth.status import AuthStatus, auth_status
 from app.composition import start_catalog
 from app.config import Settings, get_settings
 from app.errors import register_handlers
+from app.http_headers import CacheHeadersMiddleware
+from app.nul_bytes import NulBytesMiddleware
 from app.routers import (
     auth,
     candidates,
@@ -48,6 +59,7 @@ from app.routers import (
     health,
     me,
     not_indexed,
+    poll_jobs,
     records,
     sources,
 )
@@ -146,6 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(me.router)
     app.include_router(records.router)
     app.include_router(sources.router)
+    app.include_router(poll_jobs.router)
     app.include_router(facets.router)
     app.include_router(not_indexed.router)
     app.include_router(decisions.router)
@@ -154,6 +167,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _log_auth_status(settings)
 
     register_handlers(app)
+    # Middleware runs LIFO: the last one added is the outermost. The
+    # NUL check answers itself, so it must stay inside the cache
+    # headers to get them. The cache headers only rewrite the response
+    # start, so their place among the others does not matter.
+    app.add_middleware(NulBytesMiddleware)
+    app.add_middleware(CacheHeadersMiddleware)
     if settings.static_dir is not None:
         mount_spa(app, settings)
 

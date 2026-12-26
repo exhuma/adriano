@@ -4,15 +4,16 @@
  * for a sibling whose content cannot be decided (R-02).
  */
 import { mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordSiblingsCard from "@/components/record/RecordSiblingsCard.vue";
 import type { SiblingOut } from "@/types/records";
+import { stubRecordRouter } from "../../support/router";
 
 function sibling(overrides: Partial<SiblingOut> = {}): SiblingOut {
   return {
+    namespace: "platform",
     adr_uuid: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
     kind: "candidate",
     source_id: "central",
@@ -30,17 +31,7 @@ function sibling(overrides: Partial<SiblingOut> = {}): SiblingOut {
 }
 
 async function mountCard(siblings: SiblingOut[]) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   return mount(RecordSiblingsCard, {
     props: { siblings },
@@ -81,7 +72,7 @@ describe("RecordSiblingsCard", () => {
 
     expect(
       wrapper
-        .find("a[href='/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
+        .find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
         .exists(),
     ).toBe(true);
   });
@@ -90,7 +81,7 @@ describe("RecordSiblingsCard", () => {
     const wrapper = await mountCard([sibling({ kind: "published", ref: "main" })]);
 
     expect(
-      wrapper.find("a[href='/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
+      wrapper.find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
     ).toBe(true);
   });
 });

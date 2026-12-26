@@ -1,12 +1,17 @@
 """
 Source-registration queries of the PostgreSQL store.
 
-Public API: :func:`sync_registrations`, :func:`get_registration`,
-:func:`list_registrations`, :func:`update_poll_status`.
+Reads return only registrations of namespaces the caller sees fully
+(:func:`~app.storage.postgres.visibility_sql.fully_visible`), except
+:func:`registration_namespaces`, which returns ids only, for the
+registration sync.
+
+The sync works on one namespace; the caller holds its sync lock
+(:meth:`app.storage.postgres.store.PostgresCatalogStore.sync_registrations`).
 """
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import Table, case, select, update
@@ -14,9 +19,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.storage.port import PollStatus, Registration, RegistrationConfig
 from app.storage.postgres import convert
 from app.storage.postgres.models import SourceRegistrationRow
+from app.storage.postgres.visibility_sql import fully_visible
 
 REGISTRATION: Table = SourceRegistrationRow.__table__  # type: ignore[assignment]
 
@@ -44,17 +51,31 @@ def _status_on_sync(enabled: bool) -> Any:
 
 
 def sync_registrations(
-    session: Session, registrations: Sequence[RegistrationConfig]
+    session: Session,
+    namespace: str,
+    registrations: Sequence[RegistrationConfig],
 ) -> None:
     """
-    Make stored registrations match the configuration.
+    Make the stored registrations of one namespace match the config.
+
+    The namespace of a stored registration is never updated: an upsert
+    of an id stored in another namespace changes nothing. Only rows of
+    *namespace* are disabled.
 
     :param session: Unit-of-work session.
-    :param registrations: All configured registrations.
+    :param namespace: The namespace to sync.
+    :param registrations: Its configured registrations.
+    :raises ValueError: If a registration names another namespace.
     """
+    strays = sorted(r.id for r in registrations if r.namespace != namespace)
+    if strays:
+        raise ValueError(
+            f"registrations {strays} are not in namespace {namespace!r}"
+        )
     for item in registrations:
         stmt = insert(REGISTRATION).values(
             id=item.id,
+            namespace=item.namespace,
             type=item.type,
             config=dict(item.config),
             enabled=item.enabled,
@@ -73,12 +94,16 @@ def sync_registrations(
                     "config_error": stmt.excluded.config_error,
                     "last_status": _status_on_sync(item.enabled),
                 },
+                where=REGISTRATION.c.namespace == stmt.excluded.namespace,
             )
         )
     configured = [item.id for item in registrations]
     session.execute(
         update(REGISTRATION)
-        .where(REGISTRATION.c.id.not_in(configured))
+        .where(
+            REGISTRATION.c.namespace == namespace,
+            REGISTRATION.c.id.not_in(configured),
+        )
         .values(
             enabled=False,
             config_error=REMOVED_FROM_CONFIG,
@@ -87,34 +112,57 @@ def sync_registrations(
     )
 
 
-def get_registration(session: Session, source_id: str) -> Registration | None:
+def registration_namespaces(
+    session: Session, ids: Collection[str]
+) -> dict[str, str]:
     """
-    Fetch one registration.
+    Look up the stored namespace of each given registration id.
+
+    :param session: Unit-of-work session.
+    :param ids: Registration ids.
+    :returns: Namespace by id, for the ids that are stored.
+    """
+    stmt = select(REGISTRATION.c.id, REGISTRATION.c.namespace).where(
+        REGISTRATION.c.id.in_(list(ids))
+    )
+    return {row.id: row.namespace for row in session.execute(stmt)}
+
+
+def get_registration(
+    session: Session, source_id: str, visibility: Visibility
+) -> Registration | None:
+    """
+    Fetch one visible registration.
 
     :param session: Unit-of-work session.
     :param source_id: Registration id.
-    :returns: The registration, or ``None``.
+    :param visibility: What the caller may see.
+    :returns: The registration, or ``None`` (also when it is hidden).
     """
-    row = (
-        session.execute(
-            select(REGISTRATION).where(REGISTRATION.c.id == source_id)
-        )
-        .mappings()
-        .first()
+    stmt = select(REGISTRATION).where(
+        REGISTRATION.c.id == source_id,
+        fully_visible(REGISTRATION.c.namespace, visibility),
     )
+    row = session.execute(stmt).mappings().first()
     return None if row is None else convert.registration(row)
 
 
-def list_registrations(session: Session) -> list[Registration]:
+def list_registrations(
+    session: Session, visibility: Visibility
+) -> list[Registration]:
     """
-    List all registrations ordered by id.
+    List the visible registrations ordered by id.
 
     :param session: Unit-of-work session.
+    :param visibility: What the caller may see.
     :returns: The registrations.
     """
-    rows = session.execute(
-        select(REGISTRATION).order_by(REGISTRATION.c.id)
-    ).mappings()
+    stmt = (
+        select(REGISTRATION)
+        .where(fully_visible(REGISTRATION.c.namespace, visibility))
+        .order_by(REGISTRATION.c.id)
+    )
+    rows = session.execute(stmt).mappings()
     return [convert.registration(row) for row in rows]
 
 

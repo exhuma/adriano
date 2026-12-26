@@ -21,8 +21,6 @@ Routes (outside ``/api``; they take precedence over the SPA fallback):
 The redirect and post-logout URIs are built from the request's own
 origin (:func:`app.auth.csrf.request_origin`): ``<origin>/auth/callback``
 and ``<origin>/``.
-
-Public API: :data:`router`.
 """
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -52,8 +50,9 @@ from app.services.oidc_login import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-#: Callback pages hold a one-time result; never cache or leak them.
-_PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+#: Callback pages hold a one-time result; never leak them (caching is
+#: handled by :mod:`app.http_headers`).
+_PRIVATE = {"Referrer-Policy": "no-referrer"}
 
 
 @router.get(
@@ -80,7 +79,6 @@ def login(
         redirect_uri=f"{request_origin(request)}/auth/callback",
     )
     response = RedirectResponse(start.authorize_url, status_code=302)
-    response.headers["Cache-Control"] = "no-store"
     set_login_cookie(response, start.state)
     return response
 
@@ -131,13 +129,10 @@ def landing_script() -> Response:
     """
     Serve the landing page's script.
 
-    :returns: The script.
+    :returns: The script (``no-store`` like every ``/auth`` answer, see
+        :mod:`app.http_headers`).
     """
-    return Response(
-        LANDING_JS,
-        media_type="text/javascript; charset=utf-8",
-        headers={"Cache-Control": "no-cache"},
-    )
+    return Response(LANDING_JS, media_type="text/javascript; charset=utf-8")
 
 
 @router.get(
@@ -191,5 +186,4 @@ def logout(
         post_logout_redirect_uri=f"{request_origin(request)}/",
     )
     clear_session_cookie(response)
-    response.headers["Cache-Control"] = "no-store"
     return LogoutOut(end_session_url=url)

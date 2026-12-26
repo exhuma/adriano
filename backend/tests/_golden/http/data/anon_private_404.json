@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "record_not_found",
+    "detail": "record test:a0a0a0a0-0000-4000-8000-000000000001 not found",
+    "hint": "sign in to see more"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

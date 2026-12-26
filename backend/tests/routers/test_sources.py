@@ -20,6 +20,7 @@ def test_sources_report_configuration_and_freshness(
     by_id = {entry["id"]: entry for entry in response.json()}
     assert set(by_id) == {"central", "other"}
     central = by_id["central"]
+    assert central["namespace"] == "test"
     assert central["type"] == "filesystem"
     assert central["enabled"] is True
     assert central["config_error"] is None

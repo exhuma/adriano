@@ -38,6 +38,7 @@ function baseApproval(): ApprovalOut {
     decide_blocked_reason: null,
     divergence: null,
     competing_candidates: [],
+    redacted: false,
   };
 }
 
@@ -49,6 +50,7 @@ function mountCard(recordKind: "decision" | "erratum") {
       approval: baseApproval(),
       kind: "published",
       recordKind,
+      namespace: "platform",
       adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
       recordTitle: RECORD_TITLE,
@@ -104,6 +106,7 @@ describe("ApprovalCard dialog focus", () => {
         approval: baseApproval(),
         kind: "published",
         recordKind: "decision",
+        namespace: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -154,6 +157,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
+        namespace: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -188,6 +192,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
+        namespace: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -217,6 +222,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
+        namespace: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -242,6 +248,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
+        namespace: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -253,5 +260,80 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
       "No approval policy is configured, so nothing can be decided yet.",
     );
     expect(wrapper.text()).not.toContain("decisions are refused");
+  });
+});
+
+describe("ApprovalCard draft", () => {
+  it("shows 'Draft', no buttons, and says why only once", () => {
+    const wrapper = mount(ApprovalCard, {
+      props: {
+        approval: {
+          ...baseApproval(),
+          state: "draft",
+          needs_approval: false,
+          can_decide: false,
+          decide_blocked_code: "draft",
+          decide_blocked_reason: "this content is a draft",
+        },
+        kind: "candidate",
+        recordKind: "decision",
+        namespace: "platform",
+        adrUuid: "11111111-1111-1111-1111-111111111111",
+        candidateRef: "feature/x",
+        recordTitle: RECORD_TITLE,
+      },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.text()).toContain("Draft");
+    expect(wrapper.findAll("button").map((b) => b.text())).not.toContain(
+      "Accept",
+    );
+    expect(wrapper.text()).not.toContain("its author removes the draft flag");
+    expect(wrapper.text().split('"draft: true"').length - 1).toBe(1);
+  });
+
+  it("hides the reviewer columns of a redacted history and shows no decide buttons", () => {
+    const approval = baseApproval();
+    approval.redacted = true;
+    approval.can_decide = false;
+    approval.decide_blocked_code = "anonymous";
+    approval.decide_blocked_reason = "not signed in: sign in as a reviewer to decide";
+    approval.history = [
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        digest: "sha256-v1:abc",
+        current_digest: true,
+        action: "accepted",
+        actor_issuer: null,
+        actor_subject: null,
+        actor_display: null,
+        comment: null,
+        policy_id: "global",
+        policy_version: 1,
+        provenance: null,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+    const wrapper = mount(ApprovalCard, {
+      props: {
+        approval,
+        kind: "published",
+        recordKind: "decision",
+        namespace: "platform",
+        adrUuid: "22222222-2222-2222-2222-222222222222",
+        candidateRef: null,
+        recordTitle: "Use PostgreSQL",
+      },
+      global: { plugins: [vuetify] },
+    });
+
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual([
+      "Action",
+      "When",
+      "Content",
+    ]);
+    expect(wrapper.findAll("button").map((b) => b.text())).not.toContain("Accept");
+    expect(wrapper.text()).toContain("Sign in as a reviewer to decide this.");
   });
 });

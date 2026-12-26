@@ -14,11 +14,6 @@ verbatim so their attributes are exactly the documented ones:
   started it. ``SameSite=Lax`` because it must accompany the top-level
   redirect back from the IdP (a ``Strict`` cookie would not);
   ``Max-Age`` is the 10-minute sign-in window.
-
-Public API: :data:`SESSION_COOKIE`, :data:`LOGIN_COOKIE`,
-:data:`LOGIN_COOKIE_SECONDS`, :func:`read_cookie`,
-:func:`set_session_cookie`, :func:`clear_session_cookie`,
-:func:`set_login_cookie`, :func:`clear_login_cookie`.
 """
 
 import re

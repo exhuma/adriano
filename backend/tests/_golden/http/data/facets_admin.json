@@ -1,0 +1,60 @@
+{
+  "body": {
+    "namespaces": [
+      {
+        "count": 2,
+        "id": "open",
+        "title": "Open"
+      },
+      {
+        "count": 6,
+        "id": "second",
+        "title": "Second"
+      },
+      {
+        "count": 2,
+        "id": "test",
+        "title": "Test"
+      }
+    ],
+    "sources": [
+      {
+        "count": 2,
+        "namespace": "open",
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source_id": "opensrc"
+      },
+      {
+        "count": 6,
+        "namespace": "second",
+        "projects": [
+          {
+            "count": 6,
+            "project": "platform"
+          }
+        ],
+        "source_id": "remote"
+      },
+      {
+        "count": 2,
+        "namespace": "test",
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source_id": "central"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

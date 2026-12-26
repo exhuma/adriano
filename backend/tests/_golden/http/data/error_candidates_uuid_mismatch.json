@@ -1,0 +1,11 @@
+{
+  "body": {
+    "code": "uuid_mismatch",
+    "detail": "the document uuid f0f0f0f0-0000-0000-0000-000000000002 does not match adr_uuid f0f0f0f0-0000-4000-8000-000000000001",
+    "hint": "send the `uuid` from the file's frontmatter as adr_uuid"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

@@ -3,18 +3,19 @@
  * a decision and an erratum, and picks the right competing-candidate
  * chip vocabulary for each.
  */
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import DivergenceBanner from "@/components/DivergenceBanner.vue";
 import type { CompetingCandidateOut } from "@/types/approval";
+import { stubRecordRouter } from "../support/router";
 
 function candidate(
   overrides: Partial<CompetingCandidateOut> = {},
 ): CompetingCandidateOut {
   return {
+    namespace: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     ref: "feature-x",
     path: "doc/decisions/2025-05-01-fix.md",
@@ -29,17 +30,7 @@ async function mountBanner(
   recordKind: "decision" | "erratum",
   overrides: Partial<CompetingCandidateOut> = {},
 ) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   const wrapper = mount(DivergenceBanner, {
     props: {
@@ -86,16 +77,7 @@ describe("DivergenceBanner", () => {
   );
 
   it("links each other row of the ADR to its candidate page by UUID and ref", async () => {
-    const router: Router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: { template: "<div />" } },
-        {
-          path: "/records/:uuid/candidates/:ref(.*)",
-          component: { template: "<div />" },
-        },
-      ],
-    });
+    const router = stubRecordRouter();
     await router.push("/");
     const wrapper = mount(DivergenceBanner, {
       props: {
@@ -103,7 +85,11 @@ describe("DivergenceBanner", () => {
           kind: "published_differs",
           other_digest: "sha256-v1:abc",
           other_rows: [
-            { adr_uuid: "11111111-1111-1111-1111-111111111111", ref: "feature/x" },
+            {
+              namespace: "platform",
+              adr_uuid: "11111111-1111-1111-1111-111111111111",
+              ref: "feature/x",
+            },
           ],
           other_accepted: false,
           message: "The published row differs.",
@@ -116,12 +102,12 @@ describe("DivergenceBanner", () => {
 
     expect(
       wrapper
-        .find("a[href='/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
+        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
         .exists(),
     ).toBe(true);
     expect(
       wrapper
-        .find("a[href='/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
+        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
         .exists(),
     ).toBe(true);
   });

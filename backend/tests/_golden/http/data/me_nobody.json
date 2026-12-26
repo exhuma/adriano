@@ -1,0 +1,28 @@
+{
+  "body": {
+    "display": "Nobody",
+    "email": "rita@example.com",
+    "issuer": "adriano-dev",
+    "namespaces": [
+      {
+        "id": "open",
+        "permissions": [],
+        "public": true,
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this namespace; deciding needs read"
+        },
+        "title": "Open"
+      }
+    ],
+    "roles": [
+      "nobody"
+    ],
+    "signed_in": true,
+    "subject": "nobody"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

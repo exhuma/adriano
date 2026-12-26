@@ -8,11 +8,13 @@ convention.
 
 import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.frontmatter import JsonValue
 from app.sources.port import ConfigErrorCode
 from app.storage.port import IntakeKind, PollStatus
+
+_OPERATORS_ONLY = "Null unless the caller operates the namespace."
 
 
 class SourceOut(BaseModel):
@@ -21,16 +23,19 @@ class SourceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    namespace: str
     type: str
     enabled: bool
-    config_error: str | None
-    config_error_code: ConfigErrorCode | None
+    config_error: str | None = Field(description=_OPERATORS_ONLY)
+    config_error_code: ConfigErrorCode | None = Field(
+        description=_OPERATORS_ONLY
+    )
     intake: list[IntakeKind]
     published_ref: str
     last_attempt_at: datetime.datetime | None
     last_success_at: datetime.datetime | None
     last_status: PollStatus
-    last_error: JsonValue
+    last_error: JsonValue = Field(description=_OPERATORS_ONLY)
     stale: bool
     not_indexed_count: int
 
@@ -49,9 +54,20 @@ class FacetSourceOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     source_id: str
     count: int
     projects: list[FacetProjectOut]
+
+
+class FacetNamespaceOut(BaseModel):
+    """One namespace with its record count, for the filter select."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    count: int
 
 
 class FacetsOut(BaseModel):
@@ -59,4 +75,5 @@ class FacetsOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespaces: list[FacetNamespaceOut]
     sources: list[FacetSourceOut]

@@ -5,7 +5,7 @@
  * accepted), and other candidates of the same ADR holding different
  * content, each a separate concern that can occur independently.
  * A competing candidate whose content cannot be decided shows the
- * neutral "Blocked" status (R-02, `approvalDisplayLabel`).
+ * neutral "Blocked" status (`approvalDisplayLabel`).
  * both `router-link`s had no colour class, so
  * each rendered in the browser's own link colour instead of the
  * theme; `text-primary` fixes both (verified >=4.5:1 against the
@@ -45,7 +45,7 @@ defineProps<{
         :key="`${row.adr_uuid}@${row.ref}`"
       >
         <router-link
-          :to="candidatePath(row.adr_uuid, row.ref)"
+          :to="candidatePath(row.namespace, row.adr_uuid, row.ref)"
           class="text-primary"
         >
           View the {{ shortDigest(divergence.other_digest) }} revision
@@ -66,7 +66,7 @@ defineProps<{
     <v-list density="compact" tabindex="-1">
       <v-list-item v-for="candidate in competingCandidates" :key="candidate.ref">
         <router-link
-          :to="candidatePath(candidate.adr_uuid, candidate.ref)"
+          :to="candidatePath(candidate.namespace, candidate.adr_uuid, candidate.ref)"
           class="text-primary"
         >
           {{ candidate.ref }}

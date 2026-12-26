@@ -26,6 +26,9 @@ export interface NotIndexedParams {
   source_id?: string;
   /** Restrict to one project path. */
   project?: string;
+  /** Restrict to these namespaces (repeatable); omitted: every
+   *  namespace the caller can read. */
+  namespace?: string[];
   /** Restrict to entries carrying this reason (an issue code). */
   reason?: string;
   /** Restrict to entries found by `poll` or `push`. */

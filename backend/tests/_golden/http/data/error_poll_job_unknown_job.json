@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "job_not_found",
+    "detail": "poll job not found"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

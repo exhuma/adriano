@@ -1,0 +1,22 @@
+{
+  "body": {
+    "detail": [
+      {
+        "ctx": {
+          "error": "invalid character: found `n` at 0"
+        },
+        "input": "not-a-uuid",
+        "loc": [
+          "path",
+          "adr_uuid"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "type": "uuid_parsing"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

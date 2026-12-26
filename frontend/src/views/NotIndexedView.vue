@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * "Not indexed" page: the documents intake could not index, newest
- * first, page by page, with filters for source, project, reason and
+ * first, page by page, with filters for namespace, source, project, reason and
  * origin. Readable by every signed-in user. The list is read-only:
  * an entry clears on its own once the file is fixed or removed, so
  * there is deliberately no dismiss action, and the page says so.
@@ -15,7 +15,6 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { ApiError } from "@/api";
 import { listNotIndexed } from "@/api/notIndexed";
 import { listSources } from "@/api/sources";
 import EmptyState from "@/components/EmptyState.vue";
@@ -23,14 +22,15 @@ import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import NotIndexedFilterBar from "@/components/notIndexed/NotIndexedFilterBar.vue";
 import NotIndexedRow from "@/components/notIndexed/NotIndexedRow.vue";
+import { useMe } from "@/composables/useMe";
 import { withLoading } from "@/composables/useLoading";
-import { readPage, readString } from "@/composables/urlQuery";
+import { readOptionalList, readPage, readString } from "@/composables/urlQuery";
 import {
   readOrigin,
   useNotIndexedQuery,
 } from "@/composables/useNotIndexedQuery";
 import type { NotIndexedPage, NotIndexedParams } from "@/types/notIndexed";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import { notIndexedReasonOptions } from "@/utils/labels";
 
 const PAGE_SIZE = 20;
@@ -38,11 +38,13 @@ const PAGE_SIZE = 20;
 type LoadState = "loading" | "loaded" | "error";
 
 const route = useRoute();
-const { source, project, reason, origin, page, clearFilters } =
+const { namespaces, source, project, reason, origin, page, clearFilters } =
   useNotIndexedQuery();
+const { readableNamespaces, namespaceTitle } = useMe();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
+const errorTitle = ref("Couldn't load the not-indexed list");
 const results = ref<NotIndexedPage | null>(null);
 // `shallowRef`: replaced wholesale; `SourceOut.last_error` is the
 // recursive `JsonValue` type that Vue's deep unwrapping cannot handle.
@@ -59,10 +61,16 @@ onMounted(async () => {
 const sourceOptions = computed(() =>
   sourceIds.value.map((id) => ({ title: id, value: id })),
 );
+// The entries are only visible to readers of their namespace, so those
+// are the namespaces on offer.
+const namespaceOptions = computed(() =>
+  readableNamespaces().map(({ id, title }) => ({ title, value: id })),
+);
 const reasonOptions = notIndexedReasonOptions();
 
 /** The filters as committed to the URL (never the half-typed ones). */
 const committedParams = computed<NotIndexedParams>(() => ({
+  namespace: readOptionalList(route.query.namespace),
   source_id: readString(route.query.source) || undefined,
   project: readString(route.query.project) || undefined,
   reason: readString(route.query.reason) || undefined,
@@ -72,8 +80,8 @@ const committedParams = computed<NotIndexedParams>(() => ({
 }));
 
 const hasActiveFilters = computed(() => {
-  const { source_id, project, reason, origin } = committedParams.value;
-  return Boolean(source_id || project || reason || origin);
+  const { namespace, source_id, project, reason, origin } = committedParams.value;
+  return Boolean(namespace?.length || source_id || project || reason || origin);
 });
 
 /** Requests are numbered so a slow, stale response never overwrites
@@ -95,12 +103,8 @@ async function fetchEntries(): Promise<void> {
     if (current !== latestRequest) {
       return;
     }
-    errorText.value = isForbidden(error)
-      ? forbiddenText(error)
-      : error instanceof ApiError
-        ? `The list could not be loaded (status ${error.status}). ` +
-          "Check your connection and try again."
-        : "The list could not be loaded. Check your connection and try again.";
+    errorTitle.value = loadErrorTitle(error, "the not-indexed list");
+    errorText.value = loadErrorText(error, "The list could not be loaded");
     loadState.value = "error";
   }
 }
@@ -139,10 +143,12 @@ const resultSummary = computed(() => {
     </p>
 
     <NotIndexedFilterBar
+      v-model:namespaces="namespaces"
       v-model:source="source"
       v-model:project="project"
       v-model:reason="reason"
       v-model:origin="origin"
+      :namespace-options="namespaceOptions"
       :source-options="sourceOptions"
       :reason-options="reasonOptions"
     />
@@ -155,7 +161,7 @@ const resultSummary = computed(() => {
 
     <ErrorState
       v-else-if="loadState === 'error'"
-      title="Couldn't load the not-indexed list"
+      :title="errorTitle"
       :text="errorText ?? undefined"
       @retry="fetchEntries"
     />
@@ -201,6 +207,7 @@ const resultSummary = computed(() => {
           v-for="item in results.items"
           :key="`${item.source_id}|${item.project}|${item.path}|${item.ref}`"
           :item="item"
+          :namespace-title="namespaceTitle(item.namespace)"
         />
 
         <v-pagination

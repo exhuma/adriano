@@ -40,6 +40,7 @@ function approval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     decide_blocked_reason: "sign in as a reviewer to decide",
     divergence: null,
     competing_candidates: [],
+    redacted: false,
     ...overrides,
   };
 }
@@ -48,6 +49,7 @@ function baseProps(): SidebarProps {
   return {
     recordKind: "decision",
     kind: "published",
+    namespace: "platform",
     adrUuid: "22222222-2222-2222-2222-222222222222",
     candidateRef: null,
     recordTitle: "Adopt gRPC for internal APIs",
@@ -73,12 +75,16 @@ function baseProps(): SidebarProps {
     inboundLinks: [
       {
         link_type: "updated_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "ddd",
         source_title: "Use PostgreSQL v2",
+        draft: false,
       },
     ],
     siblings: [
       {
+        namespace: "platform",
         adr_uuid: "eee",
         kind: "candidate",
         source_id: "central",
@@ -94,6 +100,7 @@ function baseProps(): SidebarProps {
       },
     ],
     legacySignoffEntries: ["Jane Doe <jane@example.com>"],
+    draft: false,
   };
 }
 

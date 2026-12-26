@@ -1,0 +1,21 @@
+{
+  "body": {
+    "adr_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+    "base": null,
+    "identical": false,
+    "lines_added": 0,
+    "lines_removed": 0,
+    "namespace": "test",
+    "reason": "no_prior_revision",
+    "target": {
+      "decided_at": null,
+      "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
+      "label": "current revision"
+    },
+    "unified_diff": ""
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

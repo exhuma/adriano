@@ -2,13 +2,23 @@
 Approval part of the record detail page (read-only).
 
 Builds :class:`ApprovalSummary` for one record from the other rows of
-its ADR (same UUID) and its decision events: the state of the current
-digest (:func:`app.domain.approval.evaluate`), the full decision
-history of the UUID (each event marked ``current_digest``), divergence
+its ADR (same namespace and UUID), its decision events and the
+approval policy of its namespace: the state of the current digest
+(:func:`app.domain.approval.evaluate`), the policy summary, the full
+decision history of the ADR (each event marked ``current_digest``),
+divergence
 between published and accepted/candidate content, competing
 candidates, and whether **the caller** may decide now
 (:func:`app.services.decisions.decision_blocker`, the same rules as the
 decision endpoint).
+
+At the published level of a public namespace (ADR 0028) the state is
+derived exactly as for readers, from the digests, actions and times of
+the events, but the history comes redacted from the store (no reviewer,
+comment or provenance), the summary says so (``redacted``) and nobody
+decides: an anonymous caller is told to sign in, a signed-in one that
+deciding needs read. Neither reason, nor the policy summary, names a
+reviewer user or role.
 
 Divergence (``divergence``, at most one):
 
@@ -21,28 +31,31 @@ Divergence (``divergence``, at most one):
   published row holds different content (``other_rows``: the
   published row).
 
-Public API: :class:`RecordRef`, :class:`PolicySummary`,
-:class:`DecisionProvenance`,
-:class:`DecisionSummary`, :class:`DivergenceKind`,
-:class:`DivergenceInfo`, :class:`CompetingCandidate`,
-:class:`ApprovalSummary`, :func:`is_approvable`,
-:func:`decision_summary`, :func:`build_approval`.
+The result types live in :mod:`app.services.approval_summary`.
 """
 
-import datetime
-import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 from app.catalog_config import PolicyConfig
 from app.domain.approval import (
+    NO_READ_REASON,
+    NOT_SIGNED_IN_REASON,
     ApprovalStateCode,
     DecisionAction,
     DecisionEventView,
     Policy,
-    PolicyStatus,
     evaluate,
+)
+from app.services.approval_summary import (
+    ApprovalSummary,
+    CompetingCandidate,
+    DecisionProvenance,
+    DecisionSummary,
+    DivergenceInfo,
+    DivergenceKind,
+    PolicySummary,
+    RecordRef,
 )
 from app.services.decisions import (
     Approvable,
@@ -50,17 +63,15 @@ from app.services.decisions import (
     approval_blocker,
     decision_blocker,
 )
-from app.storage.port import DecisionEvent, RecordState, StoredRecord
+from app.storage.port import (
+    DecisionEvent,
+    JsonObject,
+    RecordState,
+    StoredRecord,
+)
 
 __all__ = [
-    "ApprovalSummary",
-    "CompetingCandidate",
-    "DecisionProvenance",
-    "DecisionSummary",
-    "DivergenceInfo",
-    "DivergenceKind",
-    "PolicySummary",
-    "RecordRef",
+    "ApprovalViewer",
     "build_approval",
     "decision_summary",
     "is_approvable",
@@ -68,181 +79,19 @@ __all__ = [
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PolicySummary:
+class ApprovalViewer:
     """
-    The applicable approval policy, or why there is none.
+    Who views a record's approval block, and how much they may see.
 
-    :param status: Configured, missing or invalid.
-    :param id: Policy id, when configured.
-    :param version: Policy version, when configured.
-    :param required: Whether approval is required, when configured.
-    :param allow_self_approval: Whether authors may decide their own
-        content, when configured.
-    """
-
-    status: PolicyStatus
-    id: str | None
-    version: int | None
-    required: bool | None
-    allow_self_approval: bool | None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DecisionProvenance:
-    """
-    The decided row as it was at decision time (historical snapshot).
-
-    :param kind: ``published`` or ``candidate``.
-    :param source_id: Registration id.
-    :param project: Project path.
-    :param ref: Branch/ref.
-    :param path: File path.
-    :param source_url: Link to the content at the source.
+    :param reviewer: The signed-in caller; ``None`` when anonymous
+        (then nobody can decide).
+    :param full: Whether the caller sees the record's namespace fully;
+        ``False`` at the published level, where the block is redacted
+        and nobody decides.
     """
 
-    kind: str | None
-    source_id: str | None
-    project: str | None
-    ref: str | None
-    path: str | None
-    source_url: str | None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DecisionSummary:
-    """
-    One append-only decision event of the ADR.
-
-    The reviewer's email is not exposed to readers.
-
-    :param id: Stable event id.
-    :param digest: Digest the decision applies to.
-    :param current_digest: Whether *digest* is the viewed record's
-        current digest.
-    :param action: Accepted or rejected.
-    :param actor_issuer: Reviewer token issuer.
-    :param actor_subject: Reviewer token subject.
-    :param actor_display: Reviewer display name, if known.
-    :param comment: Optional reviewer comment.
-    :param policy_id: Applied policy id.
-    :param policy_version: Applied policy version.
-    :param provenance: The decided row at decision time.
-    :param created_at: Server timestamp of the decision.
-    """
-
-    id: uuid.UUID
-    digest: str
-    current_digest: bool
-    action: DecisionAction
-    actor_issuer: str
-    actor_subject: str
-    actor_display: str | None
-    comment: str | None
-    policy_id: str
-    policy_version: int
-    provenance: DecisionProvenance
-    created_at: datetime.datetime
-
-
-@dataclass(frozen=True, slots=True, order=True)
-class RecordRef:
-    """
-    One row of an ADR, as other records point at it.
-
-    :param adr_uuid: The ADR's UUID.
-    :param ref: Branch/ref of the row (the published row's ref for the
-        published row).
-    """
-
-    adr_uuid: uuid.UUID
-    ref: str
-
-
-class DivergenceKind(StrEnum):
-    """Kinds of published/accepted divergence (module docstring)."""
-
-    PUBLISHED_NOT_ACCEPTED = "published_not_accepted"
-    PUBLISHED_DIFFERS = "published_differs"
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DivergenceInfo:
-    """
-    Content divergence between the rows of one ADR.
-
-    :param kind: Which divergence.
-    :param other_digest: The accepted (or published) digest that
-        differs from the current one.
-    :param other_rows: The rows that currently hold *other_digest*
-        (see the module docstring), sorted.
-    :param other_accepted: Whether *other_digest* is accepted.
-    :param message: Reader-facing explanation.
-    """
-
-    kind: DivergenceKind
-    other_digest: str
-    other_rows: tuple[RecordRef, ...]
-    other_accepted: bool
-    message: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class CompetingCandidate:
-    """
-    Another candidate of the ADR with different content.
-
-    :param adr_uuid: The ADR's UUID (with :attr:`ref`, the candidate's
-        key).
-    :param ref: Branch/ref of the candidate.
-    :param path: File path.
-    :param digest: Its digest.
-    :param approval_state: Approval state of its digest.
-    :param approvable: Whether its content can be decided at all.
-    """
-
-    adr_uuid: uuid.UUID
-    ref: str
-    path: str
-    digest: str
-    approval_state: ApprovalStateCode
-    approvable: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ApprovalSummary:
-    """
-    Approval state of a record's current content.
-
-    :param state: The state code.
-    :param needs_approval: Whether the record is in "Needs approval".
-    :param digest: The current digest the state applies to.
-    :param policy: The applicable policy summary.
-    :param history: All decisions of this ADR, oldest first.
-    :param approvable: Whether the content can be decided at all.
-    :param approval_blocker: Why not, when not approvable.
-    :param last_accepted_digest: Latest accepted other digest, set for
-        ``changed_since_acceptance``.
-    :param can_decide: Whether **the caller** may decide now.
-    :param decide_blocked_code: Stable code when the caller cannot.
-    :param decide_blocked_reason: Reader-facing reason when not.
-    :param divergence: Published/accepted divergence, if any.
-    :param competing_candidates: Other candidates of the ADR with
-        different content.
-    """
-
-    state: ApprovalStateCode
-    needs_approval: bool
-    digest: str
-    policy: PolicySummary
-    history: tuple[DecisionSummary, ...]
-    approvable: bool
-    approval_blocker: str | None
-    last_accepted_digest: str | None
-    can_decide: bool
-    decide_blocked_code: str | None
-    decide_blocked_reason: str | None
-    divergence: DivergenceInfo | None
-    competing_candidates: tuple[CompetingCandidate, ...]
+    reviewer: Reviewer | None
+    full: bool
 
 
 def is_approvable(record: Approvable) -> bool:
@@ -255,12 +104,11 @@ def is_approvable(record: Approvable) -> bool:
     return approval_blocker(record) is None
 
 
-def _policy_summary(
-    policy: Policy | None, status: PolicyStatus
-) -> PolicySummary:
-    """Build :class:`PolicySummary` from the configured policy."""
+def _policy_summary(config: PolicyConfig) -> PolicySummary:
+    """Build :class:`PolicySummary` from the namespace's policy."""
+    policy = config.policy
     return PolicySummary(
-        status=status,
+        status=config.status,
         id=policy.id if policy else None,
         version=policy.version if policy else None,
         required=policy.required if policy else None,
@@ -273,17 +121,36 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _provenance(raw: JsonObject | None) -> DecisionProvenance | None:
+    """
+    Read the snapshot of the decided row from an event's provenance.
+
+    :param raw: The stored provenance; ``None`` when redacted.
+    :returns: The snapshot, or ``None`` when redacted.
+    """
+    if raw is None:
+        return None
+    return DecisionProvenance(
+        kind=_text(raw.get("kind")),
+        source_id=_text(raw.get("source_id")),
+        project=_text(raw.get("project")),
+        ref=_text(raw.get("ref")),
+        path=_text(raw.get("path")),
+        source_url=_text(raw.get("source_url")),
+    )
+
+
 def decision_summary(
     event: DecisionEvent, current_digest: str
 ) -> DecisionSummary:
     """
     Convert a stored event for the API.
 
-    :param event: The stored event.
+    :param event: The stored event; its reviewer, comment and
+        provenance are ``None`` when it was read at the published level.
     :param current_digest: Digest of the viewed record.
-    :returns: The summary.
+    :returns: The summary, with ``None`` where the event was redacted.
     """
-    raw = event.provenance
     return DecisionSummary(
         id=event.id,
         digest=event.digest,
@@ -295,14 +162,7 @@ def decision_summary(
         comment=event.comment,
         policy_id=event.policy_id,
         policy_version=event.policy_version,
-        provenance=DecisionProvenance(
-            kind=_text(raw.get("kind")),
-            source_id=_text(raw.get("source_id")),
-            project=_text(raw.get("project")),
-            ref=_text(raw.get("ref")),
-            path=_text(raw.get("path")),
-            source_url=_text(raw.get("source_url")),
-        ),
+        provenance=_provenance(event.provenance),
         created_at=event.created_at,
     )
 
@@ -340,7 +200,7 @@ def _divergence(
             other_digest=accepted.digest,
             other_rows=tuple(
                 sorted(
-                    RecordRef(s.adr_uuid, s.ref)
+                    RecordRef(s.namespace, s.adr_uuid, s.ref)
                     for s in siblings
                     if s.digest == accepted.digest
                 )
@@ -357,7 +217,9 @@ def _divergence(
     return DivergenceInfo(
         kind=DivergenceKind.PUBLISHED_DIFFERS,
         other_digest=published.digest,
-        other_rows=(RecordRef(published.adr_uuid, published.ref),),
+        other_rows=(
+            RecordRef(published.namespace, published.adr_uuid, published.ref),
+        ),
         other_accepted=published.digest in accepted_digests,
         message="the published revision of this ADR differs from this "
         "candidate",
@@ -388,12 +250,13 @@ def _competing_candidate(
     """Build one :class:`CompetingCandidate` with its state."""
     approvable = is_approvable(sibling)
     return CompetingCandidate(
+        namespace=sibling.namespace,
         adr_uuid=sibling.adr_uuid,
         ref=sibling.ref,
         path=sibling.path,
         digest=sibling.digest,
         approval_state=evaluate(
-            policy, views, sibling.digest, approvable
+            policy, views, sibling.digest, approvable, draft=sibling.draft
         ).state,
         approvable=approvable,
     )
@@ -402,25 +265,29 @@ def _competing_candidate(
 def _caller_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
-    policy: Policy | None,
-    policy_status: PolicyStatus,
-    reviewer: Reviewer | None,
+    policy: PolicyConfig,
+    viewer: ApprovalViewer,
 ) -> tuple[str | None, str | None]:
     """
     Tell why the caller cannot decide now.
 
+    The first check mirrors the decision endpoint, which looks the
+    record up with read access only: at the published level the caller
+    is refused before the policy is consulted, so a reviewer the policy
+    lists still cannot decide, and the reason names no reviewer.
+
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
-    :param policy: The configured policy, or ``None``.
-    :param policy_status: Configuration status of the policy.
-    :param reviewer: The caller, or ``None``.
+    :param policy: The policy of its namespace.
+    :param viewer: The caller and how much they see.
     :returns: ``(code, reason)``, both ``None`` when the caller can.
     """
+    reviewer = viewer.reviewer
     if reviewer is None:
-        return "anonymous", "sign in as a reviewer to decide"
-    blocker = decision_blocker(
-        record, events, PolicyConfig(policy_status, policy), reviewer
-    )
+        return "anonymous", NOT_SIGNED_IN_REASON
+    if not viewer.full:
+        return "not_eligible", NO_READ_REASON
+    blocker = decision_blocker(record, events, policy, reviewer)
     if blocker is None:
         return None, None
     return blocker.code, blocker.message
@@ -431,32 +298,37 @@ def build_approval(
     record: StoredRecord,
     siblings: Sequence[StoredRecord],
     events: Sequence[DecisionEvent],
-    policy: Policy | None,
-    policy_status: PolicyStatus,
-    reviewer: Reviewer | None,
+    policy: PolicyConfig,
+    viewer: ApprovalViewer,
 ) -> ApprovalSummary:
     """
     Build the approval summary of one record for one caller.
 
     :param record: The viewed record.
-    :param siblings: Every row of its ADR (including itself).
-    :param events: Every decision event of its ADR.
-    :param policy: The configured policy, or ``None``.
-    :param policy_status: Configuration status of the policy.
-    :param reviewer: The caller, or ``None`` (then nobody can decide).
+    :param siblings: Every row of its ADR (including itself) the caller
+        may see.
+    :param events: Every decision event of its ADR, as the caller may
+        see them (redacted at the published level).
+    :param policy: The approval policy of the record's namespace, or
+        why it has none.
+    :param viewer: The caller and how much they see.
     :returns: The summary.
     """
     views = [event.as_view() for event in events]
     blocker_reason = approval_blocker(record)
-    state = evaluate(policy, views, record.digest, blocker_reason is None)
-    code, reason = _caller_blocker(
-        record, events, policy, policy_status, reviewer
+    state = evaluate(
+        policy.policy,
+        views,
+        record.digest,
+        blocker_reason is None,
+        draft=record.draft,
     )
+    code, reason = _caller_blocker(record, events, policy, viewer)
     return ApprovalSummary(
         state=state.state,
         needs_approval=state.needs_approval,
         digest=record.digest,
-        policy=_policy_summary(policy, policy_status),
+        policy=_policy_summary(policy),
         history=tuple(decision_summary(e, record.digest) for e in events),
         approvable=blocker_reason is None,
         approval_blocker=blocker_reason,
@@ -467,5 +339,6 @@ def build_approval(
         decide_blocked_code=code,
         decide_blocked_reason=reason,
         divergence=_divergence(record, siblings, views, state.state),
-        competing_candidates=_competing(record, siblings, policy, views),
+        competing_candidates=_competing(record, siblings, policy.policy, views),
+        redacted=not viewer.full,
     )

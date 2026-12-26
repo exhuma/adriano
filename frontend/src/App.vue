@@ -2,23 +2,33 @@
 /**
  * Application shell: app bar with navigation, auth status, and
  * backend status; the mandatory page-loading indicator; and the
- * routed view -- gated behind an authenticated session.
+ * routed view.
+ *
+ * Who sees what: a signed-in user gets the whole app. A signed-out
+ * visitor gets the catalog (search and record pages) when `/me`
+ * lists at least one public namespace, with a Sign in button where
+ * the user menu is, and no link to Sources or Not indexed; a signed-in
+ * user sees those links only with the permission their routes need; routes
+ * marked `meta.requiresSession` show a sign-in prompt instead. When
+ * no namespace is public, the sign-in screen is all there is.
  *
  * On load the session is restored from the backend cookie
  * (`useAuth().initAuth()`); until that check finishes a neutral
  * loading state is shown, so a signed-in user never sees the sign-in
  * screen flash on reload.
  */
-import { computed, defineAsyncComponent, ref } from "vue";
+import { computed, defineAsyncComponent } from "vue";
+import { useRoute } from "vue-router";
 import { useDisplay } from "vuetify";
 
 import AppBarMenu from "@/components/AppBarMenu.vue";
 import AuthBlockingScreen from "@/components/AuthBlockingScreen.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import MainNav from "@/components/MainNav.vue";
+import SignInButtons from "@/components/SignInButtons.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
-import { devAuthEnabled } from "@/config";
 import { useAuth } from "@/composables/useAuth";
 import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
@@ -48,13 +58,13 @@ const DevLoginDialog =
 const { state: healthState, payload: healthPayload, check: recheckHealth } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
- *  inline (unchanged layout); on xs/sm everything but the product
- *  name and the mode indicator collapses into `AppBarMenu`
+ *  inline; on xs/sm everything but the product name, the pages and
+ *  the mode indicator collapses into `AppBarMenu`
  *  (module-ux-principles "Fitt's/Hick's law": fewer, larger targets
  *  on a narrow viewport instead of cramped, shrinking controls). */
 const { mdAndUp } = useDisplay();
 
-// P11-R-01: apply a stored theme preference on mount, here rather
+// Apply a stored theme preference on mount, here rather
 // than only inside `ThemeMenuItems` (lazily mounted inside a
 // `v-menu`) -- otherwise a stored "light" choice under a dark OS
 // stays dark until the user happens to open the user menu. The
@@ -68,15 +78,16 @@ const {
   authMode,
   authError,
   sessionChecked,
-  oidcEnabled,
   initAuth,
-  signInWithOidc,
+  signedIn,
+  canAnywhere,
+  devDialogOpen,
   signOut,
 } = useAuth();
 
 initAuth();
 
-const devDialogOpen = ref(false);
+const route = useRoute();
 
 /** `/healthz` reports the backend cannot authenticate anyone at all
  *  (no OIDC and no dev secret configured) -- distinct from "nobody
@@ -85,7 +96,45 @@ const authUnconfigured = computed(
   () => healthState.value !== "checking" && healthPayload.value?.auth === "unconfigured",
 );
 
-const signedIn = computed(() => me.value !== null);
+/** A signed-out visitor can browse when `/me` lists a public
+ *  namespace; a signed-in user always gets the app. */
+const showCatalog = computed(
+  () => signedIn.value || (me.value?.namespaces.length ?? 0) > 0,
+);
+
+/** The page asked for needs a session and the visitor has none. */
+const needsSession = computed(
+  () => route.meta.requiresSession === true && !signedIn.value,
+);
+
+/** Sources needs `read` or `operate` on some namespace; a signed-in
+ *  caller with only public namespaces would land on "No access". */
+const showSources = computed(
+  () => canAnywhere("read") || canAnywhere("operate"),
+);
+
+/** The pages to link in the app bar: none without a catalog to show,
+ *  the catalog alone for a signed-out visitor. */
+const pages = computed(() => {
+  if (!showCatalog.value) {
+    return [];
+  }
+  const links = [{ title: "Catalog", to: "/" }];
+  if (signedIn.value && showSources.value) {
+    links.push({ title: "Sources", to: "/sources" });
+  }
+  // Not indexed needs `read` on some namespace.
+  if (signedIn.value && canAnywhere("read")) {
+    links.push({ title: "Not indexed", to: "/not-indexed" });
+  }
+  return links;
+});
+
+/** Whether the config-problem chip is worth showing: it links to
+ *  Sources, so it follows the same rule as that link. */
+const showConfigProblem = computed(
+  () => signedIn.value && showSources.value && hasConfigProblem.value,
+);
 
 const unconfiguredText = computed(() =>
   meError.value?.kind === "unavailable"
@@ -103,7 +152,7 @@ const hasConfigProblem = computed(() => {
   }
   const configProblem = payload.config !== undefined && payload.config !== "ok";
   const policyProblem =
-    payload.policy !== undefined && payload.policy !== "configured";
+    payload.policies !== undefined && payload.policies !== "ok";
   return configProblem || policyProblem;
 });
 
@@ -159,28 +208,23 @@ async function handleSignOut(): Promise<void> {
         viewport edges. `flex-0-0` ("flex: 0 0 auto") on the title
         overrides Vuetify's `.v-toolbar-title { flex: 1 1 }` (basis
         0%, so `flex-grow-0` alone collapses it to zero width): it
-        otherwise competes with `v-spacer` for leftover space, which
+        otherwise competes with the nav for leftover space, which
         is what made the nav's position drift with the signed-in
         user's display-name width -- G-02's evidence.
       -->
       <v-container class="d-flex align-center h-100">
         <v-app-bar-title class="flex-0-0 mr-2">adriano</v-app-bar-title>
 
-        <template v-if="mdAndUp && signedIn">
-          <v-btn to="/" variant="text">Catalog</v-btn>
-          <v-btn to="/sources" variant="text">Sources</v-btn>
-          <v-btn to="/not-indexed" variant="text">Not indexed</v-btn>
-        </template>
-
-        <v-spacer />
+        <MainNav v-if="pages.length" :pages="pages" />
+        <v-spacer v-else />
 
         <!--
           Mode indicator for an active dev-login session
           (module-ux-principles "UI modes"): always expanded, never
           hidden behind a hover or an overflow menu, states what is in
-          effect, on every viewport -- including xs/sm, where it is the
-          only app-bar item besides the product name that stays outside
-          `AppBarMenu` below. `role="status" aria-live="polite"` on the
+          effect, on every viewport -- including xs/sm, where it stays
+          outside `AppBarMenu` below, like the product name and the
+          pages. `role="status" aria-live="polite"` on the
           wrapper so entering/leaving the mode is announced, not just
           shown. Below md the label shortens to "DEV" to fit; the full
           meaning moves to `aria-label`/`title` so it is never lost.
@@ -206,7 +250,7 @@ async function handleSignOut(): Promise<void> {
 
         <template v-if="mdAndUp">
           <router-link
-            v-if="hasConfigProblem"
+            v-if="showConfigProblem"
             to="/sources"
             class="mr-4 text-decoration-none"
             aria-label="Configuration issue detected; go to Sources for details"
@@ -236,23 +280,24 @@ async function handleSignOut(): Promise<void> {
 
           <UserMenu
             v-if="signedIn"
-            :display-name="me!.display"
+            :display-name="me!.display ?? ''"
             @sign-out="handleSignOut"
           />
+          <SignInButtons v-else-if="showCatalog" />
         </template>
 
         <!--
-          xs/sm: everything above besides the product name and the mode
-          indicator collapses into one menu button, instead of shrinking
+          xs/sm: everything above besides the product name, the pages
+          and the mode indicator collapses into one menu button, instead of shrinking
           or clipping (Fitt's/Hick's law: one large, edge-anchored
           target beats several cramped ones).
         -->
         <AppBarMenu
           v-else
-          :show-nav="signedIn"
-          :has-config-problem="hasConfigProblem"
+          :can-sign-in="!signedIn && showCatalog"
+          :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
-          :user-display="signedIn ? me!.display : null"
+          :user-display="signedIn ? me!.display ?? '' : null"
           @sign-out="handleSignOut"
         />
       </v-container>
@@ -297,12 +342,13 @@ async function handleSignOut(): Promise<void> {
           </template>
         </AuthBlockingScreen>
 
+        <SignInScreen v-else-if="!showCatalog" />
+
         <SignInScreen
-          v-else-if="!signedIn"
-          :oidc-available="oidcEnabled"
-          :dev-auth-available="devAuthEnabled"
-          @sign-in-oidc="signInWithOidc"
-          @open-dev-login="devDialogOpen = true"
+          v-else-if="needsSession"
+          heading="Sign in to see this page"
+          text="This page shows source configuration and indexing
+            problems, which are not part of the public catalog."
         />
 
         <router-view v-else />
@@ -339,23 +385,117 @@ async function handleSignOut(): Promise<void> {
 /* Vuetify's own focus-visible styling
    does not draw a visible ring for a plain `v-btn` (any variant),
    `v-list-item` (nav links, menu items), a chip's close affordance,
-   or a clickable chip -- only a `variant="text"` icon button
-   happened to get one from `CopyValueButton.vue`'s now-removed local
-   patch. One rule, keyed off the theme's `primary` token, covers all
-   four everywhere in the app; unscoped because it has to reach
+   or a clickable chip. This global focus ring covers them, including
+   `variant="text"` icon buttons such as `CopyValueButton.vue`'s. One
+   rule, keyed off the theme's `primary` token, covers all four
+   everywhere in the app; unscoped because it has to reach
    markup rendered by other components, not just this file's own
    template (text fields/selects already show a border change on
    focus, and the app uses no tabs component, so neither needs this).
-   `.date-tooltip-activator` (SourcesView's relative-date spans, made
-   focusable with `tabindex="0"` so keyboard users can reveal the
-   absolute date in their `v-tooltip`, P11-R-21) is a plain `<span>`,
+   `.tooltip-activator` (SourcesView's relative-date spans and the
+   runner chips' wrappers, made focusable with `tabindex="0"` so
+   keyboard users can reveal their `v-tooltip`, P11-R-21) is a plain `<span>`,
    not a Vuetify component, so it needs the same treatment. */
 .v-btn:focus-visible,
 .v-chip__close:focus-visible,
 .v-list-item:focus-visible,
 .v-chip--link:focus-visible,
-.date-tooltip-activator:focus-visible {
+.tooltip-activator:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
+}
+
+/* Shared by SearchView's result list and ErrataSection's erratum
+   lists: no Vuetify utility removes a <ul>'s marker (margin and
+   padding are zeroed through utility classes on the elements).
+   Unscoped so one rule serves both components. */
+.results-list,
+.erratum-list {
+  list-style: none;
+}
+
+/* Shared by `RecordDecisionCard.vue` and `ErratumTextBlocks.vue`
+   (the only `v-html` call sites); unscoped because the sanitized HTML
+   is injected at runtime and carries no scope attribute. */
+.rendered-markdown {
+  /* Vuetify has no ch-based measure utility (R-07: cap prose at
+     ~70ch characters per line); max-width is the only way to express
+     it. Long unbroken tokens (URLs, identifiers) inside the markdown
+     body are wrapped by the `text-break` utility class at the call
+     site instead of a custom rule. */
+  max-width: 70ch;
+}
+
+/*
+ * Server-rendered markdown headings (h1-h6, from `v-html`) have no
+ * class hook, so Vuetify's component props/defaults (ladder steps
+ * 1-4) cannot reach them, and `vite-plugin-vuetify`'s `settings.scss`
+ * (step 5) only lets a SASS build-time map override the typography
+ * *classes* -- it still cannot target a bare `<h2>` produced from
+ * markdown at runtime. `vuetify/lib/styles/main.css` defines no
+ * `--v-*-font-size` custom properties for its type scale either (only
+ * `--v-font-body`/`--v-font-heading` for font family), so there is no
+ * token to reference; this restates the MD3 tokens from that
+ * stylesheet's `.text-title-large`/`-medium`/`-small` rules as a last
+ * resort (ladder step 6). Sized so markdown content headings stay
+ * below the page h1 (`text-headline-medium`, 28px) and the card
+ * h2 section headings elsewhere on the page (`text-title-large`,
+ * 22px) -- h1/h2 land at the title-large size so
+ * a markdown h2 like "Context" reads as a real section heading
+ * without outweighing the page title; h3 at title-medium; h4-h6 at
+ * title-small. Margins give the sections and paragraphs/lists a
+ * deliberate vertical rhythm instead of the browser's own defaults.
+ */
+.rendered-markdown h1,
+.rendered-markdown h2 {
+  font-size: 1.375rem; /* MD3 title-large */
+  font-weight: 400;
+  line-height: 1.2727272727;
+  letter-spacing: normal;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
+.rendered-markdown h3 {
+  font-size: 1rem; /* MD3 title-medium */
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.009375em;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.rendered-markdown h4,
+.rendered-markdown h5,
+.rendered-markdown h6 {
+  font-size: 0.875rem; /* MD3 title-small */
+  font-weight: 500;
+  line-height: 1.4285714286;
+  letter-spacing: 0.0071428571em;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.rendered-markdown p,
+.rendered-markdown ul,
+.rendered-markdown ol {
+  margin-top: 0;
+  margin-bottom: 1em;
+}
+
+.rendered-markdown :first-child {
+  margin-top: 0;
+}
+
+/* a markdown link has no class hook either
+   (same reasoning as the heading rules above), so it rendered in
+   the browser's own link colour instead of the theme (4.14:1 in
+   dark). `primary` clears 4.5:1 on the plain `surface`
+   background in both themes (`tests/plugins/vuetify.test.ts`); the
+   rule carries no `:visited` variant because an explicit `color`
+   here already outranks the user-agent stylesheet's `:visited`
+   default regardless. */
+.rendered-markdown a {
+  color: rgb(var(--v-theme-primary));
 }
 </style>

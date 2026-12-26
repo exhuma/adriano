@@ -5,10 +5,10 @@
  * the main column, metadata moves to the side). Its first card holds
  * the sidebar heading, the approval status and -- for reviewers --
  * the Accept/Reject buttons. At `md` and up
- * only that first card is sticky below the app bar (P11-R-13); the
+ * only that first card is sticky below the app bar; the
  * info cards below it flow with the page like the main column, so
  * the sidebar can never grow taller than the viewport the way a
- * whole-sidebar sticky region did at 1366x768 -- there is no nested
+ * whole-sidebar sticky region would at 1366x768 -- there is no nested
  * scroll region, so no overflow tracking or extra tab stop is
  * needed. Below `md` the sticky card stacks under the main column as
  * a normal block too (the `position-sticky` class is conditional).
@@ -51,6 +51,8 @@ defineProps<{
   recordKind: RecordKind;
   /** Published or candidate; picks the "accepted" wording. */
   kind: RecordState;
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -67,12 +69,16 @@ defineProps<{
   decisionDateInferred: boolean;
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration. */
-  freshness: FreshnessOut;
+  /** Freshness of the owning registration; `null` when the caller may
+   *  not see source state (the published level). */
+  freshness: FreshnessOut | null;
   /** Outbound `updates`/`obsoletes` links. An erratum's own
    *  `corrects` link is replaced by `erratum_for` (shown in the
    *  status banner) and never appears here. */
   outboundLinks: OutboundLinkOut[];
+  /** Whether this record is a draft, so its outbound links have no
+   *  effect yet. */
+  draft: boolean;
   /** Other records linking to this one. */
   inboundLinks: InboundLinkOut[];
   /** Other published/candidate rows of this ADR. */
@@ -99,7 +105,7 @@ const { mdAndUp } = useDisplay();
  * below the card title and above its value, which Vuetify's own list
  * defaults invert (title 16px/400, subtitle 14px/400); `lines: false`
  * drops Vuetify's one-line clamp so long values (paths, link titles)
- * wrap instead of ending in an ellipsis (R-09). Scoped here, not global,
+ * wrap instead of ending in an ellipsis. Scoped here, not global,
  * because other `VListItemTitle` uses (e.g. `RecordIssuesList`) are
  * plain sentences, and the summary card above carries the `h2`.
  */
@@ -119,6 +125,7 @@ const infoCardDefaults = {
       :approval="approval"
       :kind="kind"
       :record-kind="recordKind"
+      :namespace="namespace"
       :adr-uuid="adrUuid"
       :candidate-ref="candidateRef"
       :record-title="recordTitle"
@@ -138,8 +145,10 @@ const infoCardDefaults = {
       <RecordProvenanceCard :provenance="provenance" :freshness="freshness" />
 
       <RecordLinksCard
+        :namespace="namespace"
         :outbound-links="outboundLinks"
         :inbound-links="inboundLinks"
+        :draft="draft"
       />
 
       <RecordSiblingsCard :siblings="siblings" />
@@ -150,10 +159,10 @@ const infoCardDefaults = {
 </template>
 
 <style scoped>
-/* P11-R-13: only the sidebar's first card is sticky, not the whole
+/* Only the sidebar's first card is sticky, not the whole
    aside, so the info cards below it flow with the page and can never
-   be taller than the viewport (the old whole-sidebar sticky region
-   was at 1366x768). Vuetify's `position-sticky` utility has no
+   be taller than the viewport (a whole-sidebar sticky region would
+   overflow at 1366x768). Vuetify's `position-sticky` utility has no
    offset utility, and the offset must follow the app bar's live
    height, which Vuetify only exposes as `--v-layout-top`; 16px
    leaves the same gap as the column gutter. */

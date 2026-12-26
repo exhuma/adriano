@@ -33,10 +33,6 @@ Known limits (by design, documented for authors):
 The frontmatter part (:class:`ErratumHeader`) is validated by
 :mod:`app.domain.validation`; :func:`build_erratum` joins it with the
 parsed body into an :class:`ErratumContent`.
-
-Public API: :class:`ErratumType`, :class:`ErratumHeader`,
-:class:`ErratumContent`, :func:`parse_erratum_body`,
-:func:`build_erratum`.
 """
 
 import datetime

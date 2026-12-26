@@ -4,12 +4,6 @@ Conversions between database rows and storage-port value types.
 Rows are read with Core ``select()`` over the mapped tables, so every
 function here takes a :class:`~sqlalchemy.engine.RowMapping` keyed by
 column name and returns a port value type.
-
-Public API: :func:`record_values`, :func:`erratum_json`,
-:func:`stored_erratum`, :func:`stored_record`, :func:`erratum_row`,
-:func:`search_item`, :func:`registration`, :func:`revision`,
-:func:`decision_event`, :func:`intake_run`,
-:func:`not_indexed_values`, :func:`not_indexed`.
 """
 
 import datetime
@@ -51,6 +45,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
     :returns: Column name -> value, JSON columns as plain structures.
     """
     return {
+        "namespace": record.namespace,
         "kind": kind.value,
         "source_id": record.source_id,
         "project": record.project,
@@ -65,6 +60,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
         "decision_date": record.decision_date,
         "decision_date_inferred": record.decision_date_inferred,
         "record_kind": record.record_kind.value,
+        "draft": record.draft,
         "links": record.links.to_dict(),
         "rendered_html": record.rendered_html,
         "issues": [issue.to_dict() for issue in record.issues],
@@ -138,6 +134,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
     :returns: The stored record.
     """
     return StoredRecord(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -153,6 +150,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
         decision_date=row["decision_date"],
         decision_date_inferred=row["decision_date_inferred"],
         record_kind=RecordKind(row["record_kind"]),
+        draft=row["draft"],
         links=Links.from_dict(row["links"]),
         rendered_html=row["rendered_html"],
         issues=_issues(row["issues"]),
@@ -173,6 +171,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
     :returns: The erratum row.
     """
     return ErratumRow(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -184,6 +183,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
         erratum=stored_erratum(row["erratum"]),
         updated_at=row["updated_at"],
         issues=_issues(row["issues"]),
+        draft=row["draft"],
     )
 
 
@@ -194,7 +194,9 @@ def search_item(row: RowMapping) -> SearchItem:
     :param row: Row with the search columns and ``approval_state``.
     :returns: The search item.
     """
+    links = Links.from_dict(row["links"])
     return SearchItem(
+        namespace=row["namespace"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -207,8 +209,9 @@ def search_item(row: RowMapping) -> SearchItem:
         decision_date=row["decision_date"],
         decision_date_inferred=row["decision_date_inferred"],
         issues=_issues(row["issues"]),
+        draft=row["draft"],
         approval_state=ApprovalStateCode(row["approval_state"]),
-        corrects=Links.from_dict(row["links"]).corrects,
+        corrects=links.corrects,
     )
 
 
@@ -221,6 +224,7 @@ def registration(row: RowMapping) -> Registration:
     """
     return Registration(
         id=row["id"],
+        namespace=row["namespace"],
         type=row["type"],
         config=row["config"],
         enabled=row["enabled"],
@@ -250,11 +254,14 @@ def decision_event(row: RowMapping) -> DecisionEvent:
     """
     Convert a ``decision_event`` row.
 
-    :param row: The row.
-    :returns: The event.
+    :param row: The row; its reviewer, comment and provenance columns
+        are ``NULL`` when the read redacted them
+        (:mod:`app.storage.postgres.events`).
+    :returns: The event, ``None`` where the row was redacted.
     """
     return DecisionEvent(
         id=row["id"],
+        namespace=row["namespace"],
         adr_uuid=row["adr_uuid"],
         digest=row["digest"],
         action=DecisionAction(row["action"]),
@@ -300,6 +307,7 @@ def not_indexed_values(entry: NotIndexedWrite) -> dict[str, Any]:
     """
     key = entry.key
     return {
+        "namespace": entry.namespace,
         "source_id": key.source_id,
         "project": key.project,
         "path": key.path,
@@ -324,6 +332,7 @@ def not_indexed(row: RowMapping) -> NotIndexedEntry:
         key=NotIndexedKey(
             row["source_id"], row["project"], row["path"], row["ref"]
         ),
+        namespace=row["namespace"],
         origin=IntakeKind(row["origin"]),
         reasons=_issues(row["reasons"]),
         digest=row["digest"],

@@ -18,12 +18,14 @@ class NotIndexedItemOut(BaseModel):
     """
     One document intake could not index, addressed by its location.
 
-    ``holder_uuid`` is set for a duplicate UUID: the ADR that holds it
-    (``/records/{holder_uuid}``).
+    ``namespace`` is the namespace of the location's registration.
+    ``holder_uuid`` is set for a duplicate UUID: the ADR of that
+    namespace that holds it (``/ns/{namespace}/records/{holder_uuid}``).
     """
 
     model_config = ConfigDict(from_attributes=True)
 
+    namespace: str
     source_id: str
     project: str
     path: str

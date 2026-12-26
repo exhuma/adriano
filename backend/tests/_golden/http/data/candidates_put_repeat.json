@@ -1,0 +1,17 @@
+{
+  "body": {
+    "adr_uuid": "f0f0f0f0-0000-4000-8000-000000000001",
+    "catalog_path": "/ns/test/records/f0f0f0f0-0000-4000-8000-000000000001/candidates/feature/catalog",
+    "created": false,
+    "deduplicated": false,
+    "digest": "sha256-v1:55004d4d6fc9f77c513b874c48a4c74153e19bcf5c314e96775957552246fcda",
+    "issues": [],
+    "namespace": "test",
+    "ref": "feature/catalog",
+    "updated": false
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

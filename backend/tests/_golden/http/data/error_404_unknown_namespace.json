@@ -1,0 +1,10 @@
+{
+  "body": {
+    "code": "record_not_found",
+    "detail": "record nowhere:c0c0c0c0-0000-4000-8000-000000000003 not found"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 404
+}

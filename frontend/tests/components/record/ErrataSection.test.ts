@@ -6,15 +6,16 @@
  * `has_content` is false.
  */
 import { mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import ErrataSection from "@/components/record/ErrataSection.vue";
 import type { ErratumOut } from "@/types/records";
+import { stubRecordRouter } from "../../support/router";
 
 function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
   return {
+    namespace: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     kind: "published",
     ref: "main",
@@ -39,17 +40,7 @@ function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
 }
 
 async function mountSection(errata: ErratumOut[]) {
-  const router: Router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
-      {
-        path: "/records/:uuid/candidates/:ref(.*)",
-        component: { template: "<div />" },
-      },
-    ],
-  });
+  const router = stubRecordRouter();
   await router.push("/");
   // `attachTo: document.body` is required for `isVisible()` (used by
   // the toggle-region test below) to read real computed styles --
@@ -76,6 +67,7 @@ describe("ErrataSection", () => {
   it("counts only published errata in the heading, with proposed shown separately", async () => {
     const published = erratum({ adr_uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", kind: "published" });
     const candidate = erratum({
+      namespace: "platform",
       adr_uuid: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
       kind: "candidate",
       ref: "feature-x",
@@ -89,6 +81,31 @@ describe("ErrataSection", () => {
     const html = wrapper.html();
     expect(html.indexOf("aaaaaaaa")).toBeLessThan(html.indexOf("Proposed errata"));
     expect(html.indexOf("Proposed errata")).toBeLessThan(html.indexOf("bbbbbbbb"));
+  });
+
+  it("groups draft errata apart, published or proposed", async () => {
+    const final = erratum({ adr_uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" });
+    const draft = erratum({
+      namespace: "platform",
+      adr_uuid: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      approval_state: "draft",
+    });
+    const proposal = erratum({
+      namespace: "platform",
+      adr_uuid: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      kind: "candidate",
+      ref: "feature-x",
+      approval_state: "draft",
+    });
+    const wrapper = await mountSection([final, draft, proposal]);
+
+    expect(wrapper.find("h2").text()).toBe("Errata — 1 erratum · 2 draft");
+    expect(wrapper.text()).not.toContain("Proposed errata");
+    const html = wrapper.html();
+    const group = html.indexOf("Draft errata");
+    expect(html.indexOf("aaaaaaaa")).toBeLessThan(group);
+    expect(group).toBeLessThan(html.indexOf("cccccccc"));
+    expect(group).toBeLessThan(html.indexOf("dddddddd"));
   });
 
   it("shows status and type chips for each erratum", async () => {
@@ -149,7 +166,7 @@ describe("ErrataSection", () => {
 
     expect(wrapper.text()).toContain("Content not indexed yet");
     expect(wrapper.text()).not.toContain("Corrected text — should say:");
-    expect(wrapper.find("a[href='/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
+    expect(wrapper.find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
       true,
     );
   });

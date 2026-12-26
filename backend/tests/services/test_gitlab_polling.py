@@ -3,36 +3,26 @@
 import datetime
 import functools
 import logging
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from app.catalog_config import CatalogConfig, load_catalog_config
-from app.services.polling import PollingService
-from app.services.registrations import sync_registrations
 from app.sources import gitlab
 from app.sources.registry import SourceTypeRegistry, default_registry
-from app.storage.port import ChangeTokenEntry, PollStatus
+from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.gitlab_fake import BASE_URL, TOKEN, FakeGitLab, FakeRepo
+from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import adr, service
+from tests.support.ingest import tokens as stored_tokens
+
+tokens = functools.partial(stored_tokens, source_id="gl")
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
 C = "doc/decisions/2024-02-02-c.md"
-
-
-def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
-    :returns: The text.
-    """
-    adr_uuid = adr_uuid or uuid.uuid4()
-    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
 
 
 async def no_sleep(_seconds: float) -> None:
@@ -66,6 +56,7 @@ def make_config(
     tmp_path: Path,
     fake: FakeGitLab,
     scope: str = "{groups: [platform], include_subgroups: true}",
+    env: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a one-registration ``gitlab`` configuration.
@@ -73,12 +64,15 @@ def make_config(
     :param tmp_path: Directory to write ``catalog.yaml`` into.
     :param fake: Fake GitLab.
     :param scope: The ``scope`` mapping, as YAML flow text.
+    :param env: Environment of the registry (default: the token set).
     :returns: The configuration.
     """
     path = tmp_path / "catalog.yaml"
     path.write_text(
+        "namespaces:\n  - id: test\n    title: Test\n"
         "sources:\n"
         "  - id: gl\n"
+        "    namespace: test\n"
         "    type: gitlab\n"
         f"    base_url: {BASE_URL}\n"
         "    token_env: GL_TOKEN\n"
@@ -87,36 +81,10 @@ def make_config(
         encoding="utf-8",
     )
     return load_catalog_config(
-        path, env={"GL_TOKEN": TOKEN}, registry=registry(fake)
+        path,
+        env={"GL_TOKEN": TOKEN} if env is None else env,
+        registry=registry(fake),
     )
-
-
-def service(
-    provider: PostgresStoreProvider, config: CatalogConfig
-) -> PollingService:
-    """
-    Sync registrations and build the service.
-
-    :param provider: Store provider.
-    :param config: Configuration.
-    :returns: The service.
-    """
-    sync_registrations(provider, config)
-    return PollingService(provider, config.sources, concurrency=2)
-
-
-def tokens(
-    provider: PostgresStoreProvider,
-) -> dict[tuple[str, str], ChangeTokenEntry]:
-    """
-    Read stored published rows of the registration.
-
-    :param provider: Store provider.
-    :returns: Entries by ``(project, path)``.
-    """
-    with provider.unit_of_work() as store:
-        entries = store.list_change_tokens("gl")
-    return {(e.project, e.path): e for e in entries}
 
 
 @pytest.fixture
@@ -335,9 +303,35 @@ async def test_token_never_appears_in_logs_or_problems(
     assert TOKEN not in caplog.text
     assert TOKEN not in repr(outcome)
     with provider.unit_of_work() as store:
-        row = store.get_registration("gl")
+        row = store.get_registration("gl", visibility=EVERYTHING)
     assert row is not None
     assert TOKEN not in repr(row)
+
+
+@pytest.mark.parametrize("env", [{}, {"GL_TOKEN": ""}])
+async def test_missing_token_fails_the_poll_and_keeps_the_source_enabled(
+    tmp_path: Path,
+    provider: PostgresStoreProvider,
+    fake: FakeGitLab,
+    env: dict[str, str],
+) -> None:
+    """Ensure a missing token is a poll problem, not a config error."""
+    config = make_config(tmp_path, fake, env=env)
+    polling = service(provider, config)
+
+    outcome = await polling.poll_source("gl")
+
+    assert config.sources[0].enabled
+    assert config.sources[0].pollable
+    assert outcome.status is PollStatus.FAILED
+    assert [p.code for p in outcome.problems] == ["token_env_missing"]
+    assert "GL_TOKEN" in outcome.problems[0].message
+    assert not fake.requests
+    with provider.unit_of_work() as store:
+        row = store.get_registration("gl", visibility=EVERYTHING)
+    assert row is not None
+    assert row.enabled
+    assert row.last_status is PollStatus.FAILED
 
 
 def first_seen(
@@ -353,7 +347,7 @@ def first_seen(
     """
     entry = tokens(provider)[(project, path)]
     with provider.unit_of_work() as store:
-        record = store.get_published(entry.adr_uuid)
+        record = store.get_published(entry.id, visibility=EVERYTHING)
     assert record is not None
     return record.first_seen_at
 

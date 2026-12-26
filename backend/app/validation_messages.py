@@ -5,8 +5,6 @@ Configuration problems are shown to operators (``check-config``,
 startup log, ``/api/v1/sources``). :func:`describe_validation_error`
 renders each error as ``<location>: <message>`` and deliberately leaves
 out the offending input values, which could be secrets.
-
-Public API: :func:`describe_validation_error`.
 """
 
 from pydantic import ValidationError

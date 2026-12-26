@@ -3,7 +3,7 @@
  * Record detail page's "Other revisions" card: other published or
  * candidate rows of this ADR, each with its own
  * approval-state chip ("Blocked" when that row's content cannot be
- * decided, R-02). Heading level comes from `RecordSidebar`'s
+ * decided). Heading level comes from `RecordSidebar`'s
  * scoped defaults; the list is not a tab stop itself (G-10).
  * the link gets `d-inline-block py-1` so its own
  * clickable box is >=24px tall (it was only as tall as its text
@@ -32,7 +32,7 @@ defineProps<{
     <v-list tabindex="-1">
       <v-list-item v-for="sibling in siblings" :key="`${sibling.adr_uuid}@${sibling.ref}`">
         <router-link
-          :to="recordPath(sibling.adr_uuid, sibling)"
+          :to="recordPath(sibling.namespace, sibling.adr_uuid, sibling)"
           class="d-inline-block py-1 text-primary"
         >
           {{ sibling.title }}

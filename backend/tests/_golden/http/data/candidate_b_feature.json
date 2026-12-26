@@ -1,0 +1,131 @@
+{
+  "body": {
+    "approval": {
+      "approvable": true,
+      "approval_blocker": null,
+      "can_decide": false,
+      "competing_candidates": [],
+      "decide_blocked_code": "not_eligible",
+      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
+      "divergence": {
+        "kind": "published_differs",
+        "message": "the published revision of this ADR differs from this candidate",
+        "other_accepted": true,
+        "other_digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
+        "other_rows": [
+          {
+            "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+            "namespace": "second",
+            "ref": "local"
+          }
+        ]
+      },
+      "history": [
+        {
+          "action": "accepted",
+          "actor_display": "CANARY-B Reviewer",
+          "actor_issuer": "iss",
+          "actor_subject": "CANARY-B-reviewer",
+          "comment": "CANARY-B comment",
+          "created_at": "<timestamp>",
+          "current_digest": false,
+          "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
+          "id": "<uuid-1>",
+          "policy_id": "global",
+          "policy_version": 1,
+          "provenance": {
+            "kind": null,
+            "path": null,
+            "project": null,
+            "ref": null,
+            "source_id": null,
+            "source_url": null
+          }
+        }
+      ],
+      "last_accepted_digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
+      "needs_approval": true,
+      "policy": {
+        "allow_self_approval": false,
+        "id": "global",
+        "required": true,
+        "status": "configured",
+        "version": 3
+      },
+      "redacted": false,
+      "state": "changed_since_acceptance"
+    },
+    "diff_available": true,
+    "errata": [],
+    "errata_summary": {
+      "changed": 0,
+      "draft": 0,
+      "proposed": 0,
+      "rejected": 0,
+      "reported": 0,
+      "total": 0,
+      "verified": 0
+    },
+    "erratum": null,
+    "erratum_for": null,
+    "freshness": {
+      "intake": [
+        "poll",
+        "push"
+      ],
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "stale": true
+    },
+    "inbound_links": [],
+    "issues": [],
+    "legacy_signoff_unverified": [],
+    "metadata": {
+      "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+      "decision_date": "2024-01-01",
+      "decision_date_inferred": false,
+      "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
+      "draft": false,
+      "kind": "candidate",
+      "namespace": "second",
+      "previous_digest": null,
+      "record_kind": "decision",
+      "title": "CANARY-B candidate",
+      "title_source": "frontmatter"
+    },
+    "outbound_links": [],
+    "provenance": {
+      "path": "doc/decisions/2024-01-01-a.md",
+      "project": "platform",
+      "ref": "feature",
+      "source_id": "remote",
+      "source_url": null,
+      "updated_at": "<timestamp>"
+    },
+    "rendered_html": "<p>Body text.</p>\n",
+    "siblings": [
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "accepted",
+        "decision_date": "2024-01-01",
+        "decision_date_inferred": false,
+        "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B title"
+      }
+    ],
+    "status": "active"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

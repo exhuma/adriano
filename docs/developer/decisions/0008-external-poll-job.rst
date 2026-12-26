@@ -1,7 +1,7 @@
 0008: Schedule polling outside the web workers
 ==============================================
 
-:Status: Accepted
+:Status: Superseded by :doc:`0029-ingest-runner-per-namespace`
 :Date: 2026-10-19
 
 Context

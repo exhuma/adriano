@@ -9,7 +9,7 @@
  * `module-interaction-core`); this component only renders whatever
  * it is handed. Extracted from `SearchView.vue`.
  *
- * P11-R-05: the "Clear filters" action clears only the filters this
+ * The "Clear filters" action clears only the filters this
  * row's chips represent -- never the free-text query or the sort
  * order, and it is shown only once there is at least one chip to
  * clear (`chips.length > 0`), not whenever any filter-ish thing,
@@ -36,7 +36,7 @@ const emit = defineEmits<{
  * This row's own `v-chip` size, larger than the app-wide "small"
  * default (`plugins/vuetify.ts`) so each chip has enough padding
  * around its close button for the 24x24 px target fix below
- * (P11-R-12) to read as part of the chip rather than crowding its
+ * to read as part of the chip rather than crowding its
  * label -- scoped via `<v-defaults-provider>` (ladder step 3) since
  * only this one region needs a larger chip.
  */
@@ -74,7 +74,7 @@ const chipRowDefaults = { VChip: { size: "default" } } as const;
 
 <style scoped>
 /*
- * P11-R-12: a closable `v-chip`'s close button is a fixed 18x18 px
+ * A closable `v-chip`'s close button is a fixed 18x18 px
  * box in Vuetify ($chip-close-size in
  * vuetify/lib/components/VChip/_variables.scss) -- independent of
  * the VChip `size` prop above, which only resizes the chip's own

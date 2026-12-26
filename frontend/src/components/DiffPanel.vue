@@ -19,11 +19,14 @@ import type {
   RecordDiffOut,
 } from "@/types/approval";
 import type { SiblingOut } from "@/types/records";
+import { errorDetail } from "@/utils/apiErrors";
 import { classifyDiffLines } from "@/utils/diff";
-import { formatDateTime } from "@/utils/dates";
+import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import { shortDigest } from "@/utils/digest";
 
 const props = defineProps<{
+  /** The ADR's namespace id. */
+  namespace: string;
   /** The ADR's UUID. */
   adrUuid: string;
   /** The candidate's ref; `null` when the published row is shown. */
@@ -100,21 +103,31 @@ const summaryText = computed(() => {
     `${removed} line${removed === 1 ? "" : "s"} removed`;
 });
 
+/** The server's own `detail` for a refusal (401 "sign in to compare",
+ *  403), else a generic sentence. */
+function diffErrorText(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "The diff could not be loaded. Check your connection and try again.";
+  }
+  const refused = error.status === 401 || error.status === 403;
+  return (
+    (refused ? errorDetail(error) : undefined) ??
+    `The diff could not be loaded (status ${error.status}).`
+  );
+}
+
 async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    diff.value = await getRecordDiff(props.adrUuid, {
+    diff.value = await getRecordDiff(props.namespace, props.adrUuid, {
       ref: props.candidateRef ?? undefined,
       from: fromDigest.value,
       to: toDigest.value,
     });
     loadState.value = "loaded";
   } catch (error) {
-    errorText.value =
-      error instanceof ApiError
-        ? `The diff could not be loaded (status ${error.status}).`
-        : "The diff could not be loaded. Check your connection and try again.";
+    errorText.value = diffErrorText(error);
     loadState.value = "error";
   }
 }
@@ -128,7 +141,9 @@ watch([fromDigest, toDigest], load);
     <v-card-title tag="h2" class="text-title-large">Diff</v-card-title>
     <v-card-subtitle class="text-wrap">
       {{ sourceId }} / {{ project }} @ {{ refName }} — last indexed
-      {{ lastIndexedAt ? formatDateTime(lastIndexedAt) : "never" }}
+      <span :title="formatDateTime(lastIndexedAt) ?? undefined">
+        {{ formatRelativeTime(lastIndexedAt) ?? "never" }}
+      </span>
     </v-card-subtitle>
 
     <v-card-text
@@ -197,7 +212,7 @@ watch([fromDigest, toDigest], load);
           removed (also {{ summaryText }}).
         </p>
         <pre
-          class="diff-pre overflow-x-auto ma-0 pa-2 border rounded"
+          class="text-body-small overflow-x-auto ma-0 pa-2 border rounded"
           aria-hidden="false"
         ><span
             v-for="(line, index) in diffLines"
@@ -215,19 +230,6 @@ watch([fromDigest, toDigest], load);
 </template>
 
 <style scoped>
-/* MD3's type scale has no 13px role;
-   this diff view's monospace size/line-height predates that ladder
-   and keeping the exact value avoids changing the diff's established
-   density. Browser `<pre>` already renders monospace, so no
-   font-family override is needed (`<code>` elsewhere in the app, e.g.
-   CopyValueButton/DecisionDialog, relies on the same UA default); the
-   rest of this element's layout now uses utility classes at the call
-   site. */
-.diff-pre {
-  font-size: 0.8125rem;
-  line-height: 1.4;
-}
-
 /* Added/removed tints need a semantic colour at a specific opacity
    (0.12) that Vuetify ships no bg- utility class for; the hunk
    line's colour/weight uses the `text-primary`/`font-weight-bold`

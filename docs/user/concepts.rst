@@ -18,14 +18,42 @@ Adriano reads them from there and shows them in one searchable
 place.
 It never changes the originals.
 
-Each decision is identified by the **UUID** in its header, a unique
-identifier that never changes.
+Decisions are grouped into **namespaces**: for example one per team
+or department.
+A namespace has its own readers and its own reviewers, and each
+decision belongs to exactly one.
+Each decision is identified by its namespace and the **UUID** in its
+header, a unique identifier that never changes.
+The same UUID in two namespaces is two different decisions.
 It also has a **source** (where it was read from) and a **project**
 (the team or system it is about); you can filter by both when you
 search.
 These say where the file lives now, not which decision it is, so a
 decision that moves to another folder or project keeps its address
 and its approvals.
+
+Namespaces
+----------
+
+You see the decisions of the namespaces your role may read, plus the
+published decisions of public namespaces, and nothing else.
+In a public namespace, signed-out visitors and signed-in users
+without a role there see the outcome of each decision, but not who
+decided it or why.
+A decision in any other namespace does not exist for you:
+it is not in search results, and its address answers "not found",
+exactly like an address that was never used.
+
+A decision may link to one in a namespace you cannot read.
+The page then shows a placeholder, a lock and the words "ADR in
+namespace ... (no access)", that names the namespace and nothing
+else: no title, no status.
+See :doc:`reading-a-record`.
+
+Each namespace has its own approval policy, so its own reviewers.
+A reviewer decides only in namespaces they may read and where the
+policy names them.
+See :doc:`reviewing`.
 
 A file the catalog cannot identify, for example because it has no
 valid UUID, is not a decision in the catalog.
@@ -61,6 +89,11 @@ earlier approval no longer covers the new text.
 
 A decision is always in one of these states:
 
+Draft
+   The author is still writing it and has marked it with
+   ``draft: true`` in its header.
+   Nobody can accept or reject it until the author removes the flag.
+
 Pending approval
    Nobody has decided on this text yet.
 
@@ -81,7 +114,7 @@ Blocked
    it cannot be decided until the author fixes it.
 
 Approval not required
-   Your administrators turned approval off for this catalog.
+   Your administrators turned approval off for this namespace.
 
 .. md-mermaid::
 
@@ -91,7 +124,10 @@ Approval not required
       state "Rejected" as Rejected
       state "Changed since acceptance" as Changed
       state "Blocked" as Blocked
+      state "Draft" as Draft
 
+      [*] --> Draft: author marks it as a draft
+      Draft --> Pending: author removes the flag
       [*] --> Pending: record appears in the catalog
       [*] --> Blocked: file is not valid text
       Blocked --> Pending: author fixes the file
@@ -107,6 +143,7 @@ If edited text goes back to exactly what was accepted, the earlier
 acceptance applies again.
 A decision rejected, then edited, returns to "Pending approval" if it
 was never accepted, and to "Changed since acceptance" if it was.
+The same holds for a draft once its author removes the flag.
 
 The state of one version never affects another.
 Accepting a candidate does not accept the published version, unless
@@ -118,12 +155,13 @@ Where this appears in the catalog
 ---------------------------------
 
 In search results the chips are shortened: "Accepted",
-"Pending approval", "Rejected", "Changed" and "Blocked".
+"Pending approval", "Rejected", "Changed", "Blocked" and "Draft".
 On the decision page you see the full wording.
 
 The filter **Needs approval** shows every decision that is not
-accepted: pending, rejected, changed since acceptance, and, if your
-administrators have not set up approval yet, all of them.
+accepted: pending, rejected, changed since acceptance, and, in a namespace
+whose approval is not set up yet, all of them.
+Drafts are not in it, because nobody can decide them yet.
 See :doc:`searching`.
 
 Relationships and lifecycle
@@ -132,6 +170,7 @@ Relationships and lifecycle
 Decisions refer to each other.
 A newer decision can **update** an earlier one, or **obsolete** it
 (replace it entirely).
+The two may be in different namespaces.
 The catalog works out the consequences for you:
 
 Active
@@ -145,6 +184,16 @@ Obsoleted
    A newer decision replaces it.
    Read the replacement instead.
 
+A decision you cannot read can still mark one you can read as updated
+or obsoleted, because showing the older one as current would mislead
+you.
+The page then names the other namespace, as a placeholder, instead of
+the decision.
+
+The links of a draft have no effect yet.
+They are listed on both decisions, marked "Draft — no effect yet",
+and the older decision keeps its status until the author removes the
+flag.
 See :doc:`reading-a-record`.
 
 Errata
@@ -187,9 +236,13 @@ Changed since verification
       ErrChanged --> ErrRejected: reviewer rejects the new text
       ErrRejected --> Reported: erratum text is edited
 
+An erratum can be a draft too.
+It then shows "Draft", and nobody can verify or reject it yet.
+
 An erratum can also be **Technical** (it changes the meaning) or
 **Editorial** (wording only, such as a typo).
 
+An erratum corrects a decision of its own namespace only.
 Reviewing or rejecting an erratum never changes the approval of the
 decision it corrects.
 See :doc:`errata`.

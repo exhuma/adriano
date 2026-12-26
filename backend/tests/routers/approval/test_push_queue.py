@@ -16,6 +16,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.domain.identity import AdrId
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import sign_in
@@ -23,9 +24,11 @@ from tests.routers.approval.support import (
     OTHER_TOKEN,
     adr_text,
     candidate,
+    poll_as_admin,
     push,
 )
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import adr, get_detail, seed
+from tests.storage.conftest import EVERYTHING
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -114,7 +117,9 @@ def test_another_projects_candidate_of_the_ref_is_not_replaced(
     assert response.status_code == 409
     assert response.json()["code"] == "duplicate_uuid"
     with provider.lock_registration("central") as store:
-        kept = store.get_candidate(ADR, REF)
+        kept = store.get_candidate(
+            AdrId("test", ADR), REF, visibility=EVERYTHING
+        )
     assert kept is not None
     assert (kept.source_id, kept.project) == ("central", "platform")
 
@@ -129,7 +134,7 @@ def test_the_holders_own_project_may_push_any_ref_and_path(
 
     assert response.status_code == 201
     assert _entries(client) == []
-    detail = client.get(f"/api/v1/records/{ADR}").json()
+    detail = get_detail(client, ADR)
     assert detail["metadata"]["kind"] == "published"
     assert [s["ref"] for s in detail["siblings"]] == [REF]
 
@@ -253,12 +258,6 @@ def _write(root: Path, project: str, path: str, text: str) -> None:
     target.write_text(text, encoding="utf-8")
 
 
-def _poll(client: TestClient, router_settings: Settings) -> None:
-    """Poll ``central`` through the operator route (runs inline)."""
-    sign_in(client, roles=["admin"])
-    assert client.post("/api/v1/sources/central/poll").status_code == 202
-
-
 def test_a_poll_keeps_push_entries_it_does_not_list(
     client: TestClient, router_settings: Settings, root: Path
 ) -> None:
@@ -266,7 +265,7 @@ def test_a_poll_keeps_push_entries_it_does_not_list(
     push(client, candidate(ADR, content="broken", path="x.md"))
     _write(root, "platform", HELD_PATH, adr_text(uuid.uuid4()))
 
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["x.md"]
 
@@ -276,7 +275,7 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
 ) -> None:
     """Ensure indexing the claimed UUID at that location clears the entry."""
     _write(root, "platform", HELD_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
     refused = push(
         client,
         candidate(ADR, project="payments", path=PUSHED_PATH, ref=REF),
@@ -286,10 +285,10 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
 
     (root / "platform" / HELD_PATH).unlink()
     _write(root, "payments", PUSHED_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert _entries(client, origin="push") == []
-    record = client.get(f"/api/v1/records/{ADR}").json()
+    record = get_detail(client, ADR)
     assert record["provenance"]["project"] == "payments"
     assert record["metadata"]["kind"] == RecordState.PUBLISHED.value
 
@@ -311,6 +310,6 @@ def test_a_poll_clears_an_invalid_push_fixed_and_merged(
     assert len(_entries(client, origin="push")) == 2
 
     _write(root, "platform", HELD_PATH, adr_text(ADR))
-    _poll(client, router_settings)
+    poll_as_admin(client, router_settings)
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["o.md"]

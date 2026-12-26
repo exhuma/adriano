@@ -15,20 +15,13 @@ export type RecordKind = components["schemas"]["RecordKind"];
 export type ApprovalStateCode = components["schemas"]["ApprovalStateCode"];
 /** Formal decision recorded by a reviewer: accepted or rejected. */
 export type DecisionAction = components["schemas"]["DecisionAction"];
-/** Configuration status of the global approval policy. */
+/** Configuration status of the approval policy of the record's
+ *  namespace. */
 export type PolicyStatus = components["schemas"]["PolicyStatus"];
 /** Display status derived from inbound lifecycle links. */
 export type DisplayStatus = components["schemas"]["DisplayStatus"];
-/** Reverse names of the `updates` / `obsoletes` links. */
-export type InboundType = components["schemas"]["InboundType"];
-/** Outbound relationship types, named as written in frontmatter. */
-export type LinkType = components["schemas"]["LinkType"];
-/** Severity of a validation issue. */
-export type Severity = components["schemas"]["Severity"];
 /** Stable machine-readable validation issue code. */
 export type IssueCode = components["schemas"]["IssueCode"];
-/** Where a record's display title came from. */
-export type TitleSource = components["schemas"]["TitleSource"];
 
 /** One validation finding attached to a record. */
 export type IssueOut = components["schemas"]["IssueOut"];
@@ -38,8 +31,6 @@ export type IssueCountsOut = components["schemas"]["IssueCountsOut"];
 export type SearchItem = components["schemas"]["SearchItemOut"];
 /** One page of search results. */
 export type SearchPage = components["schemas"]["SearchPageOut"];
-/** Identity and authored metadata of one record. */
-export type MetadataOut = components["schemas"]["MetadataOut"];
 /** Where a record's content came from. */
 export type ProvenanceOut = components["schemas"]["ProvenanceOut"];
 /** Freshness of a record's owning registration. */
@@ -72,6 +63,9 @@ export type RecordDetail = components["schemas"]["RecordDetailOut"];
 export type RecordTypeFilter = components["schemas"]["RecordTypeFilter"];
 /** Search result order: relevance, title A-Z, or recently changed. */
 export type SearchSort = components["schemas"]["SearchSort"];
+/** Search filter for drafts: show them with the rest (the default),
+ *  hide them, or show only drafts. */
+export type DraftFilter = "show" | "hide" | "only";
 
 /** Query parameters accepted by `GET /api/v1/records`. */
 export interface SearchParams {
@@ -81,12 +75,17 @@ export interface SearchParams {
   source?: string;
   /** Restrict to one project path. */
   project?: string;
+  /** Restrict to these namespaces (repeatable); omitted: every
+   *  namespace the caller can read. */
+  namespace?: string[];
   /** Restrict to `published` or `candidate`. */
   state?: RecordState;
   /** Restrict to records whose current content needs approval. */
   needs_approval?: boolean;
   /** Restrict to decisions (default), errata, or both. */
   record_type?: RecordTypeFilter;
+  /** `true`: only drafts; `false`: leave drafts out; omitted: both. */
+  draft?: boolean;
   /** Result order; omitted for the server default (see `SearchSort`). */
   sort?: SearchSort;
   /** 1-based page number. */

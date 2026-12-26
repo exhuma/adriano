@@ -5,13 +5,14 @@
  * disabled control.
  */
 import { flushPromises, mount } from "@vue/test-utils";
-import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordView from "@/views/RecordView.vue";
 import type { RecordDetail } from "@/types/records";
+import { makeRouter, mountRecordView } from "../support/mountRecordView";
+import { baseDetail } from "../support/recordDetail";
 import type { DecisionOutcome } from "@/composables/useDecision";
 import type { DecisionSummaryOut, RecordDiffOut } from "@/types/approval";
 
@@ -33,6 +34,8 @@ vi.mock("@/composables/useDecision", () => ({
 }));
 
 const noPriorDiff: RecordDiffOut = {
+  namespace: "platform",
+  adr_uuid: "11111111-1111-1111-1111-111111111111",
   base: null,
   target: { digest: "sha256-v1:abc", label: "current revision", decided_at: null },
   reason: "no_prior_revision",
@@ -41,98 +44,6 @@ const noPriorDiff: RecordDiffOut = {
   lines_added: 0,
   lines_removed: 0,
 };
-
-function baseDetail(): RecordDetail {
-  return {
-    metadata: {
-      adr_uuid: "22222222-2222-2222-2222-222222222222",
-      decision_date: "2024-12-24",
-      decision_date_inferred: false,
-      kind: "candidate",
-      record_kind: "decision",
-      title: "Use PostgreSQL",
-      title_source: "frontmatter",
-      digest: "sha256-v1:abc",
-      previous_digest: null,
-    },
-    issues: [],
-    rendered_html: "<p>Body</p>",
-    provenance: {
-      source_id: "central",
-      project: "platform",
-      path: "doc/decisions/2024-12-24-use-postgres.md",
-      ref: "feature/x",
-      source_url: null,
-      updated_at: "2026-02-03T10:00:00Z",
-    },
-    freshness: {
-      last_attempt_at: null,
-      last_success_at: "2026-01-01T00:00:00Z",
-      last_status: "ok",
-      stale: false,
-      intake: ["poll"],
-    },
-    outbound_links: [],
-    inbound_links: [],
-    errata: [],
-    errata_summary: {
-      total: 0,
-      verified: 0,
-      reported: 0,
-      rejected: 0,
-      changed: 0,
-      proposed: 0,
-    },
-    erratum: null,
-    erratum_for: null,
-    status: "active",
-    siblings: [],
-    legacy_signoff_unverified: [],
-    approval: {
-      state: "pending",
-      needs_approval: true,
-      digest: "sha256-v1:abc",
-      policy: {
-        status: "configured",
-        id: "global",
-        version: 1,
-        required: true,
-        allow_self_approval: false,
-      },
-      history: [],
-      approvable: true,
-      approval_blocker: null,
-      last_accepted_digest: null,
-      can_decide: true,
-      decide_blocked_code: null,
-      decide_blocked_reason: null,
-      divergence: null,
-      competing_candidates: [],
-    },
-  };
-}
-
-function makeRouter(): Promise<Router> {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/records/:uuid", name: "record", component: RecordView, props: true },
-    ],
-  });
-  return router.push("/records/11111111-1111-1111-1111-111111111111").then(() =>
-    router.isReady().then(() => router),
-  );
-}
-
-async function mountRecordView() {
-  const router = await makeRouter();
-  const wrapper = mount(RecordView, {
-    props: { uuid: "22222222-2222-2222-2222-222222222222" },
-    global: { plugins: [router, vuetify] },
-  });
-  await flushPromises();
-  return wrapper;
-}
 
 describe("RecordView approval controls", () => {
   beforeEach(() => {
@@ -154,23 +65,31 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer");
   });
 
+  it("names the record's namespace in the header, by id when /me does not name it", async () => {
+    getRecord.mockResolvedValue(baseDetail());
+
+    const wrapper = await mountRecordView();
+
+    expect(wrapper.find("[aria-label='Namespace: platform']").exists()).toBe(true);
+  });
+
   it("loads the ADR page by UUID, and a candidate by UUID and slashed ref", async () => {
     getRecord.mockResolvedValue(baseDetail());
     const router = await makeRouter();
     const uuid = "22222222-2222-2222-2222-222222222222";
 
     mount(RecordView, {
-      props: { uuid },
+      props: { namespace: "platform", uuid },
       global: { plugins: [router, vuetify] },
     });
     mount(RecordView, {
-      props: { uuid, candidateRef: "feature/x" },
+      props: { namespace: "platform", uuid, candidateRef: "feature/x" },
       global: { plugins: [router, vuetify] },
     });
     await flushPromises();
 
-    expect(getRecord).toHaveBeenNthCalledWith(1, uuid, undefined);
-    expect(getRecord).toHaveBeenNthCalledWith(2, uuid, "feature/x");
+    expect(getRecord).toHaveBeenNthCalledWith(1, "platform", uuid, undefined);
+    expect(getRecord).toHaveBeenNthCalledWith(2, "platform", uuid, "feature/x");
   });
 
   it("shows the blocked reason as visible text, never a disabled control, when the caller cannot decide", async () => {
@@ -240,8 +159,8 @@ describe("RecordView freshness banner", () => {
 
   it("never shows a polling-freshness banner for a candidate", async () => {
     const detail = baseDetail();
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "failed";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "failed";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -253,9 +172,9 @@ describe("RecordView freshness banner", () => {
   it("describes a failed poll distinctly from merely old content for a published record", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "failed";
-    detail.freshness.last_attempt_at = "2026-03-01T12:00:00Z";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "failed";
+    detail.freshness!.last_attempt_at = "2026-03-01T12:00:00Z";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -271,8 +190,8 @@ describe("RecordView freshness banner", () => {
   it("describes stale-by-age content without claiming the poll failed", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "ok";
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "ok";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -285,9 +204,9 @@ describe("RecordView freshness banner", () => {
   it("shows no polling-freshness banner for a push-only registration", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
-    detail.freshness.stale = true;
-    detail.freshness.last_status = "ok";
-    detail.freshness.intake = ["push"];
+    detail.freshness!.stale = true;
+    detail.freshness!.last_status = "ok";
+    detail.freshness!.intake = ["push"];
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
@@ -342,20 +261,6 @@ describe("RecordView status banners and layout", () => {
     vi.resetAllMocks();
   });
 
-  it("shows the obsoleted lifecycle notice from the derived status and an inbound obsoleted_by link", async () => {
-    const detail = baseDetail();
-    detail.status = "obsoleted";
-    detail.inbound_links = [
-      { link_type: "obsoleted_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use gRPC" },
-    ];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This decision is obsolete, see");
-    expect(wrapper.text()).toContain("Use gRPC");
-  });
-
   it("hides the sidebar's 'Referenced by' entry the lifecycle notice " +
     "already states, but keeps one it does not (P11-R-21)", async () => {
     const detail = baseDetail();
@@ -363,13 +268,19 @@ describe("RecordView status banners and layout", () => {
     detail.inbound_links = [
       {
         link_type: "obsoleted_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Use gRPC",
+        draft: false,
       },
       {
         link_type: "updated_by",
+        source_namespace: "platform",
+        restricted: false,
         source_uuid: "44444444-4444-4444-4444-444444444444",
         source_title: "Use PostgreSQL v2",
+        draft: false,
       },
     ];
     getRecord.mockResolvedValue(detail);
@@ -388,20 +299,6 @@ describe("RecordView status banners and layout", () => {
     expect(sidebar.text()).toContain("Use PostgreSQL v2");
   });
 
-  it("shows the updated lifecycle notice from the derived status and an inbound updated_by link", async () => {
-    const detail = baseDetail();
-    detail.status = "updated";
-    detail.inbound_links = [
-      { link_type: "updated_by", source_uuid: "33333333-3333-3333-3333-333333333333", source_title: "Use PostgreSQL v2" },
-    ];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This decision was updated, see");
-    expect(wrapper.text()).toContain("Use PostgreSQL v2");
-  });
-
   it("shows the errata count as a header link, with a working #errata anchor below (R-04)", async () => {
     const detail = baseDetail();
     detail.errata_summary = {
@@ -411,9 +308,11 @@ describe("RecordView status banners and layout", () => {
       rejected: 0,
       changed: 0,
       proposed: 0,
+      draft: 0,
     };
     detail.errata = [
       {
+        namespace: "platform",
         adr_uuid: "44444444-4444-4444-4444-444444444444",
         kind: "published",
         ref: "main",
@@ -448,59 +347,6 @@ describe("RecordView status banners and layout", () => {
     expect(anchorTarget.text()).toContain("Reported");
     expect(anchorTarget.text()).toContain("Technical");
     expect(anchorTarget.text()).toContain("Section: Consequences");
-  });
-
-  it("shows the erratum-for banner on an erratum page, resolved to its target, with the erratum's own status", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.approval.state = "accepted";
-    detail.erratum_for = {
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: "Use PostgreSQL",
-      resolved: true,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("This is an erratum for");
-    expect(wrapper.text()).toContain("Use PostgreSQL");
-    expect(wrapper.text()).toContain("Erratum");
-    // The erratum's own status (accepted = "Verified"), not the
-    // target's -- and not the plain decision wording.
-    expect(wrapper.text()).toContain("Verified");
-  });
-
-  it("titles the page 'Erratum for <target>' (h1) once the erratum's target resolves", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.metadata.title = "Erratum: Consequences";
-    detail.erratum_for = {
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: "Use PostgreSQL",
-      resolved: true,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.find("h1").text()).toBe("Erratum for Use PostgreSQL");
-  });
-
-  it("keeps the erratum's own stored title as the h1 when the target is unresolved", async () => {
-    const detail = baseDetail();
-    detail.metadata.record_kind = "erratum";
-    detail.metadata.title = "Erratum: orphaned";
-    detail.erratum_for = {
-      uuid: "55555555-5555-5555-5555-555555555555",
-      title: null,
-      resolved: false,
-    };
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.find("h1").text()).toBe("Erratum: orphaned");
   });
 
   it("hides the Diff card when there is no prior revision (R-08)", async () => {
@@ -631,7 +477,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
   async function mountAttached() {
     const router = await makeRouter();
     const wrapper = mount(RecordView, {
-      props: { uuid: "22222222-2222-2222-2222-222222222222" },
+      props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
       global: { plugins: [router, vuetify] },
       attachTo: document.body,
     });
@@ -664,6 +510,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
     expect(getRecord).toHaveBeenCalledTimes(2);
     // The decision addresses the ADR by UUID and the candidate's ref.
     expect(decide).toHaveBeenCalledWith(
+      "platform",
       "22222222-2222-2222-2222-222222222222",
       "feature/x",
       "accepted",

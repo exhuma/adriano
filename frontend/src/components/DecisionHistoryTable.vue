@@ -6,8 +6,12 @@
  * action wording switches to "Verified" for an accepted erratum
  * (RFC report/verify/reject vocabulary) when `recordKind` is
  * "erratum"; the underlying action stays accepted/rejected either
- * way.
+ * way. At the published level (`redacted`) the reviewer, comment
+ * and provenance columns are left out -- the API sends them as
+ * `null` -- and one line says who sees them; a signed-out visitor
+ * gets a Sign in button there.
  */
+import SignInButtons from "@/components/SignInButtons.vue";
 import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordKind } from "@/types/records";
 import { formatDateTime, formatRelativeTime } from "@/utils/dates";
@@ -22,9 +26,15 @@ const props = defineProps<{
    *  action (RFC report/verify/reject vocabulary). Defaults to
    *  "decision" for callers that have not yet opted in. */
   recordKind?: RecordKind;
+  /** Whether the caller sees the published level only: no reviewer,
+   *  comment or provenance (`ApprovalOut.redacted`). */
+  redacted?: boolean;
 }>();
 
 function provenanceText(event: DecisionSummaryOut): string {
+  if (event.provenance === null) {
+    return "—";
+  }
   const kind = event.provenance.kind === "candidate" ? "Candidate" : "Published";
   const ref = event.provenance.ref;
   return ref ? `${kind} @ ${ref}` : kind;
@@ -37,11 +47,11 @@ function provenanceText(event: DecisionSummaryOut): string {
     <thead>
       <tr>
         <th scope="col">Action</th>
-        <th scope="col">Reviewer</th>
+        <th v-if="!redacted" scope="col">Reviewer</th>
         <th scope="col">When</th>
-        <th scope="col">Comment</th>
+        <th v-if="!redacted" scope="col">Comment</th>
         <th scope="col">Content</th>
-        <th scope="col">Provenance</th>
+        <th v-if="!redacted" scope="col">Provenance</th>
       </tr>
     </thead>
     <tbody>
@@ -55,9 +65,9 @@ function provenanceText(event: DecisionSummaryOut): string {
           />
           {{ decisionActionLabel(event.action, props.recordKind).text }}
         </td>
-        <td>
+        <td v-if="!redacted">
           <span :title="`${event.actor_issuer}|${event.actor_subject}`">
-            {{ event.actor_display ?? event.actor_subject }}
+            {{ event.actor_display ?? event.actor_subject ?? "—" }}
           </span>
         </td>
         <td>
@@ -65,7 +75,7 @@ function provenanceText(event: DecisionSummaryOut): string {
             {{ formatRelativeTime(event.created_at) }}
           </span>
         </td>
-        <td>{{ event.comment ?? "—" }}</td>
+        <td v-if="!redacted">{{ event.comment ?? "—" }}</td>
         <td>
           <code :title="event.digest">{{ shortDigest(event.digest) }}</code>
           <span v-if="event.current_digest" class="text-body-small text-medium-emphasis ml-1">
@@ -75,13 +85,22 @@ function provenanceText(event: DecisionSummaryOut): string {
             (earlier revision)
           </span>
         </td>
-        <td>{{ provenanceText(event) }}</td>
+        <td v-if="!redacted">{{ provenanceText(event) }}</td>
       </tr>
     </tbody>
   </v-table>
   <p v-else class="text-body-medium text-medium-emphasis">
     No formal decisions recorded yet.
   </p>
+  <div
+    v-if="redacted && history.length > 0"
+    class="d-flex flex-wrap align-center ga-2 mt-2"
+  >
+    <p class="text-body-medium text-medium-emphasis">
+      Reviewer names and comments are shown to readers of the namespace.
+    </p>
+    <SignInButtons variant="text" />
+  </div>
 </template>
 
 <style scoped>

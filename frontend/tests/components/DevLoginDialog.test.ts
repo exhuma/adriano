@@ -308,4 +308,32 @@ describe("DevLoginDialog", () => {
     expect(document.body.textContent).toContain("ADRIANO_DEV_SHARED_SECRET");
     expect(wrapper.emitted("signed-in")).toBeFalsy();
   });
+
+  it.each([
+    [
+      "the backend's reason for a refusal",
+      new ApiError(403, { detail: "cross-site request refused", code: "csrf_failed" }),
+      "Could not sign in: cross-site request refused.",
+    ],
+    [
+      "a hint at the fields for invalid input",
+      new ApiError(422, { detail: [] }),
+      "Check the fields and try again.",
+    ],
+    [
+      "that nothing answered for a network error",
+      new TypeError("Failed to fetch"),
+      "Could not sign in: the backend did not answer.",
+    ],
+  ])("shows %s", async (_result, error, text) => {
+    devSignIn.mockRejectedValue(error);
+    const wrapper = mountDialog();
+    (wrapper.vm as unknown as { sub: string }).sub = "alice";
+    await wrapper.vm.$nextTick();
+
+    buttonByText("Sign in").click();
+    await flushPromises();
+
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain(text);
+  });
 });

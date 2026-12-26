@@ -4,8 +4,7 @@
  * the divergence banner's label, the "why can't I decide this" copy,
  * and {@link approvalDisplayLabel}, the single place a record's
  * approval chip is derived (decision or erratum, blocked or not).
- * Split from the former `utils/labels.ts` by domain
- * (module-code-structure-limits); see `index.ts`.
+ * See `index.ts`.
  */
 import type {
   DecideBlockedCode,
@@ -20,7 +19,11 @@ import type {
 } from "@/types/records";
 
 import { erratumStatusLabel } from "./errata";
-import { BLOCKED_EXPLANATION, BLOCKED_STATUS_LABEL } from "./shared";
+import {
+  BLOCKED_EXPLANATION,
+  BLOCKED_STATUS_LABEL,
+  DRAFT_STATUS_LABEL,
+} from "./shared";
 import type { StatusLabel } from "./shared";
 
 /**
@@ -36,18 +39,16 @@ export function approvalStateLabel(
   kind: RecordState,
 ): StatusLabel {
   switch (state) {
+    case "draft":
+      return DRAFT_STATUS_LABEL;
     case "accepted":
-      return kind === "candidate"
-        ? {
-            icon: "mdi-check-decagram",
-            text: "Accepted — candidate",
-            color: "success",
-          }
-        : {
-            icon: "mdi-check-decagram",
-            text: "Accepted — published",
-            color: "success",
-          };
+      return {
+        icon: "mdi-check-decagram",
+        text: kind === "candidate"
+          ? "Accepted — candidate"
+          : "Accepted — published",
+        color: "success",
+      };
     case "pending":
       return {
         icon: "mdi-clock-outline",
@@ -70,8 +71,6 @@ export function approvalStateLabel(
         text: "Approval policy not configured",
         color: "warning",
       };
-    default:
-      return { icon: "mdi-help-circle-outline", text: state };
   }
 }
 
@@ -80,12 +79,14 @@ export function approvalStateLabel(
  * distinguishing an unconfigured/invalid policy from an ordinary
  * pending review so a missing configuration is never mistaken for a
  * reviewer delay. When the content itself cannot be decided (a content
- * problem, not a policy or reviewer one -- R-02), this overrides the
+ * problem, not a policy or reviewer one), this overrides the
  * ordinary "Awaiting review" wording, matching the "Blocked" chip
- * from {@link approvalDisplayLabel}.
+ * from {@link approvalDisplayLabel}. A draft overrides both: nothing
+ * else matters until its author removes the draft flag.
  *
  * :param state: Approval state of the record's current content.
- * :param policyStatus: Configuration status of the global policy.
+ * :param policyStatus: Configuration status of the approval policy of the
+ *     record's namespace.
  * :param recordKind: Decision or erratum; picks the wording.
  * :param approvable: Whether the content itself can be decided at
  *     all, independent of policy/reviewer (`ApprovalOut.approvable`).
@@ -97,6 +98,13 @@ export function approvalStateExplanation(
   recordKind: RecordKind = "decision",
   approvable = true,
 ): string {
+  if (state === "draft") {
+    return recordKind === "erratum"
+      ? "This erratum is a draft: it can't be verified or rejected " +
+        "until its author removes \"draft: true\" from its header."
+      : "This is a draft: it can't be accepted or rejected until its " +
+        "author removes \"draft: true\" from its header.";
+  }
   if (!approvable) {
     return BLOCKED_EXPLANATION;
   }
@@ -186,7 +194,8 @@ export function divergenceLabel(kind: DivergenceKind): StatusLabel {
 /**
  * Describe a record's approval state for display, overriding to the
  * neutral "Blocked" status whenever the content itself cannot be
- * decided (R-02). This is the single place a record's approval chip
+ * decided, unless it is a draft: "Draft" wins, as it does on
+ * the backend. This is the single place a record's approval chip
  * is derived on the record page (the sidebar summary card, the
  * approval card, the siblings card, the divergence banner's
  * competing candidates and each erratum entry -- every payload
@@ -214,7 +223,7 @@ export function approvalDisplayLabel(
   recordKind: RecordKind = "decision",
   ref?: string,
 ): StatusLabel {
-  if (!approval.approvable) {
+  if (approval.state !== "draft" && !approval.approvable) {
     return BLOCKED_STATUS_LABEL;
   }
   return recordKind === "erratum"
@@ -227,7 +236,7 @@ export function approvalDisplayLabel(
  * decide a record now (`ApprovalOut.decide_blocked_code`). Replaces the raw
  * `decide_blocked_reason`
  * text ("not a reviewer: the approval policy lists neither this
- * user nor any of their roles") that used to be shown verbatim.
+ * user nor any of their roles") rather than showing it verbatim.
  *
  * `not_eligible` (a reader, or a signed-in user the policy does not
  * list) intentionally gets the shortest, most muted line -- "a muted
@@ -236,7 +245,7 @@ export function approvalDisplayLabel(
  * `not_approvable`, whose nested reader-facing reason has no code of
  * its own; the caller shows that raw text separately, in a secondary
  * "Details" position (shown only when the page's issues card has not
- * already explained it, P11-R-07), rather than this function trying
+ * already explained it), rather than this function trying
  * to parse it out of `decide_blocked_reason`.
  *
  * :param code: The stable blocker code, or `null` when not blocked.
@@ -259,6 +268,9 @@ export function decideBlockedLabel(
     already_decided:
       "This exact content was already decided and can't be decided again.",
     anonymous: "Sign in as a reviewer to decide this.",
+    draft:
+      "This is a draft: it can't be decided until its author removes " +
+      "the draft flag.",
   };
   return messages[code] ?? null;
 }

@@ -2,8 +2,7 @@
  * Record-identity view-model helpers: published/candidate state, the
  * decision-vs-erratum kind chip, the derived lifecycle status
  * (active/updated/obsoleted), and outbound/inbound relationship-type
- * labels. Split from the former `utils/labels.ts` by domain
- * (module-code-structure-limits); see `index.ts`.
+ * labels. See `index.ts`.
  */
 import type {
   DisplayStatus,

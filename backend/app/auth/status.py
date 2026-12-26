@@ -12,9 +12,6 @@ the server can authenticate nobody right now (no mechanism configured,
 or the IdP is unreachable); HTTP 401
 (:class:`~app.errors.AuthenticationError`) means this request has no
 acceptable session.
-
-Public API: :class:`AuthStatus`, :func:`auth_status`,
-:func:`dev_auth_active`, :func:`ensure_configured`.
 """
 
 from enum import StrEnum

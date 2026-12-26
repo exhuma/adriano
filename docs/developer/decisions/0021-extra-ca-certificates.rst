@@ -34,7 +34,7 @@ GitLab.
   Every process checks that each path exists when it reads its
   settings.
   Every process that makes outbound calls (``check-config``, ``poll``,
-  ``seed-synthetic``, ``serve`` and each Uvicorn worker) also parses
+  ``serve`` and each Uvicorn worker) also parses
   the files, and a bad file stops it with exit code 2 and a message
   that names the file.
 * ``ADRIANO_TLS_VERIFY=false`` stays as the explicit stop-gap.

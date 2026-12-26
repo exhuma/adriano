@@ -5,11 +5,10 @@
  * status"). Shared by `ShortIdCopy` (UUIDs), `ApprovalCard` (the
  * indexed digest) and `RecordProvenanceCard` (the file path), so the
  * copy behaviour has one implementation. Its focus-visible ring
- * comes from `App.vue`'s app-wide `.v-btn:focus-visible` rule
- * (P11-R-04), not a local style here.
+ * comes from `App.vue`'s app-wide `.v-btn:focus-visible` rule, not a local style here.
  *
  * The visible "Copied!" text alone is not announced to assistive
- * tech (P11-R-21): a `v-if`-toggled node carries no `aria-live`, and
+ * tech: a `v-if`-toggled node carries no `aria-live`, and
  * even if it did, a live region usually has to already exist in the
  * DOM before its text changes to be picked up reliably. A permanent,
  * screen-reader-only `aria-live="polite"` region carries the
@@ -63,7 +62,7 @@ async function copy(): Promise<void> {
 }
 
 // A pending timer otherwise fires after the component is gone,
-// touching refs nothing reads any more (P11-R-21).
+// touching refs nothing reads any more.
 onBeforeUnmount(clearHideTimer);
 </script>
 

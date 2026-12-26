@@ -3,11 +3,13 @@
  * The two places an entry can be followed to: the file in its
  * repository (`source_url`, shown only when the registration knows
  * it) and, for a duplicate UUID, the ADR that holds the UUID
- * (`/records/{holder_uuid}`).
+ * (`/ns/{namespace}/records/{holder_uuid}`).
  */
 import { recordPath } from "@/utils/recordPaths";
 
 defineProps<{
+  /** Namespace of the entry; the holder is in the same one. */
+  namespace: string;
   /** URL of the file in its repository, if known. */
   sourceUrl: string | null;
   /** The ADR holding the UUID, for a duplicate; otherwise `null`. */
@@ -31,7 +33,7 @@ defineProps<{
     </v-btn>
     <v-btn
       v-if="holderUuid"
-      :to="recordPath(holderUuid)"
+      :to="recordPath(namespace, holderUuid)"
       variant="text"
       size="small"
       color="primary"

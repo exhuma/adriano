@@ -22,8 +22,8 @@ The repository ships a dev container in ``.devcontainer/``.
 It is based on the Ubuntu dev container image with Python 3.14,
 Node 24 and Docker-outside-of-Docker.
 Its ``init.bash`` post-create script installs ``uv`` and ``task`` if
-they are missing, runs ``uv sync`` in ``backend/`` and ``npm ci`` in
-``frontend/``.
+they are missing, checks out the git submodule, and runs ``uv sync``
+in ``backend/`` and ``npm ci`` in ``frontend/``.
 It forwards the ports 8100 (backend), 5173 (frontend dev server) and
 55432 (database).
 Inside the container only the environment file and the catalog below
@@ -92,11 +92,24 @@ To run the steps separately, use one terminal each:
    task dev:backend    # backend with reload, port 8100
    task dev:frontend   # frontend, port 5173
 
-Index the sample ADRs from ``samples/adr-root`` in another terminal:
+Index the sample ADRs from ``samples/adr-root`` in another terminal,
+one namespace at a time:
 
 .. code-block:: sh
 
-   task poll
+   task poll -- --namespace platform
+   task poll -- --namespace payments
+
+"Poll now" in the dev UI queues a job that only a runner works off.
+Start one per namespace, each in its own terminal:
+
+.. code-block:: sh
+
+   task runner -- --namespace platform
+   task runner -- --namespace payments
+
+``task poll`` is the one-shot way to index the samples; ``task dev``
+starts no runner.
 
 Open http://localhost:5173.
 The backend answers on http://localhost:8100; with it running,
@@ -112,6 +125,20 @@ finding, which makes it the quickest way to see how the indexer
 reacts.
 Each entry below names a file under ``samples/adr-root`` unless
 stated otherwise.
+The demo catalog (``catalog.demo.yaml``) has two namespaces:
+``platform`` holds the ``platform`` and ``central`` projects
+(registration ``central``) and ``payments`` holds the ``payments``
+project (registration ``payments``).
+The role ``reader`` reads ``platform`` only, ``adr-reviewer`` reads
+both and ``admin`` reads and operates both, so signing in as the
+Reader shows placeholders for everything linked into ``payments``.
+``platform`` is public and ``payments`` is private.
+A signed-out visitor therefore sees the published ``platform`` ADRs
+with their outcomes but no reviewer names, and a placeholder
+("ADR in another namespace (no access)") for the ``payments`` ADR that
+updates the PostgreSQL decision.
+It sees no ``payments`` record, no candidate, and neither the Sources
+nor the Not indexed page.
 
 Legacy file
    ``platform/doc/decisions/2024-01-10-use-postgresql.md`` has only
@@ -125,6 +152,9 @@ Obsolete ``kind`` line
    ``payments/doc/decisions/2024-09-09-adopt-event-sourcing.md`` is
    current-schema but keeps ``kind: decision`` on purpose, to show
    the ``obsolete_kind_field`` warning.
+   It also carries the one link across namespaces,
+   ``updates: [platform:113c10a5-...]``, to the PostgreSQL decision of
+   ``platform``.
 
 ``obsoletes``
    ``platform/doc/decisions/2025-02-20-add-rest-gateway-for-grpc-services.md``
@@ -133,6 +163,12 @@ Obsolete ``kind`` line
 ``updates``
    ``central/doc/decisions/2025-08-01-add-trace-id-propagation.md``
    points at the earlier record it updates.
+
+Draft
+   ``platform/doc/decisions/2025-09-01-move-feature-flags-into-config.md``
+   is a draft that ``obsoletes`` the feature-flag decision.
+   Nobody can decide it, and the feature-flag decision stays active
+   until the ``draft`` line is removed.
 
 Errata
    ``platform/doc/decisions/errata/2025-05-01-grpc-adoption-erratum.md``
@@ -162,9 +198,10 @@ Not indexed
      invalid UUID (``bad_uuid``).
    * ``platform/doc/decisions/2025-06-01-shared-event-bus.md`` carries
      the UUID of
-     ``payments/doc/decisions/2025-07-01-duplicate-uuid-payments.md``
+     ``central/doc/decisions/2025-07-01-duplicate-uuid-central.md``
      (``duplicate_uuid``).
-     The payments file is indexed first, because projects are applied
+     Both projects are in the ``platform`` namespace.
+     The central file is indexed first, because projects are applied
      in name order, so it holds the UUID.
      Give the platform file a new UUID and poll again to see its entry
      clear and the file appear in the catalog.
@@ -172,7 +209,9 @@ Not indexed
 Candidate pushes
    ``samples/candidates/`` holds push bodies, including an erratum
    candidate for a published decision.
-   ``samples/push-candidate.sh`` sends them; see
+   ``samples/push-candidate.sh`` sends them, through the registration
+   whose namespace holds the ADRs they link to: the erratum candidate
+   goes through ``payments``, the others through ``central``; see
    :doc:`/operator/ci-push`.
 
 Dev sign-in
@@ -204,18 +243,23 @@ The backend logs a warning at startup whenever the dev path is active.
 Demo stack
 ----------
 
-``task demo`` builds and starts the containerised stack (the database
-and the single ``adriano`` image with the production web UI), waits for it to
-become healthy, polls the sample ADRs and prints how to sign in.
+``task demo`` builds and starts the containerised stack (the database,
+the ``adriano`` image with the production web UI and one ingest runner
+per demo namespace), waits for it to become healthy and for the
+runners to poll the sample ADRs, and prints how to sign in.
 It generates a gitignored ``.env.demo`` with dev auth enabled and a
-push token; never reuse those values outside a throwaway local demo.
+push token for each registration, and an empty env file for each
+runner (``.env.runner-platform`` and ``.env.runner-payments``); never
+reuse those values outside a throwaway local demo.
 
 The stack publishes Adriano on http://localhost:8180.
 Because that web UI is a production build, it has no dev sign-in.
 Run ``task demo:ui`` in another terminal for a Vite dev server on
 port 5180 with dev sign-in that proxies to the demo backend.
-``task demo:poll`` re-polls the demo data and ``task demo:down``
+``task demo:poll`` smoke-tests poll jobs against the running stack
+(it stops and restarts the payments runner) and ``task demo:down``
 discards the stack and its volumes.
+Set ``COMPOSE="podman compose"`` to use Podman.
 
 For production deployments, see :doc:`/operator/index`.
 
@@ -226,7 +270,8 @@ Taskfile reference
 Pass extra arguments to the underlying command after ``--``.
 
 ``task frontend:install``
-   Install the frontend dependencies with ``npm ci``.
+   Check out the shared components if they are missing, and install
+   the frontend dependencies with ``npm ci``.
    Skipped while ``node_modules`` matches ``package-lock.json``;
    the other frontend tasks depend on it.
 
@@ -257,13 +302,13 @@ Pass extra arguments to the underlying command after ``--``.
 ``task dev:frontend``
    Run the Vite dev server on port 5173.
 
-``task poll``
-   Poll all source registrations into the dev database.
-   ``task poll -- --source ID`` polls one registration.
+``task poll -- --namespace ID``
+   Poll one namespace's source registrations into the dev database.
+   ``task poll -- --namespace ID --source ID`` polls one registration.
 
 ``task check-config``
-   Validate ``catalog.yaml`` and print the registrations, policy and
-   any problems.
+   Validate ``catalog.yaml`` and print the namespaces, approval
+   policies, registrations and any problems.
 
 ``task bench:seed``
    Reset and migrate the dev database (never the test database) and
@@ -299,7 +344,8 @@ Pass extra arguments to the underlying command after ``--``.
    Build and start the demo stack described above.
 
 ``task demo:poll``
-   Poll the demo stack's sources.
+   Check poll jobs and runners on the demo stack
+   (``scripts/smoke_poll_jobs.sh``).
 
 ``task demo:down``
    Stop and discard the demo stack.

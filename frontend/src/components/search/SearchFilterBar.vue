@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The search page's filter bar: source/project/state/record-type
+ * The search page's filter bar: source/project/state/record-type/draft
  * selectors, the sort control, and the "needs approval" switch,
  * extracted from `SearchView.vue` along a natural seam: everything here is a
  * pure, stateless
@@ -13,8 +13,10 @@
  */
 import { computed } from "vue";
 
+import NamespaceSelect from "@/components/NamespaceSelect.vue";
 import type { SelectOption } from "@/types/ui";
 import type {
+  DraftFilter,
   RecordState,
   RecordTypeFilter,
   SearchSort,
@@ -22,6 +24,8 @@ import type {
 import type { StateFilter } from "@/composables/useSearchQuery";
 
 const props = defineProps<{
+  /** Current `namespace` filter ids; empty for all namespaces. */
+  namespaces: string[];
   /** Current `source` filter value, `""` for "all sources". */
   source: string;
   /** Current `project` filter value, `""` for "all projects". */
@@ -30,10 +34,16 @@ const props = defineProps<{
   state: StateFilter;
   /** Current `record_type` filter. */
   recordType: RecordTypeFilter;
+  /** Whether drafts are shown with the rest, hidden, or shown alone. */
+  draft: DraftFilter;
   /** Current sort order. */
   sort: SearchSort;
   /** Whether the "needs approval" filter is active. */
   needsApproval: boolean;
+  /** The namespaces the caller can read (title shown, id as value;
+   *  the title carries the facet count where there is one). The select
+   *  is hidden unless there is more than one. */
+  namespaceOptions: SelectOption<string>[];
   /** Source facet options, derived from the loaded catalog facets. */
   sourceOptions: SelectOption<string>[];
   /** Project facet options, narrowed to the current source if any. */
@@ -47,6 +57,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** The namespace filter changed. */
+  "update:namespaces": [value: string[]];
   /** The source filter changed. */
   "update:source": [value: string];
   /** The project filter changed. */
@@ -55,12 +67,18 @@ const emit = defineEmits<{
   "update:state": [value: StateFilter];
   /** The record-type filter changed. */
   "update:recordType": [value: RecordTypeFilter];
+  /** The draft filter changed. */
+  "update:draft": [value: DraftFilter];
   /** The sort order changed. */
   "update:sort": [value: SearchSort];
   /** The needs-approval filter changed. */
   "update:needsApproval": [value: boolean];
 }>();
 
+const namespaces = computed({
+  get: () => props.namespaces,
+  set: (value: string[]) => emit("update:namespaces", value),
+});
 const source = computed({
   get: () => props.source,
   set: (value: string) => emit("update:source", value),
@@ -76,6 +94,10 @@ const state = computed({
 const recordType = computed({
   get: () => props.recordType,
   set: (value: RecordTypeFilter) => emit("update:recordType", value),
+});
+const draft = computed({
+  get: () => props.draft,
+  set: (value: DraftFilter) => emit("update:draft", value),
 });
 const sort = computed({
   get: () => props.sort,
@@ -110,6 +132,7 @@ const filterBarDefaults = {
   -->
   <v-defaults-provider :defaults="filterBarDefaults">
     <div class="d-flex flex-wrap align-center ga-3 mt-2">
+      <NamespaceSelect v-model="namespaces" :options="namespaceOptions" />
       <v-select
         v-model="source"
         :items="[{ title: 'All sources', value: '' }, ...sourceOptions]"
@@ -153,6 +176,19 @@ const filterBarDefaults = {
           { title: 'Both', value: 'all' },
         ]"
         label="Show"
+        variant="outlined"
+        min-width="130"
+        max-width="170"
+      />
+
+      <v-select
+        v-model="draft"
+        :items="[
+          { title: 'Show', value: 'show' },
+          { title: 'Hide', value: 'hide' },
+          { title: 'Only drafts', value: 'only' },
+        ]"
+        label="Drafts"
         variant="outlined"
         min-width="130"
         max-width="170"

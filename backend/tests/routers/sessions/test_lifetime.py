@@ -4,7 +4,7 @@ import datetime
 
 from sqlalchemy import Engine
 
-from app.services.session_values import utc_now
+from app.clock import utc_now
 from tests.auth_helpers import (
     SESSION_COOKIE,
     ClientFactory,

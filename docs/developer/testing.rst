@@ -103,6 +103,7 @@ lacks.
 
 .. code-block:: sh
 
+   git submodule update --init
    cd frontend
    npm ci
    npm run test                      # whole suite, once

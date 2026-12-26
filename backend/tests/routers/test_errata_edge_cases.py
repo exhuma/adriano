@@ -15,29 +15,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.conftest import adr, seed
+from tests.routers.conftest import (
+    adr,
+    erratum,
+    get_detail,
+    record_path,
+    seed,
+)
 
 DECISION = uuid.UUID("5b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 FIRST = uuid.UUID("6b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 SECOND = uuid.UUID("7b0c2f4e-1a2b-4c3d-8e9f-001122334455")
-
-
-def erratum(
-    adr_uuid: uuid.UUID, target: uuid.UUID, *, title: str, extra: str = ""
-) -> bytes:
-    """
-    Render a small erratum document.
-
-    :param adr_uuid: The erratum's own UUID.
-    :param target: Its ``erratum-for`` UUID.
-    :param title: Title.
-    :param extra: Extra raw frontmatter lines.
-    :returns: The document bytes.
-    """
-    return (
-        f"---\nuuid: {adr_uuid}\ntitle: {title}\nerratum-for: {target}\n"
-        f"type: editorial\n{extra}---\n## Corrected text\n\nFixed.\n"
-    ).encode()
 
 
 def _codes(body: dict[str, object]) -> set[str]:
@@ -53,7 +41,7 @@ def _codes(body: dict[str, object]) -> set[str]:
 
 
 @pytest.mark.parametrize("record_type", ["erratum", "all"])
-def test_search_survives_a_legacy_self_targeting_erratum(
+def test_search_survives_a_stored_self_targeting_erratum(
     client: TestClient,
     provider: PostgresStoreProvider,
     clean_engine: Engine,
@@ -71,10 +59,10 @@ def test_search_survives_a_legacy_self_targeting_erratum(
             path="doc/decisions/errata/2024-01-02-self.md",
             content=erratum(FIRST, FIRST, title="Self erratum"),
         )
-    legacy = {
-        "updates": [str(DECISION)],
+    stored = {
+        "updates": [f"test:{DECISION}"],
         "obsoletes": [],
-        "corrects": str(FIRST),
+        "corrects": f"test:{FIRST}",
     }
     with clean_engine.begin() as connection:
         connection.execute(
@@ -82,7 +70,7 @@ def test_search_survives_a_legacy_self_targeting_erratum(
                 "UPDATE record SET links = CAST(:links AS jsonb) "
                 "WHERE adr_uuid = :id"
             ),
-            {"links": json.dumps(legacy), "id": erratum_id},
+            {"links": json.dumps(stored), "id": erratum_id},
         )
 
     response = client.get(
@@ -123,7 +111,7 @@ def test_search_with_a_self_targeting_erratum_with_updates(
     response = client.get(
         "/api/v1/records", params={"record_type": record_type}
     )
-    detail = client.get(f"/api/v1/records/{erratum_id}")
+    detail = client.get(record_path(erratum_id))
 
     assert response.status_code == 200
     assert str(erratum_id) in {
@@ -159,8 +147,8 @@ def test_erratum_of_an_erratum(
             content=erratum(SECOND, FIRST, title="Erratum of an erratum"),
         )
 
-    first = client.get(f"/api/v1/records/{first_id}").json()
-    second = client.get(f"/api/v1/records/{second_id}").json()
+    first = get_detail(client, first_id)
+    second = get_detail(client, second_id)
     search = client.get("/api/v1/records", params={"record_type": "erratum"})
 
     assert first["errata"] == []

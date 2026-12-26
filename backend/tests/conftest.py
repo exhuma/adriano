@@ -21,25 +21,26 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-os.environ.setdefault(
-    "ADRIANO_DATABASE_URL",
-    os.environ.get(
-        "ADRIANO_TEST_DATABASE_URL",
-        "postgresql://adriano:adriano@localhost:55432/adriano_test",
-    ),
+TEST_DATABASE_URL = os.environ.get(
+    "ADRIANO_TEST_DATABASE_URL",
+    "postgresql://adriano:adriano@localhost:55432/adriano_test",
 )
+os.environ.setdefault("ADRIANO_DATABASE_URL", TEST_DATABASE_URL)
 
+import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import SecretStr  # noqa: E402
 
 from app.config import Settings, get_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.storage.postgres.poll_jobs import POLL_JOB_CHANNEL  # noqa: E402
 from tests.auth_helpers import (  # noqa: E402
     TEST_DEV_SECRET,
     TEST_SESSION_KEY,
     https_client,
 )
+from tests.storage.conftest import database_url_for_tests  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -59,10 +60,19 @@ def _isolate_source_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_settings() -> Settings:
     """Build settings pointed at the test database.
 
+    :returns: The settings of :func:`build_test_settings`.
+    """
+    return build_test_settings()
+
+
+def build_test_settings() -> Settings:
+    """Build settings pointed at the test database.
+
     The configuration file points at a path that does not exist, so the
     app lifespan never syncs a developer's ``catalog.yaml`` into the
     test database. Auth settings are pinned (whatever the developer's
     environment says): no OIDC, dev auth enabled with the test secret.
+    Fixtures wider than a test (module-scoped apps) call it directly.
 
     :returns: A :class:`Settings` instance whose ``database_url`` is
         read from ``ADRIANO_TEST_DATABASE_URL``.
@@ -70,7 +80,7 @@ def test_settings() -> Settings:
     settings = Settings()
     return settings.model_copy(
         update={
-            "database_url": settings.test_database_url,
+            "database_url": TEST_DATABASE_URL,
             "config_file": str(Path(__file__).parent / "no-catalog.yaml"),
             "oidc_authority": None,
             "oidc_issuer": None,
@@ -99,3 +109,15 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
     with https_client(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def listener() -> Iterator[psycopg.Connection]:
+    """
+    Listen on the poll-job channel on a connection of its own.
+
+    :returns: The autocommit connection.
+    """
+    with psycopg.connect(database_url_for_tests(), autocommit=True) as conn:
+        conn.execute(f"LISTEN {POLL_JOB_CHANNEL}")
+        yield conn

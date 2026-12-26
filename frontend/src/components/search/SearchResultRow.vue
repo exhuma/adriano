@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
  * One search-result row: title on line 1, source/project, short
- * status and issue chips on line 2. Extracted from `SearchView.vue` (Task 16,
- * P11-R-17 --
- * `module-code-structure-limits`' 500-line module limit) along a
+ * status and issue chips on line 2. Extracted from `SearchView.vue` to stay
+ * within `module-code-structure-limits`' 500-line module limit, along a
  * natural seam: everything a row needs to render itself comes from
  * its own `item`, so this is a pure, self-contained component
  * (module-vue-vuetify "component design").
@@ -23,13 +22,16 @@ import {
 defineProps<{
   /** The search-result item to render. */
   item: SearchItem;
+  /** Title of the record's namespace, shown on the second line; `null`
+   *  hides it (the caller sees only one namespace, so it adds nothing). */
+  namespaceTitle?: string | null;
   /** Whether a divider renders above this row (every row but the
    *  first in the list). */
   divided: boolean;
 }>();
 
 function recordHref(item: SearchItem): string {
-  return recordPath(item.adr_uuid, item);
+  return recordPath(item.namespace, item.adr_uuid, item);
 }
 
 /** This row's primary title: for an erratum, "Erratum for <target>"
@@ -63,6 +65,7 @@ function rowTitle(item: SearchItem): string {
       </span>
       <div class="d-flex flex-wrap align-center ga-2 mt-1">
         <span class="text-body-medium text-medium-emphasis">
+          <template v-if="namespaceTitle">{{ namespaceTitle }} · </template>
           {{ item.source_id }} / {{ item.project }}
           <template v-if="candidateBranchText(item.kind, item.ref)">
             · {{ candidateBranchText(item.kind, item.ref) }}

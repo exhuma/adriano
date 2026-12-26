@@ -7,12 +7,6 @@ at the next line that is ``---`` (or ``...``). YAML is loaded with a
 into :class:`datetime.date` objects: ``decision-date: 2024-13-01`` would
 otherwise make the whole block unparseable. Dates stay strings and are
 validated by :mod:`app.domain.records`.
-
-Public API:
-
-- :class:`FrontmatterSplit`, :func:`split_frontmatter`
-- :class:`LoadedFrontmatter`, :func:`load_frontmatter`
-- :func:`json_safe`
 """
 
 import datetime

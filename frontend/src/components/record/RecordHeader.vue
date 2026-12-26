@@ -2,14 +2,13 @@
 /**
  * Record detail page header: title, state/kind/issue chips, the
  * provenance sentence distinguishing candidate from published (with
- * an inline errata link, R-04: the old full-sentence "has errata"
- * banner is now a short link here instead), and the accepted-
+ * an inline errata link), and the accepted-
  * candidate note. Purely presentational: all labels are computed by
  * the parent view from the loaded record. Obsoleted/updated status
  * lives in the single lifecycle notice in `RecordStatusBanners`
  * below this header (rfc-editor.org/info layout), not here. Chips
  * are shown exactly as given: the caller only passes a non-`null`
- * `recordKindLabel`/`recordTypeLabel` for a non-default state (R-05 --
+ * `recordKindLabel`/`recordTypeLabel` for a non-default state --
  * "Published" and "Decision" add nothing: published is the default
  * lifecycle state, and the kind already shows in the sidebar).
  * the "View errata" anchor had no colour class,
@@ -25,6 +24,9 @@ import type { RecordKind } from "@/types/records";
 import type { StatusLabel } from "@/utils/labels";
 
 defineProps<{
+  /** Title of the record's namespace (its id when the caller's
+   *  identity does not name it), shown as a chip. */
+  namespaceTitle: string;
   /** Record title, shown as the page's `h1`. For a resolved erratum
    *  this is "Erratum for <target title>", computed by the caller
    *  (`useRecordDetailView`), not the erratum's own stored title. */
@@ -36,11 +38,11 @@ defineProps<{
    *  picks the accepted-candidate note's wording. */
   recordKind: RecordKind;
   /** Candidate chip, or `null` to hide it (published is the default
-   *  lifecycle state, never shown as a chip, R-05). */
+   *  lifecycle state, never shown as a chip). */
   recordKindLabel: StatusLabel | null;
   /** Erratum chip, or `null` to hide it (decision is the default
    *  record kind, already shown in the sidebar's Metadata card, so
-   *  it is never shown as a chip, R-05). */
+   *  it is never shown as a chip). */
   recordTypeLabel: StatusLabel | null;
   /** Validation issue-count chip, or `null` when there are none. */
   issueIndicator: StatusLabel | null;
@@ -48,7 +50,7 @@ defineProps<{
   provenanceSentence: string;
   /** "N erratum(s)"/"N proposed errata" link text appended to the
    *  metadata line as "… · <text> · View errata", or `null`/omitted
-   *  to hide it when the decision has no errata at all (R-04). */
+   *  to hide it when the decision has no errata at all. */
   errataLinkText?: string | null;
   /** Whether to show the accepted-candidate note (works for both a
    *  decision and an erratum; this component picks the wording). */
@@ -57,14 +59,25 @@ defineProps<{
 </script>
 
 <template>
-  <header class="record-header d-flex flex-wrap align-center ga-3 mb-2">
+  <!-- The top margin sits here, not on the `h1`: the browser's own
+       heading margin would count when the chips are centred on it. -->
+  <header class="record-header d-flex flex-wrap align-center ga-3 mt-5 mb-2">
     <h1
       id="record-heading"
-      class="text-headline-medium font-weight-medium mb-0"
+      class="text-headline-medium font-weight-medium my-0"
     >
       {{ title }}
     </h1>
     <div class="d-flex flex-wrap align-center ga-2">
+      <v-chip
+        prepend-icon="mdi-shape-outline"
+        size="small"
+        variant="outlined"
+        label
+        :aria-label="`Namespace: ${namespaceTitle}`"
+      >
+        {{ namespaceTitle }}
+      </v-chip>
       <StatusChip v-if="recordKindLabel" v-bind="recordKindLabel" />
       <StatusChip v-if="recordTypeLabel" v-bind="recordTypeLabel" />
       <StatusChip v-if="issueIndicator" v-bind="issueIndicator" />

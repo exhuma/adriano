@@ -16,24 +16,33 @@
  * filter mode either (it reorders, rather than narrows, the result
  * set) and gets no chip.
  */
-import type { RecordState, RecordTypeFilter } from "@/types/records";
+import type {
+  DraftFilter,
+  RecordState,
+  RecordTypeFilter,
+} from "@/types/records";
 
 /** Identifies one filterable mode, in no particular order. */
 export type FilterKey =
   | "needsApproval"
+  | "namespace"
   | "source"
   | "project"
   | "state"
-  | "recordType";
+  | "recordType"
+  | "draft";
 
 /** Current value of every filterable mode (the state filter's
  *  button-toggle value, or `""` for "all"). */
 export interface ActiveFilterInput {
   needsApproval: boolean;
+  /** Titles of the selected namespaces (not their ids). */
+  namespaces: string[];
   source: string;
   project: string;
   state: RecordState | "";
   recordType: RecordTypeFilter;
+  draft: DraftFilter;
 }
 
 /** One active filter mode, rendered as a closable chip. */
@@ -70,10 +79,12 @@ export interface ActiveFilterChip {
  *  order the filter bar presents them in. */
 const ORDER: readonly FilterKey[] = [
   "needsApproval",
+  "namespace",
   "source",
   "project",
   "state",
   "recordType",
+  "draft",
 ];
 
 function stateChipLabel(state: RecordState | ""): string | null {
@@ -96,6 +107,16 @@ function recordTypeChipLabel(recordType: RecordTypeFilter): string | null {
   return null;
 }
 
+function draftChipLabel(draft: DraftFilter): string | null {
+  if (draft === "hide") {
+    return "Drafts: Hidden";
+  }
+  if (draft === "only") {
+    return "Drafts: Only drafts";
+  }
+  return null;
+}
+
 function buildChip(
   key: FilterKey,
   input: ActiveFilterInput,
@@ -107,6 +128,15 @@ function buildChip(
             key,
             label: "Needs approval",
             icon: "mdi-clipboard-alert-outline",
+            color: "primary",
+          }
+        : null;
+    case "namespace":
+      return input.namespaces.length > 0
+        ? {
+            key,
+            label: `Namespace: ${input.namespaces.join(", ")}`,
+            icon: "mdi-shape-outline",
             color: "primary",
           }
         : null;
@@ -141,6 +171,17 @@ function buildChip(
             key,
             label,
             icon: "mdi-file-multiple-outline",
+            color: "primary",
+          }
+        : null;
+    }
+    case "draft": {
+      const label = draftChipLabel(input.draft);
+      return label
+        ? {
+            key,
+            label,
+            icon: "mdi-file-document-edit-outline",
             color: "primary",
           }
         : null;

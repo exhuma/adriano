@@ -10,6 +10,7 @@ def _stored(config_error: str | None) -> Registration:
     """Build a stored registration with *config_error*."""
     return Registration(
         id="central",
+        namespace="test",
         type="gitlab",
         config={},
         enabled=config_error is None,
@@ -25,6 +26,7 @@ def _configured(code: ConfigErrorCode | None) -> SourceRegistration:
     """Build a configured registration whose error has *code*."""
     return SourceRegistration(
         id="central",
+        namespace="test",
         type="gitlab",
         position=0,
         config={},
@@ -42,11 +44,11 @@ def test_no_config_error_has_no_code() -> None:
 def test_code_comes_from_the_loaded_configuration() -> None:
     """Ensure the code is the one set where the error was produced."""
     code = config_error_code(
-        _stored("token_env: ... is not set"),
-        _configured(ConfigErrorCode.TOKEN_ENV_MISSING),
+        _stored("root: Field required"),
+        _configured(ConfigErrorCode.INVALID_SETTINGS),
     )
 
-    assert code is ConfigErrorCode.TOKEN_ENV_MISSING
+    assert code is ConfigErrorCode.INVALID_SETTINGS
 
 
 def test_registration_missing_from_configuration_is_removed() -> None:

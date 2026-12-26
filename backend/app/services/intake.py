@@ -40,14 +40,15 @@ and a ``hint``; see ``docs``/the router for the HTTP status):
 10. document without usable frontmatter or UUID -> 422
     ``invalid_document`` with the ``issues`` list; document UUID other
     than ``adr_uuid`` -> 422 ``uuid_mismatch``;
-11. the UUID is held by a published ADR, or by a candidate of the
-    same ref, of another registration or project -> 409
-    ``duplicate_uuid`` (the holder rule of
-    :mod:`app.services.intake_queue`; a UUID nobody holds, or held in
-    the same project, is accepted);
-12. ``POST`` and the candidate ``(adr_uuid, ref)`` exists -> 409
-    ``candidate_exists``. Candidates are keyed by UUID and ref alone,
-    so a ``PUT`` for that UUID and ref replaces the same candidate.
+11. the UUID is held, in the registration's namespace, by a published
+    ADR, or by a candidate of the same ref, of another registration or
+    project -> 409 ``duplicate_uuid`` (the holder rule of
+    :mod:`app.services.intake_queue`; a UUID nobody holds, held in the
+    same project, or held only in another namespace is accepted);
+12. ``POST`` and the candidate ``(namespace, adr_uuid, ref)`` exists ->
+    409 ``candidate_exists``. Candidates are keyed by namespace, UUID
+    and ref alone, so a ``PUT`` for that UUID and ref replaces the same
+    candidate.
 
 Checks 11 and 12 run under the registration lock. Refused pushes that
 concern a document (checks 7, 9, 10 and 11) are written to the
@@ -60,11 +61,6 @@ Every request records an ``intake_run`` (kind ``push``): successes
 requested (truncated), possibly naming no registration.
 ``delivery_id`` is stored only on the successful run, so a failed
 delivery can be retried with the same id.
-
-Public API: :data:`MAX_BODY_BYTES`, :data:`MAX_CONTENT_BYTES` and
-:class:`CandidateSubmission` (re-exported from
-:mod:`app.services.intake_checks`), :class:`IntakeMode`,
-:class:`IntakeResult`, :func:`submit_candidate`.
 """
 
 import logging
@@ -142,6 +138,7 @@ class IntakeResult:
     """
     Outcome of one candidate submission.
 
+    :param namespace: Namespace of the registration, and so of the ADR.
     :param adr_uuid: UUID of the candidate's ADR.
     :param ref: Ref of the candidate (with the UUID, its key).
     :param digest: Server-computed canonical digest.
@@ -152,6 +149,7 @@ class IntakeResult:
     :param issues: Per-document validation issues (non-blocking).
     """
 
+    namespace: str
     adr_uuid: uuid.UUID
     ref: str
     digest: str
@@ -179,6 +177,7 @@ def _counts(result: IntakeResult) -> dict[str, JsonValue]:
         "updated": int(result.updated),
         "unchanged": int(not (result.created or result.updated)),
         "deduplicated": result.deduplicated,
+        "namespace": result.namespace,
         "adr_uuid": str(result.adr_uuid),
         "ref": result.ref,
         "digest": result.digest,
@@ -193,6 +192,7 @@ def _from_run(run: IntakeRun) -> IntakeResult | None:
         return None
     issues = counts.get("issues")
     return IntakeResult(
+        namespace=str(counts["namespace"]),
         adr_uuid=uuid.UUID(str(counts["adr_uuid"])),
         ref=str(counts["ref"]),
         digest=str(counts["digest"]),
@@ -265,6 +265,7 @@ def _ingest(
             create_only=attempt.mode is IntakeMode.CREATE,
         )
         result = IntakeResult(
+            namespace=source.namespace,
             adr_uuid=outcome.adr_uuid,
             ref=outcome.ref,
             digest=outcome.digest,

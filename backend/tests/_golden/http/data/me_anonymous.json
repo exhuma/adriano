@@ -1,0 +1,26 @@
+{
+  "body": {
+    "display": null,
+    "email": null,
+    "issuer": null,
+    "namespaces": [
+      {
+        "id": "open",
+        "permissions": [],
+        "public": true,
+        "reviewer": {
+          "eligible": false,
+          "reason": "not signed in: sign in as a reviewer to decide"
+        },
+        "title": "Open"
+      }
+    ],
+    "roles": [],
+    "signed_in": false,
+    "subject": null
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

@@ -52,36 +52,39 @@ ACCEPT = DecisionAction.ACCEPTED
 REJECT = DecisionAction.REJECTED
 
 
+#: (policy, events, state of the current digest, needs approval).
+STATE_CASES = [
+    (None, [], ApprovalStateCode.POLICY_MISSING, True),
+    (
+        Policy(id="global", version=1, required=False),
+        [],
+        ApprovalStateCode.NOT_REQUIRED,
+        False,
+    ),
+    (POLICY, [event(CURRENT, ACCEPT)], ApprovalStateCode.ACCEPTED, False),
+    (POLICY, [event(CURRENT, REJECT)], ApprovalStateCode.REJECTED, True),
+    (
+        POLICY,
+        [event(OLDER, ACCEPT)],
+        ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE,
+        True,
+    ),
+    (POLICY, [], ApprovalStateCode.PENDING, True),
+    (POLICY, [event(OLDER, REJECT)], ApprovalStateCode.PENDING, True),
+]
+STATE_IDS = [
+    "policy-missing",
+    "not-required",
+    "accepted",
+    "rejected",
+    "changed-since-acceptance",
+    "pending",
+    "pending-after-older-rejection",
+]
+
+
 @pytest.mark.parametrize(
-    ("policy", "events", "state", "needs"),
-    [
-        (None, [], ApprovalStateCode.POLICY_MISSING, True),
-        (
-            Policy(id="global", version=1, required=False),
-            [],
-            ApprovalStateCode.NOT_REQUIRED,
-            False,
-        ),
-        (POLICY, [event(CURRENT, ACCEPT)], ApprovalStateCode.ACCEPTED, False),
-        (POLICY, [event(CURRENT, REJECT)], ApprovalStateCode.REJECTED, True),
-        (
-            POLICY,
-            [event(OLDER, ACCEPT)],
-            ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE,
-            True,
-        ),
-        (POLICY, [], ApprovalStateCode.PENDING, True),
-        (POLICY, [event(OLDER, REJECT)], ApprovalStateCode.PENDING, True),
-    ],
-    ids=[
-        "policy-missing",
-        "not-required",
-        "accepted",
-        "rejected",
-        "changed-since-acceptance",
-        "pending",
-        "pending-after-older-rejection",
-    ],
+    ("policy", "events", "state", "needs"), STATE_CASES, ids=STATE_IDS
 )
 def test_approval_states(
     policy: Policy | None,
@@ -90,16 +93,35 @@ def test_approval_states(
     needs: bool,
 ) -> None:
     """Ensure each approval state and its needs-approval flag."""
-    result = evaluate(policy, events, CURRENT, approvable=True)
+    result = evaluate(policy, events, CURRENT, approvable=True, draft=False)
 
     assert (result.state, result.needs_approval) == (state, needs)
+
+
+@pytest.mark.parametrize(
+    ("policy", "events", "state", "needs"), STATE_CASES, ids=STATE_IDS
+)
+def test_draft_comes_before_every_other_state(
+    policy: Policy | None,
+    events: list[DecisionEventView],
+    state: ApprovalStateCode,
+    needs: bool,
+) -> None:
+    """Ensure a draft is ``draft`` wherever it would otherwise be."""
+    result = evaluate(policy, events, CURRENT, approvable=True, draft=True)
+
+    assert (result.state, result.needs_approval, result.can_decide) == (
+        ApprovalStateCode.DRAFT,
+        False,
+        False,
+    )
 
 
 def test_rejected_for_current_hash_despite_earlier_acceptance() -> None:
     """Ensure a rejection of the current hash wins over older acceptance."""
     events = [event(OLDER, ACCEPT, 0), event(CURRENT, REJECT, 5)]
 
-    result = evaluate(POLICY, events, CURRENT, approvable=True)
+    result = evaluate(POLICY, events, CURRENT, approvable=True, draft=False)
 
     assert result.state is ApprovalStateCode.REJECTED
     assert result.current_event == events[1]
@@ -113,7 +135,7 @@ def test_changed_since_acceptance_reports_last_accepted() -> None:
         event("sha256-v1:" + "c" * 64, ACCEPT, 9),
     ]
 
-    result = evaluate(POLICY, events, CURRENT, approvable=True)
+    result = evaluate(POLICY, events, CURRENT, approvable=True, draft=False)
 
     assert result.last_accepted == events[1]
     assert result.can_decide
@@ -121,7 +143,9 @@ def test_changed_since_acceptance_reports_last_accepted() -> None:
 
 def test_missing_policy_is_not_treated_as_not_required() -> None:
     """Ensure a missing policy needs approval even with an acceptance."""
-    result = evaluate(None, [event(CURRENT, ACCEPT)], CURRENT, True)
+    result = evaluate(
+        None, [event(CURRENT, ACCEPT)], CURRENT, True, draft=False
+    )
 
     assert result.state is ApprovalStateCode.POLICY_MISSING
     assert result.needs_approval
@@ -130,7 +154,7 @@ def test_missing_policy_is_not_treated_as_not_required() -> None:
 
 def test_unapprovable_record_is_pending_and_cannot_be_decided() -> None:
     """Ensure records with identity errors show pending and no decide."""
-    result = evaluate(POLICY, [], CURRENT, approvable=False)
+    result = evaluate(POLICY, [], CURRENT, approvable=False, draft=False)
 
     assert result.state is ApprovalStateCode.PENDING
     assert not result.can_decide
@@ -138,7 +162,7 @@ def test_unapprovable_record_is_pending_and_cannot_be_decided() -> None:
 
 def test_pending_record_can_be_decided() -> None:
     """Ensure an approvable pending record may be decided."""
-    result = evaluate(POLICY, [], CURRENT, approvable=True)
+    result = evaluate(POLICY, [], CURRENT, approvable=True, draft=False)
 
     assert result.can_decide
 

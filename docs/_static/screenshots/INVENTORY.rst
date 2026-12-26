@@ -16,10 +16,36 @@ Every screen shows the "DEV LOGIN" chip, because they were
 taken with dev sign-in; mention this when a guide is about real
 OIDC sign-in.
 
-Nothing is flagged "older UI, recapture later":
-every kept image matches the current frontend
-(checked against the app bar, record sidebar, decision dialogs and
-the Sources problem sub-row in ``frontend/src``).
+Older UI, recapture later:
+these images predate namespaces and no longer match the UI.
+
+- The record pages (``record-*.png``, ``review-*.png``,
+  ``erratum-*.png``, ``mobile-record-with-errata.png`` and
+  ``theme-dark-record.png``) show no namespace chip in the header and
+  list links without placeholders.
+- The search images (``search-*.png`` and ``mobile-search.png``) show
+  the filter bar without the **Drafts** select and without the
+  **Namespace** filter.
+- The Sources images (``sources-*.png``) show the table without the
+  **Namespace** column and without the runner chips, the job chips
+  and the "No runner" alert.
+- ``sources-operator-config-problem.png`` shows a missing access
+  token as a configuration problem that disables the source.
+  A missing token is a failed poll, and the source stays enabled;
+  no page uses the image.
+- No kept image shows the **Not indexed** list; one captured now shows
+  the namespace before each entry's source and a **Namespace** filter.
+- The dev sign-in dialog (listed under "Missing screens") has a new
+  roles hint that mentions ``access`` and ``namespaces[].access``.
+- The app bar of every kept image predates public namespaces: a
+  signed-out visitor sees a **Sign in** button where signed-in users
+  see the user menu.
+  ``signin-dev-signin.png`` matches the screen shown when no
+  namespace is public.
+
+Every other kept image matches the current frontend (checked against
+the app bar, decision dialogs and the sign-in screen in
+``frontend/src``).
 
 Sign-in
 -------
@@ -363,6 +389,13 @@ No screenshot exists for these; recapture them if a guide needs them:
 - Empty search result ("no results") in the current UI; only an
   old pre-fix shot existed and it was not kept.
 - Sources page as a reader (the note about who can poll).
+- The catalog signed out, with a public namespace and the **Sign in**
+  button in the app bar (used by ``user/signing-in.rst``).
+- A record at the published level: the approval card without reviewer
+  names, and "Sign in to compare revisions" (used by
+  ``user/reading-a-record.rst``).
+- The not-found page of a signed-out visitor with "sign in to see
+  more".
 - A source with status "partial" and a multi-item problem list.
 - Light-theme search with sort set to "Recently changed".
 - A sign-in with a GitLab or OIDC-backed deployment (operator view of

@@ -1,0 +1,31 @@
+{
+  "body": {
+    "items": [
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000005",
+        "approvable": true,
+        "approval_state": "draft",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-dormant.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B dormant"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

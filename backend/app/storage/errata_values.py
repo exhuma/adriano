@@ -8,8 +8,6 @@ through :mod:`app.storage.port`, which re-exports it.
 Only rendered, sanitized HTML is stored for the erratum sections: the
 raw Markdown is already kept in the immutable ``revision`` snapshot of
 the row's digest, which is what diffs and approval evidence use.
-
-Public API: :class:`StoredErratum`.
 """
 
 import datetime

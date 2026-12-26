@@ -1,0 +1,33 @@
+{
+  "body": {
+    "items": [
+      {
+        "first_seen_at": "<timestamp>",
+        "has_content": false,
+        "holder_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
+        "last_seen_at": "<timestamp>",
+        "namespace": "open",
+        "origin": "poll",
+        "path": "doc/OPEN-HIDDEN-dup.md",
+        "project": "platform",
+        "reasons": [
+          {
+            "code": "duplicate_uuid",
+            "message": "doc/OPEN-HIDDEN-dup.md held",
+            "severity": "error"
+          }
+        ],
+        "ref": "local",
+        "source_id": "opensrc",
+        "source_url": null
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

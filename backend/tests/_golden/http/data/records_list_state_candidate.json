@@ -1,0 +1,85 @@
+{
+  "body": {
+    "items": [
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "changed_since_acceptance",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "second",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "feature",
+        "source_id": "remote",
+        "title": "CANARY-B candidate"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000002",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "second",
+        "path": "doc/decisions/draft.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "draft",
+        "source_id": "remote",
+        "title": "CANARY-B draft"
+      },
+      {
+        "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "changed_since_acceptance",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "open",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "feature",
+        "source_id": "opensrc",
+        "title": "OPEN-HIDDEN candidate"
+      },
+      {
+        "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000002",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "candidate",
+        "namespace": "open",
+        "path": "doc/decisions/draft.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "draft",
+        "source_id": "opensrc",
+        "title": "OPEN-HIDDEN draft"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 4
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

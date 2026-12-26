@@ -26,21 +26,18 @@ session.
 
 Dev sessions hold claims only and are accepted only while dev auth is
 active; OIDC sessions only while OIDC is configured.
-
-Public API: :data:`REFRESH_MARGIN`, :data:`TOUCH_INTERVAL`,
-:class:`SessionService`, :func:`purge_expired_sessions`, and the value
-types of :mod:`app.services.session_values` (re-exported here).
 """
 
 import dataclasses
 import datetime
 import logging
 import secrets
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from app.auth.cipher import CipherError, SessionCipher
 from app.auth.idp import IdpClient, IdpGrantError, TokenSet
+from app.clock import Clock, utc_now
 from app.errors import AuthenticationError, AuthUnavailableError
 from app.services.session_values import (
     ActiveSession,
@@ -49,7 +46,6 @@ from app.services.session_values import (
     SessionTokens,
     access_expiry,
     session_id_for,
-    utc_now,
 )
 from app.storage.session_port import (
     SessionKind,
@@ -67,7 +63,6 @@ __all__ = [
     "SessionPolicy",
     "SessionService",
     "SessionTokens",
-    "purge_expired_sessions",
     "session_id_for",
 ]
 
@@ -80,22 +75,6 @@ TOUCH_INTERVAL = datetime.timedelta(minutes=1)
 logger = logging.getLogger(__name__)
 
 _UNKNOWN = "the session is unknown or has ended; sign in again"
-
-type Clock = Callable[[], datetime.datetime]
-
-
-def purge_expired_sessions(
-    provider: SessionStoreProvider, now: datetime.datetime | None = None
-) -> int:
-    """
-    Delete expired sessions and pending sign-ins.
-
-    :param provider: Session storage.
-    :param now: Current time (default: now).
-    :returns: The number of deleted rows.
-    """
-    with provider.unit_of_work() as store:
-        return store.purge_expired(now or utc_now())
 
 
 def _ended(message: str) -> AuthenticationError:

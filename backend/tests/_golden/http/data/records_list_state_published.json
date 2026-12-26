@@ -1,0 +1,157 @@
+{
+  "body": {
+    "items": [
+      {
+        "adr_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "test",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "central",
+        "title": "Alpha"
+      },
+      {
+        "adr_uuid": "a0a0a0a0-0000-4000-8000-0000000000d1",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "test",
+        "path": "doc/decisions/to-open.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "central",
+        "title": "ALPHA-TO-OPEN"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000005",
+        "approvable": true,
+        "approval_state": "draft",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-dormant.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B dormant"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000006",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-target.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B target"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "accepted",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B title"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-0000000000d1",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/to-open.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B to open"
+      },
+      {
+        "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000004",
+        "approvable": true,
+        "approval_state": "pending",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "second",
+        "path": "doc/decisions/CANARY-B-updater.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "remote",
+        "title": "CANARY-B updater"
+      },
+      {
+        "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
+        "approvable": true,
+        "approval_state": "accepted",
+        "erratum_for_title": null,
+        "issue_counts": {
+          "error": 0,
+          "warning": 0
+        },
+        "kind": "published",
+        "namespace": "open",
+        "path": "doc/decisions/2024-01-01-a.md",
+        "project": "platform",
+        "record_kind": "decision",
+        "ref": "local",
+        "source_id": "opensrc",
+        "title": "Open decision"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 8
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

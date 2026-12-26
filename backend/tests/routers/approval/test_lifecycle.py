@@ -3,8 +3,9 @@ The governance loop end to end: push -> accept -> publish -> edit.
 
 A candidate is pushed and accepted; the identical file (with CRLF line
 endings and a BOM) is then written into the polled filesystem tree and
-polled through the operator route; later the file is edited and polled
-again. Covers criteria 13, 16-20; diff behaviour per the approval domain docs.
+polled on the ingest runner's code path; later the file is edited and
+polled again. Covers criteria 13, 16-20; diff behaviour per the
+approval domain docs.
 """
 
 import uuid
@@ -18,21 +19,24 @@ from tests.auth_helpers import sign_in
 from tests.routers.approval.support import (
     ClientFactory,
     adr_text,
+    approval_of,
     as_user,
     candidate,
     decide,
     push,
 )
+from tests.routers.conftest import get_detail, record_path
+from tests.support.ingest import poll_now
 
 ADR = uuid.UUID("5d2a7c61-0c4e-4f43-9a61-3c1d1f1e0a01")
 #: Ref of the pushed candidates (the :func:`candidate` default).
 REF = "feature/catalog"
 FILE = "doc/decisions/2024-03-01-use-a-catalog.md"
 REQUIRED_FALSE = """
-approval_policy:
-  id: global
-  version: 4
-  required: false
+approval_policies:
+  - id: global
+    version: 4
+    required: false
 """
 
 
@@ -42,10 +46,9 @@ def _admin(client: TestClient, settings: Settings) -> None:
 
 
 def _poll(client: TestClient, settings: Settings) -> None:
-    """Poll ``central`` through the operator route (runs inline)."""
+    """Poll ``central`` inline, then check its status as an admin."""
+    poll_now(settings, "test", "central")
     _admin(client, settings)
-    response = client.post("/api/v1/sources/central/poll")
-    assert response.status_code == 202
     source = next(
         s for s in client.get("/api/v1/sources").json() if s["id"] == "central"
     )
@@ -59,25 +62,6 @@ def _published_id(client: TestClient) -> str:
     ]
     assert len(items) == 1
     return items[0]["adr_uuid"]
-
-
-def _detail(
-    client: TestClient, record_id: str, ref: str | None = None
-) -> dict[str, object]:
-    """Read a record detail (a candidate when *ref* is given)."""
-    tail = "" if ref is None else f"/candidates/{ref}"
-    response = client.get(f"/api/v1/records/{record_id}{tail}")
-    assert response.status_code == 200
-    return response.json()
-
-
-def _approval(
-    client: TestClient, record_id: str, ref: str | None = None
-) -> dict[str, object]:
-    """Read the approval block of a record."""
-    approval = _detail(client, record_id, ref)["approval"]
-    assert isinstance(approval, dict)
-    return approval
 
 
 def _write(root: Path, text: str) -> None:
@@ -113,8 +97,8 @@ def test_identical_content_is_accepted_when_published(
 
     _poll(client, router_settings)
     published_id = _published_id(client)
-    detail = _detail(client, published_id)
-    approval = _approval(client, published_id)
+    detail = get_detail(client, published_id)
+    approval = approval_of(client, published_id)
 
     metadata = detail["metadata"]
     assert isinstance(metadata, dict)
@@ -126,9 +110,9 @@ def test_identical_content_is_accepted_when_published(
     assert history[0]["current_digest"] is True
     assert history[0]["provenance"]["kind"] == "candidate"
     assert approval["divergence"] is None
-    candidate_state = _approval(client, accepted["adr_uuid"], REF)["state"]
+    candidate_state = approval_of(client, accepted["adr_uuid"], REF)["state"]
     assert candidate_state == "accepted"
-    diff = client.get(f"/api/v1/records/{published_id}/diff").json()
+    diff = client.get(f"{record_path(published_id)}/diff").json()
     assert diff["base"] is None
     assert diff["reason"] == "no_prior_revision"
 
@@ -146,8 +130,8 @@ def test_edited_content_needs_new_approval_and_diffs(
     _write(root, adr_text(ADR, body="We use a catalog and a review."))
 
     _poll(client, router_settings)
-    approval = _approval(client, published_id)
-    diff = client.get(f"/api/v1/records/{published_id}/diff")
+    approval = approval_of(client, published_id)
+    diff = client.get(f"{record_path(published_id)}/diff")
 
     assert approval["state"] == "changed_since_acceptance"
     assert approval["needs_approval"] is True
@@ -160,9 +144,9 @@ def test_edited_content_needs_new_approval_and_diffs(
     assert isinstance(divergence, dict)
     assert divergence["kind"] == "published_not_accepted"
     assert divergence["other_rows"] == [
-        {"adr_uuid": accepted["adr_uuid"], "ref": REF}
+        {"namespace": "test", "adr_uuid": accepted["adr_uuid"], "ref": REF}
     ]
-    candidate_view = _approval(client, accepted["adr_uuid"], REF)
+    candidate_view = approval_of(client, accepted["adr_uuid"], REF)
     assert candidate_view["state"] == "accepted"
     candidate_divergence = candidate_view["divergence"]
     assert isinstance(candidate_divergence, dict)
@@ -185,7 +169,7 @@ def test_diff_refuses_unrelated_digests(
 ) -> None:
     """Ensure the diff endpoint is not an arbitrary snapshot reader."""
     other = push(client, candidate(uuid.uuid4(), ref="feature/b")).json()
-    url = f"/api/v1/records/{accepted['adr_uuid']}/diff"
+    url = f"{record_path(accepted['adr_uuid'])}/diff"
 
     unrelated = client.get(url, params={"from": other["digest"]})
     unknown = client.get(url, params={"to": "sha256-v1:" + "0" * 64})
@@ -202,9 +186,9 @@ def test_candidate_diff_uses_previous_revision(client: TestClient) -> None:
         client, candidate(ADR, content=adr_text(ADR, body="Second."))
     ).json()
 
-    diff = client.get(f"/api/v1/records/{first['adr_uuid']}/diff").json()
+    diff = client.get(f"{record_path(first['adr_uuid'])}/diff").json()
     same = client.get(
-        f"/api/v1/records/{first['adr_uuid']}/diff",
+        f"{record_path(first['adr_uuid'])}/diff",
         params={"from": second["digest"], "to": second["digest"]},
     ).json()
 

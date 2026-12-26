@@ -1,7 +1,6 @@
 """Unit tests for the filesystem source adapter (no database)."""
 
 import os
-import uuid
 from pathlib import Path
 
 import pytest
@@ -16,6 +15,7 @@ from app.sources.port import (
     SourceProject,
 )
 from app.sources.registry import SourceSettings
+from tests.support.ingest import adr, write
 
 
 def settings(
@@ -47,27 +47,6 @@ def settings(
         options=options,
         base_dir=tmp_path,
     )
-
-
-def adr(title: str) -> str:
-    """
-    Build a minimal valid ADR document.
-
-    :param title: Title.
-    :returns: The document text.
-    """
-    return f"---\nuuid: {uuid.uuid4()}\ntitle: {title}\n---\nBody.\n"
-
-
-def write(path: Path, text: str) -> None:
-    """
-    Write a file, creating parent directories as needed.
-
-    :param path: File path.
-    :param text: Content.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def test_validate_settings_requires_root(tmp_path: Path) -> None:

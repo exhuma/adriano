@@ -14,8 +14,6 @@ Comparison is constant-time: both sides are hashed with SHA-256 first
 (so token length does not leak either) and compared with
 :func:`hmac.compare_digest`; every configured token is compared, with
 no early exit. Tokens are never logged or stored.
-
-Public API: :func:`token_matches`, :func:`registrations_for_token`.
 """
 
 import hashlib

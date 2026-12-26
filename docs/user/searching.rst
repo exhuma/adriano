@@ -26,12 +26,16 @@ When you search for words, the results are sorted by how well they
 match.
 Without words, they are sorted alphabetically by title.
 
-Each result shows its title, source and project, and a few chips:
+Each result shows its title, source and project, and a few chips.
+A search only finds decisions in the namespaces you may read, and in
+public namespaces, where it finds the published ones.
+You can search signed out when a namespace is public.
 
 * **Candidate** with its ref, if it is a proposal rather than
   the published version.
 * The approval state, such as "Pending approval" or "Accepted".
   For a correction it reads "Reported" or "Verified" instead.
+  A draft, which its author is still writing, shows "Draft".
 * **Erratum**, if the result is a correction.
 * The number of problems found in the file, such as "1 error".
 
@@ -47,6 +51,14 @@ Filtering
 The row of controls under the search field narrows the list.
 All filters combine: a result must match every one.
 
+Namespace
+   Show only decisions of one or more namespaces.
+   The filter appears when you can see more than one namespace, and
+   offers each of them, public ones included; a count after a name
+   tells how many decisions you can see in it.
+   Search spans all of them until you choose, and each result names
+   its namespace.
+
 Source and Project
    Show only decisions from one source or one project.
 
@@ -58,6 +70,13 @@ Show
    Choose **Decisions** (the default), **Errata** or **Both**.
    Errata are corrections to decisions; see :doc:`errata`.
 
+Drafts
+   Choose **Show** (the default) to list drafts with everything else,
+   **Hide** to leave them out, or **Only drafts** to list nothing
+   else.
+   A draft is still being written by its author;
+   see :doc:`writing-adrs`.
+
 Sort by
    **Title A–Z**, **Recently changed**, or **Relevance** (offered
    only once you have typed something).
@@ -65,6 +84,7 @@ Sort by
 Needs approval
    Show only what is not accepted yet: pending, rejected or changed
    since acceptance.
+   Drafts are not included, because nobody can decide them yet.
    Reviewers use this to find their work; see :doc:`reviewing`.
 
 A line above the list tells you how many records match, for example

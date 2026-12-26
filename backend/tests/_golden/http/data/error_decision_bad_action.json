@@ -1,0 +1,22 @@
+{
+  "body": {
+    "detail": [
+      {
+        "ctx": {
+          "expected": "'accepted' or 'rejected'"
+        },
+        "input": "maybe",
+        "loc": [
+          "body",
+          "action"
+        ],
+        "msg": "Input should be 'accepted' or 'rejected'",
+        "type": "enum"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

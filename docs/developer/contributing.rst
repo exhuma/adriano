@@ -239,6 +239,7 @@ With Docker, curl and python3 available you can run the same checks:
 
 .. code-block:: sh
 
+   git submodule update --init
    docker build -t adriano:local .
    scripts/smoke_test_image.sh adriano:local
 

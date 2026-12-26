@@ -9,7 +9,7 @@ import { computed, type Ref } from "vue";
 
 import { ApiError } from "@/api";
 import type { DecisionAction } from "@/types/approval";
-import type { RecordDetail } from "@/types/records";
+import type { InboundLinkOut, RecordDetail } from "@/types/records";
 import { forbiddenText, isForbidden } from "@/utils/apiErrors";
 import { hasComparableRevision } from "@/utils/diff";
 import { freshnessBannerText, provenanceText } from "@/utils/freshness";
@@ -70,15 +70,15 @@ export interface RecordDetailView {
   /** Validation issue-count chip, or `null` when there are none. */
   issueIndicator: Readonly<Ref<StatusLabel | null>>;
   /** Candidate chip, or `null` for published (the default state is
-   *  never shown as a chip, R-05). */
+   *  never shown as a chip). */
   recordKindLabel: Readonly<Ref<StatusLabel | null>>;
   /** Erratum chip, or `null` for a plain decision (the default kind
-   *  is never shown as a chip, R-05), distinct from `recordKindLabel`. */
+   *  is never shown as a chip), distinct from `recordKindLabel`. */
   recordTypeLabel: Readonly<Ref<StatusLabel | null>>;
   /** Sentence distinguishing candidate (with branch) from published. */
   provenanceSentence: Readonly<Ref<string>>;
   /** The header's errata link text, or `null` when the decision has
-   *  no errata at all (R-04). */
+   *  no errata at all. */
   errataLinkText: Readonly<Ref<string | null>>;
   /** The stale/failed freshness banner's text, or `null`. */
   freshnessBanner: Readonly<Ref<string | null>>;
@@ -98,13 +98,16 @@ export interface RecordDetailView {
   updatedByLinks: Readonly<Ref<RecordDetail["inbound_links"]>>;
   /** Inbound links for the sidebar's "Referenced by" card, with
    *  whichever type the lifecycle notice above is currently stating
-   *  removed, so the same fact is never shown twice (P11-R-21). An
+   *  removed, so the same fact is never shown twice. An
    *  `updated_by` entry still appears here when `status` is
    *  `"obsoleted"` (obsoleted takes priority in the banner), since
    *  the banner never mentions it in that case. */
   sidebarInboundLinks: Readonly<Ref<RecordDetail["inbound_links"]>>;
-  /** Whether the Diff card has any other revision to compare
-   *  against; it is hidden otherwise (R-08). */
+  /** Whether the record has any other revision to compare against
+   *  whoever may do the comparing. */
+  comparable: Readonly<Ref<boolean>>;
+  /** Whether to show the Diff card: there is a revision to compare
+   *  against and the caller may compare (`diff_available`). */
   showDiff: Readonly<Ref<boolean>>;
 }
 
@@ -133,7 +136,7 @@ export function useRecordDetailView(
     detail.value ? issueIndicatorLabel(issueCounts.value) : null,
   );
 
-  /** `null` for published (the chip-visibility rule, R-05: a status
+  /** `null` for published (the chip-visibility rule: a status
    *  chip is shown only when it differs from the default). */
   const recordKindLabel = computed(() =>
     detail.value && detail.value.metadata.kind === "candidate"
@@ -144,7 +147,7 @@ export function useRecordDetailView(
   /** Decision/erratum chip, distinct from `recordKindLabel` above
    *  (published/candidate). `null` for a plain decision -- the
    *  default record kind, already shown in the sidebar's Metadata
-   *  card (R-05). */
+   *  card. */
   const recordTypeLabel = computed(() =>
     detail.value && detail.value.metadata.record_kind === "erratum"
       ? recordKindTypeLabel(detail.value.metadata.record_kind)
@@ -164,10 +167,11 @@ export function useRecordDetailView(
   );
 
   /** The stale/failed freshness banner's text, or `null` when no
-   *  banner should show (candidate, push-only registration, or fresh
-   *  content -- see `utils/freshness.ts`). */
+   *  banner should show (candidate, push-only registration, fresh
+   *  content -- see `utils/freshness.ts` -- or no source state for
+   *  this caller). */
   const freshnessBanner = computed(() =>
-    detail.value
+    detail.value?.freshness
       ? freshnessBannerText(
           detail.value.metadata.kind,
           detail.value.provenance,
@@ -210,21 +214,26 @@ export function useRecordDetailView(
     return erratum?.section ? `Section: ${erratum.section}` : null;
   });
 
-  const obsoletedByLinks = computed(() =>
-    detail.value
-      ? detail.value.inbound_links.filter((link) => link.link_type === "obsoleted_by")
-      : [],
-  );
+  /** The inbound links of one type that take effect: a draft's link
+   *  does not change the status, so the lifecycle notice leaves it
+   *  out. */
+  function effectiveLinks(type: InboundLinkOut["link_type"]): InboundLinkOut[] {
+    return detail.value
+      ? detail.value.inbound_links.filter(
+          (link) => link.link_type === type && !link.draft,
+        )
+      : [];
+  }
 
-  const updatedByLinks = computed(() =>
-    detail.value
-      ? detail.value.inbound_links.filter((link) => link.link_type === "updated_by")
-      : [],
-  );
+  const obsoletedByLinks = computed(() => effectiveLinks("obsoleted_by"));
 
-  /** The link type the lifecycle notice currently states, matching
-   *  `RecordStatusBanners`' own priority (obsoleted over updated),
-   *  or `null` when no notice shows. */
+  const updatedByLinks = computed(() => effectiveLinks("updated_by"));
+
+  /** The inbound links for the sidebar's "Referenced by" card: every
+   *  link except those of the type the lifecycle notice currently
+   *  states (matching `RecordStatusBanners`' own priority, obsoleted
+   *  over updated). A draft's links stay, since the notice never
+   *  lists them. */
   const sidebarInboundLinks = computed(() => {
     if (!detail.value) {
       return [];
@@ -236,11 +245,11 @@ export function useRecordDetailView(
           ? "updated_by"
           : null;
     return detail.value.inbound_links.filter(
-      (link) => link.link_type !== statedType,
+      (link) => link.draft || link.link_type !== statedType,
     );
   });
 
-  const showDiff = computed(() => {
+  const comparable = computed(() => {
     if (!detail.value) {
       return false;
     }
@@ -256,6 +265,10 @@ export function useRecordDetailView(
     });
   });
 
+  const showDiff = computed(
+    () => comparable.value && detail.value?.diff_available === true,
+  );
+
   return {
     issueCounts,
     issueIndicator,
@@ -270,6 +283,7 @@ export function useRecordDetailView(
     obsoletedByLinks,
     updatedByLinks,
     sidebarInboundLinks,
+    comparable,
     showDiff,
   };
 }

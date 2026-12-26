@@ -1,24 +1,47 @@
 """
 Decision-event and intake-run queries of the PostgreSQL store.
 
-Decision uniqueness per (ADR UUID, digest) is enforced by
-``uq_decision_event_uuid_digest``; inserts use ``ON CONFLICT DO
+Decision uniqueness per (namespace, ADR UUID, digest) is enforced by
+``uq_decision_event_ns_uuid_digest``; inserts use ``ON CONFLICT DO
 NOTHING`` so a conflict (including a concurrent one) is reported as a
 domain error without aborting the surrounding transaction.
 
-Public API: :func:`append_decision`, :func:`list_decisions`,
-:func:`list_decisions_for`, :func:`start_intake_run`, :func:`finish_intake_run`,
-:func:`find_intake_run`.
+Decisions are read from the namespaces the caller sees fully and from
+the published ADRs of those it sees at the published level
+(:func:`~app.storage.postgres.visibility_sql.decisions_visible`). At
+the published level the outcome is public, but who decided and why is
+not (ADR 0028): only the columns of :data:`PUBLIC_COLUMNS` are read
+as stored, and every other one, the reviewer, the comment and the
+provenance among them, is **redacted in SQL**, like hidden linkers
+(:mod:`app.storage.postgres.record_listings`). A ``CASE`` on the
+namespace being seen fully
+(:func:`~app.storage.postgres.visibility_sql.shown_if`) replaces them
+with ``NULL``, so their values never leave the database, and a column
+added to ``decision_event`` later is redacted until it is listed there.
+Intake runs are write-side bookkeeping of one registration and not
+filtered.
 """
 
 import uuid
 from collections.abc import Collection
+from typing import Any
 
-from sqlalchemy import Table, func, select, text, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Table,
+    func,
+    select,
+    text,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.frontmatter import JsonValue
+from app.domain.identity import AdrId
+from app.domain.visibility import Visibility
 from app.errors import DecisionExistsError, DeliveryExistsError
 from app.storage.port import (
     DecisionEvent,
@@ -29,9 +52,33 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import DecisionEventRow, IntakeRunRow
+from app.storage.postgres.visibility_sql import (
+    decisions_visible,
+    fully_visible,
+    shown_if,
+)
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
 INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
+
+#: Columns of a decision that every caller who sees it may read: which
+#: content of which ADR, the outcome, the policy applied and when. The
+#: approval state needs the id, digest, action and time, the grouping
+#: per ADR the namespace and UUID, and the history shows the policy.
+#: Every other column is ``NULL`` unless the caller sees the decision's
+#: namespace fully.
+PUBLIC_COLUMNS = frozenset(
+    {
+        "id",
+        "namespace",
+        "adr_uuid",
+        "digest",
+        "action",
+        "policy_id",
+        "policy_version",
+        "created_at",
+    }
+)
 
 
 def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
@@ -44,11 +91,13 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     :param session: Unit-of-work session.
     :param decision: The decision.
     :returns: The stored event.
-    :raises DecisionExistsError: If (UUID, digest) is decided.
+    :raises DecisionExistsError: If (namespace, UUID, digest) is
+        decided.
     """
     stmt = (
         insert(DECISION)
         .values(
+            namespace=decision.namespace,
             adr_uuid=decision.adr_uuid,
             digest=decision.digest,
             action=decision.action.value,
@@ -62,52 +111,77 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
             provenance=dict(decision.provenance),
             created_at=func.clock_timestamp(),
         )
-        .on_conflict_do_nothing(constraint="uq_decision_event_uuid_digest")
+        .on_conflict_do_nothing(constraint="uq_decision_event_ns_uuid_digest")
         .returning(*DECISION.c)
     )
     row = session.execute(stmt).mappings().first()
     if row is None:
         raise DecisionExistsError(
-            f"{decision.adr_uuid} already has a decision for {decision.digest}"
+            f"{decision.adr_id} already has a decision for {decision.digest}"
         )
     return convert.decision_event(row)
 
 
+def _decisions(visibility: Visibility) -> Select[tuple[object, ...]]:
+    """
+    Select the decisions the caller may see, redacted where needed.
+
+    :param visibility: What the caller may see.
+    :returns: The statement over every column of ``decision_event``,
+        each one not in :data:`PUBLIC_COLUMNS` replaced by ``NULL``
+        outside the namespaces seen fully; ordered oldest first (ties
+        by id).
+    """
+    full = fully_visible(DECISION.c.namespace, visibility)
+    columns: list[ColumnElement[Any]] = [
+        column if column.name in PUBLIC_COLUMNS else shown_if(full, column)
+        for column in DECISION.c
+    ]
+    return (
+        select(*columns)
+        .where(decisions_visible(DECISION, visibility))
+        .order_by(DECISION.c.created_at, DECISION.c.id)
+    )
+
+
 def list_decisions(
-    session: Session, adr_uuid: uuid.UUID
+    session: Session, adr: AdrId, visibility: Visibility
 ) -> list[DecisionEvent]:
     """
     List all decision events of an ADR.
 
     :param session: Unit-of-work session.
-    :param adr_uuid: The ADR's UUID.
+    :param adr: The ADR's identity.
+    :param visibility: What the caller may see; at the published level
+        the events come redacted (module docstring).
     :returns: Events, oldest first (ties by id).
     """
-    stmt = (
-        select(DECISION)
-        .where(DECISION.c.adr_uuid == adr_uuid)
-        .order_by(DECISION.c.created_at, DECISION.c.id)
+    stmt = _decisions(visibility).where(
+        DECISION.c.namespace == adr.namespace,
+        DECISION.c.adr_uuid == adr.uuid,
     )
     rows = session.execute(stmt).mappings()
     return [convert.decision_event(row) for row in rows]
 
 
 def list_decisions_for(
-    session: Session, uuids: Collection[uuid.UUID]
+    session: Session, ids: Collection[AdrId], visibility: Visibility
 ) -> list[DecisionEvent]:
     """
     List the decision events of several ADRs in one query.
 
     :param session: Unit-of-work session.
-    :param uuids: ADR UUIDs; empty means no query.
-    :returns: Events of all of them, oldest first (ties by id).
+    :param ids: ADR identities; empty means no query.
+    :param visibility: What the caller may see; at the published level
+        the events come redacted (module docstring). Nothing visible
+        means no query.
+    :returns: Events of the visible ones, oldest first (ties by id).
     """
-    if not uuids:
+    if not ids or not visibility.namespaces:
         return []
-    stmt = (
-        select(DECISION)
-        .where(DECISION.c.adr_uuid.in_(list(uuids)))
-        .order_by(DECISION.c.created_at, DECISION.c.id)
+    key = tuple_(DECISION.c.namespace, DECISION.c.adr_uuid)
+    stmt = _decisions(visibility).where(
+        key.in_([(adr.namespace, adr.uuid) for adr in ids])
     )
     rows = session.execute(stmt).mappings()
     return [convert.decision_event(row) for row in rows]

@@ -21,16 +21,17 @@ const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: "/", component: { template: "<div />" } },
-    { path: "/records/:uuid", component: { template: "<div />" } },
+    { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
   ],
 });
 
 function mountCard(
   outboundLinks: OutboundLinkOut[],
   inboundLinks: InboundLinkOut[] = [],
+  draft = false,
 ) {
   return mount(RecordLinksCard, {
-    props: { outboundLinks, inboundLinks },
+    props: { namespace: "platform", outboundLinks, inboundLinks, draft },
     global: { plugins: [router, vuetify] },
   });
 }
@@ -51,6 +52,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
@@ -65,19 +68,23 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
       },
     ]);
 
-    expect(wrapper.find(`a[href='/records/${TARGET_UUID}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/ns/platform/records/${TARGET_UUID}']`).exists()).toBe(true);
   });
 
   it("shows no link for an unresolved target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -91,16 +98,18 @@ describe("RecordLinksCard", () => {
     const sourceId = "55555555-5555-5555-5555-555555555555";
     const wrapper = mountCard(
       [],
-      [{ link_type: "updated_by", source_uuid: sourceId, source_title: "v2" }],
+      [{ link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: sourceId, source_title: "v2", draft: false }],
     );
 
-    expect(wrapper.find(`a[href='/records/${sourceId}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/ns/platform/records/${sourceId}']`).exists()).toBe(true);
   });
 
   it("shows a short UUID with copy for a resolved-but-untitled target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: null,
@@ -119,6 +128,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -136,6 +147,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
         target_title: null,
@@ -154,8 +167,11 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
+          draft: false,
         },
       ],
     );
@@ -173,6 +189,8 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
+        target_namespace: "platform",
+        restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
         target_title: "Adopt gRPC for internal APIs",
@@ -199,8 +217,11 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
+          draft: false,
         },
       ],
     );
@@ -213,5 +234,180 @@ describe("RecordLinksCard", () => {
     expect(subtitle.attributes("style")).toContain(
       "--v-list-item-subtitle-opacity: 1",
     );
+  });
+
+  it("marks only a draft's inbound link as having no effect yet", () => {
+    const wrapper = mountCard(
+      [],
+      [
+        {
+          link_type: "obsoleted_by",
+          source_namespace: "platform",
+          restricted: false,
+          source_uuid: "55555555-5555-5555-5555-555555555555",
+          source_title: "Use PostgreSQL v2",
+          draft: true,
+        },
+        {
+          link_type: "updated_by",
+          source_namespace: "platform",
+          restricted: false,
+          source_uuid: "66666666-6666-6666-6666-666666666666",
+          source_title: "Use PostgreSQL v3",
+          draft: false,
+        },
+      ],
+    );
+
+    const rows = wrapper.findAll(".v-list-item");
+    expect(rows[0].text()).toContain("Draft — no effect yet");
+    expect(rows[1].text()).not.toContain("Draft");
+  });
+
+  it("marks the outbound links of a draft as having no effect yet", () => {
+    const link: OutboundLinkOut = {
+      link_type: "obsoletes",
+      target_namespace: "platform",
+      restricted: false,
+      target_uuid: TARGET_UUID,
+      resolved: true,
+      target_title: "Adopt gRPC for internal APIs",
+    };
+
+    expect(mountCard([link], [], true).text()).toContain("Draft — no effect yet");
+    expect(mountCard([link]).text()).not.toContain("Draft");
+  });
+
+  describe("namespaces", () => {
+    const PAYMENTS_UUID = "66666666-6666-6666-6666-666666666666";
+
+    it("links a readable target in another namespace and names that namespace", () => {
+      const wrapper = mountCard([
+        {
+          link_type: "updates",
+          target_namespace: "payments",
+          restricted: false,
+          target_uuid: PAYMENTS_UUID,
+          resolved: true,
+          target_title: "Ledger format",
+        },
+      ]);
+
+      const link = wrapper.find(`a[href='/ns/payments/records/${PAYMENTS_UUID}']`);
+      expect(link.exists()).toBe(true);
+      expect(link.text()).toBe("Ledger format");
+      expect(wrapper.text()).toContain("in payments");
+    });
+
+    it("does not name the namespace of a link within the same namespace", () => {
+      const wrapper = mountCard([
+        {
+          link_type: "updates",
+          target_namespace: "platform",
+          restricted: false,
+          target_uuid: TARGET_UUID,
+          resolved: true,
+          target_title: "Adopt gRPC",
+        },
+      ]);
+
+      expect(wrapper.text()).not.toContain("in platform");
+    });
+
+    it("shows a restricted outbound link as a lock placeholder, never a link", () => {
+      const wrapper = mountCard([
+        {
+          link_type: "obsoletes",
+          target_namespace: "payments",
+          restricted: true,
+          target_uuid: PAYMENTS_UUID,
+          resolved: false,
+          target_title: null,
+        },
+      ]);
+
+      expect(wrapper.find("a").exists()).toBe(false);
+      expect(wrapper.find(".mdi-lock-outline").exists()).toBe(true);
+      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).not.toContain("Missing target");
+      expect(wrapper.text()).not.toContain(PAYMENTS_UUID.slice(0, 8));
+      expect(wrapper.find("button").exists()).toBe(false);
+    });
+
+    it("shows a restricted inbound link with its type, no title and no link", () => {
+      const wrapper = mountCard(
+        [],
+        [
+          {
+            link_type: "obsoleted_by",
+            source_namespace: "payments",
+            restricted: true,
+            source_uuid: null,
+            source_title: null,
+            draft: false,
+          },
+        ],
+      );
+
+      expect(wrapper.find("a").exists()).toBe(false);
+      expect(wrapper.text()).toContain("Obsoleted by");
+      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+    });
+
+    it("never shows a draft chip on a restricted placeholder", () => {
+      const wrapper = mountCard(
+        [],
+        [
+          {
+            link_type: "obsoleted_by",
+            source_namespace: "payments",
+            restricted: true,
+            source_uuid: null,
+            source_title: null,
+            draft: true,
+          },
+        ],
+      );
+
+      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).not.toContain("Draft");
+    });
+
+    it("keeps today's missing-target rendering for an unresolved, unrestricted link", () => {
+      const wrapper = mountCard([
+        {
+          link_type: "updates",
+          target_namespace: "platform",
+          restricted: false,
+          target_uuid: TARGET_UUID,
+          resolved: false,
+          target_title: null,
+        },
+      ]);
+
+      expect(wrapper.text()).toContain("Missing target");
+      expect(wrapper.find(".mdi-lock-outline").exists()).toBe(false);
+    });
+
+    it("links a readable inbound link in another namespace and names it", () => {
+      const wrapper = mountCard(
+        [],
+        [
+          {
+            link_type: "updated_by",
+            source_namespace: "payments",
+            restricted: false,
+            source_uuid: PAYMENTS_UUID,
+            source_title: "Ledger v2",
+            draft: false,
+          },
+        ],
+      );
+
+      expect(
+        wrapper.find(`a[href='/ns/payments/records/${PAYMENTS_UUID}']`).exists(),
+      ).toBe(true);
+      expect(wrapper.text()).toContain("in payments");
+    });
   });
 });

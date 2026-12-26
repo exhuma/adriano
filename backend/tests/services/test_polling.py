@@ -1,38 +1,29 @@
 """Tests for poll orchestration (driven through the fake adapter)."""
 
-import uuid
 from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, text
 
-from app.catalog_config import CatalogConfig, load_catalog_config
-from app.errors import NotFoundError
-from app.services.polling import PollingService, PollOutcome
-from app.services.registrations import sync_registrations
+from app.catalog_config import CatalogConfig
+from app.services.polling import PollOutcome
 from app.sources.registry import default_registry
-from app.storage.port import ChangeTokenEntry, PollStatus
+from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.config_helpers import load
 from tests.fakes import FakeSource, FakeSourceType
+from tests.storage.conftest import EVERYTHING
+from tests.support.ingest import adr, service, tokens
 
 A = "doc/decisions/2024-01-01-a.md"
 B = "doc/decisions/sub/2024-01-02-b.md"
 
 
-def adr(title: str, adr_uuid: uuid.UUID | None = None) -> str:
-    """
-    Build a valid ADR document.
-
-    :param title: Title.
-    :param adr_uuid: Its UUID; default: a fresh one (a new ADR).
-    :returns: The text.
-    """
-    adr_uuid = adr_uuid or uuid.uuid4()
-    return f"---\nuuid: {adr_uuid}\ntitle: {title}\n---\nBody.\n"
-
-
 def make_config(
-    tmp_path: Path, worlds: dict[str, FakeSource], ids: list[str]
+    tmp_path: Path,
+    worlds: dict[str, FakeSource],
+    ids: list[str],
+    namespaces: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a configuration with one fake registration per id.
@@ -42,17 +33,24 @@ def make_config(
     :param tmp_path: Temporary directory.
     :param worlds: Fake sources by registration id.
     :param ids: Registration ids in configuration order.
+    :param namespaces: Namespace by registration id; default ``test``.
     :returns: The configuration.
     """
+    of = {i: (namespaces or {}).get(i, "test") for i in ids}
+    names = dict.fromkeys(["test", *of.values()])
+    declared = ", ".join(f"{{id: {n}, title: {n.title()}}}" for n in names)
     entries = "".join(
-        f"  - {{id: {i}, type: fake, world: {i}, published_ref: main}}\n"
+        f"  - {{id: {i}, namespace: {of[i]}, type: fake, world: {i}, "
+        f"published_ref: main}}\n"
         for i in ids
     )
-    path = tmp_path / "catalog.yaml"
-    path.write_text(f"sources:\n{entries}", encoding="utf-8")
     registry = default_registry()
     registry.register("fake", FakeSourceType(worlds))
-    return load_catalog_config(path, env={}, registry=registry)
+    return load(
+        tmp_path,
+        f"namespaces: [{declared}]\nsources:\n{entries}",
+        reg=registry,
+    )
 
 
 @pytest.fixture
@@ -68,35 +66,6 @@ def world() -> FakeSource:
     source.put("platform", "doc/decisions/README.md", "# not an ADR", "t1")
     source.put("payments", A, adr("Pay"), "t1")
     return source
-
-
-def service(
-    provider: PostgresStoreProvider, config: CatalogConfig
-) -> PollingService:
-    """
-    Sync registrations and build the service.
-
-    :param provider: Store provider.
-    :param config: Configuration.
-    :returns: The service.
-    """
-    sync_registrations(provider, config)
-    return PollingService(provider, config.sources, concurrency=2)
-
-
-def tokens(
-    provider: PostgresStoreProvider, source_id: str = "one"
-) -> dict[tuple[str, str], ChangeTokenEntry]:
-    """
-    Read stored published rows of a registration.
-
-    :param provider: Store provider.
-    :param source_id: Registration id.
-    :returns: Entries by ``(project, path)``.
-    """
-    with provider.unit_of_work() as store:
-        entries = store.list_change_tokens(source_id)
-    return {(e.project, e.path): e for e in entries}
 
 
 def run_row(engine: Engine, outcome: PollOutcome) -> dict[str, object]:
@@ -144,7 +113,7 @@ async def test_first_poll_ingests_and_logs_the_run(
     assert row["status"] == "ok" and row["kind"] == "poll"
     assert row["finished_at"] is not None
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None
     assert registration.last_status is PollStatus.OK
     assert registration.last_success_at is not None
@@ -257,7 +226,7 @@ async def test_failed_poll_preserves_content_and_reports(
     polling = service(provider, make_config(tmp_path, {"one": world}, ["one"]))
     await polling.poll_all()
     with provider.unit_of_work() as store:
-        ok = store.get_registration("one")
+        ok = store.get_registration("one", visibility=EVERYTHING)
     world.fail_projects = True
 
     (outcome,) = await polling.poll_all()
@@ -267,7 +236,7 @@ async def test_failed_poll_preserves_content_and_reports(
     assert len(tokens(provider)) == 3
     assert run_row(engine, outcome)["status"] == "failed"
     with provider.unit_of_work() as store:
-        registration = store.get_registration("one")
+        registration = store.get_registration("one", visibility=EVERYTHING)
     assert registration is not None and ok is not None
     assert registration.last_status is PollStatus.FAILED
     assert registration.last_success_at == ok.last_success_at
@@ -331,18 +300,14 @@ async def test_same_location_in_two_registrations_is_two_adrs(
     assert second.counts.created == 1
 
 
-async def test_poll_source_rejects_unknown_and_disabled_sources(
-    tmp_path: Path, provider: PostgresStoreProvider
+@pytest.mark.parametrize("source_id", ["nope", "ghost"])
+async def test_poll_source_needs_a_pollable_registration(
+    tmp_path: Path, provider: PostgresStoreProvider, source_id: str
 ) -> None:
-    """Ensure unknown ids raise and invalid registrations do not run."""
+    """Ensure an unknown or invalid registration is never polled."""
     config = make_config(tmp_path, {}, ["ghost"])
     polling = service(provider, config)
 
-    with pytest.raises(NotFoundError):
-        await polling.poll_source("nope")
-    outcome = await polling.poll_source("ghost")
-
-    assert outcome.status is PollStatus.DISABLED
-    assert outcome.run_id is None
-    assert "unknown world" in outcome.problems[0].message
+    with pytest.raises(ValueError, match="not a pollable registration"):
+        await polling.poll_source(source_id)
     assert await polling.poll_all() == []

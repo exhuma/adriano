@@ -29,9 +29,6 @@ host names, and the extra CAs are ignored; one warning says so.
 builds each context (and logs about it) once. Processes build it at
 startup (:func:`app.cli.main`, :func:`app.main.create_app`) so a bad
 CA file stops them instead of failing the first login or poll.
-
-Public API: :func:`outbound_ssl_context`,
-:func:`ssl_context_from_settings`, :func:`unverified_ssl_context`.
 """
 
 import logging

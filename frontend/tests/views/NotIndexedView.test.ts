@@ -12,14 +12,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
 import vuetify from "@/plugins/vuetify";
+import { useMe } from "@/composables/useMe";
 import type { NotIndexedItem, NotIndexedPage } from "@/types/notIndexed";
 import NotIndexedView from "@/views/NotIndexedView.vue";
+
+import { meWith } from "../support/me";
 
 const listNotIndexed = vi.fn();
 const listSources = vi.fn();
 
 vi.mock("@/api/notIndexed", () => ({
   listNotIndexed: (...args: unknown[]) => listNotIndexed(...args),
+}));
+const getMe = vi.fn();
+vi.mock("@/api/auth", () => ({
+  getMe: (...args: unknown[]) => getMe(...args),
 }));
 vi.mock("@/api/sources", () => ({
   listSources: (...args: unknown[]) => listSources(...args),
@@ -29,6 +36,7 @@ const HOLDER = "11111111-1111-1111-1111-111111111111";
 
 function item(overrides: Partial<NotIndexedItem> = {}): NotIndexedItem {
   return {
+    namespace: "platform",
     source_id: "central",
     project: "platform",
     path: "doc/decisions/0001-broken.md",
@@ -59,7 +67,7 @@ async function mountView(initialPath = "/not-indexed"): Promise<{
     routes: [
       { path: "/not-indexed", component: NotIndexedView },
       { path: "/not-indexed/entry", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
     ],
   });
   await router.push(initialPath);
@@ -134,7 +142,7 @@ describe("NotIndexedView", () => {
 
     const { wrapper } = await mountView();
 
-    const holderLinks = wrapper.findAll(`a[href='/records/${HOLDER}']`);
+    const holderLinks = wrapper.findAll(`a[href='/ns/platform/records/${HOLDER}']`);
     expect(holderLinks.length).toBe(1);
     expect(holderLinks[0].text()).toBe("View the ADR that holds this UUID");
     expect(wrapper.text()).toContain("Another file already holds this UUID");
@@ -238,5 +246,57 @@ describe("NotIndexedView", () => {
 
     expect(wrapper.text()).toContain("Couldn't load the not-indexed list");
     expect(wrapper.text()).toContain("status 500");
+  });
+
+  describe("namespaces", () => {
+    afterEach(() => {
+      useMe().clear();
+    });
+
+    function hasNamespaceSelect(wrapper: ReturnType<typeof mount>): boolean {
+      return wrapper.findAll("label").some((label) => label.text() === "Namespace");
+    }
+
+    it("names the namespace of each entry by its title", async () => {
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(wrapper.text()).toContain("Platform engineering · central / platform @ main");
+    });
+
+    it("hides the namespace filter when the caller reads one namespace", async () => {
+      getMe.mockResolvedValue(meWith("platform"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(hasNamespaceSelect(wrapper)).toBe(false);
+    });
+
+    it("shows the namespace filter when the caller reads several", async () => {
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([item()]));
+
+      const { wrapper } = await mountView();
+
+      expect(hasNamespaceSelect(wrapper)).toBe(true);
+    });
+
+    it("sends the namespaces of the URL as a repeated filter", async () => {
+      getMe.mockResolvedValue(meWith("platform", "payments"));
+      await useMe().load();
+      listNotIndexed.mockResolvedValue(page([]));
+
+      await mountView("/not-indexed?namespace=platform&namespace=payments");
+
+      expect(listNotIndexed).toHaveBeenLastCalledWith(
+        expect.objectContaining({ namespace: ["platform", "payments"] }),
+      );
+    });
   });
 });

@@ -1,0 +1,20 @@
+{
+  "body": {
+    "code": "invalid_request",
+    "detail": "the request body is invalid",
+    "errors": [
+      {
+        "loc": [
+          "project"
+        ],
+        "message": "Field required",
+        "type": "missing"
+      }
+    ],
+    "hint": "send the JSON body documented in the OpenAPI schema; unexpected fields (e.g. `digest`) are refused"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 422
+}

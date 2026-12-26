@@ -8,18 +8,25 @@ storable and browseable.
 
 Field handling (see ``docs/developer/domain/schema.rst``):
 
-- ``uuid`` -- required; canonical hyphenated UUID. It is the identity
-  of the ADR, unique across all sources and projects. A document
+- ``uuid`` -- required; canonical hyphenated UUID. With the namespace
+  of the registration it is the identity of the ADR
+  (:class:`~app.domain.identity.AdrId`), unique within the namespace. A document
   without a valid UUID is not a record: intake lists it as not indexed
   with :attr:`ParsedRecord.not_indexed_reasons`.
 - ``title`` -- optional; fallback to the first Markdown H1, then to the
   humanised filename slug (:attr:`ParsedRecord.title_source`).
+- ``draft`` -- optional YAML boolean (:attr:`ParsedRecord.draft`); a
+  draft cannot be decided and its links have no effect yet. Any other
+  value is an error and the record counts as a draft.
 - ``decision-date`` -- optional ``YYYY-MM-DD``. The filename date is
   never substituted silently: it is exposed as
   :attr:`ParsedRecord.inferred_date` and flagged by
   :attr:`ParsedRecord.decision_date_inferred`.
 - ``erratum-for`` -- makes the document an erratum of the decision with
-  that UUID (stored as the internal ``corrects`` link). Errata also use
+  that UUID (stored as the internal ``corrects`` link). Errata stay in
+  their namespace: an ``erratum-for`` naming another namespace yields
+  ``erratum_target_other_namespace`` and the file is treated as a decision.
+  Errata also use
   ``type`` (required), ``section``, ``reported-by`` and ``date`` (the
   report date, exposed like ``decision-date``), and their body is
   parsed into :attr:`ParsedRecord.erratum` (:mod:`app.domain.errata`).
@@ -27,31 +34,24 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   <section>", else "Erratum: <humanised filename slug>".
 - ``kind`` / ``corrects`` -- the retired erratum shape; rejected with
   ``legacy_erratum_format`` and the file is treated as a decision.
-- ``updates`` / ``obsoletes`` -- lists of UUIDs.
+- ``updates`` / ``obsoletes`` -- lists of link targets. A link target
+  (also ``erratum-for``) is a bare UUID of the record's own namespace
+  or ``<namespace>:<uuid>``; a malformed one is ``bad_uuid`` and
+  dropped (:func:`app.domain.fields.parse_link_target`).
 - ``deprecates`` -- legacy alias merged into ``obsoletes`` (warning).
 - ``signed-off-by`` -- legacy, exposed as
   :attr:`ParsedRecord.legacy_signoff` for display as "Legacy sign-off
   (unverified)"; it never implies approval.
 
 The value types and helpers live in :mod:`app.domain.values`,
-:mod:`app.domain.titles` and :mod:`app.domain.validation`; this module
-re-exports them so callers need a single import.
-
-Public API:
-
-- :data:`ADR_FILENAME_RE`, :data:`KNOWN_FIELDS`
-- :class:`RecordKind`, :class:`TitleSource`, :class:`LinkType`,
-  :class:`Links`, :class:`ParsedRecord`
-- :class:`ErratumContent`, :class:`ErratumType`
-- :func:`is_adr_filename`, :func:`filename_date`, :func:`derive_title`,
-  :func:`parse_record`
+:mod:`app.domain.titles` and :mod:`app.domain.validation`.
 """
 
 import datetime
 import uuid
 from dataclasses import dataclass
 
-from app.domain.errata import ErratumContent, ErratumType, build_erratum
+from app.domain.errata import ErratumContent, build_erratum
 from app.domain.frontmatter import (
     JsonValue,
     json_safe,
@@ -61,30 +61,14 @@ from app.domain.frontmatter import (
 from app.domain.hashing import canonicalize, canonicalize_text
 from app.domain.issues import Issue, IssueCode, Severity, error, has_errors
 from app.domain.titles import (
-    ADR_FILENAME_RE,
     derive_title,
     erratum_title,
     filename_date,
-    is_adr_filename,
 )
-from app.domain.validation import KNOWN_FIELDS, FieldValues, parse_fields
-from app.domain.values import Links, LinkType, RecordKind, TitleSource
+from app.domain.validation import FieldValues, parse_fields
+from app.domain.values import Links, RecordKind, TitleSource
 
-__all__ = [
-    "ADR_FILENAME_RE",
-    "KNOWN_FIELDS",
-    "ErratumContent",
-    "ErratumType",
-    "LinkType",
-    "Links",
-    "ParsedRecord",
-    "RecordKind",
-    "TitleSource",
-    "derive_title",
-    "filename_date",
-    "is_adr_filename",
-    "parse_record",
-]
+__all__ = ["ParsedRecord", "parse_record"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,12 +83,14 @@ class ParsedRecord:
     :param decision_date: Authored ``decision-date`` (``date`` for an
         erratum), if valid.
     :param inferred_date: Date taken from the filename, if any.
-    :param links: Validated outbound links (empty without a valid UUID).
+    :param links: Validated outbound links; bare targets are qualified
+        with the record's namespace (empty without a valid UUID).
     :param adr_uuid: Authored record UUID, or ``None`` if missing/invalid.
     :param legacy_signoff: Unverified legacy ``signed-off-by`` values.
     :param issues: Validation issues in a stable order.
     :param encoding_ok: ``False`` if the bytes were not valid UTF-8.
     :param erratum: Erratum content, ``None`` for a decision.
+    :param draft: Whether the record is a draft.
     """
 
     body: str
@@ -119,6 +105,7 @@ class ParsedRecord:
     issues: tuple[Issue, ...]
     encoding_ok: bool = True
     erratum: ErratumContent | None = None
+    draft: bool = False
 
     @property
     def record_kind(self) -> RecordKind:
@@ -180,14 +167,6 @@ class ParsedRecord:
         return reasons or (
             error(IssueCode.MISSING_UUID, "the document has no valid `uuid`"),
         )
-
-    def issue_dicts(self) -> list[dict[str, str]]:
-        """
-        Convert :attr:`issues` to the stored JSON shape.
-
-        :returns: One mapping per issue.
-        """
-        return [issue.to_dict() for issue in self.issues]
 
 
 def _decode(raw: bytes) -> tuple[str, Issue | None]:
@@ -278,13 +257,15 @@ def _title(
     return derive_title(parsed.title, body, filename)
 
 
-def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
+def parse_record(raw: bytes, *, filename: str, namespace: str) -> ParsedRecord:
     """
     Parse and validate one ADR file. Never raises for content problems.
 
     :param raw: The exact bytes fetched or pushed.
     :param filename: File name or repository path (used for the title
         fallback and the inferred date only).
+    :param namespace: Namespace of the registration the file belongs
+        to; bare link targets resolve into it.
     :returns: The parsed record with all issues found.
     """
     text, encoding_issue = _decode(raw)
@@ -292,7 +273,7 @@ def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
     inferred = filename_date(filename)
     issues = [i for i in (encoding_issue, structure_issue) if i is not None]
     if structure_issue is None:
-        parsed = parse_fields(data, inferred)
+        parsed = parse_fields(data, inferred, namespace=namespace)
         issues.extend(parsed.issues)
     else:
         parsed = FieldValues.empty()
@@ -311,4 +292,5 @@ def parse_record(raw: bytes, *, filename: str) -> ParsedRecord:
         issues=tuple(issues),
         encoding_ok=encoding_issue is None,
         erratum=erratum,
+        draft=parsed.draft,
     )

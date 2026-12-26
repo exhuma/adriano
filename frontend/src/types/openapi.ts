@@ -21,16 +21,19 @@ export interface paths {
          *
          *     Returns HTTP 200 with ``status: ok`` when the database is
          *     reachable, or HTTP 503 with ``status: degraded`` otherwise. The
-         *     ``config``, ``policy`` and ``registrations`` keys report the
-         *     configuration loaded at startup.
+         *     ``config``, ``namespaces``, ``policies`` and ``registrations`` keys
+         *     report the configuration loaded at startup; ``runners`` the
+         *     namespaces' ingest runners, read only while the database is
+         *     reachable.
          *
          *     :param response: Outgoing response, used to set the status code.
          *     :param db: Request-scoped database session.
          *     :param runtime: Startup state of the catalog.
          *     :param settings: Application settings (auth status).
+         *     :param provider: Storage provider (runner rows).
          *     :returns: A mapping with ``status``, ``database``, ``config``,
-         *         ``policy``, ``registrations``, ``rbac``, ``auth`` and
-         *         ``version`` keys.
+         *         ``namespaces``, ``policies``, ``registrations``, ``runners``,
+         *         ``auth`` and ``version`` keys.
          */
         get: operations["healthz_healthz_get"];
         put?: never;
@@ -105,7 +108,8 @@ export interface paths {
          * Landing Script
          * @description Serve the landing page's script.
          *
-         *     :returns: The script.
+         *     :returns: The script (``no-store`` like every ``/auth`` answer, see
+         *         :mod:`app.http_headers`).
          */
         get: operations["landing_script_auth_landing_js_get"];
         put?: never;
@@ -177,10 +181,10 @@ export interface paths {
          * Get Me
          * @description Describe the caller.
          *
-         *     :param principal: The authenticated caller.
-         *     :param permissions: The caller's permissions.
-         *     :param runtime: Startup state (approval policy).
-         *     :returns: Identity, permissions and reviewer eligibility.
+         *     :param caller: The caller, signed in or anonymous, and their access.
+         *     :param runtime: Startup state (namespaces, grants and policies).
+         *     :returns: Identity, and per listed namespace the permissions,
+         *         whether it is public and reviewer eligibility.
          */
         get: operations["get_me_api_v1_me_get"];
         put?: never;
@@ -200,20 +204,16 @@ export interface paths {
         };
         /**
          * List Records
-         * @description Search the catalog with the Phase 1 filters.
+         * @description Search the records the caller can see, with the Phase 1 filters.
          *
-         *     :param q: Free text (titles, bodies, UUIDs, paths); blank or
-         *         omitted matches everything.
-         *     :param source: Restrict to one registration id.
-         *     :param project: Restrict to one project path.
-         *     :param state: Restrict to ``published`` or ``candidate``.
-         *     :param needs_approval: Restrict to records that need approval.
-         *     :param record_type: Decisions (default), errata, or both.
-         *     :param sort: Result order, or omitted for the default.
-         *     :param page: 1-based page number.
-         *     :param page_size: Page size, 1 to :data:`~app.storage.port.MAX_PAGE_SIZE`.
+         *     :param params: Free text (titles, bodies, UUIDs, paths; blank or
+         *         omitted matches everything), filters (namespaces, registration,
+         *         project, state, needs approval, record type, draft), order and
+         *         page (see :class:`~app.routers.request_params.SearchParams`).
          *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state.
+         *     :param runtime: Startup configuration state (each hit's approval
+         *         state follows the policy of its namespace).
+         *     :param access: What the caller may read.
          *     :returns: The page.
          */
         get: operations["list_records_api_v1_records_get"];
@@ -225,7 +225,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/records/{adr_uuid}": {
+    "/api/v1/ns/{namespace}/records/{adr_uuid}": {
         parameters: {
             query?: never;
             header?: never;
@@ -241,15 +241,16 @@ export interface paths {
          *     ``approval.can_decide`` (and the blocked reason) is evaluated for
          *     the caller.
          *
-         *     :param adr_uuid: The ADR UUID.
+         *     :param address: The ADR (namespace and UUID path parameters).
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
-         *     :param principal: The authenticated caller.
+         *     :param caller: The caller, signed in or anonymous, and their access.
          *     :returns: The detail.
-         *     :raises app.errors.NotFoundError: If the record does not exist.
+         *     :raises app.errors.NotFoundError: If the record does not exist or
+         *         the caller may not see it.
          */
-        get: operations["get_record_api_v1_records__adr_uuid__get"];
+        get: operations["get_record_api_v1_ns__namespace__records__adr_uuid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -258,7 +259,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/records/{adr_uuid}/candidates/{ref}": {
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}": {
         parameters: {
             query?: never;
             header?: never;
@@ -269,16 +270,17 @@ export interface paths {
          * Get Candidate
          * @description Fetch the detail page of the candidate of an ADR read from *ref*.
          *
-         *     :param adr_uuid: The ADR UUID.
-         *     :param ref: The candidate's git ref; may contain slashes.
+         *     :param address: The ADR and the candidate's git ref (path
+         *         parameters; the ref may contain slashes).
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
-         *     :param principal: The authenticated caller.
+         *     :param caller: The caller, signed in or anonymous, and their access.
          *     :returns: The detail.
-         *     :raises app.errors.NotFoundError: If there is no row at *ref*.
+         *     :raises app.errors.NotFoundError: If there is no row at *ref* the
+         *         caller may see.
          */
-        get: operations["get_candidate_api_v1_records__adr_uuid__candidates__ref__get"];
+        get: operations["get_candidate_api_v1_ns__namespace__records__adr_uuid__candidates__ref__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -287,7 +289,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/records/{adr_uuid}/diff": {
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/diff": {
         parameters: {
             query?: never;
             header?: never;
@@ -298,18 +300,23 @@ export interface paths {
          * Get Record Diff
          * @description Diff two stored snapshots of the record's ADR.
          *
-         *     Only digests related to the record are accepted (404
-         *     ``unknown_revision`` otherwise); see :mod:`app.services.diff`.
+         *     Needs ``read`` on the namespace
+         *     (:func:`~app.auth.deps.require_comparable`), and reads with
+         *     :attr:`~app.auth.access.CallerAccess.read_visibility`. Only
+         *     digests related to the record are accepted (404
+         *     ``unknown_revision`` otherwise); see :mod:`app.services.diff`. A
+         *     record the caller may not see answers like an unknown one.
          *
-         *     :param adr_uuid: The ADR UUID.
-         *     :param ref: A candidate's ref; omitted for the published row.
+         *     :param address: The ADR and the optional ``ref`` query parameter
+         *         (omitted for the published row).
          *     :param from_digest: Base digest (query ``from``).
          *     :param to_digest: Target digest (query ``to``).
          *     :param provider: Storage provider (overridden by tests).
+         *     :param caller: The caller and their access.
          *     :returns: The diff, or ``base: null`` with ``reason:
          *         "no_prior_revision"``.
          */
-        get: operations["get_record_diff_api_v1_records__adr_uuid__diff_get"];
+        get: operations["get_record_diff_api_v1_ns__namespace__records__adr_uuid__diff_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -327,12 +334,13 @@ export interface paths {
         };
         /**
          * List Sources
-         * @description List every stored source registration.
+         * @description List the stored source registrations the caller may see.
          *
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
-         *     :returns: One entry per stored registration, ordered by id.
+         *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
+         *     :returns: One entry per visible registration, ordered by id.
          */
         get: operations["list_sources_api_v1_sources_get"];
         put?: never;
@@ -343,7 +351,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sources/poll": {
+    "/api/v1/ns/{namespace}/sources/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -353,46 +361,71 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Poll All Sources
-         * @description Poll every pollable registration in the background.
+         * Request Poll
+         * @description Ask the namespace's runner to poll it, or one of its registrations.
          *
-         *     :param background: Background task queue.
-         *     :param principal: The operator (``operate`` permission).
-         *     :param runtime: Startup state.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The accepted ids (HTTP 202).
-         *     :raises app.errors.ConflictError: If nothing is pollable.
+         *     Not guarded by :func:`~app.auth.deps.require_any`: a caller without
+         *     any grant on the namespace gets the same 404 as for an unknown one.
+         *
+         *     :param namespace: The namespace.
+         *     :param body: The registration to poll, if only one.
+         *     :param response: The response (``Location`` header).
+         *     :param caller: The signed-in caller; their display name is stored
+         *         with the job.
+         *     :param jobs: Storage and configuration.
+         *     :returns: The pending job (HTTP 202).
          */
-        post: operations["poll_all_sources_api_v1_sources_poll_post"];
+        post: operations["request_poll_api_v1_ns__namespace__sources_jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sources/{source_id}/poll": {
+    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Poll One Source
-         * @description Poll one registration in the background.
+         * Get Poll Job
+         * @description Read a poll job.
          *
-         *     :param source_id: Registration id.
-         *     :param background: Background task queue.
-         *     :param principal: The operator (``operate`` permission).
-         *     :param runtime: Startup state.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The accepted id (HTTP 202).
-         *     :raises app.errors.NotFoundError: If the id is not configured.
-         *     :raises app.errors.ConflictError: If it cannot be polled.
+         *     :param namespace: The job's namespace.
+         *     :param job_id: The job id.
+         *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
+         *     :param jobs: Storage and configuration.
+         *     :returns: The job.
          */
-        post: operations["poll_one_source_api_v1_sources__source_id__poll_post"];
+        get: operations["get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runners
+         * @description Describe the runner and newest jobs of each visible namespace.
+         *
+         *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
+         *     :param jobs: Storage and configuration.
+         *     :returns: One entry per namespace the caller can read or operate.
+         */
+        get: operations["list_runners_api_v1_sources_runners_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -408,10 +441,12 @@ export interface paths {
         };
         /**
          * Get Facets
-         * @description List sources and their projects with record counts.
+         * @description List namespaces, sources and their projects with record counts.
          *
          *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The facets.
+         *     :param runtime: Startup configuration state (namespace titles).
+         *     :param access: What the caller may see.
+         *     :returns: The facets of the namespaces the caller can see.
          */
         get: operations["get_facets_api_v1_facets_get"];
         put?: never;
@@ -433,15 +468,12 @@ export interface paths {
          * List Not Indexed
          * @description List the documents intake could not index, newest first.
          *
-         *     :param source_id: Restrict to one registration.
-         *     :param project: Restrict to one project path.
-         *     :param reason: Restrict to entries carrying this reason code.
-         *     :param origin: Restrict to one intake.
-         *     :param page: 1-based page number.
-         *     :param page_size: Page size, 1 to :data:`~app.storage.port.
-         *         MAX_PAGE_SIZE`.
+         *     :param params: Filters (namespaces, registration, project, reason
+         *         code, intake) and page (see
+         *         :class:`~app.routers.request_params.NotIndexedParams`).
          *     :param provider: Storage provider (overridden by tests).
-         *     :returns: The page.
+         *     :param access: What the caller may read.
+         *     :returns: The page of entries the caller may see.
          */
         get: operations["list_not_indexed_api_v1_not_indexed_get"];
         put?: never;
@@ -463,15 +495,15 @@ export interface paths {
          * Get Not Indexed Entry
          * @description Fetch one entry with the content intake rejected.
          *
-         *     :param source_id: Registration id of the location.
-         *     :param project: Project path of the location.
-         *     :param path: File path of the location.
-         *     :param ref: Ref of the location.
+         *     :param location: Registration id, project path, file path and ref
+         *         of the location.
          *     :param provider: Storage provider (overridden by tests).
+         *     :param access: What the caller may read.
          *     :returns: The entry; ``content`` is ``null`` when it could not be
          *         read.
-         *     :raises app.errors.NotFoundError: If the location has no entry (it
-         *         may have been cleared since the list was read).
+         *     :raises app.errors.UnknownOrHiddenError: If the location has no
+         *         entry the caller may see (it may have been cleared since the
+         *         list was read).
          */
         get: operations["get_not_indexed_entry_api_v1_not_indexed_entry_get"];
         put?: never;
@@ -482,7 +514,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/records/{adr_uuid}/decisions": {
+    "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions": {
         parameters: {
             query?: never;
             header?: never;
@@ -495,15 +527,20 @@ export interface paths {
          * Post Decision
          * @description Record an accept/reject decision for the record's current digest.
          *
-         *     :param adr_uuid: The ADR UUID.
          *     :param body: Action, optional comment and expected digest.
-         *     :param ref: A candidate's ref; omitted for the published row.
-         *     :param principal: The authenticated caller (``read`` required).
+         *     :param address: The ADR and the optional ``ref`` query parameter of
+         *         the candidate to decide (omitted for the published row).
+         *     :param caller: The signed-in caller (``read`` required) and their
+         *         access.
          *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state (approval policy).
-         *     :returns: The stored event.
+         *     :param runtime: Startup configuration state (approval policies).
+         *     :returns: The stored event. It is never redacted: the record and
+         *         its decisions are read with
+         *         :attr:`~app.auth.access.CallerAccess.read_visibility`, which
+         *         sees only the namespaces the caller reads fully, so its
+         *         ``actor_*``, ``comment`` and ``provenance`` are always set.
          */
-        post: operations["post_decision_api_v1_records__adr_uuid__decisions_post"];
+        post: operations["post_decision_api_v1_ns__namespace__records__adr_uuid__decisions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -525,8 +562,7 @@ export interface paths {
          *     :param request: The request.
          *     :param response: The response.
          *     :param credentials: Push-token bearer credentials.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state.
+         *     :param intake: Storage and registrations (503 if not synced).
          *     :returns: ADR UUID, server digest, issues and catalog path.
          */
         put: operations["put_candidate_api_v1_candidates_put"];
@@ -537,8 +573,7 @@ export interface paths {
          *     :param request: The request.
          *     :param response: The response.
          *     :param credentials: Push-token bearer credentials.
-         *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state.
+         *     :param intake: Storage and registrations (503 if not synced).
          *     :returns: ADR UUID, server digest, issues and catalog path.
          */
         post: operations["post_candidate_api_v1_candidates_post"];
@@ -586,12 +621,14 @@ export interface paths {
          * @description List the role names of the loaded catalog for dev sign-in presets.
          *
          *     Unauthenticated like the login route: the dev dialog calls it
-         *     before anyone is signed in. It exposes role names and permissions
+         *     before anyone is signed in. It exposes role names, the namespaces
+         *     they grant permissions on and the reviewer roles per namespace
          *     only, never reviewer users.
          *
          *     :param runtime: Startup state (loaded configuration).
-         *     :returns: The ``rbac`` roles with their permissions and the
-         *         approval-policy reviewer roles.
+         *     :returns: The roles granted access with their permissions per
+         *         namespace and, per namespace, the reviewer roles of its approval
+         *         policy.
          */
         get: operations["list_dev_roles_auth_dev_roles_get"];
         put?: never;
@@ -609,6 +646,10 @@ export interface components {
         /**
          * ApprovalOut
          * @description Approval state of a record's current content, for the caller.
+         *
+         *     ``redacted`` is true when the caller sees the record's namespace
+         *     only at the published level: the history names no reviewer and
+         *     holds no comment or provenance, and ``can_decide`` is false.
          */
         ApprovalOut: {
             state: components["schemas"]["ApprovalStateCode"];
@@ -634,18 +675,26 @@ export interface components {
             divergence: components["schemas"]["DivergenceOut"] | null;
             /** Competing Candidates */
             competing_candidates: components["schemas"]["CompetingCandidateOut"][];
+            /** Redacted */
+            redacted: boolean;
         };
         /**
          * ApprovalStateCode
-         * @description The six approval states of a record's current content.
+         * @description The seven approval states of a record's current content.
          * @enum {string}
          */
-        ApprovalStateCode: "policy_missing" | "not_required" | "accepted" | "rejected" | "changed_since_acceptance" | "pending";
+        ApprovalStateCode: "draft" | "policy_missing" | "not_required" | "accepted" | "rejected" | "changed_since_acceptance" | "pending";
         /**
          * CandidateResultOut
          * @description Outcome of ``PUT``/``POST /api/v1/candidates``.
+         *
+         *     ``namespace`` is the namespace of the pushing registration (and so
+         *     of the ADR); ``catalog_path`` is the candidate's catalog page,
+         *     ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
          */
         CandidateResultOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -671,6 +720,8 @@ export interface components {
          * @description Another candidate of the ADR with different content.
          */
         CompetingCandidateOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -701,14 +752,15 @@ export interface components {
          *       this build.
          *     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
          *       the type.
-         *     - ``token_env_missing`` -- the env var named by ``token_env`` is
-         *       not set.
          *     - ``removed_from_config`` -- the registration is stored but no
          *       longer in ``catalog.yaml``.
+         *     - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
+         *       registration another namespace; it keeps the stored one and is
+         *       disabled until it gets a new id.
          *     - ``other`` -- any other configuration error.
          * @enum {string}
          */
-        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "token_env_missing" | "removed_from_config" | "other";
+        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "removed_from_config" | "namespace_changed" | "other";
         /**
          * DecisionAction
          * @description Formal decision recorded by a reviewer.
@@ -717,7 +769,7 @@ export interface components {
         DecisionAction: "accepted" | "rejected";
         /**
          * DecisionIn
-         * @description Body of ``POST /api/v1/records/{uuid}/decisions``.
+         * @description Body of ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``.
          */
         DecisionIn: {
             action: components["schemas"]["DecisionAction"];
@@ -750,6 +802,10 @@ export interface components {
         /**
          * DecisionSummaryOut
          * @description One append-only decision event of the record's ADR.
+         *
+         *     ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
+         *     caller sees the namespace only at the published level
+         *     (``ApprovalOut.redacted``).
          */
         DecisionSummaryOut: {
             /**
@@ -763,9 +819,9 @@ export interface components {
             current_digest: boolean;
             action: components["schemas"]["DecisionAction"];
             /** Actor Issuer */
-            actor_issuer: string;
+            actor_issuer: string | null;
             /** Actor Subject */
-            actor_subject: string;
+            actor_subject: string | null;
             /** Actor Display */
             actor_display: string | null;
             /** Comment */
@@ -774,7 +830,7 @@ export interface components {
             policy_id: string;
             /** Policy Version */
             policy_version: number;
-            provenance: components["schemas"]["DecisionProvenanceOut"];
+            provenance: components["schemas"]["DecisionProvenanceOut"] | null;
             /**
              * Created At
              * Format: date-time
@@ -796,14 +852,42 @@ export interface components {
             roles?: string[];
         };
         /**
+         * DevNamespaceReviewersOut
+         * @description The reviewer roles of one namespace's approval policy.
+         */
+        DevNamespaceReviewersOut: {
+            /** Id */
+            id: string;
+            /** Reviewer Roles */
+            reviewer_roles: string[];
+        };
+        /**
+         * DevRoleNamespaceOut
+         * @description What one role grants on one namespace.
+         */
+        DevRoleNamespaceOut: {
+            /** Id */
+            id: string;
+            /** Permissions */
+            permissions: components["schemas"]["Permission"][];
+        };
+        /**
          * DevRoleOut
-         * @description One ``rbac`` role of the loaded catalog and what it grants.
+         * @description One role granted access by the loaded catalog.
          */
         DevRoleOut: {
             /** Name */
             name: string;
-            /** Permissions */
+            /**
+             * Permissions
+             * @description Every permission the role grants on some namespace.
+             */
             permissions: components["schemas"]["Permission"][];
+            /**
+             * Namespaces
+             * @description The namespaces it grants something on, in configuration order.
+             */
+            namespaces: components["schemas"]["DevRoleNamespaceOut"][];
         };
         /**
          * DevRolesOut
@@ -812,8 +896,8 @@ export interface components {
         DevRolesOut: {
             /** Roles */
             roles: components["schemas"]["DevRoleOut"][];
-            /** Reviewer Roles */
-            reviewer_roles: string[];
+            /** Namespaces */
+            namespaces: components["schemas"]["DevNamespaceReviewersOut"][];
         };
         /**
          * DiffEndpointOut
@@ -860,7 +944,8 @@ export interface components {
          *
          *     ``total``/``verified``/``reported``/``rejected``/``changed`` count
          *     published errata only (``not_required`` counts as verified);
-         *     ``proposed`` counts candidate errata.
+         *     ``proposed`` counts candidate errata; ``draft`` counts draft errata,
+         *     published or proposed, which are in none of the other counts.
          */
         ErrataSummaryOut: {
             /** Total */
@@ -875,6 +960,8 @@ export interface components {
             changed: number;
             /** Proposed */
             proposed: number;
+            /** Draft */
+            draft: number;
         };
         /**
          * ErratumContentOut
@@ -900,6 +987,8 @@ export interface components {
          * @description The decision an erratum corrects, resolved like outbound links.
          */
         ErratumForOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Uuid
              * Format: uuid
@@ -917,10 +1006,13 @@ export interface components {
          *     ``approval_state`` is the erratum's own state: ``pending`` /
          *     ``policy_missing`` = reported, ``accepted`` = verified,
          *     ``rejected``, ``changed_since_acceptance``; ``not_required`` means
-         *     no review is required. ``has_content`` is false (and the content
-         *     fields empty) for a row stored before erratum content was.
+         *     no review is required; ``draft`` means it is still being written.
+         *     ``has_content`` is false (and the content fields empty) for a row
+         *     stored before erratum content was.
          */
         ErratumOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -970,6 +1062,18 @@ export interface components {
          */
         ErratumType: "technical" | "editorial";
         /**
+         * FacetNamespaceOut
+         * @description One namespace with its record count, for the filter select.
+         */
+        FacetNamespaceOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * FacetProjectOut
          * @description Record count of one project within a source.
          */
@@ -984,6 +1088,8 @@ export interface components {
          * @description One source's projects, for the filter select.
          */
         FacetSourceOut: {
+            /** Namespace */
+            namespace: string;
             /** Source Id */
             source_id: string;
             /** Count */
@@ -996,6 +1102,8 @@ export interface components {
          * @description Filter options for the search UI.
          */
         FacetsOut: {
+            /** Namespaces */
+            namespaces: components["schemas"]["FacetNamespaceOut"][];
             /** Sources */
             sources: components["schemas"]["FacetSourceOut"][];
         };
@@ -1022,16 +1130,29 @@ export interface components {
         /**
          * InboundLinkOut
          * @description A link from another record to the one being viewed.
+         *
+         *     ``draft`` is true when the linking record is a draft: the link is
+         *     listed but does not change ``status`` yet. ``restricted`` is true
+         *     when the caller cannot read the linking record: the link still
+         *     counts for ``status`` and only names its type and
+         *     ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+         *     and ``draft`` is false (a dormant link the caller cannot read is not
+         *     listed). ``source_namespace`` is null too when the caller sees the
+         *     viewed record's namespace only at the published level: it names no
+         *     namespace the caller cannot read.
          */
         InboundLinkOut: {
             link_type: components["schemas"]["InboundType"];
-            /**
-             * Source Uuid
-             * Format: uuid
-             */
-            source_uuid: string;
+            /** Source Namespace */
+            source_namespace: string | null;
+            /** Source Uuid */
+            source_uuid: string | null;
             /** Source Title */
-            source_title: string;
+            source_title: string | null;
+            /** Draft */
+            draft: boolean;
+            /** Restricted */
+            restricted: boolean;
         };
         /**
          * InboundType
@@ -1050,7 +1171,7 @@ export interface components {
          * @description Stable machine-readable validation issue codes.
          * @enum {string}
          */
-        IssueCode: "bad_yaml" | "missing_frontmatter" | "missing_uuid" | "bad_uuid" | "bad_date" | "missing_date" | "unknown_field" | "bad_field_type" | "duplicate_uuid" | "fetch_failed" | "uuid_mismatch" | "published_ref_not_allowed" | "content_too_large" | "missing_target" | "legacy_alias" | "legacy_signoff" | "corrects_on_non_erratum" | "erratum_without_target" | "bad_encoding" | "bad_erratum_type" | "erratum_missing_corrected_text" | "erratum_unknown_section_heading" | "erratum_duplicate_section" | "erratum_targets_itself" | "erratum_relationship_ignored" | "erratum_target_is_erratum" | "legacy_erratum_format" | "obsolete_kind_field";
+        IssueCode: "bad_yaml" | "missing_frontmatter" | "missing_uuid" | "bad_uuid" | "bad_date" | "missing_date" | "unknown_field" | "bad_field_type" | "duplicate_uuid" | "fetch_failed" | "uuid_mismatch" | "published_ref_not_allowed" | "content_too_large" | "missing_target" | "unknown_namespace" | "legacy_alias" | "legacy_signoff" | "erratum_without_target" | "bad_encoding" | "bad_erratum_type" | "erratum_missing_corrected_text" | "erratum_unknown_section_heading" | "erratum_duplicate_section" | "erratum_targets_itself" | "erratum_relationship_ignored" | "erratum_target_other_namespace" | "erratum_target_is_erratum" | "legacy_erratum_format" | "obsolete_kind_field";
         /**
          * IssueCountsOut
          * @description Stored-issue counts of one record, by severity.
@@ -1071,6 +1192,29 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * JobErrorOut
+         * @description Why a job failed as a whole.
+         */
+        JobErrorOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * JobOutcomeOut
+         * @description The poll of one registration by a job.
+         */
+        JobOutcomeOut: {
+            /** Source Id */
+            source_id: string;
+            status: components["schemas"]["PollStatus"];
+            /** Run Id */
+            run_id: string | null;
+        };
+        /** @enum {string} */
+        JobRunnerState: "ok" | "stale" | "none";
         JsonValue: JsonValue;
         /**
          * LinkType
@@ -1087,29 +1231,72 @@ export interface components {
             end_session_url: string | null;
         };
         /**
+         * MeNamespaceOut
+         * @description A namespace the caller has a grant on or that is public.
+         */
+        MeNamespaceOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Public
+             * @description Whether callers who cannot read it, signed-out visitors included, see its published records.
+             */
+            public: boolean;
+            /**
+             * Permissions
+             * @description The caller's permissions on this namespace.
+             */
+            permissions: components["schemas"]["Permission"][];
+            /** @description Whether the caller may decide in this namespace: needs read and eligibility under its approval policy. */
+            reviewer: components["schemas"]["ReviewerOut"];
+        };
+        /**
          * MeOut
-         * @description The authenticated caller and what they may do.
+         * @description The caller, signed in or anonymous, and what they may do.
          */
         MeOut: {
-            /** Issuer */
-            issuer: string;
-            /** Subject */
-            subject: string;
-            /** Display */
-            display: string;
-            /** Email */
+            /**
+             * Signed In
+             * @description False for an anonymous caller (no session): no identity, no roles, and only the public namespaces.
+             */
+            signed_in: boolean;
+            /**
+             * Issuer
+             * @description Null when not signed in.
+             */
+            issuer: string | null;
+            /**
+             * Subject
+             * @description Null when not signed in.
+             */
+            subject: string | null;
+            /**
+             * Display
+             * @description Null when not signed in.
+             */
+            display: string | null;
+            /**
+             * Email
+             * @description Verified email; null when not signed in or unknown.
+             */
             email: string | null;
             /** Roles */
             roles: string[];
-            /** Permissions */
-            permissions: components["schemas"]["Permission"][];
-            reviewer: components["schemas"]["ReviewerOut"];
+            /**
+             * Namespaces
+             * @description Every namespace the caller has a grant on, and every public one, in configuration order.
+             */
+            namespaces: components["schemas"]["MeNamespaceOut"][];
         };
         /**
          * MetadataOut
          * @description Identity and authored metadata of one record.
          */
         MetadataOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1121,6 +1308,8 @@ export interface components {
             decision_date_inferred: boolean;
             kind: components["schemas"]["RecordState"];
             record_kind: components["schemas"]["RecordKind"];
+            /** Draft */
+            draft: boolean;
             /** Title */
             title: string;
             title_source: components["schemas"]["TitleSource"];
@@ -1130,10 +1319,32 @@ export interface components {
             previous_digest: string | null;
         };
         /**
+         * NamespaceRunnerOut
+         * @description A namespace's ingest runner and its newest poll jobs.
+         */
+        NamespaceRunnerOut: {
+            /** Namespace */
+            namespace: string;
+            /**
+             * Expected
+             * @description Whether the namespace has a pollable registration, so it needs a runner.
+             */
+            expected: boolean;
+            state: components["schemas"]["RunnerState"];
+            runner: components["schemas"]["RunnerOut"] | null;
+            /**
+             * Jobs
+             * @description The newest jobs, newest first.
+             */
+            jobs: components["schemas"]["PollJobOut"][];
+        };
+        /**
          * NotIndexedDetailOut
          * @description A not-indexed entry with the content intake rejected.
          */
         NotIndexedDetailOut: {
+            /** Namespace */
+            namespace: string;
             /** Source Id */
             source_id: string;
             /** Project */
@@ -1168,10 +1379,13 @@ export interface components {
          * NotIndexedItemOut
          * @description One document intake could not index, addressed by its location.
          *
-         *     ``holder_uuid`` is set for a duplicate UUID: the ADR that holds it
-         *     (``/records/{holder_uuid}``).
+         *     ``namespace`` is the namespace of the location's registration.
+         *     ``holder_uuid`` is set for a duplicate UUID: the ADR of that
+         *     namespace that holds it (``/ns/{namespace}/records/{holder_uuid}``).
          */
         NotIndexedItemOut: {
+            /** Namespace */
+            namespace: string;
             /** Source Id */
             source_id: string;
             /** Project */
@@ -1217,9 +1431,16 @@ export interface components {
         /**
          * OutboundLinkOut
          * @description One outbound link and how it resolved.
+         *
+         *     ``restricted`` is true when the caller cannot read the target's
+         *     namespace: the link is a placeholder with the target's namespace and
+         *     the authored UUID only; ``target_title`` is null and ``resolved`` is
+         *     false, whether or not the target exists.
          */
         OutboundLinkOut: {
             link_type: components["schemas"]["LinkType"];
+            /** Target Namespace */
+            target_namespace: string;
             /**
              * Target Uuid
              * Format: uuid
@@ -1229,6 +1450,8 @@ export interface components {
             resolved: boolean;
             /** Target Title */
             target_title: string | null;
+            /** Restricted */
+            restricted: boolean;
         };
         /**
          * Permission
@@ -1238,13 +1461,13 @@ export interface components {
         Permission: "read" | "operate";
         /**
          * PolicyStatus
-         * @description Configuration status of the global approval policy.
+         * @description Configuration status of a namespace's approval policy.
          * @enum {string}
          */
         PolicyStatus: "configured" | "missing" | "invalid";
         /**
          * PolicySummaryOut
-         * @description The applicable approval policy, or why there is none.
+         * @description The approval policy of the record's namespace, or why it has none.
          */
         PolicySummaryOut: {
             status: components["schemas"]["PolicyStatus"];
@@ -1258,15 +1481,58 @@ export interface components {
             allow_self_approval: boolean | null;
         };
         /**
-         * PollAcceptedOut
-         * @description An accepted background poll.
+         * PollJobIn
+         * @description Body of ``POST /api/v1/ns/{namespace}/sources/jobs``.
          */
-        PollAcceptedOut: {
-            /** Accepted */
-            accepted: string[];
-            /** Message */
-            message: string;
+        PollJobIn: {
+            /**
+             * Source Id
+             * @description The registration to poll; omitted or null: every registration of the namespace.
+             */
+            source_id?: string | null;
         };
+        /**
+         * PollJobOut
+         * @description A poll job of a namespace's ingest runner.
+         */
+        PollJobOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Namespace */
+            namespace: string;
+            /**
+             * Source Id
+             * @description The polled registration; null for the whole namespace.
+             */
+            source_id: string | null;
+            trigger: components["schemas"]["PollTrigger"];
+            state: components["schemas"]["PollJobState"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Requested By Display */
+            requested_by_display: string | null;
+            /** Outcome */
+            outcome: components["schemas"]["JobOutcomeOut"][];
+            error: components["schemas"]["JobErrorOut"] | null;
+            /** @description Whether a runner will run the namespace's jobs: `none` when no runner is running. */
+            runner: components["schemas"]["JobRunnerState"];
+        };
+        /**
+         * PollJobState
+         * @description Lifecycle state of a poll job.
+         * @enum {string}
+         */
+        PollJobState: "pending" | "running" | "done" | "failed";
         /**
          * PollStatus
          * @description Outcome of the latest poll of a registration.
@@ -1274,8 +1540,18 @@ export interface components {
          */
         PollStatus: "never" | "ok" | "partial" | "failed" | "disabled";
         /**
+         * PollTrigger
+         * @description Who asked for a poll job.
+         * @enum {string}
+         */
+        PollTrigger: "api" | "cli" | "schedule";
+        /**
          * ProvenanceOut
          * @description Where a record's content came from.
+         *
+         *     ``source_url`` is ``null`` at the published level: it can name a
+         *     server path or an internal host, and source configuration is
+         *     internal (ADR 0028).
          */
         ProvenanceOut: {
             /** Source Id */
@@ -1297,6 +1573,11 @@ export interface components {
         /**
          * RecordDetailOut
          * @description Everything the record detail page shows.
+         *
+         *     At the published level (the caller sees the namespace only there)
+         *     ``freshness`` and ``provenance.source_url`` are ``null``, since
+         *     source state and location are internal, and ``diff_available`` is
+         *     false, since the diff route refuses them.
          */
         RecordDetailOut: {
             metadata: components["schemas"]["MetadataOut"];
@@ -1305,7 +1586,7 @@ export interface components {
             /** Rendered Html */
             rendered_html: string;
             provenance: components["schemas"]["ProvenanceOut"];
-            freshness: components["schemas"]["FreshnessOut"];
+            freshness: components["schemas"]["FreshnessOut"] | null;
             /** Outbound Links */
             outbound_links: components["schemas"]["OutboundLinkOut"][];
             /** Inbound Links */
@@ -1321,12 +1602,21 @@ export interface components {
             /** Legacy Signoff Unverified */
             legacy_signoff_unverified: string[];
             approval: components["schemas"]["ApprovalOut"];
+            /** Diff Available */
+            diff_available: boolean;
         };
         /**
          * RecordDiffOut
-         * @description A unified diff between two stored snapshots.
+         * @description A unified diff between two stored snapshots of one ADR.
          */
         RecordDiffOut: {
+            /** Namespace */
+            namespace: string;
+            /**
+             * Adr Uuid
+             * Format: uuid
+             */
+            adr_uuid: string;
             base: components["schemas"]["DiffEndpointOut"] | null;
             target: components["schemas"]["DiffEndpointOut"];
             /** Reason */
@@ -1348,9 +1638,11 @@ export interface components {
         RecordKind: "decision" | "erratum";
         /**
          * RecordRefOut
-         * @description One row of an ADR: its UUID and the ref it was read from.
+         * @description One row of an ADR: its identity and the ref it was read from.
          */
         RecordRefOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1382,10 +1674,50 @@ export interface components {
             reason: string;
         };
         /**
+         * RunnerActivity
+         * @description What an ingest runner is doing.
+         * @enum {string}
+         */
+        RunnerActivity: "idle" | "polling";
+        /**
+         * RunnerOut
+         * @description A namespace's ingest runner as it last reported itself.
+         */
+        RunnerOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Heartbeat At
+             * Format: date-time
+             */
+            heartbeat_at: string;
+            /** Stopped At */
+            stopped_at: string | null;
+            /**
+             * Poll Interval Minutes
+             * @description Its schedule; 0 polls on request only.
+             */
+            poll_interval_minutes: number;
+            /** Next Poll At */
+            next_poll_at: string | null;
+            activity: components["schemas"]["RunnerActivity"];
+        };
+        /**
+         * RunnerState
+         * @description What the web says about a namespace's runner.
+         * @enum {string}
+         */
+        RunnerState: "ok" | "stale" | "none" | "stopped";
+        /**
          * SearchItemOut
          * @description One search result row.
          */
         SearchItemOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1428,9 +1760,9 @@ export interface components {
          * SearchSort
          * @description Result order of :meth:`app.storage.port.CatalogStore.search`.
          *
-         *     Every order ends with the lower-cased title and the row key (ADR
-         *     UUID, state, ref), so pages are stable even when the leading key
-         *     ties.
+         *     Every order ends with the lower-cased title and the row key
+         *     (namespace, ADR UUID, state, ref), so pages are stable even when
+         *     the leading key ties.
          *
          *     - ``relevance``: text rank, best first; without a text query it
          *       is the same as ``title``.
@@ -1461,9 +1793,11 @@ export interface components {
         Severity: "error" | "warning";
         /**
          * SiblingOut
-         * @description One published or candidate row of the same ADR (same UUID).
+         * @description One published or candidate row of the same ADR.
          */
         SiblingOut: {
+            /** Namespace */
+            namespace: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1497,12 +1831,18 @@ export interface components {
         SourceOut: {
             /** Id */
             id: string;
+            /** Namespace */
+            namespace: string;
             /** Type */
             type: string;
             /** Enabled */
             enabled: boolean;
-            /** Config Error */
+            /**
+             * Config Error
+             * @description Null unless the caller operates the namespace.
+             */
             config_error: string | null;
+            /** @description Null unless the caller operates the namespace. */
             config_error_code: components["schemas"]["ConfigErrorCode"] | null;
             /** Intake */
             intake: components["schemas"]["IntakeKind"][];
@@ -1513,6 +1853,7 @@ export interface components {
             /** Last Success At */
             last_success_at: string | null;
             last_status: components["schemas"]["PollStatus"];
+            /** @description Null unless the caller operates the namespace. */
             last_error: components["schemas"]["JsonValue"];
             /** Stale */
             stale: boolean;
@@ -1537,6 +1878,9 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        _Health: {
+            [key: string]: string | number | null;
         };};
     responses: never;
     parameters: never;
@@ -1561,9 +1905,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["_Health"];
                 };
             };
         };
@@ -1734,6 +2076,8 @@ export interface operations {
             query?: {
                 /** @description Free text search. */
                 q?: string | null;
+                /** @description Only these namespaces (repeatable); omitted: every namespace the caller can read. */
+                namespace?: string[] | null;
                 /** @description Registration id. */
                 source?: string | null;
                 /** @description Project path. */
@@ -1744,7 +2088,9 @@ export interface operations {
                 needs_approval?: boolean;
                 /** @description Which records to return: `decision` (default), `erratum`, or `all`. Combines with every other filter. */
                 record_type?: components["schemas"]["RecordTypeFilter"];
-                /** @description Result order: `relevance` (text rank, best first), `title` (A-Z) or `recent` (content last changed, newest first). Default: `relevance` when `q` is set, else `title`; `relevance` without `q` falls back to `title`. Ties are broken by title, then UUID, state and ref. */
+                /** @description `true`: only drafts; `false`: leave drafts out; omitted: both. Combines with every other filter. */
+                draft?: boolean | null;
+                /** @description Result order: `relevance` (text rank, best first), `title` (A-Z) or `recent` (content last changed, newest first). Default: `relevance` when `q` is set, else `title`; `relevance` without `q` falls back to `title`. Ties are broken by title, then namespace, UUID, state and ref. */
                 sort?: components["schemas"]["SearchSort"] | null;
                 page?: number;
                 page_size?: number;
@@ -1775,11 +2121,14 @@ export interface operations {
             };
         };
     };
-    get_record_api_v1_records__adr_uuid__get: {
+    get_record_api_v1_ns__namespace__records__adr_uuid__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                /** @description Namespace of the ADR. */
+                namespace: string;
+                /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };
             cookie?: never;
@@ -1806,12 +2155,16 @@ export interface operations {
             };
         };
     };
-    get_candidate_api_v1_records__adr_uuid__candidates__ref__get: {
+    get_candidate_api_v1_ns__namespace__records__adr_uuid__candidates__ref__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                /** @description Namespace of the ADR. */
+                namespace: string;
+                /** @description The ADR's authored UUID. */
                 adr_uuid: string;
+                /** @description The candidate's git ref; may contain /. */
                 ref: string;
             };
             cookie?: never;
@@ -1838,18 +2191,21 @@ export interface operations {
             };
         };
     };
-    get_record_diff_api_v1_records__adr_uuid__diff_get: {
+    get_record_diff_api_v1_ns__namespace__records__adr_uuid__diff_get: {
         parameters: {
             query?: {
-                /** @description Ref of a candidate; omitted: the published row (or, without one, the newest candidate). */
-                ref?: string | null;
                 /** @description Base digest; default: last decided snapshot, else the previous revision. */
                 from?: string | null;
                 /** @description Target digest; default: the current digest. */
                 to?: string | null;
+                /** @description Ref of a candidate; omitted: the published row (or, without one, the newest candidate). */
+                ref?: string | null;
             };
             header?: never;
             path: {
+                /** @description Namespace of the ADR. */
+                namespace: string;
+                /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };
             cookie?: never;
@@ -1896,36 +2252,21 @@ export interface operations {
             };
         };
     };
-    poll_all_sources_api_v1_sources_poll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PollAcceptedOut"];
-                };
-            };
-        };
-    };
-    poll_one_source_api_v1_sources__source_id__poll_post: {
+    request_poll_api_v1_ns__namespace__sources_jobs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                source_id: string;
+                /** @description The namespace. */
+                namespace: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollJobIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -1933,8 +2274,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PollAcceptedOut"];
+                    "application/json": components["schemas"]["PollJobOut"];
                 };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1944,6 +2306,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The namespace. */
+                namespace: string;
+                /** @description The job id. */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollJobOut"];
+                };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runners_api_v1_sources_runners_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamespaceRunnerOut"][];
+                };
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1970,6 +2414,8 @@ export interface operations {
     list_not_indexed_api_v1_not_indexed_get: {
         parameters: {
             query?: {
+                /** @description Only these namespaces (repeatable); omitted: every namespace the caller can read. */
+                namespace?: string[] | null;
                 /** @description Registration. */
                 source_id?: string | null;
                 /** @description Project path. */
@@ -2045,14 +2491,17 @@ export interface operations {
             };
         };
     };
-    post_decision_api_v1_records__adr_uuid__decisions_post: {
+    post_decision_api_v1_ns__namespace__records__adr_uuid__decisions_post: {
         parameters: {
             query?: {
-                /** @description Ref of the candidate to decide; omitted: the published row (or, without one, the newest candidate). */
+                /** @description Ref of a candidate; omitted: the published row (or, without one, the newest candidate). */
                 ref?: string | null;
             };
             header?: never;
             path: {
+                /** @description Namespace of the ADR. */
+                namespace: string;
+                /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };
             cookie?: never;
@@ -2200,6 +2649,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     post_candidate_api_v1_candidates_post: {
@@ -2293,6 +2749,13 @@ export interface operations {
             };
             /** @description Error body `{detail, code, hint}`. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error body `{detail, code, hint}`. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

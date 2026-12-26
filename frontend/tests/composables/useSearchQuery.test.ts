@@ -20,9 +20,9 @@ function makeRouter(): Router {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/records/:uuid", component: { template: "<div />" } },
+      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/records/:uuid/candidates/:ref(.*)",
+        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -69,6 +69,39 @@ describe("useSearchQuery", () => {
     expect(api.state.value).toBe("published");
     expect(api.page.value).toBe(3);
     expect(api.hasActiveFilters.value).toBe(true);
+  });
+
+  it("reads the repeatable namespace parameter, one value or several", async () => {
+    const several = await mountSearchQuery("/?namespace=platform&namespace=payments");
+    expect(several.api.namespaces.value).toEqual(["platform", "payments"]);
+    expect(several.api.hasActiveFilters.value).toBe(true);
+
+    const one = await mountSearchQuery("/?namespace=platform");
+    expect(one.api.namespaces.value).toEqual(["platform"]);
+  });
+
+  it("writes the namespaces back as repeated parameters and restores them", async () => {
+    const { router, api } = await mountSearchQuery("/?page=2");
+
+    api.namespaces.value = ["platform", "payments"];
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.namespace).toEqual([
+      "platform",
+      "payments",
+    ]);
+    expect(router.currentRoute.value.fullPath).toBe(
+      "/?namespace=platform&namespace=payments",
+    );
+
+    await router.push("/?namespace=payments");
+    await flushPromises();
+    expect(api.namespaces.value).toEqual(["payments"]);
+
+    api.clearFilters();
+    await flushPromises();
+    expect(api.namespaces.value).toEqual([]);
+    expect(router.currentRoute.value.query.namespace).toBeUndefined();
   });
 
   it("treats a blank URL as no active filters and page 1", async () => {
@@ -143,7 +176,7 @@ describe("useSearchQuery", () => {
   it("clearFilters resets every filter (including needs_approval and record_type) and clears the URL", async () => {
     const { router, api } = await mountSearchQuery(
       "/?q=postgres&source=central&project=platform&state=candidate" +
-        "&needs_approval=true&record_type=all&page=2",
+        "&needs_approval=true&record_type=all&draft=false&page=2",
     );
 
     api.clearFilters();
@@ -155,6 +188,7 @@ describe("useSearchQuery", () => {
     expect(api.state.value).toBe("");
     expect(api.needsApproval.value).toBe(false);
     expect(api.recordType.value).toBe("decision");
+    expect(api.draft.value).toBe("show");
     expect(api.page.value).toBe(1);
     expect(router.currentRoute.value.query).toEqual({});
   });
@@ -189,6 +223,36 @@ describe("useSearchQuery", () => {
     const { api } = await mountSearchQuery("/?record_type=bogus");
 
     expect(api.recordType.value).toBe("decision");
+  });
+
+  it.each([
+    ["true", "only", true],
+    ["false", "hide", true],
+    ["bogus", "show", false],
+  ])(
+    "reads draft=%s from the URL as '%s'",
+    async (value, expected, active) => {
+      const { api } = await mountSearchQuery(`/?draft=${value}`);
+
+      expect(api.draft.value).toBe(expected);
+      expect(api.hasActiveFilters.value).toBe(active);
+    },
+  );
+
+  it("applies the draft filter immediately and omits the default from the URL", async () => {
+    const { router, api } = await mountSearchQuery("/");
+
+    api.draft.value = "hide";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBe("false");
+
+    api.draft.value = "only";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBe("true");
+
+    api.draft.value = "show";
+    await flushPromises();
+    expect(router.currentRoute.value.query.draft).toBeUndefined();
   });
 
   it("clearFilters discards a pending debounced q change", async () => {

@@ -1,22 +1,21 @@
 """
-Request and response models for identity, sessions and poll triggers.
+Request and response models for identity and sessions.
 
-- :class:`MeOut` -- ``GET /api/v1/me``.
+- :class:`MeOut` / :class:`MeNamespaceOut` -- ``GET /api/v1/me``.
 - :class:`SessionOut` -- ``GET /auth/session``.
 - :class:`LogoutOut` -- ``POST /auth/logout``.
 - :class:`DevLoginIn` -- ``POST /auth/dev/login`` (mounted only when
   dev auth is enabled).
-- :class:`DevRoleOut` / :class:`DevRolesOut` -- ``GET /auth/dev/roles``
-  (mounted only when dev auth is enabled).
-- :class:`PollAcceptedOut` -- ``POST /api/v1/sources/poll`` and
-  ``POST /api/v1/sources/{id}/poll``.
+- :class:`DevRoleOut` / :class:`DevRoleNamespaceOut` /
+  :class:`DevNamespaceReviewersOut` / :class:`DevRolesOut` -- ``GET
+  /auth/dev/roles`` (mounted only when dev auth is enabled).
 """
 
 import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.auth.rbac import Permission
+from app.config_access import Permission
 
 
 class ReviewerOut(BaseModel):
@@ -28,16 +27,42 @@ class ReviewerOut(BaseModel):
     reason: str
 
 
-class MeOut(BaseModel):
-    """The authenticated caller and what they may do."""
+class MeNamespaceOut(BaseModel):
+    """A namespace the caller has a grant on or that is public."""
 
-    issuer: str
-    subject: str
-    display: str
-    email: str | None
+    id: str
+    title: str
+    public: bool = Field(
+        description="Whether callers who cannot read it, signed-out "
+        "visitors included, see its published records."
+    )
+    permissions: list[Permission] = Field(
+        description="The caller's permissions on this namespace."
+    )
+    reviewer: ReviewerOut = Field(
+        description="Whether the caller may decide in this namespace: "
+        "needs read and eligibility under its approval policy."
+    )
+
+
+class MeOut(BaseModel):
+    """The caller, signed in or anonymous, and what they may do."""
+
+    signed_in: bool = Field(
+        description="False for an anonymous caller (no session): no "
+        "identity, no roles, and only the public namespaces."
+    )
+    issuer: str | None = Field(description="Null when not signed in.")
+    subject: str | None = Field(description="Null when not signed in.")
+    display: str | None = Field(description="Null when not signed in.")
+    email: str | None = Field(
+        description="Verified email; null when not signed in or unknown."
+    )
     roles: list[str]
-    permissions: list[Permission]
-    reviewer: ReviewerOut
+    namespaces: list[MeNamespaceOut] = Field(
+        description="Every namespace the caller has a grant on, and "
+        "every public one, in configuration order."
+    )
 
 
 class SessionOut(BaseModel):
@@ -69,13 +94,37 @@ class DevLoginIn(BaseModel):
     roles: list[str] = Field(default_factory=list, max_length=50)
 
 
+class DevRoleNamespaceOut(BaseModel):
+    """What one role grants on one namespace."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    permissions: list[Permission]
+
+
 class DevRoleOut(BaseModel):
-    """One ``rbac`` role of the loaded catalog and what it grants."""
+    """One role granted access by the loaded catalog."""
 
     model_config = ConfigDict(from_attributes=True)
 
     name: str
-    permissions: list[Permission]
+    permissions: list[Permission] = Field(
+        description="Every permission the role grants on some namespace."
+    )
+    namespaces: list[DevRoleNamespaceOut] = Field(
+        description="The namespaces it grants something on, in "
+        "configuration order."
+    )
+
+
+class DevNamespaceReviewersOut(BaseModel):
+    """The reviewer roles of one namespace's approval policy."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    reviewer_roles: list[str]
 
 
 class DevRolesOut(BaseModel):
@@ -84,11 +133,4 @@ class DevRolesOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     roles: list[DevRoleOut]
-    reviewer_roles: list[str]
-
-
-class PollAcceptedOut(BaseModel):
-    """An accepted background poll."""
-
-    accepted: list[str]
-    message: str
+    namespaces: list[DevNamespaceReviewersOut]

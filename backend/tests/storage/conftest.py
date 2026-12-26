@@ -4,37 +4,62 @@ Fixtures for the PostgreSQL storage integration tests.
 The schema is built once per test session on the test database
 (``ADRIANO_TEST_DATABASE_URL``) by running the real Alembic migrations
 (``downgrade base`` then ``upgrade head``, which also exercises the
-downgrade path). Every test starts from truncated tables.
+downgrade path). Every test starts from truncated tables and the
+registrations ``central`` and ``other`` in namespace ``test``; the
+:func:`second_namespace` fixture adds ``remote`` in namespace
+``second``.
 """
 
+import dataclasses
 import datetime
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, text
 
 from alembic import command
-from app.config import Settings
 from app.database import _make_engine_url
+from app.domain.approval import DecisionAction
 from app.domain.hashing import content_digest
+from app.domain.identity import AdrId
 from app.domain.issues import Issue
 from app.domain.values import Links, RecordKind, TitleSource
+from app.domain.visibility import Visibility
 from app.storage.port import (
     CatalogStore,
+    JsonObject,
+    NewDecision,
     RecordWrite,
     RegistrationConfig,
 )
 from app.storage.postgres.store import PostgresStoreProvider
+from tests.conftest import TEST_DATABASE_URL
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "intake_run, decision_event, record, not_indexed, revision, "
-    "source_registration, auth_session, auth_login"
+    "source_registration, auth_session, auth_login, poll_job, ingest_runner"
 )
 SOURCES = ("central", "other")
+
+#: Namespace of every test registration (``remote`` exists only with
+#: the :func:`second_namespace` fixture). Records follow their
+#: registration's namespace, as in intake.
+NAMESPACES = {
+    "central": "test",
+    "other": "test",
+    "remote": "second",
+    "opensrc": "open",
+}
+
+#: Sees every namespace the tests store rows in. Storage tests that are
+#: not about access read with it; the deny paths are in
+#: ``test_visibility.py``.
+EVERYTHING = Visibility.internal(set(NAMESPACES.values()))
 
 #: The migration's TRUNCATE guard on ``decision_event``.
 _TRUNCATE_GUARD = "decision_event_no_truncate"
@@ -63,7 +88,7 @@ def database_url_for_tests() -> str:
 
     :returns: ``ADRIANO_TEST_DATABASE_URL``.
     """
-    return str(Settings().test_database_url)
+    return TEST_DATABASE_URL
 
 
 def make_engine() -> Engine:
@@ -102,6 +127,34 @@ def migrated_engine() -> Iterator[Engine]:
     engine.dispose()
 
 
+def sync_test_registrations(engine: Engine, ids: tuple[str, ...]) -> None:
+    """
+    Sync filesystem registrations in their :data:`NAMESPACES`.
+
+    One unit of work per namespace of *ids*, like the registration sync.
+
+    :param engine: Migrated engine.
+    :param ids: Registration ids; unlisted stored ones of their
+        namespaces get disabled.
+    """
+    provider = PostgresStoreProvider(engine)
+    for namespace in dict.fromkeys(NAMESPACES[source] for source in ids):
+        with provider.unit_of_work() as store:
+            store.sync_registrations(
+                namespace,
+                [
+                    RegistrationConfig(
+                        id=source,
+                        namespace=namespace,
+                        type="filesystem",
+                        config={},
+                    )
+                    for source in ids
+                    if NAMESPACES[source] == namespace
+                ],
+            )
+
+
 @pytest.fixture
 def engine(migrated_engine: Engine) -> Engine:
     """
@@ -112,15 +165,36 @@ def engine(migrated_engine: Engine) -> Engine:
     """
     with migrated_engine.begin() as connection:
         truncate_all(connection)
-    provider = PostgresStoreProvider(migrated_engine)
-    with provider.unit_of_work() as store:
-        store.sync_registrations(
-            [
-                RegistrationConfig(id=source, type="filesystem", config={})
-                for source in SOURCES
-            ]
-        )
+    sync_test_registrations(migrated_engine, SOURCES)
     return migrated_engine
+
+
+@pytest.fixture
+def second_namespace(engine: Engine) -> str:
+    """
+    Add the registration ``remote`` in a second namespace.
+
+    :param engine: Clean engine with ``central`` and ``other``.
+    :returns: The second namespace's id (``second``).
+    """
+    sync_test_registrations(engine, (*SOURCES, "remote"))
+    return NAMESPACES["remote"]
+
+
+@pytest.fixture
+def impatient(engine: Engine) -> Iterator[PostgresStoreProvider]:
+    """
+    Build a second provider whose lock waits time out after 200 ms.
+
+    :param engine: Clean engine (ensures the schema exists).
+    :returns: A provider on a separate engine.
+    """
+    other = create_engine(
+        _make_engine_url(database_url_for_tests()),
+        connect_args={"options": "-c lock_timeout=200"},
+    )
+    yield PostgresStoreProvider(other)
+    other.dispose()
 
 
 @pytest.fixture
@@ -164,7 +238,8 @@ def put_record(
     Store the revision of a test document and build its record write.
 
     :param store: Store in the current unit of work.
-    :param source_id: Registration id.
+    :param source_id: Registration id; the record gets its namespace
+        (:data:`NAMESPACES`).
     :param project: Project path.
     :param path: File path.
     :param ref: Ref.
@@ -181,6 +256,7 @@ def put_record(
     store.put_revision(digest, content)
     return RecordWrite(
         source_id=source_id,
+        namespace=NAMESPACES[source_id],
         project=project,
         path=path,
         ref=ref,
@@ -193,7 +269,67 @@ def put_record(
         decision_date=datetime.date(2024, 1, 1),
         decision_date_inferred=False,
         record_kind=RecordKind.DECISION,
+        draft=False,
         links=Links(),
         rendered_html=f"<p>{body}</p>",
         issues=issues,
     )
+
+
+class DecisionOverrides(TypedDict, total=False):
+    """
+    Fields of :func:`new_decision` a test may set instead of the defaults.
+
+    Who decided, why and under which policy version, e.g. canaries that
+    must not reach a caller who sees the decision redacted.
+    """
+
+    actor_issuer: str
+    actor_subject: str
+    actor_display: str | None
+    actor_email: str | None
+    comment: str | None
+    policy_version: int
+    provenance: JsonObject
+
+
+def new_decision(
+    adr: AdrId,
+    digest: str,
+    action: DecisionAction = DecisionAction.ACCEPTED,
+    **overrides: Unpack[DecisionOverrides],
+) -> NewDecision:
+    """
+    Build a decision by ``iss``/``sub`` under policy ``global`` v1.
+
+    :param adr: Decided ADR.
+    :param digest: Decided digest.
+    :param action: Accepted or rejected.
+    :param overrides: Reviewer, comment, policy version and provenance
+        to use instead of the defaults.
+    :returns: The decision.
+    """
+    decision = NewDecision(
+        namespace=adr.namespace,
+        adr_uuid=adr.uuid,
+        digest=digest,
+        action=action,
+        actor_issuer="iss",
+        actor_subject="sub",
+        actor_display=None,
+        actor_email=None,
+        comment=None,
+        policy_id="global",
+        policy_version=1,
+    )
+    return dataclasses.replace(decision, **overrides)
+
+
+def accepted_decision(write: RecordWrite) -> NewDecision:
+    """
+    Build an acceptance of a record write's digest in its namespace.
+
+    :param write: The record write.
+    :returns: The decision.
+    """
+    return new_decision(AdrId(write.namespace, write.adr_uuid), write.digest)

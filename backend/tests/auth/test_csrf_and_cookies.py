@@ -39,7 +39,7 @@ def _request(
             "type": "http",
             "method": method,
             "scheme": scheme,
-            "path": "/api/v1/sources/poll",
+            "path": "/api/v1/ns/test/sources/jobs",
             "query_string": b"",
             "headers": raw,
             "server": ("10.0.0.1", 8000),

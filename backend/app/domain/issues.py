@@ -5,14 +5,12 @@ An issue is stored per record (and as a reason per not-indexed
 document) as ``{"severity", "code", "message"}`` (see
 :meth:`Issue.to_dict` / :meth:`Issue.from_dict`). Messages are short
 and actionable and are meant to be shown to readers as-is.
-
-Public API: :class:`Severity`, :class:`IssueCode`, :class:`Issue`,
-:func:`has_errors`.
 """
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 
 class Severity(StrEnum):
@@ -44,11 +42,11 @@ class IssueCode(StrEnum):
     #: Not-indexed reason (push): the content exceeds the size limit.
     CONTENT_TOO_LARGE = "content_too_large"
     MISSING_TARGET = "missing_target"
+    #: Read-time only: a link names a namespace that is not configured
+    #: (see :mod:`app.domain.relationships`).
+    UNKNOWN_NAMESPACE = "unknown_namespace"
     LEGACY_ALIAS = "legacy_alias"
     LEGACY_SIGNOFF = "legacy_signoff"
-    #: Retired: no longer emitted (``corrects`` is now a legacy field).
-    #: Kept so issues stored by earlier versions still decode.
-    CORRECTS_ON_NON_ERRATUM = "corrects_on_non_erratum"
     ERRATUM_WITHOUT_TARGET = "erratum_without_target"
     BAD_ENCODING = "bad_encoding"
     BAD_ERRATUM_TYPE = "bad_erratum_type"
@@ -57,6 +55,9 @@ class IssueCode(StrEnum):
     ERRATUM_DUPLICATE_SECTION = "erratum_duplicate_section"
     ERRATUM_TARGETS_ITSELF = "erratum_targets_itself"
     ERRATUM_RELATIONSHIP_IGNORED = "erratum_relationship_ignored"
+    #: ``erratum-for`` names another namespace; the file is treated as
+    #: a decision (errata stay in their namespace).
+    ERRATUM_TARGET_OTHER_NAMESPACE = "erratum_target_other_namespace"
     #: Read-time only: an erratum's ``erratum-for`` resolved to another
     #: erratum (see :mod:`app.services.record_relationships`).
     ERRATUM_TARGET_IS_ERRATUM = "erratum_target_is_erratum"
@@ -129,11 +130,20 @@ def warning(code: IssueCode, message: str) -> Issue:
     return Issue(Severity.WARNING, code, message)
 
 
-def has_errors(issues: Iterable[Issue]) -> bool:
-    """
-    Tell whether any issue has error severity.
+class Graded(Protocol):
+    """A finding with a severity: an :class:`Issue` or a config problem."""
 
-    :param issues: Issues to inspect.
-    :returns: ``True`` if at least one issue is an error.
+    @property
+    def severity(self) -> Severity:
+        """The finding's severity."""
+        ...
+
+
+def has_errors(issues: Iterable[Graded]) -> bool:
+    """
+    Tell whether any finding has error severity.
+
+    :param issues: Findings to inspect.
+    :returns: ``True`` if at least one finding is an error.
     """
     return any(issue.severity is Severity.ERROR for issue in issues)

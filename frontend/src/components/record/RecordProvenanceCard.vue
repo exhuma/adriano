@@ -6,7 +6,7 @@
  * has a copy button. The path and its copy
  * button sit in a `d-flex align-start ga-1` row, with the path text
  * in a `text-break flex-1-1` span, so the button never wraps onto
- * its own line below the path (P11-R-20). Heading level and list
+ * its own line below the path. Heading level and list
  * typography -- including the one-line clamp override -- come from
  * `RecordSidebar`'s scoped defaults; the list is static content, so
  * it is not a tab stop (G-10).
@@ -20,8 +20,9 @@ import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 const props = defineProps<{
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration. */
-  freshness: FreshnessOut;
+  /** Freshness of the owning registration; `null` when the caller may
+   *  not see source state (the published level). */
+  freshness: FreshnessOut | null;
 }>();
 
 const sourceUrlIsLink = computed(() => {
@@ -67,7 +68,7 @@ const sourceUrlIsLink = computed(() => {
           <span v-else>Not available</span>
         </v-list-item-subtitle>
       </v-list-item>
-      <v-list-item>
+      <v-list-item v-if="freshness">
         <v-list-item-title>Freshness</v-list-item-title>
         <v-list-item-subtitle>
           Last indexed

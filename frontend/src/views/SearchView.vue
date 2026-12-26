@@ -3,7 +3,9 @@
  * Catalog search landing page.
  *
  * The free-text search field is the primary control. All filters
- * (`q`, `source`, `project`, `state`, `needs_approval`, `record_type`),
+ * (`q`, the repeatable `namespace`, `source`, `project`, `state`,
+ * `needs_approval`, `record_type`,
+ * `draft`),
  * the sort order (`sort`; not itself a filter), and pagination live
  * in the URL query string via `useSearchQuery`, so a search is
  * shareable by link and restored by back/forward navigation. Results
@@ -20,22 +22,26 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { ApiError } from "@/api";
 import { searchRecords } from "@/api/records";
-import { forbiddenText, isForbidden } from "@/utils/apiErrors";
+import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
+import { readOptionalList } from "@/composables/urlQuery";
 import {
+  DEFAULT_DRAFT_FILTER,
   DEFAULT_RECORD_TYPE,
   defaultSort,
+  draftParam,
+  readDraftFilter,
   readRecordType,
   readSort,
   useSearchQuery,
 } from "@/composables/useSearchQuery";
+import { useMe } from "@/composables/useMe";
 import { useSearchFacets } from "@/composables/useSearchFacets";
 import { withLoading } from "@/composables/useLoading";
 import type {
@@ -55,11 +61,13 @@ const PAGE_SIZE = 20;
 const route = useRoute();
 const {
   q,
+  namespaces,
   source,
   project,
   state,
   needsApproval,
   recordType,
+  draft,
   sort,
   page,
   clearFilters,
@@ -87,10 +95,21 @@ const sortItems = computed<{ title: string; value: SearchSort }[]>(() => {
   return items;
 });
 
-const { facetsFailed, sourceOptions, projectOptions } = useSearchFacets(
+const {
+  facetsFailed,
+  namespaceOptions,
+  sourceOptions,
+  projectOptions,
+} = useSearchFacets(
   source,
   project,
 );
+
+const { visibleNamespaces, namespaceTitle } = useMe();
+
+/** A hit's namespace is only worth a line when the caller can see
+ *  more than one namespace; otherwise it would repeat on every row. */
+const showNamespaces = computed(() => visibleNamespaces().length > 1);
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -117,12 +136,14 @@ const committedParams = computed<SearchParams>(() => {
   const pageRaw = typeof query.page === "string" ? Number.parseInt(query.page, 10) : 1;
   return {
     q: rawQ,
+    namespace: readOptionalList(query.namespace),
     source: typeof query.source === "string" ? query.source : undefined,
     project: typeof query.project === "string" ? query.project : undefined,
     state: (rawState as RecordState | undefined) ?? undefined,
     needs_approval: query.needs_approval === "true" ? true : undefined,
     record_type:
       normalizedRecordType === DEFAULT_RECORD_TYPE ? undefined : normalizedRecordType,
+    draft: draftParam(readDraftFilter(query.draft)),
     sort:
       normalizedSort === defaultSort(Boolean(rawQ))
         ? undefined
@@ -135,11 +156,13 @@ const committedParams = computed<SearchParams>(() => {
 const hasActiveFilters = computed(
   () =>
     Boolean(committedParams.value.q) ||
+    (committedParams.value.namespace?.length ?? 0) > 0 ||
     Boolean(committedParams.value.source) ||
     Boolean(committedParams.value.project) ||
     Boolean(committedParams.value.state) ||
     Boolean(committedParams.value.needs_approval) ||
-    Boolean(committedParams.value.record_type),
+    Boolean(committedParams.value.record_type) ||
+    committedParams.value.draft !== undefined,
 );
 
 /**
@@ -154,10 +177,12 @@ const hasActiveFilters = computed(
 const activeChips = computed<ActiveFilterChip[]>(() =>
   activeFilterChips({
     needsApproval: needsApproval.value,
+    namespaces: namespaces.value.map(namespaceTitle),
     source: source.value,
     project: project.value,
     state: state.value,
     recordType: recordType.value,
+    draft: draft.value,
   }),
 );
 
@@ -166,6 +191,9 @@ function clearFilter(key: FilterKey): void {
   switch (key) {
     case "needsApproval":
       needsApproval.value = false;
+      break;
+    case "namespace":
+      namespaces.value = [];
       break;
     case "source":
       source.value = "";
@@ -179,32 +207,26 @@ function clearFilter(key: FilterKey): void {
     case "recordType":
       recordType.value = DEFAULT_RECORD_TYPE;
       break;
+    case "draft":
+      draft.value = DEFAULT_DRAFT_FILTER;
+      break;
   }
 }
 
 /** Clears every active filter mode (every chip `ActiveFilterRow`
  *  shows), but leaves the free-text query and the sort order alone
- *  (P11-R-05): "Clear filters", beside the chips, should only undo
+ *  "Clear filters", beside the chips, should only undo
  *  what those chips represent -- unlike the empty-state "Clear
  *  search and filters" action below, which deliberately also clears
  *  `q`. */
 function clearActiveFilters(): void {
   needsApproval.value = false;
+  namespaces.value = [];
   source.value = "";
   project.value = "";
   state.value = "";
   recordType.value = DEFAULT_RECORD_TYPE;
-}
-
-function describeError(error: unknown): string {
-  if (isForbidden(error)) {
-    return forbiddenText(error);
-  }
-  if (error instanceof ApiError) {
-    return `The catalog could not be searched (status ${error.status}). ` +
-      "Check your connection and try again.";
-  }
-  return "The catalog could not be searched. Check your connection and try again.";
+  draft.value = DEFAULT_DRAFT_FILTER;
 }
 
 async function fetchResults(): Promise<void> {
@@ -215,8 +237,8 @@ async function fetchResults(): Promise<void> {
     results.value = page_result;
     loadState.value = "loaded";
   } catch (error) {
-    errorTitle.value = isForbidden(error) ? "No access" : "Couldn't load search results";
-    errorText.value = describeError(error);
+    errorTitle.value = loadErrorTitle(error, "search results");
+    errorText.value = loadErrorText(error, "The catalog could not be searched");
     loadState.value = "error";
   }
 }
@@ -230,7 +252,7 @@ const pageCount = computed(() =>
 /**
  * The result-count line, naming the active filters (S-04: "the count
  * line doesn't mention [the filter]") while always keeping the page
- * range (P11-R-21: paging context must not vanish, even when "Needs
+ * range (paging context must not vanish, even when "Needs
  * approval" is the only active filter). When it is the only active
  * filter, the range reads directly into "... that need approval."
  * instead of the generic "N filters active." suffix, since there is
@@ -302,12 +324,15 @@ const clearActionLabel = computed(() =>
     />
 
     <SearchFilterBar
+      v-model:namespaces="namespaces"
       v-model:source="source"
       v-model:project="project"
       v-model:state="state"
       v-model:record-type="recordType"
+      v-model:draft="draft"
       v-model:sort="sort"
       v-model:needs-approval="needsApproval"
+      :namespace-options="namespaceOptions"
       :source-options="sourceOptions"
       :project-options="projectOptions"
       :sort-items="sortItems"
@@ -320,7 +345,7 @@ const clearActionLabel = computed(() =>
       the results -- always mounted (never `v-if`-removed), per the
       module-vue-vuetify mode-indicator rules. See
       `components/search/ActiveFilterRow.vue` for the live-region and
-      "Clear filters" scope/placement rules (P11-R-05).
+      "Clear filters" scope/placement rules.
     -->
     <ActiveFilterRow
       :chips="activeChips"
@@ -332,9 +357,10 @@ const clearActionLabel = computed(() =>
       {{ resultSummary }}
     </p>
 
-    <div v-if="loadState === 'loading'">
-      <LoadingState text="Searching the catalog…" />
-    </div>
+    <LoadingState
+      v-if="loadState === 'loading'"
+      text="Searching the catalog…"
+    />
 
     <ErrorState
       v-else-if="loadState === 'error'"
@@ -383,8 +409,9 @@ const clearActionLabel = computed(() =>
         <ul class="results-list ma-0 mt-2 pa-0">
           <SearchResultRow
             v-for="(item, index) in results.items"
-            :key="item.adr_uuid"
+            :key="`${item.namespace}:${item.adr_uuid}`"
             :item="item"
+            :namespace-title="showNamespaces ? namespaceTitle(item.namespace) : null"
             :divided="index > 0"
           />
         </ul>
@@ -400,12 +427,3 @@ const clearActionLabel = computed(() =>
     </template>
   </section>
 </template>
-
-<style scoped>
-.results-list {
-  /* No Vuetify utility removes a <ul>'s marker/indent; margin and
-     padding are zeroed/set through utility classes on the element
-     instead (`ma-0 mt-2 pa-0`, ladder step 4). */
-  list-style: none;
-}
-</style>

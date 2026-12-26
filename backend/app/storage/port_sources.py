@@ -5,15 +5,21 @@ Part of the :class:`app.storage.port.CatalogStore` protocol, split by
 concern to keep modules small. Import :class:`SourceStore` only to compose
 the store; services depend on :mod:`app.storage.port`.
 
-Public API: :class:`SourceStore`.
+The registration reads take the caller's
+:class:`~app.domain.visibility.Visibility`; registrations are visible
+only where it is ``full``. Not filtered: :meth:`SourceStore.find_intake_run`
+(write side, scoped by one registration) and
+:meth:`SourceStore.registration_namespaces` (the namespace of each id the
+caller names, for the registration sync).
 """
 
 import datetime
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Protocol
 
 from app.domain.frontmatter import JsonValue
+from app.domain.visibility import Visibility
 from app.storage.intake_values import IntakeRun
 from app.storage.values import (
     IntakeKind,
@@ -28,33 +34,62 @@ class SourceStore(Protocol):
     """Registrations and intake runs of a unit of work."""
 
     def sync_registrations(
-        self, registrations: Sequence[RegistrationConfig]
+        self, namespace: str, registrations: Sequence[RegistrationConfig]
     ) -> None:
         """
-        Make stored registrations match the configuration.
+        Make the stored registrations of one namespace match the config.
 
+        Takes the namespace's sync lock first (held until the unit of
+        work ends), so two syncs of one namespace never interleave.
         Listed registrations are inserted or updated; an invalid one gets
         status ``disabled``, and a re-enabled one leaves ``disabled`` for
-        ``never``. Registrations missing from the list are disabled,
-        never deleted.
+        ``never``. Registrations of *namespace* missing from the list are
+        disabled, never deleted; other namespaces are not touched. A
+        stored registration keeps its namespace: a listed id stored in
+        another namespace is left as it is. Callers that must not let the
+        configuration and the database disagree pass such a registration
+        to the namespace it is stored in, see
+        :func:`app.services.registrations.sync_namespace`.
 
-        :param registrations: All configured registrations.
+        :param namespace: The namespace to sync.
+        :param registrations: Its configured registrations.
+        :raises ValueError: If a registration names another namespace.
         """
         ...
 
-    def get_registration(self, source_id: str) -> Registration | None:
+    def registration_namespaces(self, ids: Collection[str]) -> dict[str, str]:
+        """
+        Look up the stored namespace of each given registration id.
+
+        For the registration sync, which must know where a configured
+        id is stored. Not filtered by visibility: it returns only ids
+        the caller named, and their namespace ids.
+
+        :param ids: Registration ids.
+        :returns: Namespace by id, for the ids that are stored.
+        """
+        ...
+
+    def get_registration(
+        self, source_id: str, *, visibility: Visibility
+    ) -> Registration | None:
         """
         Fetch one registration.
 
         :param source_id: Registration id.
-        :returns: The registration, or ``None``.
+        :param visibility: What the caller may see (``full`` only).
+        :returns: The registration, or ``None`` (also when it is
+            hidden).
         """
         ...
 
-    def list_registrations(self) -> list[Registration]:
+    def list_registrations(
+        self, *, visibility: Visibility
+    ) -> list[Registration]:
         """
-        List all registrations, enabled or not, ordered by id.
+        List the visible registrations, enabled or not, ordered by id.
 
+        :param visibility: What the caller may see (``full`` only).
         :returns: The registrations.
         """
         ...
@@ -125,6 +160,9 @@ class SourceStore(Protocol):
     ) -> IntakeRun | None:
         """
         Find the run of an earlier push delivery.
+
+        Not filtered by visibility: only push intake of that
+        registration calls it (write side).
 
         :param source_id: Registration id.
         :param delivery_id: Push delivery id.
