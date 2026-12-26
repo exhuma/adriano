@@ -8,7 +8,6 @@
 import type {
   ConfigErrorCode,
   JobError,
-  PollJobState,
   PollStatus,
   RunnerState,
 } from "@/types/sources";
@@ -294,26 +293,6 @@ export function recoveryHint(
     return GENERIC_SOURCE_TYPE_HINTS[sourceType] ?? null;
   }
   return null;
-}
-
-/**
- * Describe a poll job's state for display: one chip's worth, icon
- * and text, so the state is never shown by colour alone.
- *
- * :param state: The job's state.
- * :returns: Icon, label text and colour.
- */
-export function jobStateLabel(state: PollJobState): StatusLabel {
-  switch (state) {
-    case "pending":
-      return { icon: "mdi-timer-sand", text: "Queued" };
-    case "running":
-      return { icon: "mdi-sync", text: "Running", color: "primary" };
-    case "done":
-      return { icon: "mdi-check-circle", text: "Done", color: "success" };
-    case "failed":
-      return { icon: "mdi-close-circle", text: "Failed", color: "error" };
-  }
 }
 
 /**

@@ -63,7 +63,10 @@ describe("SourcesView polling", () => {
     await flushPromises();
 
     expect(getPollJob).toHaveBeenCalledWith("platform", pollJob().id);
-    expect(wrapper.text()).toContain("Done");
+    expect(wrapper.text()).not.toContain("Queued");
+    expect(document.body.textContent).toContain(
+      "Platform engineering: poll finished.",
+    );
     expect(listSources).toHaveBeenCalledTimes(3);
   });
 
@@ -130,11 +133,11 @@ describe("SourcesView polling", () => {
     await vi.advanceTimersByTimeAsync(1500);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Failed");
-    expect(wrapper.text()).toContain(
-      "The runner stopped before this poll finished",
-    );
-    expect(wrapper.text()).not.toContain("The runner stopped mid-job.");
+    const shown = document.body.textContent;
+    expect(shown).toContain("The poll failed.");
+    expect(shown).toContain("The runner stopped before this poll finished");
+    expect(shown).not.toContain("The runner stopped mid-job.");
+    expect(shown).not.toContain("poll finished.");
   });
 
   it("shows the runner chip and the no-runner alert for a queued job", async () => {
@@ -155,7 +158,8 @@ describe("SourcesView polling", () => {
     ]);
     await clickButton(wrapper, "Poll now");
 
-    expect(wrapper.text()).toContain(
+    // Below the table, so it does not push the buttons down.
+    expect(wrapper.text().split("Poll now")[1]).toContain(
       "No runner for Platform engineering is checked in; the poll waits " +
         "until one starts.",
     );

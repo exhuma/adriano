@@ -1,10 +1,7 @@
 <script setup lang="ts">
 /**
  * The ingest runner of each namespace that needs one: a chip with the
- * runner's state (heartbeat and next poll in its tooltip), and a
- * warning for a namespace whose requested poll waits while no runner
- * is checked in. Polls run in the runner, so a queued job with no
- * live runner would otherwise just sit there unexplained.
+ * runner's state (heartbeat and next poll in its tooltip).
  */
 import { computed } from "vue";
 
@@ -12,7 +9,7 @@ import { useAuth } from "@/composables/useAuth";
 import type { NamespaceRunner } from "@/types/sources";
 import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import StatusChip from "@/components/StatusChip.vue";
-import { runnerIsLive, runnerStateLabel, type StatusLabel } from "@/utils/labels";
+import { runnerStateLabel, type StatusLabel } from "@/utils/labels";
 
 const props = defineProps<{
   /** `GET /api/v1/sources/runners`, one entry per visible namespace. */
@@ -26,7 +23,6 @@ interface RunnerChip extends StatusLabel {
   title: string;
   /** Heartbeat and next poll, one line each. */
   details: string[];
-  waiting: boolean;
 }
 
 function whenText(prefix: string, value: string | null | undefined): string | null {
@@ -58,13 +54,8 @@ const chips = computed<RunnerChip[]>(() =>
       title: namespaceTitle(entry.namespace),
       ...runnerStateLabel(entry.state),
       details: details(entry),
-      waiting:
-        !runnerIsLive(entry.state) &&
-        entry.jobs.some((job) => job.state === "pending"),
     })),
 );
-
-const waiting = computed(() => chips.value.filter((chip) => chip.waiting));
 </script>
 
 <template>
@@ -90,16 +81,5 @@ const waiting = computed(() => chips.value.filter((chip) => chip.waiting));
         </v-tooltip>
       </span>
     </div>
-    <v-alert
-      v-for="chip in waiting"
-      :key="chip.namespace"
-      type="warning"
-      variant="tonal"
-      density="compact"
-      class="mt-2"
-    >
-      No runner for {{ chip.title }} is checked in; the poll waits until one
-      starts.
-    </v-alert>
   </div>
 </template>

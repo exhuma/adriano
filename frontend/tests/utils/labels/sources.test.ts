@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import {
   configErrorLabel,
   jobErrorLabel,
-  jobStateLabel,
   pollProblemLabel,
   pollStatusLabel,
   recoveryHint,
@@ -20,7 +19,6 @@ import {
 } from "@/utils/labels";
 import type {
   ConfigErrorCode,
-  PollJobState,
   PollStatus,
   RunnerState,
 } from "@/types/sources";
@@ -227,19 +225,6 @@ describe("recoveryHint", () => {
   it("recommends nothing for a healthy row", () => {
     const problem: SourceProblemDisplay = { kind: "none" };
     expect(recoveryHint(problem, "gitlab")).toBeNull();
-  });
-});
-
-describe("jobStateLabel", () => {
-  it.each([
-    ["pending", "Queued"],
-    ["running", "Running"],
-    ["done", "Done"],
-    ["failed", "Failed"],
-  ] as [PollJobState, string][])("labels %s as %s with an icon", (state, text) => {
-    const label = jobStateLabel(state);
-    expect(label.text).toBe(text);
-    expect(label.icon).toMatch(/^mdi-/);
   });
 });
 

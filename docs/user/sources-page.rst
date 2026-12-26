@@ -82,7 +82,8 @@ can read shows the state of that namespace's runner:
 Point at a chip to see when the runner last checked in and when it
 reads the namespace next, or when it stopped.
 
-When a request is waiting and its runner is not OK, a warning says
+When a request is waiting and its runner is not OK, a warning below
+the table says
 "No runner for <Namespace> is checked in; the poll waits until one
 starts."
 The request is not lost; it runs as soon as a runner starts.
@@ -123,10 +124,13 @@ now.
 #. Select **Poll now** in the source's row to read that source, or
    **Poll all** above the table to read every source of the
    namespaces you operate (one request per namespace).
-#. Watch the chip under the row.
-   It says **Queued** while the runner has not started yet,
-   **Running** while it reads, and then **Done**, or **Failed** with
-   the reason.
+#. Watch the button.
+   It says **Queued** while the runner has not started yet, and shows
+   a moving circle while the runner reads.
+   Point at it to see what it waits for.
+   You can select it again once the read has ended.
+#. Read the message at the bottom of the page.
+   It says that the poll finished, or that it failed and why.
 #. Check **Status** and **Last success**.
 
 Asking again while a request is still queued does not queue another

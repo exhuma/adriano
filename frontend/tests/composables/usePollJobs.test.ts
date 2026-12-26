@@ -58,11 +58,12 @@ describe("usePollJobs", () => {
 
     await vi.advanceTimersByTimeAsync(JOB_POLL_DELAYS_MS[0]);
     expect(jobs.jobFor("platform", "central")?.state).toBe("running");
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // Once more: a runner is checked in after all.
+    expect(refresh).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(JOB_POLL_DELAYS_MS[1]);
     expect(jobs.jobFor("platform", "central")?.state).toBe("done");
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(3);
     expect(getPollJob).toHaveBeenCalledTimes(2);
     expect(getPollJob).toHaveBeenCalledWith("platform", "job-1");
   });
@@ -124,7 +125,7 @@ describe("usePollJobs", () => {
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(jobs.jobFor("platform", "x")?.state).toBe("done");
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(3);
     expect(getPollJob).toHaveBeenCalledTimes(readsWhenSettled);
   });
 
@@ -141,7 +142,7 @@ describe("usePollJobs", () => {
 
     expect(readsBeforeStop).toBeGreaterThan(40);
     expect(getPollJob).toHaveBeenCalledTimes(readsBeforeStop);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not read the job again once the scope has ended", async () => {

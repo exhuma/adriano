@@ -50,7 +50,6 @@ export {
 export {
   configErrorLabel,
   jobErrorLabel,
-  jobStateLabel,
   pollProblemLabel,
   pollStatusLabel,
   recoveryHint,

@@ -23,19 +23,20 @@ import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
 import SourceProblemCell from "@/components/SourceProblemCell.vue";
+import PollNowButton from "@/components/sources/PollNowButton.vue";
 import RunnerStatus from "@/components/sources/RunnerStatus.vue";
+import RunnerWaitingAlert from "@/components/sources/RunnerWaitingAlert.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
-import { jobIsSettled, usePollJobs } from "@/composables/usePollJobs";
+import { usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
-import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
+import type { NamespaceRunner, SourceOut } from "@/types/sources";
 import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
-import { jobErrorLabel, jobStateLabel } from "@/utils/labels";
 
 type LoadState = "loading" | "loaded" | "error";
 
-const { canAnywhere } = useAuth();
+const { canAnywhere, namespaceTitle } = useAuth();
 const canOperateAny = computed(() => canAnywhere("operate"));
 
 // Vuetify display breakpoints (step 4 of the "Vuetify first" ladder),
@@ -95,8 +96,20 @@ async function loadRunners(): Promise<void> {
 
 onMounted(loadRunners);
 
-const { error: pollError, requesting, jobFor, pollNamespaces, poll } =
-  usePollJobs({ refresh });
+const {
+  error: pollError,
+  finished: finishedJob,
+  requesting,
+  jobFor,
+  pollNamespaces,
+  poll,
+} = usePollJobs({ refresh });
+
+/** What the finished poll read: one registration or a namespace. */
+const finishedText = computed(() => {
+  const job = finishedJob.value;
+  return job && `${job.source_id ?? namespaceTitle(job.namespace)}: poll finished.`;
+});
 
 // One whole-namespace request per namespace the caller operates and
 // that has something to poll.
@@ -107,17 +120,6 @@ async function pollAll(): Promise<void> {
       .map((row) => row.namespaceId),
   );
   await pollNamespaces([...namespaces]);
-}
-
-/** The newest job of this visit per registration, for the chips. */
-const jobByRow = computed(() =>
-  Object.fromEntries(
-    rows.value.map((row) => [row.id, jobFor(row.namespaceId, row.id)]),
-  ),
-);
-
-function jobIsOpen(job: PollJob | null): boolean {
-  return job !== null && !jobIsSettled(job);
 }
 
 const { rows } = useSourceRows(sources);
@@ -211,9 +213,12 @@ const columnCount = computed(
               <th scope="col" class="text-label-large text-medium-emphasis">
                 Not indexed
               </th>
+              <!-- As narrow as its buttons, so they keep their place
+                   when a poll changes the dates in other columns. -->
               <th
                 v-if="canOperateAny"
                 scope="col"
+                width="1"
                 class="text-label-large text-medium-emphasis"
               >
                 Action
@@ -296,30 +301,14 @@ const columnCount = computed(
                     :count="row.notIndexedCount"
                   />
                 </td>
-                <td v-if="canOperateAny">
-                  <template v-if="row.canOperate && row.pollable">
-                    <v-btn
-                      color="primary"
-                      variant="tonal"
-                      prepend-icon="mdi-cloud-sync-outline"
-                      :loading="jobIsOpen(jobByRow[row.id])"
-                      :disabled="requesting || jobIsOpen(jobByRow[row.id])"
-                      @click="poll(row.namespaceId, row.id)"
-                    >
-                      Poll now
-                    </v-btn>
-                    <div v-if="jobByRow[row.id]" class="mt-1">
-                      <StatusChip
-                        v-bind="jobStateLabel(jobByRow[row.id]!.state)"
-                      />
-                      <div
-                        v-if="jobByRow[row.id]!.error"
-                        class="text-body-small text-medium-emphasis mt-1"
-                      >
-                        {{ jobErrorLabel(jobByRow[row.id]!.error!) }}
-                      </div>
-                    </div>
-                  </template>
+                <td v-if="canOperateAny" class="text-no-wrap">
+                  <PollNowButton
+                    v-if="row.canOperate && row.pollable"
+                    :job="jobFor(row.namespaceId, row.id)"
+                    :namespace-title="row.namespace"
+                    :disabled="requesting"
+                    @poll="poll(row.namespaceId, row.id)"
+                  />
                   <span v-else class="text-body-small text-medium-emphasis">
                     {{ row.canOperate ? "Not pollable" : "—" }}
                   </span>
@@ -364,10 +353,15 @@ const columnCount = computed(
       that grants the "operate" permission.
     </p>
 
+    <RunnerWaitingAlert :runners="runners" />
+
+    <!-- At the start edge, away from the Action column. A failure stays
+         until it is dismissed: nothing else on the page may name it. -->
     <v-snackbar
       :model-value="pollError !== null"
       color="error"
-      timeout="5000"
+      location="bottom start"
+      timeout="-1"
       @update:model-value="(value: boolean) => { if (!value) pollError = null; }"
     >
       {{ pollError?.text }}
@@ -377,6 +371,14 @@ const columnCount = computed(
       <template #actions>
         <v-btn variant="text" @click="pollError = null">Dismiss</v-btn>
       </template>
+    </v-snackbar>
+    <v-snackbar
+      :model-value="finishedJob !== null && pollError === null"
+      location="bottom start"
+      timeout="4000"
+      @update:model-value="(value: boolean) => { if (!value) finishedJob = null; }"
+    >
+      {{ finishedText }}
     </v-snackbar>
   </section>
 </template>

@@ -13,6 +13,7 @@ import { ApiError } from "@/api";
 import { getPollJob, requestPoll } from "@/api/sources";
 import type { PollJob } from "@/types/sources";
 import { errorCode, errorDetail, errorHint, forbiddenText } from "@/utils/apiErrors";
+import { jobErrorLabel } from "@/utils/labels";
 
 /** Delays between two reads of a job; the last one repeats until
  *  the job settles (a poll may run for up to 30 minutes, and a queued
@@ -23,14 +24,14 @@ export const JOB_POLL_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
  *  server explains it, how to recover. */
 export interface PollMessage {
   text: string;
-  /** The server's remedy (`hint`), shown on its own line. */
+  /** The server's remedy, or why a job failed, on its own line. */
   hint?: string;
 }
 
 /** What the composable needs from its caller. */
 export interface PollJobsOptions {
-  /** Called once a job is queued (a runner list may have changed)
-   *  and once more when a followed job settles (the sources have). */
+  /** Called once a job is queued, when a runner starts it (the runner
+   *  list may have changed) and when it settles (the sources have). */
   refresh: () => Promise<void> | void;
 }
 
@@ -38,8 +39,10 @@ export interface PollJobsOptions {
 export interface PollJobs {
   /** Whether a request is on its way. */
   requesting: ComputedRef<boolean>;
-  /** The latest refusal, or `null`. */
+  /** The latest refusal or failed job, or `null`. */
   error: Ref<PollMessage | null>;
+  /** The latest job that finished, or `null`. */
+  finished: Ref<PollJob | null>;
   /** The newest job of this visit that covers a registration. */
   jobFor: (namespaceId: string, sourceId: string) => PollJob | null;
   /** Request a poll of one registration, or of a whole namespace. */
@@ -117,8 +120,10 @@ interface FollowerHooks {
   store: (job: PollJob) => void;
   /** A read failed; the job is not followed any further. */
   onUnreadable: () => void;
+  /** A runner took a queued job, so a runner is checked in. */
+  onStarted: () => Promise<void> | void;
   /** A followed job settled. */
-  refresh: () => Promise<void> | void;
+  onSettled: (job: PollJob) => Promise<void> | void;
 }
 
 /** Follows jobs with a growing delay, and stops on `dispose`. */
@@ -152,6 +157,7 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
       if (disposed) {
         return;
       }
+      const wasQueued = job.state === "pending";
       try {
         job = await getPollJob(job.namespace, job.id);
       } catch {
@@ -162,8 +168,11 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
         return;
       }
       hooks.store(job);
+      if (wasQueued && job.state === "running") {
+        await hooks.onStarted();
+      }
     }
-    await hooks.refresh();
+    await hooks.onSettled(job);
   }
 
   function dispose(): void {
@@ -209,15 +218,30 @@ function newestJobFor(
 export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
   const jobs = shallowRef<Record<string, PollJob>>({});
   const error = ref<PollMessage | null>(null);
+  const finished = shallowRef<PollJob | null>(null);
   const inFlight = ref(0);
 
   function store(job: PollJob): void {
     jobs.value = { ...jobs.value, [job.id]: job };
   }
 
+  // Refreshes first, so the message and the table agree.
+  async function onSettled(job: PollJob): Promise<void> {
+    await refresh();
+    if (job.state === "failed") {
+      error.value = {
+        text: "The poll failed.",
+        hint: job.error ? jobErrorLabel(job.error) : undefined,
+      };
+    } else {
+      finished.value = job;
+    }
+  }
+
   const follower = createJobFollower({
     store,
-    refresh,
+    onStarted: refresh,
+    onSettled,
     onUnreadable: () => (error.value = { text: UNREADABLE_JOB }),
   });
   onScopeDispose(follower.dispose);
@@ -229,9 +253,10 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     void follower.follow(job);
   }
 
-  // Clears the last refusal and counts the request while it runs.
+  // Clears the last messages and counts the request while it runs.
   async function tracked(run: () => Promise<void>): Promise<void> {
     error.value = null;
+    finished.value = null;
     inFlight.value += 1;
     try {
       await run();
@@ -259,6 +284,7 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
   return {
     requesting: computed(() => inFlight.value > 0),
     error,
+    finished,
     jobFor: (namespaceId, sourceId) =>
       newestJobFor(jobs.value, namespaceId, sourceId),
     poll,
