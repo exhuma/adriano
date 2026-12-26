@@ -10,7 +10,9 @@ import { flushPromises } from "@vue/test-utils";
 
 import { ApiError } from "@/api";
 import {
+  FRESH_MS,
   JOB_POLL_DELAYS_MS,
+  MIN_OPEN_MS,
   pollErrorMessage,
   usePollJobs,
 } from "@/composables/usePollJobs";
@@ -75,7 +77,7 @@ describe("usePollJobs", () => {
     const { jobs, refresh } = setup();
 
     await jobs.poll("platform");
-    await vi.advanceTimersByTimeAsync(JOB_POLL_DELAYS_MS[0]);
+    await vi.advanceTimersByTimeAsync(MIN_OPEN_MS);
 
     expect(jobs.jobFor("platform", "any")?.state).toBe("failed");
     expect(jobs.jobFor("platform", "any")?.error).toEqual(error);
@@ -108,7 +110,35 @@ describe("usePollJobs", () => {
       reads.push(getPollJob.mock.calls.length - before);
     }
 
-    expect(reads).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(reads).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("keeps a quick job open for the shortest time, then ends it", async () => {
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(job({ state: "done" }));
+    const { jobs } = setup();
+
+    await jobs.poll("platform");
+    await vi.advanceTimersByTimeAsync(MIN_OPEN_MS - 1);
+    expect(jobs.jobFor("platform", "x")?.state).toBe("pending");
+    expect(jobs.finished.value).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(jobs.jobFor("platform", "x")?.state).toBe("done");
+    expect(jobs.finished.value?.state).toBe("done");
+  });
+
+  it("calls a job fresh for one second", async () => {
+    requestPoll.mockResolvedValue(job());
+    getPollJob.mockResolvedValue(job());
+    const { jobs } = setup();
+
+    await jobs.poll("platform");
+    await vi.advanceTimersByTimeAsync(FRESH_MS - 1);
+    expect(jobs.isFresh(jobs.jobFor("platform", "x"))).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(jobs.isFresh(jobs.jobFor("platform", "x"))).toBe(false);
   });
 
   it("keeps following a job until it settles after 20 minutes", async () => {
@@ -159,7 +189,7 @@ describe("usePollJobs", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("stops following and says so when a read fails", async () => {
+  it("stops following, says so and frees the button when a read fails", async () => {
     requestPoll.mockResolvedValue(job());
     getPollJob.mockRejectedValue(new ApiError(404, null));
     const { jobs } = setup();
@@ -170,6 +200,7 @@ describe("usePollJobs", () => {
 
     expect(getPollJob).toHaveBeenCalledTimes(1);
     expect(jobs.error.value?.text).toContain("Could not read the poll's state");
+    expect(jobs.jobFor("platform", "x")).toBeNull();
   });
 
   it("sends one whole-namespace request per namespace and reports the first refusal", async () => {

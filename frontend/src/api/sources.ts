@@ -16,6 +16,9 @@ export function listSources(): Promise<SourceOut[]> {
   return api.get<SourceOut[]>("/api/v1/sources");
 }
 
+/** The poll button is busy until these requests end, so they must. */
+const POLL_TIMEOUT_MS = 30_000;
+
 /**
  * Request a poll job of a namespace's ingest runner. Requires the
  * `operate` permission on the namespace.
@@ -36,6 +39,7 @@ export function requestPoll(
   return api.post<PollJob>(
     `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs`,
     { source_id: sourceId ?? null },
+    { timeoutMs: POLL_TIMEOUT_MS },
   );
 }
 
@@ -51,6 +55,7 @@ export function getPollJob(namespace: string, jobId: string): Promise<PollJob> {
   return api.get<PollJob>(
     `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs/` +
       encodeURIComponent(jobId),
+    { timeoutMs: POLL_TIMEOUT_MS },
   );
 }
 

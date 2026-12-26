@@ -17,8 +17,19 @@ import { jobErrorLabel } from "@/utils/labels";
 
 /** Delays between two reads of a job; the last one repeats until
  *  the job settles (a poll may run for up to 30 minutes, and a queued
- *  job may wait longer). */
-export const JOB_POLL_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
+ *  job may wait longer). The first three fit into `FRESH_MS`, so the
+ *  state is known when it is shown. */
+export const JOB_POLL_DELAYS_MS = [
+  250, 250, 400, 1100, 2000, 4000, 8000, 15000,
+];
+
+/** How long a new job counts as fresh: a live runner normally takes
+ *  it at once, so the page says "Polling…" and not "Queued". */
+export const FRESH_MS = 1000;
+
+/** Shortest time a job is shown as open, so that a quick poll does
+ *  not make the button flash. */
+export const MIN_OPEN_MS = 500;
 
 /** A refusal as the page shows it: what happened and, when the
  *  server explains it, how to recover. */
@@ -45,6 +56,8 @@ export interface PollJobs {
   finished: Ref<PollJob | null>;
   /** The newest job of this visit that covers a registration. */
   jobFor: (namespaceId: string, sourceId: string) => PollJob | null;
+  /** Whether a job was requested less than `FRESH_MS` ago. */
+  isFresh: (job: PollJob | null) => boolean;
   /** Request a poll of one registration, or of a whole namespace. */
   poll: (namespaceId: string, sourceId?: string) => Promise<void>;
   /** Request one whole-namespace poll per namespace. */
@@ -119,7 +132,7 @@ interface FollowerHooks {
   /** A fresher state of a followed job was read. */
   store: (job: PollJob) => void;
   /** A read failed; the job is not followed any further. */
-  onUnreadable: () => void;
+  onUnreadable: (job: PollJob) => void;
   /** A runner took a queued job, so a runner is checked in. */
   onStarted: () => Promise<void> | void;
   /** A followed job settled. */
@@ -129,6 +142,8 @@ interface FollowerHooks {
 /** Follows jobs with a growing delay, and stops on `dispose`. */
 interface JobFollower {
   follow: (first: PollJob) => Promise<void>;
+  /** Resolves after a delay, or never once disposed. */
+  wait: (delayMs: number) => Promise<void>;
   /** Clear every timer; nothing is read afterwards. */
   dispose: () => void;
 }
@@ -151,6 +166,7 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
   }
 
   async function follow(first: PollJob): Promise<void> {
+    const shownLongEnough = wait(MIN_OPEN_MS);
     let job = first;
     for (let read = 0; !jobIsSettled(job); read += 1) {
       await wait(JOB_POLL_DELAYS_MS[Math.min(read, JOB_POLL_DELAYS_MS.length - 1)]);
@@ -161,8 +177,11 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
       try {
         job = await getPollJob(job.namespace, job.id);
       } catch {
-        hooks.onUnreadable();
+        if (!disposed) hooks.onUnreadable(job);
         return;
+      }
+      if (jobIsSettled(job)) {
+        await shownLongEnough;
       }
       if (disposed) {
         return;
@@ -183,11 +202,12 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
     timers.clear();
   }
 
-  return { follow, dispose };
+  return { follow, wait, dispose };
 }
 
 const UNREADABLE_JOB =
-  "Could not read the poll's state. Reload the page to see the result.";
+  "Could not read the poll's state. It may still run; reload the page " +
+  "to see the result.";
 
 // The newest job that covers a registration: its own, or one of its
 // whole namespace.
@@ -219,10 +239,19 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
   const jobs = shallowRef<Record<string, PollJob>>({});
   const error = ref<PollMessage | null>(null);
   const finished = shallowRef<PollJob | null>(null);
+  const freshIds = shallowRef<ReadonlySet<string>>(new Set());
   const inFlight = ref(0);
 
   function store(job: PollJob): void {
     jobs.value = { ...jobs.value, [job.id]: job };
+  }
+
+  // Drops the job, or its button would stay busy for good.
+  function onUnreadable(job: PollJob): void {
+    jobs.value = Object.fromEntries(
+      Object.entries(jobs.value).filter(([id]) => id !== job.id),
+    );
+    error.value = { text: UNREADABLE_JOB };
   }
 
   // Refreshes first, so the message and the table agree.
@@ -242,15 +271,22 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     store,
     onStarted: refresh,
     onSettled,
-    onUnreadable: () => (error.value = { text: UNREADABLE_JOB }),
+    onUnreadable,
   });
   onScopeDispose(follower.dispose);
+
+  async function keepFresh(id: string): Promise<void> {
+    freshIds.value = new Set([...freshIds.value, id]);
+    await follower.wait(FRESH_MS);
+    freshIds.value = new Set([...freshIds.value].filter((other) => other !== id));
+  }
 
   async function request(namespaceId: string, sourceId?: string): Promise<void> {
     const job = await requestPoll(namespaceId, sourceId);
     store(job);
-    await refresh();
+    void keepFresh(job.id);
     void follower.follow(job);
+    await refresh();
   }
 
   // Clears the last messages and counts the request while it runs.
@@ -287,6 +323,7 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     finished,
     jobFor: (namespaceId, sourceId) =>
       newestJobFor(jobs.value, namespaceId, sourceId),
+    isFresh: (job) => job !== null && freshIds.value.has(job.id),
     poll,
     pollNamespaces,
   };

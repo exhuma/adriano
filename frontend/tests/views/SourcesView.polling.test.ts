@@ -46,7 +46,7 @@ describe("SourcesView polling", () => {
     document.body.innerHTML = "";
   });
 
-  it("requests one whole-namespace job on poll-all, shows it queued, " +
+  it("requests one whole-namespace job on poll-all, shows it polling, " +
       "and refreshes once it is done", async () => {
     listSources.mockResolvedValue([baseSource]);
     requestPoll.mockResolvedValue(pollJob());
@@ -56,14 +56,14 @@ describe("SourcesView polling", () => {
     await clickButton(wrapper, "Poll all");
 
     expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
-    expect(wrapper.text()).toContain("Queued");
+    expect(wrapper.text()).toContain("Polling…");
     expect(listSources).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(1500);
     await flushPromises();
 
     expect(getPollJob).toHaveBeenCalledWith("platform", pollJob().id);
-    expect(wrapper.text()).not.toContain("Queued");
+    expect(wrapper.text()).not.toContain("Polling…");
     expect(document.body.textContent).toContain(
       "Platform engineering: poll finished.",
     );
@@ -203,7 +203,9 @@ describe("SourcesView polling", () => {
     await pollNowButton!.trigger("click");
     await flushPromises();
 
-    expect(pollNowButton!.attributes("disabled")).not.toBeUndefined();
+    expect(pollNowButton!.attributes("aria-disabled")).toBe("true");
+    await pollNowButton!.trigger("click");
+    expect(requestPoll).toHaveBeenCalledTimes(1);
 
     resolvePoll(pollJob({ source_id: "central" }));
     await flushPromises();

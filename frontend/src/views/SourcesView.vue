@@ -101,6 +101,7 @@ const {
   finished: finishedJob,
   requesting,
   jobFor,
+  isFresh,
   pollNamespaces,
   poll,
 } = usePollJobs({ refresh });
@@ -305,6 +306,7 @@ const columnCount = computed(
                   <PollNowButton
                     v-if="row.canOperate && row.pollable"
                     :job="jobFor(row.namespaceId, row.id)"
+                    :fresh="isFresh(jobFor(row.namespaceId, row.id))"
                     :namespace-title="row.namespace"
                     :disabled="requesting"
                     @poll="poll(row.namespaceId, row.id)"

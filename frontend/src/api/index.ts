@@ -85,6 +85,9 @@ export interface RequestOptions {
    * about whether the API accepts the session.
    */
   trackAuth?: boolean;
+  /** Give up (reject) after this long; without it, the browser
+   *  decides, which can take minutes. */
+  timeoutMs?: number;
 }
 
 async function request<T>(
@@ -107,6 +110,9 @@ async function request<T>(
     headers,
     credentials: "same-origin",
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: options.timeoutMs
+      ? AbortSignal.timeout(options.timeoutMs)
+      : undefined,
   });
 
   if (trackAuth) {

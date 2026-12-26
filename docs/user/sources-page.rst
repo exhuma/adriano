@@ -125,8 +125,8 @@ now.
    **Poll all** above the table to read every source of the
    namespaces you operate (one request per namespace).
 #. Watch the button.
-   It says **Queued** while the runner has not started yet, and shows
-   a moving circle while the runner reads.
+   It says **Polling…** while the runner reads, or **Queued** while
+   the request waits because the runner is busy or not running.
    Point at it to see what it waits for.
    You can select it again once the read has ended.
 #. Read the message at the bottom of the page.

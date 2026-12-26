@@ -13,9 +13,9 @@ import type { PollJob } from "@/types/sources";
 
 import { pollJob } from "../../support/pollJob";
 
-function mountButton(job: PollJob | null) {
+function mountButton(job: PollJob | null, fresh = false) {
   return mount(PollNowButton, {
-    props: { job, namespaceTitle: "Payments", disabled: false },
+    props: { job, fresh, namespaceTitle: "Payments", disabled: false },
     global: { plugins: [vuetify] },
     attachTo: document.body,
   });
@@ -27,17 +27,18 @@ describe("PollNowButton", () => {
   });
 
   it.each([
-    [{ state: "pending", runner: "stopped" }, true, "Waits until a runner for Payments starts."],
-    [{ state: "pending", runner: "ok" }, true, "Waits for the Payments runner."],
-    [{ state: "running", runner: "ok" }, false, "The Payments runner is reading this source."],
-  ] as [Partial<PollJob>, boolean, string][])(
-    "explains an open job %o and refuses another request",
-    async (state, queued, text) => {
-      const wrapper = mountButton(pollJob(state));
+    ["Queued", { state: "pending", runner: "stopped" }, true, "Waits until a runner for Payments starts."],
+    ["Queued", { state: "pending", runner: "ok" }, false, "Waits for the Payments runner."],
+    ["Polling…", { state: "pending", runner: "ok" }, true, "The Payments runner is reading this source."],
+    ["Polling…", { state: "running", runner: "ok" }, false, "The Payments runner is reading this source."],
+  ] as [string, Partial<PollJob>, boolean, string][])(
+    "shows %s for a job %o (fresh: %s) and refuses another request",
+    async (label, state, fresh, text) => {
+      const wrapper = mountButton(pollJob(state), fresh);
 
       await wrapper.find("button").trigger("click");
 
-      expect(wrapper.text().includes("Queued")).toBe(queued);
+      expect(wrapper.find(".v-btn__loader").text()).toBe(label);
       expect(wrapper.findComponent(VTooltip).props("text")).toBe(text);
       expect(wrapper.find("button").attributes("aria-disabled")).toBe("true");
       expect(wrapper.emitted("poll")).toBeUndefined();
