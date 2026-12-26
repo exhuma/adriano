@@ -225,17 +225,26 @@ describe("usePollJobs", () => {
     expect(jobs.jobFor("platform", "x")).not.toBeNull();
   });
 
-  it("is requesting only while a request is on its way", async () => {
+  it("is requesting only the polled target while its request is on its way", async () => {
     let resolve: (value: PollJob) => void = () => {};
     requestPoll.mockReturnValue(new Promise((done) => (resolve = done)));
     getPollJob.mockResolvedValue(job());
     const { jobs } = setup();
 
-    const pending = jobs.poll("platform");
-    expect(jobs.requesting.value).toBe(true);
+    const pending = jobs.poll("platform", "central");
+    expect(jobs.isRequesting("platform", "central")).toBe(true);
+    expect(jobs.isRequesting("platform", "other")).toBe(false);
+    expect(jobs.isRequesting("payments", "central")).toBe(false);
+    expect(jobs.requestingAll.value).toBe(false);
     resolve(job());
     await pending;
-    expect(jobs.requesting.value).toBe(false);
+    expect(jobs.isRequesting("platform", "central")).toBe(false);
+
+    const all = jobs.pollNamespaces(["platform"]);
+    expect(jobs.isRequesting("platform", "other")).toBe(true);
+    expect(jobs.requestingAll.value).toBe(true);
+    await all;
+    expect(jobs.requestingAll.value).toBe(false);
   });
 });
 

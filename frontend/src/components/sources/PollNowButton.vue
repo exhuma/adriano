@@ -25,7 +25,7 @@ const props = defineProps<{
   fresh: boolean;
   /** Title of the registration's namespace, for the tooltip. */
   namespaceTitle: string;
-  /** Whether a poll request is on its way. */
+  /** Whether a poll request for the registration is on its way. */
   disabled: boolean;
 }>();
 

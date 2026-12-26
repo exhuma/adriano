@@ -28,6 +28,7 @@ import RunnerStatus from "@/components/sources/RunnerStatus.vue";
 import RunnerWaitingAlert from "@/components/sources/RunnerWaitingAlert.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
+import { useDelayedIndicator } from "@/composables/useDelayedIndicator";
 import { usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
@@ -99,12 +100,24 @@ onMounted(loadRunners);
 const {
   error: pollError,
   finished: finishedJob,
-  requesting,
+  requestingAll,
+  isRequesting,
   jobFor,
   isFresh,
   pollNamespaces,
   poll,
 } = usePollJobs({ refresh });
+
+const showPollAllLoader = useDelayedIndicator(() => requestingAll.value);
+
+// Not `disabled`, which would drop the keyboard focus (see
+// `PollNowButton`).
+const pollAllBlocked = computed(
+  () =>
+    requestingAll.value ||
+    showPollAllLoader.value ||
+    loadState.value !== "loaded",
+);
 
 /** What the finished poll read: one registration or a namespace. */
 const finishedText = computed(() => {
@@ -115,6 +128,9 @@ const finishedText = computed(() => {
 // One whole-namespace request per namespace the caller operates and
 // that has something to poll.
 async function pollAll(): Promise<void> {
+  if (pollAllBlocked.value) {
+    return;
+  }
   const namespaces = new Set(
     rows.value
       .filter((row) => row.canOperate && row.pollable)
@@ -147,8 +163,10 @@ const columnCount = computed(
         color="primary"
         variant="tonal"
         prepend-icon="mdi-cloud-sync-outline"
-        :loading="requesting"
-        :disabled="requesting || loadState !== 'loaded'"
+        :loading="showPollAllLoader"
+        :readonly="pollAllBlocked"
+        :aria-disabled="pollAllBlocked ? true : undefined"
+        :class="{ 'opacity-30': pollAllBlocked && !showPollAllLoader }"
         @click="pollAll"
       >
         Poll all
@@ -308,7 +326,7 @@ const columnCount = computed(
                     :job="jobFor(row.namespaceId, row.id)"
                     :fresh="isFresh(jobFor(row.namespaceId, row.id))"
                     :namespace-title="row.namespace"
-                    :disabled="requesting"
+                    :disabled="isRequesting(row.namespaceId, row.id)"
                     @poll="poll(row.namespaceId, row.id)"
                   />
                   <span v-else class="text-body-small text-medium-emphasis">

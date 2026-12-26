@@ -1,7 +1,8 @@
 /**
  * Ensure the Sources page requests poll jobs per namespace or per
  * registration, follows them to a result and refreshes, shows a failed
- * job with its error, disables Poll now while a request is on its way,
+ * job with its error, blocks only the polled row while a request is on
+ * its way,
  * shows the runner chips with the no-runner alert for a queued job, and
  * shows a refused request's detail and hint in the snackbar.
  */
@@ -185,8 +186,8 @@ describe("SourcesView polling", () => {
     expect(document.body.textContent).toContain(body.detail);
   });
 
-  it("disables Poll now on a row while its request is on its way", async () => {
-    listSources.mockResolvedValue([baseSource]);
+  it("blocks only the polled row while its request is on its way", async () => {
+    listSources.mockResolvedValue([baseSource, { ...baseSource, id: "second" }]);
     let resolvePoll: (value: PollJob) => void = () => {};
     requestPoll.mockImplementation(
       () =>
@@ -203,11 +204,26 @@ describe("SourcesView polling", () => {
     await pollNowButton!.trigger("click");
     await flushPromises();
 
-    expect(pollNowButton!.attributes("aria-disabled")).toBe("true");
+    const blocked = wrapper
+      .findAll("button")
+      .filter((btn) => btn.attributes("aria-disabled") === "true");
+    expect(blocked.map((btn) => btn.element)).toEqual([pollNowButton!.element]);
     await pollNowButton!.trigger("click");
     expect(requestPoll).toHaveBeenCalledTimes(1);
 
     resolvePoll(pollJob({ source_id: "central" }));
     await flushPromises();
+  });
+
+  it("blocks Poll all and its rows while its request is on its way", async () => {
+    listSources.mockResolvedValue([baseSource]);
+    requestPoll.mockReturnValue(new Promise(() => {}));
+    const wrapper = await mountView();
+
+    await clickButton(wrapper, "Poll all");
+    await clickButton(wrapper, "Poll all");
+    await clickButton(wrapper, "Poll now");
+
+    expect(requestPoll).toHaveBeenCalledTimes(1);
   });
 });

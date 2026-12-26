@@ -48,8 +48,10 @@ export interface PollJobsOptions {
 
 /** What `usePollJobs` returns. */
 export interface PollJobs {
-  /** Whether a request is on its way. */
-  requesting: ComputedRef<boolean>;
+  /** Whether a request for whole namespaces is on its way. */
+  requestingAll: ComputedRef<boolean>;
+  /** Whether a request that covers a registration is on its way. */
+  isRequesting: (namespaceId: string, sourceId: string) => boolean;
   /** The latest refusal or failed job, or `null`. */
   error: Ref<PollMessage | null>;
   /** The latest job that finished, or `null`. */
@@ -209,6 +211,12 @@ const UNREADABLE_JOB =
   "Could not read the poll's state. It may still run; reload the page " +
   "to see the result.";
 
+/** What a request asks to poll; without a source, the namespace. */
+interface PollTarget {
+  namespaceId: string;
+  sourceId?: string;
+}
+
 // The newest job that covers a registration: its own, or one of its
 // whole namespace.
 function newestJobFor(
@@ -240,7 +248,7 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
   const error = ref<PollMessage | null>(null);
   const finished = shallowRef<PollJob | null>(null);
   const freshIds = shallowRef<ReadonlySet<string>>(new Set());
-  const inFlight = ref(0);
+  const inFlight = shallowRef<PollTarget[]>([]);
 
   function store(job: PollJob): void {
     jobs.value = { ...jobs.value, [job.id]: job };
@@ -289,27 +297,30 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     await refresh();
   }
 
-  // Clears the last messages and counts the request while it runs.
-  async function tracked(run: () => Promise<void>): Promise<void> {
+  // Clears the last messages and keeps the targets while it runs.
+  async function tracked(
+    targets: PollTarget[],
+    run: () => Promise<void>,
+  ): Promise<void> {
     error.value = null;
     finished.value = null;
-    inFlight.value += 1;
+    inFlight.value = [...inFlight.value, ...targets];
     try {
       await run();
     } finally {
-      inFlight.value -= 1;
+      inFlight.value = inFlight.value.filter((one) => !targets.includes(one));
     }
   }
 
   const poll = (namespaceId: string, sourceId?: string) =>
-    tracked(() =>
+    tracked([{ namespaceId, sourceId }], () =>
       request(namespaceId, sourceId).catch((caught) => {
         error.value = pollErrorMessage(caught);
       }),
     );
 
   const pollNamespaces = (namespaceIds: string[]) =>
-    tracked(async () => {
+    tracked(namespaceIds.map((namespaceId) => ({ namespaceId })), async () => {
       const results = await Promise.allSettled(
         namespaceIds.map((id) => request(id)),
       );
@@ -318,7 +329,13 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     });
 
   return {
-    requesting: computed(() => inFlight.value > 0),
+    requestingAll: computed(() => inFlight.value.some((one) => !one.sourceId)),
+    isRequesting: (namespaceId, sourceId) =>
+      inFlight.value.some(
+        (one) =>
+          one.namespaceId === namespaceId &&
+          (!one.sourceId || one.sourceId === sourceId),
+      ),
     error,
     finished,
     jobFor: (namespaceId, sourceId) =>
