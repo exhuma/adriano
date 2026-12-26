@@ -48,7 +48,7 @@ const canOperateAny = computed(() => canAnywhere("operate"));
 // (Registration, Status, Last attempt, Last success, and an
 // operator's Action) fit without the table ever needing to scroll
 // horizontally to reach "Poll now".
-const { smAndDown } = useDisplay();
+const { smAndDown, xs } = useDisplay();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
@@ -118,6 +118,10 @@ const pollAllBlocked = computed(
     showPollAllLoader.value ||
     loadState.value !== "loaded",
 );
+
+/** Widest a message may be: it ends before the "Poll now" buttons at
+ *  the end edge, so it covers none of them on a phone. */
+const MESSAGE_MAX_WIDTH = "min(672px, calc(100vw - 156px))";
 
 /** What the finished poll read: one registration or a namespace. */
 const finishedText = computed(() => {
@@ -382,6 +386,9 @@ const columnCount = computed(
       color="error"
       location="bottom start"
       timeout="-1"
+      min-width="0"
+      :max-width="MESSAGE_MAX_WIDTH"
+      :vertical="xs"
       @update:model-value="(value: boolean) => { if (!value) pollError = null; }"
     >
       {{ pollError?.text }}
@@ -396,6 +403,8 @@ const columnCount = computed(
       :model-value="finishedJob !== null && pollError === null"
       location="bottom start"
       timeout="4000"
+      min-width="0"
+      :max-width="MESSAGE_MAX_WIDTH"
       @update:model-value="(value: boolean) => { if (!value) finishedJob = null; }"
     >
       {{ finishedText }}
