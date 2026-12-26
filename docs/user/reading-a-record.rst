@@ -133,6 +133,8 @@ Related decisions
 Referenced by
    Links in the other direction: later decisions that update or
    obsolete this one.
+   A decision that the notice below the title already names is not
+   repeated here.
 
 Other revisions
    Other versions of the same decision, such as a candidate from
@@ -162,8 +164,9 @@ This also holds in the other direction.
 A decision you cannot read may update or obsolete the one you are
 reading.
 The page still shows the older decision as updated or obsolete,
-because it would otherwise look current, and lists the newer one as a
-placeholder under **Referenced by**.
+because it would otherwise look current.
+The notice below the title says so and shows the newer decision as a
+placeholder.
 You cannot open it.
 Ask someone with access to that namespace if you need to know why.
 If you see the decision only at the published level, the placeholder
