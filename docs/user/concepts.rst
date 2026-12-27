@@ -37,8 +37,8 @@ Spaces
 
 You see the decisions of the spaces you may read, plus the
 published decisions of public spaces, and nothing else.
-In a public space, everybody without a permission there sees the outcome of each decision, but not who
-decided it or why.
+In a public space, people without a permission see the outcome of each
+decision, but not who decided it or why.
 A decision in any other space does not exist for you:
 it is not in search results, and its address answers "not found",
 exactly like an address that was never used.
@@ -50,7 +50,7 @@ else: no title, no status.
 See :doc:`reading-a-record`.
 
 Each space has its own managers, readers and reviewers.
-See :doc:`signing-in`.
+See :doc:`signing-in`, and :doc:`spaces` to set one up.
 
 A file the catalog cannot identify, for example because it has no
 valid UUID, is not a decision in the catalog.
@@ -67,7 +67,7 @@ Published
 
 Candidate
    A proposal that is sent from another ref (for example a branch)
-   and is not published yet.
+   and is not published yet (:doc:`push-tokens`).
    A candidate shows its ref, so you can see where it comes from.
 
 The same decision can have both a published version and one or more

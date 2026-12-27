@@ -32,16 +32,15 @@ To change a decision, edit the file and let it be collected again.
 Reviewers then see "Changed since acceptance" if it was accepted
 before.
 
-How sources and pipelines are set up is described in the
-:doc:`operator guide </operator/index>`.
+:doc:`space-sources` and :doc:`push-tokens` describe how the managers of
+a space set this up.
 
 Where to put the file
 ---------------------
 
-Save the file in your team's source under ``doc/decisions/``
-(subfolders are fine).
-A source can also read another folder; the managers of your space know
-which one.
+Save the file in the folder that your team's source reads
+(subfolders are fine), usually ``doc/decisions/``.
+The managers of your space know which one it is.
 The name must start with the date, then a short description:
 
 .. code-block:: text
@@ -106,7 +105,8 @@ obsoletes : optional
 An identifier in ``updates`` and ``obsoletes`` is a bare ``uuid``,
 which targets a decision in the **same space** as this one.
 To link to a decision in another space, write
-``<space>:<uuid>``, the space id, a colon and the ``uuid``:
+``<space>:<uuid>``, the short name of the space, a colon and the
+``uuid``:
 
 .. code-block:: yaml
 
@@ -114,9 +114,9 @@ To link to a decision in another space, write
 
 Readers who cannot read the other space see a placeholder that
 names it, and nothing else, in place of the link.
-A space id with a typo shows the same placeholder;
+A short name with a typo shows the same placeholder;
 only readers of every space see a warning that the space is
-unknown, so check the id when you write the link.
+unknown, so check the name when you write the link.
 
 draft : optional
    ``true`` while you are still writing the decision.
@@ -230,7 +230,7 @@ uuid : required
 erratum-for : required
    The identifier of the decision being corrected.
    It must be a decision of the erratum's own space: a bare
-   ``uuid``, or the space's own id in front.
+   ``uuid``, or the space's own short name in front.
    An ``erratum-for`` naming another space is a problem in the
    file, and the file is treated as a decision.
 

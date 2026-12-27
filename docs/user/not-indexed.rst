@@ -9,8 +9,13 @@ It lists the files of the spaces you may read.
 
 Select **Not indexed** in the top bar (on a phone, it can be under
 **More**).
-The link appears only if you hold the ``read`` permission on some
-space.
+The link appears only if you may read some space.
+
+.. figure:: /_static/screenshots/not-indexed.png
+   :alt: The Not indexed page with files that hold a UUID that is taken
+      or have a broken header.
+
+   Files that need a correction, with the reason for each.
 
 Why a file is listed
 --------------------

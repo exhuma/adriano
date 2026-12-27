@@ -1,28 +1,10 @@
 Signing in
 ==========
 
-Where a space is public, you can browse its
-published decisions without signing in.
-You need to sign in for everything else, and for any space that
-is not public.
+The published decisions of a public space are open to everybody.
+For everything else you need to sign in.
 This page explains what you can do signed out and signed in, and how
 to change the look of the application.
-
-.. figure:: /_static/screenshots/signin-dev-signin.png
-   :alt: The adriano sign-in screen with a shield icon, the heading
-      "Sign in to browse the decision catalog" and a Dev sign-in
-      button.
-   :width: 90%
-
-   The sign-in screen.
-   You see it when nothing in the catalog is public, or when you open
-   a page that needs a session.
-
-.. note::
-
-   Some screenshots in this guide show a "DEV LOGIN" label in the
-   top bar or a "Dev sign-in" button.
-   Your installation has neither, only the **Sign in** button.
 
 Browsing without signing in
 ---------------------------
@@ -38,10 +20,24 @@ needs a session: "Sign in to compare revisions" on a decision, and
 the "Sign in to see more" hint when a page is not found.
 It means the page does not exist for you now; it may exist for you
 once you sign in.
+The **Spaces** page lists the public spaces.
+
+.. figure:: /_static/screenshots/search-signed-out.png
+   :alt: The catalog of a signed-out visitor, with the published
+      decisions of the public spaces and a Sign in button.
+
+   The catalog without signing in.
 
 Some pages always need a session: the **Sources** page and the
 **Not indexed** page (:doc:`sources-page`, :doc:`not-indexed`).
 Signed out, they show the sign-in screen.
+
+.. figure:: /_static/screenshots/signin.png
+   :alt: The sign-in screen with a shield icon, the heading "Sign in to
+      see this page" and a Sign in button.
+
+   A page that needs a session.
+
 Candidates (proposals) and the buttons to decide are for signed-in
 readers and reviewers.
 If nothing is public, you see the sign-in screen on every page, and
@@ -69,6 +65,7 @@ Your permissions decide what you can do.
 You hold them in each space on its own: because you are a member, or
 because the space gives them to a role you have in your company login.
 Some spaces let everybody who is signed in read them.
+The **Spaces** page shows what you may do in each one.
 
 Read
    You can search and read every decision and erratum of the space
@@ -83,14 +80,15 @@ Review
    See :doc:`reviewing`.
 
 Manage
-   You can read the space, decide who gets in, add sources, and ask
-   the catalog to read them again.
-   See :doc:`sources-page`.
+   You can change the settings of the space, decide who gets in, and
+   say where its decisions come from.
+   See :doc:`spaces`.
    Managing a space does not make you a reviewer.
 
 In a space without any permission you see what a signed-out visitor
 sees: its published decisions if it is public, and nothing otherwise.
 If you cannot do something you expect to, ask a manager of the space.
+They can send you an invitation (:doc:`people`).
 
 Change the theme
 ----------------
@@ -101,6 +99,14 @@ Change the theme
 
 **System** follows your device setting.
 The choice is remembered in your browser.
+
+.. figure:: /_static/screenshots/user-menu.png
+   :alt: The open menu with the name and user id, the themes Light,
+      Dark and System, and Sign out.
+
+   The menu with your name.
+   Administrators ask for **Your user id** when they appoint you as
+   the manager of a space.
 
 .. figure:: /_static/screenshots/theme-dark-record.png
    :alt: A decision record page in the dark theme with light text on

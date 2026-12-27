@@ -14,8 +14,8 @@ refresh it.
 What the page shows
 -------------------
 
-Each row is one source, with its space and its kind: a Git repository,
-a GitLab server or a folder.
+Each row is one source, with its space and its kind: Git, GitLab or a
+folder.
 
 Status
    The result of the last sync; see below.
@@ -27,10 +27,11 @@ Not indexed
    How many files of this source the catalog could not index.
    The number opens the :doc:`not-indexed` list for this source.
 
-.. figure:: /_static/screenshots/sources-operator-ok.png
-   :alt: The Sources table with one source marked OK.
+.. figure:: /_static/screenshots/sources-overview.png
+   :alt: The Sources table with two sources marked OK, one with
+      problems in three files, and one that failed.
 
-   A healthy source.
+   Sources in different states, as their manager sees them.
 
 Read the status
 ---------------
@@ -39,8 +40,9 @@ OK
    The last sync worked.
 
 Problems
-   The last sync worked only in part, for example because one of
-   several projects could not be read.
+   The last sync worked, but not for everything: some files could not
+   be indexed (:doc:`not-indexed`), or one of several projects could
+   not be read.
 
 Failed
    The last sync failed.
@@ -67,7 +69,8 @@ A note below the status says what is going on now:
 Refresh a source
 ----------------
 
-The catalog reads every source again after a few minutes.
+The catalog reads every source again after a few minutes, unless its
+manager chose another interval.
 A manager doesn't have to wait:
 
 #. Select **Sync now** in the row of the source.
@@ -83,10 +86,6 @@ Only the managers of the space see them; everybody else reads "The
 managers of this space can see the details."
 Each problem names the project or file and what happened, for example
 that the server refuses the access token.
-:doc:`/operator/troubleshooting` explains the common ones.
-
-.. figure:: /_static/screenshots/sources-poll-failed.png
-   :alt: The Sources table with a red Failed status and a message
-      below the row that explains the problem.
-
-   A failed sync, with its explanation.
+The link in the **Space** column leads to the space, where its
+managers can correct the source (:doc:`space-sources`).
+:doc:`/operator/troubleshooting` explains the common problems.

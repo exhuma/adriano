@@ -10,8 +10,8 @@ This page explains what is on the page and what the banners mean.
       the right a sidebar showing Pending approval status with Accept
       and Reject buttons.
 
-   A decision page: banners on top, the document on the left, and the
-   "About this decision" sidebar on the right.
+   A decision page: the document on the left, and the "About this
+   decision" sidebar on the right.
 
 Page layout
 -----------
@@ -139,7 +139,7 @@ Legacy sign-off (unverified)
    See `Legacy sign-off`_.
 
 Decisions in other spaces
------------------------------
+-------------------------
 
 A decision can link to one in another space.
 If you may read that space, the link works like any other and
@@ -149,8 +149,8 @@ If you may not, the page shows a placeholder instead: a lock and
 It names the space and nothing else, no title and no status, and
 it is not a link.
 The placeholder looks the same when no space of that name
-exists, for example after a typo in the space id, or because the
-space was deleted.
+exists, for example after a typo in the space's short name, or because
+the space was deleted.
 Such a link changes nothing: no status of the page depends on it.
 Only someone who can read every space sees a warning about an
 unknown space under **Validation issues**.
@@ -190,7 +190,7 @@ It does not show:
 * buttons to decide, or the comparison of revisions.
   Signed out, where revisions can be compared, the page says "Sign in
   to compare revisions" instead.
-  Signed in without ``read`` access, it shows nothing, since signing
+  Signed in without the permission to read, it shows nothing, since signing
   in would not help.
 
 Where a name or comment would be, the card says that reviewer names
