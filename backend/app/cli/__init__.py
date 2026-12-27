@@ -17,7 +17,6 @@ the work is done by :mod:`app.services`. Exit codes live in
 """
 
 import argparse
-import logging
 import sys
 from collections.abc import Sequence
 from typing import TextIO
@@ -25,6 +24,7 @@ from typing import TextIO
 from app.cli import migrate, serve
 from app.cli.common import EXIT_USAGE
 from app.config import Settings, get_settings
+from app.logs import configure_logging
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -63,9 +63,7 @@ def main(
         return EXIT_USAGE
     settings = settings or get_settings()
     stream = out or sys.stdout
-    logging.basicConfig(
-        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
-    )
+    configure_logging()
     return _dispatch(args, settings, stream)
 
 

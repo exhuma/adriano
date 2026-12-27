@@ -64,6 +64,9 @@ Collect them with your container platform's log driver:
 
    docker compose logs -f adriano
 
+Each line of Adriano has the time, the level, the part that wrote it, the
+message and then the details as ``name=value``.
+
 Secret values (tokens, passwords) are never logged.
 
 Log lines worth alerting on:

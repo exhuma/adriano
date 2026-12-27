@@ -44,6 +44,7 @@ from app.database import get_sessions
 from app.errors import RUNNER_PREFIX, register_handlers
 from app.http_headers import CacheHeadersMiddleware
 from app.keys import derived_key
+from app.logs import configure_logging
 from app.nul_bytes import NulBytesMiddleware
 from app.routers import (
     candidates,
@@ -95,11 +96,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """
-        Run the built-in runner while the application runs.
+        Write the log, and run the built-in runner while the app runs.
 
         :param _app: The application.
         :returns: An async context manager spanning the app lifetime.
         """
+        configure_logging()
         with built_in_runner(settings, sessions, cipher):
             yield
 
