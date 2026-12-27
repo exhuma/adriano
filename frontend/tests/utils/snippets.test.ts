@@ -13,6 +13,7 @@ const git = (url: string) => managedSource({ settings: { url } });
 it.each([
   [git("https://git.example.org/team/shop.git"), "'team/shop'"],
   [git("ssh://git@git.example.org:2222/team/shop/"), "'team/shop'"],
+  [git("https://git.example.org/Büro team/shop"), "'Büro team/shop'"],
   [
     managedSource({ adapter: "folder", settings: { folder: "a'; rm b" } }),
     "'a'\\''; rm b'",

@@ -40,8 +40,10 @@ function projectOf(source: ManagedSourceOut): string {
   const { url, folder } = source.settings as { url?: string; folder?: string };
   switch (source.adapter) {
     case "git":
+      // Not URL.pathname, which would encode a space or an umlaut.
       return quoted(
-        new URL(url!).pathname
+        url!
+          .replace(/^[^:]+:\/\/[^/]*/, "")
           .replace(/^\/+|\/+$/g, "")
           .replace(/\.git$/, ""),
       );
