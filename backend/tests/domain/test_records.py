@@ -11,7 +11,6 @@ from hypothesis import strategies as st
 from app.domain.identity import AdrId
 from app.domain.issues import Issue, IssueCode, Severity
 from app.domain.records import parse_record
-from app.domain.titles import is_adr_filename
 from app.domain.values import Links, RecordKind, TitleSource
 from app.services.decisions import approval_blocker
 from tests.support.issues import codes
@@ -44,23 +43,6 @@ def issue_for(issues: tuple[Issue, ...], code: IssueCode) -> Issue:
     """
     (match,) = [issue for issue in issues if issue.code is code]
     return match
-
-
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        ("2024-12-24-use-postgresql.md", True),
-        ("doc/decisions/sub/2024-01-02-x.md", True),
-        ("2024-12-24-.md", True),
-        ("use-postgresql.md", False),
-        ("2024-12-24-use-postgresql.markdown", False),
-        ("24-12-2024-use-postgresql.md", False),
-        ("README.md", False),
-    ],
-)
-def test_is_adr_filename(name: str, expected: bool) -> None:
-    """Ensure only the legacy ``YYYY-MM-DD-*.md`` basenames match."""
-    assert is_adr_filename(name) is expected
 
 
 def test_complete_record_has_no_issues() -> None:
@@ -102,7 +84,6 @@ def test_legacy_record_parses_with_expected_warnings() -> None:
 
 def test_deprecates_merges_with_obsoletes_without_duplicates() -> None:
     """Ensure deprecates and obsoletes combine into one de-duplicated list."""
-        (b'---\ntitle: "a\\0b"\n---\n', IssueCode.BAD_YAML),
     raw = doc(
         f"uuid: {UUID_A}\ndecision-date: 2024-12-24\n"
         f"obsoletes: [{UUID_B}, {UUID_C}]\ndeprecates: {UUID_B}\n"
@@ -116,12 +97,12 @@ def test_deprecates_merges_with_obsoletes_without_duplicates() -> None:
     )
 
 
-        "escaped-nul",
 @pytest.mark.parametrize(
     ("raw", "code"),
     [
         (b"---\nuuid: [unclosed\n---\n", IssueCode.BAD_YAML),
         (b"---\n- just\n- a list\n---\n", IssueCode.BAD_YAML),
+        (b'---\ntitle: "a\\0b"\n---\n', IssueCode.BAD_YAML),
         (b"# No frontmatter\n", IssueCode.MISSING_FRONTMATTER),
         (b"---\nuuid: x\nno closing line\n", IssueCode.MISSING_FRONTMATTER),
         (doc("decision-date: 2024-12-24\n"), IssueCode.MISSING_UUID),
@@ -135,6 +116,7 @@ def test_deprecates_merges_with_obsoletes_without_duplicates() -> None:
     ids=[
         "bad-yaml",
         "not-a-mapping",
+        "escaped-nul",
         "no-frontmatter",
         "unclosed",
         "missing-uuid",

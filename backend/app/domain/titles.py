@@ -6,8 +6,8 @@ import re
 from app.domain.fields import parse_iso_date
 from app.domain.values import TitleSource
 
-#: Legacy discovery pattern for ADR filenames (applied to the basename).
-ADR_FILENAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(.*)\.md$")
+#: A file name that starts with a date (applied to the basename).
+_DATED_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(.*)\.md$")
 
 _H1_RE = re.compile(r"^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE_RE = re.compile(r"^ {0,3}(```|~~~)")
@@ -22,16 +22,6 @@ def _basename(filename: str) -> str:
     :returns: The last path segment.
     """
     return filename.rsplit("/", 1)[-1]
-
-
-def is_adr_filename(name: str) -> bool:
-    """
-    Tell whether a file name matches the legacy ADR discovery pattern.
-
-    :param name: File name or repository path; only the basename counts.
-    :returns: ``True`` for names like ``2024-12-24-use-postgresql.md``.
-    """
-    return ADR_FILENAME_RE.match(_basename(name)) is not None
 
 
 def filename_date(name: str) -> datetime.date | None:
@@ -75,7 +65,7 @@ def _humanise_filename(filename: str) -> str:
         ``2024-12-24-use-postgresql.md``.
     """
     base = _basename(filename)
-    match = ADR_FILENAME_RE.match(base)
+    match = _DATED_NAME_RE.match(base)
     slug = match.group(1) if match else base.removesuffix(".md")
     words = _SLUG_SEP_RE.sub(" ", slug).strip()
     if not words:
