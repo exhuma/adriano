@@ -88,6 +88,12 @@ const router = createRouter({
       },
     },
     {
+      path: "/admin",
+      name: "admin",
+      component: () => import("@/views/AdminView.vue"),
+      meta: { requiresSession: true },
+    },
+    {
       path: "/sources",
       name: "sources",
       component: () => import("@/views/SourcesView.vue"),

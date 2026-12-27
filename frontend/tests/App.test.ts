@@ -264,12 +264,17 @@ describe("App", () => {
     });
   });
 
-  it("links the spaces for everybody", async () => {
+  it("links the spaces for everybody, and Admin for admins only", async () => {
     meRef.value = meGranted(["read"], "docs");
     const { wrapper } = await mountApp();
     const links = () => wrapper.findAll("nav a").map((link) => link.text());
 
     expect(links()).toContain("Spaces");
+    expect(links()).not.toContain("Admin");
+
+    meRef.value = { ...meRef.value, is_admin: true };
+    await flushPromises();
+    expect(links()).toContain("Admin");
   });
 
   describe("signed-out visitor on a catalog with a public space", () => {

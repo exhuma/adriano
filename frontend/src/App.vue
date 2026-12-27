@@ -8,7 +8,8 @@
  * visitor gets the catalog (search, record and space pages) when `/me`
  * lists at least one public space, with a Sign in button where
  * the user menu is, and no link to Sources or Not indexed; a signed-in
- * user sees those links only with the permission their routes need; routes
+ * user sees those links only with the permission their routes need, and
+ * Admin when they run the instance; routes
  * marked `meta.requiresSession` show a sign-in prompt instead. When
  * no space is public, the sign-in screen is all there is.
  *
@@ -93,6 +94,9 @@ const pages = computed(() => {
   if (signedIn.value && canAnywhere("read")) {
     links.push({ title: "Sources", to: "/sources" });
     links.push({ title: "Not indexed", to: "/not-indexed" });
+  }
+  if (me.value?.is_admin) {
+    links.push({ title: "Admin", to: "/admin" });
   }
   return links;
 });
@@ -179,6 +183,7 @@ async function handleSignOut(): Promise<void> {
           <UserMenu
             v-if="signedIn"
             :display-name="me!.display ?? ''"
+            :user-id="me!.id ?? ''"
             @sign-out="handleSignOut"
           />
           <SignInButton v-else-if="showCatalog" />
@@ -195,6 +200,7 @@ async function handleSignOut(): Promise<void> {
           :can-sign-in="!signedIn && showCatalog"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"
+          :user-id="me?.id ?? ''"
           @sign-out="handleSignOut"
         />
       </v-container>

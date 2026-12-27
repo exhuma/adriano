@@ -30,7 +30,7 @@ async function openMenu(props: {
   userDisplay: string | null;
 }) {
   const wrapper = mount(AppBarMenu, {
-    props,
+    props: { ...props, userId: "u-1" },
     global: { plugins: [vuetify] },
     attachTo: document.body,
   });

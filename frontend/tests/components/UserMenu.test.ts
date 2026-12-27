@@ -25,7 +25,7 @@ describe("UserMenu", () => {
 
   it("shows the display name on the activator button", () => {
     const wrapper = mount(UserMenu, {
-      props: { displayName: "Alice" },
+      props: { displayName: "Alice", userId: "u-1" },
       global: { plugins: [vuetify] },
     });
 
@@ -34,7 +34,7 @@ describe("UserMenu", () => {
 
   it("opens to reveal the theme choice and sign-out", async () => {
     mount(UserMenu, {
-      props: { displayName: "Alice" },
+      props: { displayName: "Alice", userId: "u-1" },
       global: { plugins: [vuetify] },
       attachTo: document.body,
     });
@@ -50,11 +50,12 @@ describe("UserMenu", () => {
     expect(document.body.textContent).toContain("Dark");
     expect(document.body.textContent).toContain("System");
     expect(document.body.textContent).toContain("Sign out");
+    expect(document.body.textContent).toContain("Your user idu-1");
   });
 
   it("emits signOut when 'Sign out' is clicked", async () => {
     const wrapper = mount(UserMenu, {
-      props: { displayName: "Alice" },
+      props: { displayName: "Alice", userId: "u-1" },
       global: { plugins: [vuetify] },
       attachTo: document.body,
     });

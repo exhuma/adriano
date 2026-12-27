@@ -21,6 +21,7 @@
  * extra focus-management code is needed here.
  */
 import ThemeMenuItems from "@/components/ThemeMenuItems.vue";
+import UserIdItem from "@/components/UserIdItem.vue";
 import { useAuth } from "@/composables/useAuth";
 
 defineProps<{
@@ -33,6 +34,8 @@ defineProps<{
   health: { icon: string; text: string; color?: string } | null;
   /** Signed-in user's display name, or `null` when signed out. */
   userDisplay: string | null;
+  /** Their id in this Adriano. */
+  userId: string;
 }>();
 
 defineEmits<{
@@ -71,6 +74,7 @@ const { signIn } = useAuth();
       <template v-if="userDisplay !== null">
         <v-divider v-if="health" class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />
+        <UserIdItem :user-id="userId" />
         <ThemeMenuItems />
         <v-divider class="my-1" />
         <v-list-item
