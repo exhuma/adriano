@@ -4,12 +4,17 @@
  * the landing page is shareable by URL alone. */
 import { createRouter, createWebHistory } from "vue-router";
 
+import { keepInvitation } from "@/composables/useInvitation";
+
 declare module "vue-router" {
   interface RouteMeta {
     /** The page shows internal state (source configuration, files
      *  that could not be indexed) that is never public: a signed-out
      *  visitor gets a sign-in prompt instead of the page. */
     requiresSession?: boolean;
+    /** What the sign-in prompt of such a page says instead of the
+     *  usual text. */
+    signInPrompt?: { heading: string; text: string };
   }
 }
 
@@ -69,6 +74,20 @@ const router = createRouter({
       meta: { requiresSession: true },
     },
     {
+      path: "/invitation",
+      name: "invitation",
+      component: () => import("@/views/InvitationView.vue"),
+      meta: {
+        requiresSession: true,
+        signInPrompt: {
+          heading: "You have an invitation",
+          text:
+            "Sign in to see which space it is for. You can still " +
+            "decline it then.",
+        },
+      },
+    },
+    {
       path: "/sources",
       name: "sources",
       component: () => import("@/views/SourcesView.vue"),
@@ -94,6 +113,16 @@ const router = createRouter({
       component: () => import("@/views/NotFoundView.vue"),
     },
   ],
+});
+
+// The token of an invitation leaves the address before anything else
+// happens: it must not stay in the history, and the address without it
+// is where the sign-in returns to.
+router.beforeEach((to) => {
+  if (to.name === "invitation" && to.hash) {
+    keepInvitation(to.hash.slice(1));
+    return { name: "invitation", replace: true };
+  }
 });
 
 export default router;

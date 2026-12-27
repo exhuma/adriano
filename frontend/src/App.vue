@@ -241,8 +241,13 @@ async function handleSignOut(): Promise<void> {
 
         <SignInScreen
           v-else-if="needsSession"
-          heading="Sign in to see this page"
-          text="This page is not part of the public catalog."
+          :heading="
+            route.meta.signInPrompt?.heading ?? 'Sign in to see this page'
+          "
+          :text="
+            route.meta.signInPrompt?.text ??
+              'This page is not part of the public catalog.'
+          "
         />
 
         <SignInScreen v-else-if="!showCatalog" />
