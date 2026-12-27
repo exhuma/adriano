@@ -240,12 +240,17 @@ def remove_source(
     """
     Remove a source with its records; verdicts stay.
 
+    The other sources of the space are read again: one of them may have
+    a file that waited for the UUID of a removed record.
+
     :param space: Short name of the space.
     :param source_id: Id of the source.
     :param user: A manager.
     :param library: The services.
     """
     library.sources.remove(user, space, source_id)
+    for other in library.sources.list(user, space):
+        library.sources.sync_now(user, space, other.id)
 
 
 @router.post("/spaces/{space}/sources/{source_id}/sync", status_code=204)

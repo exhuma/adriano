@@ -15,6 +15,7 @@ from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import sign_in
 from tests.routers.conftest import adr, record_path, seed
+from tests.support.catalog import source_id as id_of
 from tests.support.runner import TestRunner, problems_of, sync_files
 
 ONE = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
@@ -182,6 +183,25 @@ def test_a_waiting_file_of_another_source_takes_over(
     assert waiting == {B: ["duplicate_uuid"]}
     assert _records(client) == {str(ONE): ("other", f"platform/{B}")}
     assert _not_indexed(client) == {}
+
+
+def test_a_waiting_file_takes_over_from_a_removed_source(
+    client: TestClient,
+) -> None:
+    """Ensure removing a source queues a sync of the others."""
+    sync_files(client, {"platform": {A: adr(ONE)}})
+    sync_files(client, {"platform": {B: adr(ONE)}}, source="other")
+
+    removed = client.delete(f"/api/v1/spaces/test/sources/{id_of('central')}")
+
+    assert removed.status_code == 204
+    activity = {
+        source["name"]: source["activity"]
+        for source in client.get("/api/v1/sources").json()
+    }
+    assert activity["other"] == "queued"
+    sync_files(client, {"platform": {B: adr(ONE)}}, source="other")
+    assert _records(client) == {str(ONE): ("other", f"platform/{B}")}
 
 
 def test_the_not_indexed_list_follows_the_files(client: TestClient) -> None:
