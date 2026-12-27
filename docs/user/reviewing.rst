@@ -131,6 +131,8 @@ Only reviewers can approve this.
 
 You wrote this content, so you can't decide it yourself.
    Authors cannot approve their own work, unless the space allows it.
+   This applies to drafts that a CI job sent with the name of their
+   author.
    Ask a colleague.
 
 This exact content was already decided and can't be decided again.

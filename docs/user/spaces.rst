@@ -80,7 +80,10 @@ ADRs need approval
 Authors may approve their own work
    Suits a person alone or a very small team.
    Without this setting, the catalog refuses a verdict from the author
-   of a decision.
+   of a draft.
+   It knows the author only when a CI job sent the draft and named one
+   (:doc:`/operator/ci-push`).
+   A decision read from a source has no author, so nobody is refused.
 
 Runners
 ~~~~~~~

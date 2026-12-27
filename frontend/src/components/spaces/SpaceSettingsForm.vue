@@ -101,7 +101,9 @@ async function save(): Promise<void> {
             <template #label>
               <ExplainedLabel
                 text="Authors may approve their own work"
-                explanation="Useful for a person alone or a very small team."
+                explanation="Useful for a person alone or a very small team. Adriano
+                  knows the author only of drafts that a CI job has sent with
+                  an author."
               />
             </template>
           </v-checkbox>

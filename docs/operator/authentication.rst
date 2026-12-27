@@ -252,6 +252,8 @@ something that does not exist.
 The managers decide as well whether records need approval (they do by
 default) and whether authors may approve their own work (they may not
 by default).
+Adriano knows an author only from a pushed candidate that names one; it
+refuses nobody a verdict on a record that a runner read.
 
 Administrators
 ^^^^^^^^^^^^^^
