@@ -4,70 +4,51 @@
 # docs/operator/ci-push.rst).
 #
 # Usage:
-#   samples/push-candidate.sh <file.md> <project> <ref> [source_id] \
+#   samples/push-candidate.sh <file.md> <project> <ref> \
 #     [delivery_id] [path]
 #
-# `path` is the file's path inside the project (the intake `path`
-# field: used for title/date fallbacks and provenance). It defaults to
-# `<registration path>/<adr_uuid>.md`, where `adr_uuid` is the pushed
-# file's own `uuid` -- for an erratum this is the erratum's own uuid,
-# not its `erratum-for` target. Pass an explicit `errata/<file>.md`
-# path to keep an erratum candidate's push consistent with where it
-# would land once published (see "erratum candidate" example below).
+# `path` is the file's path inside the project (used for title/date
+# fallbacks and provenance). Pass an explicit `errata/<file>.md` path to
+# keep an erratum candidate where it would land once published.
 #
-# A push token belongs to one registration, so the candidate lands in
-# that registration's space (the push body names no space). In
-# the demo, `central` is the `platform` space and `payments` the
-# `payments` space. Push each candidate through the registration
-# whose space holds the ADRs it links to.
+# A push token belongs to one source, so the candidate lands in that
+# source's space (the push body names neither). The project must belong to
+# the source. In the demo, a source reads one project of the same name.
 #
-# Example (the "use Redis" candidate demo, against the demo stack):
-#   export ADRIANO_PUSH_TOKEN_CENTRAL=<token from .env.demo>
-#   samples/push-candidate.sh \
+# Example (the "use Redis" candidate demo, against the demo stack; the
+# tokens are in .demo-tokens.env):
+#   source .demo-tokens.env
+#   ADRIANO_PUSH_TOKEN=$ADRIANO_PUSH_TOKEN_PLATFORM \
+#     samples/push-candidate.sh \
 #     samples/candidates/2026-01-05-use-redis-for-caching.md \
 #     platform feature/redis-cache
 #
-# Example (erratum candidate demo, see docs/operator/ci-push.rst). The
-# erratum corrects a payments ADR, so it goes through the `payments`
-# registration, whose token belongs to the `payments` space:
-#   export ADRIANO_PUSH_TOKEN_PAYMENTS=<token from .env.demo>
-#   samples/push-candidate.sh \
+# Example (an erratum candidate, which corrects a payments ADR):
+#   ADRIANO_PUSH_TOKEN=$ADRIANO_PUSH_TOKEN_PAYMENTS \
+#     samples/push-candidate.sh \
 #     samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \
-#     payments feature/erratum-ledger-snapshot-cadence payments "" \
+#     payments feature/erratum-ledger-snapshot-cadence "" \
 #     doc/decisions/errata/2026-02-01-erratum-ledger-snapshot-cadence.md
 #
-# Reads the push token from the environment variable named
-# ADRIANO_PUSH_TOKEN_<SOURCE_ID UPPERCASED> (default source id: central,
-# matching catalog.demo.yaml's push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL];
-# the `payments` registration uses ADRIANO_PUSH_TOKEN_PAYMENTS).
-# No token is ever hard-coded or committed here.
-#
 # Env vars:
+#   ADRIANO_PUSH_TOKEN    The push token of the source. Required.
 #   ADRIANO_API_BASE_URL  Base URL of the running API (default:
 #                         http://localhost:8180, the demo container's
 #                         published port).
 set -euo pipefail
 
-usage="usage: push-candidate.sh <file.md> <project> <ref> [source_id] [delivery_id] [path]"
+usage="usage: push-candidate.sh <file.md> <project> <ref> [delivery_id] [path]"
 file="${1:?$usage}"
 project="${2:?$usage}"
 ref="${3:?$usage}"
-source_id="${4:-central}"
-delivery_id="${5:-}"
-path="${6:-}"
+delivery_id="${4:-}"
+path="${5:-}"
+token="${ADRIANO_PUSH_TOKEN:?set it to the push token of the source}"
 
 api_base="${ADRIANO_API_BASE_URL:-http://localhost:8180}"
 
 if [ ! -f "$file" ]; then
   echo "error: no such file: $file" >&2
-  exit 1
-fi
-
-token_var="ADRIANO_PUSH_TOKEN_$(printf '%s' "$source_id" | tr '[:lower:]' '[:upper:]')"
-token="${!token_var:-}"
-if [ -z "$token" ]; then
-  echo "error: $token_var is not set in the environment" >&2
-  echo "       (in the demo stack, see .env.demo for its value)" >&2
   exit 1
 fi
 
@@ -100,18 +81,17 @@ print(uuid_value)
 PY
 )"
 
-body="$(python3 - "$file" "$source_id" "$project" "$adr_uuid" "$ref" \
+body="$(python3 - "$file" "$project" "$adr_uuid" "$ref" \
     "$delivery_id" "$path" <<'PY'
 import json
 import sys
 
-file_path, source_id, project, adr_uuid, ref, delivery_id, path = sys.argv[1:8]
+file_path, project, adr_uuid, ref, delivery_id, path = sys.argv[1:7]
 
 with open(file_path, "r", encoding="utf-8") as fh:
     content = fh.read()
 
 payload = {
-    "source_id": source_id,
     "project": project,
     "adr_uuid": adr_uuid,
     "ref": ref,
@@ -127,7 +107,7 @@ PY
 )"
 
 echo "PUT $api_base/api/v1/candidates" \
-  "(source=$source_id project=$project ref=$ref uuid=$adr_uuid)" >&2
+  "(project=$project ref=$ref uuid=$adr_uuid)" >&2
 
 curl -fsS -X PUT "$api_base/api/v1/candidates" \
   -H "Authorization: Bearer $token" \

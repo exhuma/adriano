@@ -25,6 +25,6 @@ This file is pushed as a **candidate** on a feature branch (see
 `samples/push-candidate.sh`), accepted by a reviewer while still a
 candidate ("Accepted — candidate"), and later copied byte-for-byte
 into `samples/adr-root/platform/doc/decisions/`. Because the content
-is identical, the next poll promotes it to "Accepted — published"
+is identical, the next sync promotes it to "Accepted — published"
 with the same digest and the same acceptance history, demonstrating
 identical-content promotion (acceptance criterion 13).

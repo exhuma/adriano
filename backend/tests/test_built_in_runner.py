@@ -87,7 +87,6 @@ def server(
     clean_engine: Engine,  # noqa: F811
     folder: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[str]:
     """
     Serve the application with its built-in runner on a free port.
@@ -96,7 +95,6 @@ def server(
     :param clean_engine: The database with the space of the test.
     :param folder: The folder of the source.
     :param tmp_path: Temporary directory.
-    :param monkeypatch: Sets the port.
     :returns: The base URL.
     """
     config = tmp_path / "runner.toml"
@@ -104,17 +102,17 @@ def server(
         f'[folders.adrs]\npath = "{folder}"\nspaces = ["test"]\n',
         encoding="utf-8",
     )
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
     settings = test_settings.model_copy(
         update={
             "built_in_runner": True,
             "runner_config": config,
+            "serve_port": port,
         }
     )
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
-    listener = socket.create_server(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
-    monkeypatch.setattr(runners, "SERVE_PORT", port)
     web = uvicorn.Server(
         uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)
     )

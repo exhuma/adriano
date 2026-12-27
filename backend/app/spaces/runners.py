@@ -23,16 +23,22 @@ from purveyor.spaces.models import Space
 from purveyor.sync import content
 from purveyor.sync.delivery import Problem
 from purveyor.web import RunnerApi
-from purveyor.worker.config import ConfigError
+from purveyor.worker.config import SERVER_ENV, ConfigError, load
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import SERVE_PORT, Settings
+from app.config import Settings
 from app.errors import RUNNER_PREFIX, ConfigurationError
 from app.services.ingest import IncomingDocument
 from app.services.sync import change_token, sync_source
 from app.storage.postgres.store import PostgresCatalogStore
 
-__all__ = ["ADR_FILES", "built_in_runner", "runner_api", "runner_configuration"]
+__all__ = [
+    "ADR_FILES",
+    "built_in_runner",
+    "check_built_in_runner",
+    "runner_api",
+    "runner_configuration",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +159,32 @@ def runner_configuration(settings: Settings) -> Iterator[Path | None]:
         yield config
 
 
+def _server(settings: Settings) -> str:
+    """
+    Name the address at which the built-in runner asks for work.
+
+    :param settings: Application settings.
+    :returns: The address, on the machine itself.
+    """
+    return f"http://127.0.0.1:{settings.serve_port}{RUNNER_PREFIX}"
+
+
+def check_built_in_runner(settings: Settings) -> None:
+    """
+    Check the configuration of the built-in runner, if it is switched on.
+
+    :param settings: Application settings.
+    :raises ConfigurationError: If its configuration file is wrong.
+    """
+    if not settings.built_in_runner:
+        return
+    try:
+        with runner_configuration(settings) as config:
+            load(config, {SERVER_ENV: _server(settings)})
+    except (ConfigError, OSError, ValueError) as exc:
+        raise ConfigurationError(f"ADRIANO_RUNNER_CONFIG: {exc}") from exc
+
+
 @contextlib.contextmanager
 def built_in_runner(
     settings: Settings, sessions: sessionmaker[Session], cipher: Cipher
@@ -169,13 +201,10 @@ def built_in_runner(
     if not settings.built_in_runner:
         yield
         return
-    url = f"http://127.0.0.1:{SERVE_PORT}{RUNNER_PREFIX}"
-    with contextlib.ExitStack() as stack:
-        try:
-            config = stack.enter_context(runner_configuration(settings))
-            runner = BuiltInRunner(sessions, cipher, url, config=config)
-        except (ConfigError, OSError, ValueError) as exc:
-            raise ConfigurationError(f"ADRIANO_RUNNER_CONFIG: {exc}") from exc
-        stack.enter_context(runner)
+    check_built_in_runner(settings)
+    with (
+        runner_configuration(settings) as config,
+        BuiltInRunner(sessions, cipher, _server(settings), config=config),
+    ):
         logger.info("built-in runner started")
         yield

@@ -246,7 +246,9 @@ def test_serve_migrates_then_execs_uvicorn(
     exec_calls: list[list[str]],
 ) -> None:
     """Ensure `adriano serve` migrates first, then starts Uvicorn."""
-    settings = test_settings.model_copy(update={"workers": 3})
+    settings = test_settings.model_copy(
+        update={"workers": 3, "serve_port": 8001}
+    )
 
     code = cli.main(["serve"], settings=settings, out=io.StringIO())
 
@@ -261,7 +263,7 @@ def test_serve_migrates_then_execs_uvicorn(
             "--host",
             "0.0.0.0",
             "--port",
-            "8000",
+            "8001",
             "--workers",
             "3",
             "--timeout-graceful-shutdown",
@@ -288,6 +290,24 @@ def test_serve_refuses_an_incomplete_sign_in(
     assert "ADRIANO_OIDC_ISSUER, ADRIANO_ENCRYPTION_KEY" in message
     assert "ADRIANO_OIDC_AUDIENCE" not in message
     assert _current(base_engine) is None
+    assert exec_calls == []
+
+
+def test_serve_refuses_a_wrong_runner_configuration(
+    test_settings: Settings,
+    exec_calls: list[list[str]],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure `adriano serve` stops instead of restarting its workers."""
+    settings = test_settings.model_copy(
+        update={"built_in_runner": True, "runner_config": tmp_path / "none"}
+    )
+
+    code = cli.main(["serve"], settings=settings, out=io.StringIO())
+
+    assert code == common.EXIT_USAGE
+    assert "ADRIANO_RUNNER_CONFIG" in capsys.readouterr().err
     assert exec_calls == []
 
 

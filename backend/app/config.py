@@ -21,10 +21,6 @@ from typing import Annotated
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-#: Address and port ``adriano serve`` binds (the image's EXPOSE).
-SERVE_HOST = "0.0.0.0"
-SERVE_PORT = 8000
-
 
 class Settings(BaseSettings):
     """Typed application settings sourced from the environment.
@@ -80,6 +76,8 @@ class Settings(BaseSettings):
         the server.
     :cvar version: Application version reported by ``/healthz`` and
         the OpenAPI document; set from the image build.
+    :cvar serve_port: Port of the web server: ``adriano serve`` listens
+        there, and the built-in runner asks there for work.
     :cvar workers: Number of Uvicorn worker processes started by
         ``adriano serve``.
     :cvar forwarded_allow_ips: Comma-separated proxy addresses whose
@@ -116,6 +114,7 @@ class Settings(BaseSettings):
     migrate_on_start: bool = True
     extra_ca_certs: Annotated[tuple[Path, ...] | None, NoDecode] = None
     version: str = "dev"
+    serve_port: int = Field(default=8000, ge=1, le=65535)
     workers: int = Field(default=4, ge=1)
     forwarded_allow_ips: str | None = None
 

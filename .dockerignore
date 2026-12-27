@@ -5,6 +5,7 @@
 .devcontainer
 .env
 .env.*
+.demo-tokens.env
 !.env.example
 .task
 docs

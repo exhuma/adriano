@@ -1,0 +1,17 @@
+# What the built-in runner of the local demo may read: the sample
+# decision records, offered to the space each folder belongs to.
+# `task dev` replaces /app with the folder of the repository.
+#
+# The full format: https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md
+
+[folders.platform]
+path = "/app/samples/adr-root/platform"
+spaces = ["platform"]
+
+[folders.central]
+path = "/app/samples/adr-root/central"
+spaces = ["platform"]
+
+[folders.payments]
+path = "/app/samples/adr-root/payments"
+spaces = ["payments"]

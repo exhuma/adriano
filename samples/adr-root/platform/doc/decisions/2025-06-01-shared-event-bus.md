@@ -18,10 +18,9 @@ This file deliberately carries the UUID of
 `duplicate_uuid` reason of the "Not indexed" list.
 
 Within a space an ADR is identified by its UUID alone, across all
-projects of all registrations. Both projects belong to the `platform`
-space. The central file is indexed first (projects are applied in
-name order on the first poll), so it holds the UUID and this file is
+its sources. Both files belong to the `platform` space. The source
+`central` is read first, so its file holds the UUID and this file is
 not indexed. It appears in the "Not indexed" list with the holder
-named. Giving this file its own UUID makes the next poll index it and
+named. Giving this file its own UUID makes the next sync index it and
 clear the entry. The same UUID in a file of the `payments` space
 would be another ADR and no conflict.

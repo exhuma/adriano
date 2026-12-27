@@ -1,13 +1,10 @@
-# Non-secret settings and the catalog file, in three ConfigMaps:
-#   adriano          shared by the web, the migration and every runner
-#   adriano-web      the web's own settings (sign-in, workers, proxy)
-#   adriano-catalog  the catalog file
-# Adjust the OIDC values and the catalog for your deployment. Changing
-# a ConfigMap does not restart running pods: run
+# Non-secret settings, in three ConfigMaps:
+#   adriano         shared by the web and the migration
+#   adriano-web     the web's own settings (sign-in, workers, proxy)
+#   adriano-runner  the configuration file of the built-in runner
+# Adjust the values for your deployment. Changing a ConfigMap does not
+# restart running pods: run
 #   kubectl rollout restart deployment/adriano
-# for the web and
-#   kubectl rollout restart deployment/adriano-runner-default
-# for a runner (one per space, see runner-default.yaml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -17,17 +14,12 @@ metadata:
     app.kubernetes.io/component: config
     app.kubernetes.io/part-of: adriano
 data:
-  # Where the catalog (ConfigMap adriano-catalog) is mounted (see
-  # deployment.yaml and runner-default.yaml).
-  ADRIANO_CONFIG_FILE: "/etc/adriano/catalog.yaml"
-
-  # Optional: trust an internal CA in addition to the public ones.
-  # Uncomment together with the `ca` volume and mounts in
-  # deployment.yaml and runner-default.yaml.
-  # ADRIANO_EXTRA_CA_CERTS: "/etc/adriano-ca"
+  # Trust an internal CA in addition to the public ones. Set it to
+  # "/etc/adriano-ca" together with the `ca` volume and mounts in
+  # deployment.yaml.
+  ADRIANO_EXTRA_CA_CERTS: ""
 ---
-# Settings of the web only. The migration and the runners need none of
-# them.
+# Settings of the web only. The migration needs none of them.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -47,6 +39,15 @@ data:
   # Roles whose holders run the instance (comma-separated).
   ADRIANO_OIDC_ADMIN_ROLES: "admin"
 
+  # Roles that may create spaces (comma-separated); empty: everybody
+  # who is signed in.
+  ADRIANO_SPACE_CREATOR_ROLES: ""
+
+  # The built-in runner reads the sources. "false" if you only run
+  # runners of your own (see docs/operator/sources.rst).
+  ADRIANO_BUILT_IN_RUNNER: "true"
+  ADRIANO_RUNNER_CONFIG: "/etc/adriano/runner.toml"
+
   # The migrate init container applies migrations; the serving pods
   # do not repeat them.
   ADRIANO_MIGRATE_ON_START: "false"
@@ -63,55 +64,23 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: adriano-catalog
+  name: adriano-runner
   labels:
     app.kubernetes.io/name: adriano
     app.kubernetes.io/component: config
     app.kubernetes.io/part-of: adriano
 data:
-  catalog.yaml: |
-    # Minimal example: one space with its review policy and the
-    # roles that may read it, an admin role for every space, and
-    # one source (a GitLab group). See docs/operator/catalog-file.rst
-    # for the reference.
-    approval_policies:
-      - id: architecture-board
-        version: 1
-        required: true
-        reviewers:
-          roles: [adr-reviewer]
-        allow_self_approval: false
-    access:
-      read: [admin]
-      operate: [admin]
-    spaces:
-      - id: default
-        title: Default
-        approval_policy: architecture-board
-        access:
-          read: [adr-reader, adr-reviewer]
-    sources:
-      - id: gitlab-platform
-        space: default
-        type: gitlab
-        base_url: https://gitlab.example.com
-        token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
-        scope:
-          groups: [platform]
-        path: doc/decisions
-        published_ref: "@project-default"
-        intake: [poll, push]
-        push_tokens_env: [ADRIANO_PUSH_TOKEN_PLATFORM]
-      # Or a folder of records mounted into the runner pod (no access
-      # token needed; add a volume mount for it to runner-default.yaml
-      # only, and the push token to the Secret adriano-web):
-      # - id: central
-      #   space: default
-      #   type: filesystem
-      #   root: /srv/adr-root
-      #   scope:
-      #     projects: [platform]
-      #   path: doc/decisions
-      #   published_ref: local
-      #   intake: [poll, push]
-      #   push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
+  # Every host, folder and token of the runner, and the spaces that may
+  # use them. An empty file reads public repositories from any server.
+  # The format: https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md
+  runner.toml: |
+    # The runner reads from no other servers than those named here.
+    [hosts."gitlab.example.com"]
+    spaces = ["*"]
+
+    # A token that managers choose by its name when they add a source.
+    # Its value is ADRIANO_GITLAB_TOKEN in the Secret adriano-web.
+    [credentials.gitlab-read]
+    token_env = "ADRIANO_GITLAB_TOKEN"
+    hosts = ["gitlab.example.com"]
+    spaces = ["*"]

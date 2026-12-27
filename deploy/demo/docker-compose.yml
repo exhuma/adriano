@@ -9,6 +9,11 @@ services:
     env_file:
       - path: ./deploy/demo/sign-in.env
         required: true
+    environment:
+      ADRIANO_RUNNER_CONFIG: /app/runner.toml
+    volumes:
+      - ./deploy/demo/runner.toml:/app/runner.toml:ro
+      - ./samples:/app/samples:ro
     ports:
       # The port of the identity provider below. Reachable from this
       # machine only, and so is the sign-in.

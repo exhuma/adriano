@@ -5,13 +5,13 @@
 # identity provider (docs/operator/authentication.rst).
 #
 # Configuration of Dex (https://dexidp.io) with four test users, whose
-# groups are the roles of catalog.demo.yaml. Everybody's password is
-# `password`:
+# groups are the roles that scripts/demo_setup.py links to the spaces.
+# Everybody's password is `password`:
 #
 #   reader@example.com     reads the platform space
 #   reviewer@example.com   reads both spaces and decides
-#   operator@example.com   reads both spaces and polls the sources
-#   admin@example.com      like the operator, and an administrator
+#   operator@example.com   manages both spaces
+#   admin@example.com      administers the instance, reads no space
 
 # The browser and Adriano have to reach the provider at this address.
 issuer: http://localhost:5556/dex

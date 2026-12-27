@@ -3,19 +3,6 @@ version: "3"
 dotenv: [".env"]
 
 vars:
-  # Shell fragment: make a relative ADRIANO_CONFIG_FILE (from .env or
-  # the caller's environment; default catalog.yaml) absolute against
-  # the repository root, so every task resolves the same file no
-  # matter which `dir:` it runs in (dev:backend runs in backend/).
-  # Task's `sh:` vars cannot see dotenv values, so this is spliced
-  # into each command instead.
-  RESOLVE_CONFIG: >-
-    adriano_cfg="${ADRIANO_CONFIG_FILE:-catalog.yaml}";
-    case "$adriano_cfg" in
-    /*) ;;
-    *) adriano_cfg="{{.ROOT_DIR}}/$adriano_cfg" ;;
-    esac;
-    export ADRIANO_CONFIG_FILE="$adriano_cfg"
   # Shell fragment: the compose command of the demo stack. It is
   # spliced into commands, so the shell expands it and
   # `COMPOSE="podman compose" task demo` works. The second file adds
@@ -28,8 +15,10 @@ vars:
   DEMO_SIGN_IN: >-
     if [ -z "${ADRIANO_OIDC_ISSUER:-}" ]; then
     set -a; . "{{.ROOT_DIR}}/deploy/demo/sign-in.env"; set +a; fi
-  # The image tag the demo builds (demo:build) and runs (demo:up, for
-  # the web and every runner). A local tag keeps `up` from pulling.
+  # The push tokens of the demo spaces (gitignored).
+  DEMO_TOKENS: .demo-tokens.env
+  # The image tag the demo builds (demo:build) and runs (demo:up). A
+  # local tag keeps `up` from pulling.
   DEMO_IMAGE_TAG: demo
 
 tasks:
@@ -123,7 +112,7 @@ tasks:
       Start the ephemeral DB and the identity provider with the test
       users (deploy/demo/identity-provider.yaml), apply migrations,
       then run the backend (8100) and frontend (5173) dev servers in
-      parallel. Ctrl-C stops both servers; the containers keep running
+      parallel and create the demo spaces with the samples. Ctrl-C stops both servers; the containers keep running
       until `task db:down` and `task dev:idp:down`.
     cmds:
       - task: db:up
@@ -133,7 +122,7 @@ tasks:
 
   dev:servers:
     internal: true
-    deps: [dev:backend, dev:frontend]
+    deps: [dev:backend, dev:frontend, dev:setup]
 
   dev:idp:
     desc: >-
@@ -159,10 +148,31 @@ tasks:
     desc: Run the FastAPI dev server with reload on port 8100.
     dir: backend
     cmds:
+      # The built-in runner reads the samples of this folder.
       - |
-        {{.RESOLVE_CONFIG}}
         {{.DEMO_SIGN_IN}}
-        uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8100
+        if [ -z "${ADRIANO_RUNNER_CONFIG:-}" ]; then
+          export ADRIANO_RUNNER_CONFIG="{{.ROOT_DIR}}/.task/runner.toml"
+          mkdir -p "{{.ROOT_DIR}}/.task"
+          sed 's|"/app/|"{{.ROOT_DIR}}/|' ../deploy/demo/runner.toml \
+            > "$ADRIANO_RUNNER_CONFIG"
+        fi
+        ADRIANO_SERVE_PORT=8100 uv run uvicorn app.main:app --reload \
+          --host 0.0.0.0 --port 8100 --timeout-graceful-shutdown 1
+
+  dev:setup:
+    internal: true
+    desc: >-
+      Create the demo spaces in the dev database, unless .env names an
+      identity provider of your own.
+    cmds:
+      - |
+        [ -z "${ADRIANO_OIDC_ISSUER:-}" ] || exit 0
+        for i in $(seq 1 60); do
+          curl -fsS http://localhost:8100/healthz >/dev/null 2>&1 && break
+          sleep 1
+        done
+        scripts/demo_setup.py http://localhost:8100 {{.DEMO_TOKENS}}
 
   dev:frontend:
     desc: >-
@@ -173,38 +183,6 @@ tasks:
       - |
         cd frontend && npm run dev
 
-  poll:
-    desc: >-
-      Poll one space's source registrations into the dev database:
-      `task poll -- --space ID` (add `--source ID` for one
-      registration). Reads ADRIANO_CONFIG_FILE (default ./catalog.yaml
-      in the repository root).
-    cmds:
-      - |
-        {{.RESOLVE_CONFIG}}
-        uv run --project backend adriano poll {{.CLI_ARGS}}
-
-  runner:
-    desc: >-
-      Run one space's ingest runner against the dev database:
-      `task runner -- --space ID`. It polls on a schedule and
-      serves "Poll now" of the dev UI; start one per space in its
-      own terminal. Reads ADRIANO_CONFIG_FILE (default ./catalog.yaml
-      in the repository root).
-    cmds:
-      - |
-        {{.RESOLVE_CONFIG}}
-        uv run --project backend adriano runner {{.CLI_ARGS}}
-
-  check-config:
-    desc: >-
-      Validate the catalog configuration (ADRIANO_CONFIG_FILE, default
-      ./catalog.yaml) and print registrations, policy and problems.
-    cmds:
-      - |
-        {{.RESOLVE_CONFIG}}
-        uv run --project backend adriano check-config
-
   bench:seed:
     desc: >-
       Reset and migrate the ephemeral dev database (NEVER the test
@@ -212,23 +190,21 @@ tasks:
       corpus into it via `python -m bench.seed_synthetic` (default 20,000
       records / 100 projects; override with e.g.
       `task bench:seed -- --records 2000 --projects 100`). See
-      bench/catalog.bench.yaml and docs/developer/performance.rst.
+      docs/developer/performance.rst.
     cmds:
       - task: db:reset
       - task: migrate
       - |
-        ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml \
-          PYTHONPATH=backend \
+        PYTHONPATH=backend \
           uv run --project backend python -m bench.seed_synthetic \
-          --source-id synthetic --records 20000 --projects 100 \
+          --records 20000 --projects 100 \
           {{.CLI_ARGS}}
 
   bench:
     desc: >-
       End-to-end search/browse latency benchmark (P95 target): `task bench:seed` (20,000 records /
       100 projects), start the backend (uvicorn, 4 workers like the
-      container default, port 8100,
-      ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml), sign in as the
+      container default, port 8100), sign in as the
       test user `reader` of the demo's identity provider, run
       backend/bench/bench.py at concurrency 1 and 8, then stop the
       backend. Pass bench.py args after `--`, e.g.
@@ -246,9 +222,8 @@ tasks:
       - task: dev:idp
       - |
         set -e
-        export ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml
         set -a; . deploy/demo/sign-in.env; set +a
-        export ADRIANO_WORKERS=4
+        export ADRIANO_WORKERS=4 ADRIANO_BUILT_IN_RUNNER=false
         uv run --project backend uvicorn app.main:app \
           --host 0.0.0.0 --port 8100 --workers "$ADRIANO_WORKERS" \
           > /tmp/adriano-bench-backend.log 2>&1 &
@@ -324,48 +299,6 @@ tasks:
       - |
         cd frontend && npm run build
 
-  demo:env:
-    internal: true
-    desc: >-
-      Generate the gitignored .env.demo (a push token per
-      registration) and the runners' env files
-      .env.runner-platform and .env.runner-payments for the local demo
-      stack, if they do not already exist. Never commit these files.
-    status:
-      - test -f .env.demo
-      - test -f .env.runner-platform
-      - test -f .env.runner-payments
-    cmds:
-      - |
-        [ -f .env.demo ] || python3 - <<'PY'
-        import secrets
-
-        with open(".env.demo", "w", encoding="utf-8") as fh:
-            fh.write(
-                "# Generated by `task demo`. DEMO ONLY. Never\n"
-                "# commit this file (see .gitignore) and never reuse\n"
-                "# these values outside a throwaway local demo.\n"
-            )
-            fh.write(
-                "ADRIANO_PUSH_TOKEN_CENTRAL="
-                f"{secrets.token_urlsafe(32)}\n"
-            )
-            fh.write(
-                "ADRIANO_PUSH_TOKEN_PAYMENTS="
-                f"{secrets.token_urlsafe(32)}\n"
-            )
-        PY
-        for ns in platform payments; do
-          if [ ! -f ".env.runner-$ns" ]; then
-            {
-              echo "# Generated by \`task demo\`. Runner of the $ns space."
-              echo "# Its sources read the bundled samples: no secrets needed."
-              echo "# A gitlab source would put its access token here."
-            } > ".env.runner-$ns"
-          fi
-        done
-        echo "Generated .env.demo and the runner env files."
-
   demo:build:
     internal: true
     deps: [frontend:submodule]
@@ -376,11 +309,9 @@ tasks:
 
   demo:up:
     internal: true
-    dotenv: [".env.demo"]
     env:
-      # The backend's env_file (catalog-referenced secrets such as
-      # ADRIANO_PUSH_TOKEN_CENTRAL); see docker-compose.yml.
-      ADRIANO_BACKEND_ENV_FILE: .env.demo
+      # Not .env: that one belongs to `task dev`.
+      ADRIANO_BACKEND_ENV_FILE: deploy/demo/sign-in.env
       ADRIANO_IMAGE_TAG: "{{.DEMO_IMAGE_TAG}}"
     cmds:
       - "{{.DEMO_COMPOSE}} up -d"
@@ -389,7 +320,6 @@ tasks:
   demo:wait-health:
     internal: true
     desc: Wait until the demo container answers healthy.
-    dotenv: [".env.demo"]
     cmds:
       - |
         port="${ADRIANO_PORT:-8180}"
@@ -405,87 +335,56 @@ tasks:
           "see \`{{.DEMO_COMPOSE}} ps\` / \`{{.DEMO_COMPOSE}} logs\`." >&2
         exit 1
 
-  demo:wait-runners:
+  demo:setup:
     internal: true
-    desc: >-
-      Wait until every runner of the demo stack has checked in (each
-      polls its space once at start-up, so the samples are loaded
-      when this returns).
-    dotenv: [".env.demo"]
+    desc: Create the demo spaces with the samples (see the script).
     cmds:
-      - |
-        bash -euo pipefail -c '
-          source scripts/smoke_lib.sh
-          base_url="http://localhost:${ADRIANO_PORT:-8180}"
-          wait_until 120 "the demo runners did not check in" runners_ok
-        ' || {
-          echo "see \`{{.DEMO_COMPOSE}} logs runner-platform" \
-            "runner-payments\`." >&2
-          exit 1
-        }
-        echo "demo runners are live."
-
-  demo:poll:
-    desc: >-
-      Smoke-test poll jobs on the running demo stack: a job per
-      space runs on its runner, and a job waits while its runner
-      is stopped (see scripts/smoke_poll_jobs.sh). Stops and restarts
-      the payments runner.
-    dotenv: [".env.demo"]
-    cmds:
-      - DEMO_COMPOSE="{{.DEMO_COMPOSE}}" scripts/smoke_poll_jobs.sh
+      - >-
+        scripts/demo_setup.py "http://localhost:${ADRIANO_PORT:-8180}"
+        {{.DEMO_TOKENS}}
 
   demo:print-info:
     internal: true
-    dotenv: [".env.demo"]
     cmds:
       - |
         port="${ADRIANO_PORT:-8180}"
-        echo
-        echo "adriano demo is up:"
-        echo "  Web UI:    http://localhost:${port}/"
-        echo "  Healthz:   http://localhost:${port}/healthz"
-        echo
-        echo "Sign in with the password \"password\" as" \
-          "reader@example.com, reviewer@example.com," \
-          "operator@example.com or admin@example.com."
-        echo
-        echo "Push a candidate (CI push demo; see samples/push-" \
-          "candidate.sh and docs/operator/ci-push.rst). A push token" \
-          "belongs to one registration, so the candidate lands in its" \
-          "space."
-        echo "Into the platform space (registration central):"
-        echo "  export ADRIANO_PUSH_TOKEN_CENTRAL=\$(grep" \
-          "ADRIANO_PUSH_TOKEN_CENTRAL .env.demo | cut -d= -f2)"
-        echo "  ADRIANO_API_BASE_URL=http://localhost:${port} \\"
-        echo "    samples/push-candidate.sh \\"
-        echo "    samples/candidates/2026-01-05-use-redis-for-caching.md \\"
-        echo "    platform feature/redis-cache"
-        echo "Into the payments space (registration payments):"
-        echo "  export ADRIANO_PUSH_TOKEN_PAYMENTS=\$(grep" \
-          "ADRIANO_PUSH_TOKEN_PAYMENTS .env.demo | cut -d= -f2)"
-        echo "  ADRIANO_API_BASE_URL=http://localhost:${port} \\"
-        echo "    samples/push-candidate.sh \\"
-        echo "    samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \\"
-        echo "    payments feature/erratum-ledger-snapshot-cadence payments"
-        echo
-        echo "Each space has its own runner service" \
-          "(runner-platform, runner-payments); \"Poll now\" in the" \
-          "UI starts a job on it. Check them with: task demo:poll"
-        echo "Stop and discard the demo stack: task demo:down"
+        cat <<EOF
+
+        adriano demo is up:
+          Web UI:    http://localhost:${port}/
+          Healthz:   http://localhost:${port}/healthz
+
+        Sign in with the password "password" as reader@example.com,
+        reviewer@example.com, operator@example.com (manages the spaces)
+        or admin@example.com.
+
+        Push a candidate, like a CI job (see docs/operator/ci-push.rst):
+          source {{.DEMO_TOKENS}}
+          export ADRIANO_API_BASE_URL=http://localhost:${port}
+        into the platform space:
+          ADRIANO_PUSH_TOKEN=\$ADRIANO_PUSH_TOKEN_PLATFORM \\
+            samples/push-candidate.sh \\
+            samples/candidates/2026-01-05-use-redis-for-caching.md \\
+            platform feature/redis-cache
+        into the payments space:
+          ADRIANO_PUSH_TOKEN=\$ADRIANO_PUSH_TOKEN_PAYMENTS \\
+            samples/push-candidate.sh \\
+            samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \\
+            payments feature/erratum-ledger-snapshot-cadence
+
+        Stop and discard the demo stack: task demo:down
+        EOF
 
   demo:
     desc: >-
       Build and start the full containerised demo stack (with
       an identity provider and test users for this local demo only; see
-      deploy/demo), wait for health and for the
-      runners (which poll the samples at start-up), and print how to
-      sign in / push candidates.
+      deploy/demo), wait for health, create the demo spaces with the
+      samples, and print how to sign in / push candidates.
     cmds:
-      - task: demo:env
       - task: demo:build
       - task: demo:up
-      - task: demo:wait-runners
+      - task: demo:setup
       - task: demo:print-info
 
   demo:down:
