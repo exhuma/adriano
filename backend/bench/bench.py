@@ -41,7 +41,7 @@ from seed_synthetic.text import VOCABULARY
 
 __all__ = ["main"]
 
-#: Name of the session cookie set by the dev login.
+#: Name of the session cookie.
 SESSION_COOKIE = "__Host-adriano-session"
 
 _DEFAULT_PAGE_SIZE = 20

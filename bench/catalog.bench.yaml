@@ -16,8 +16,9 @@
 #   - give the registration's namespace an approval policy, so seeded
 #     decision events have a real policy id/version and the "needs
 #     approval" filter has meaningful states to benchmark;
-#   - grant `read` to a role, so a minted dev token can call the
-#     search/detail endpoints the benchmark exercises.
+#   - grant `read` to the role of the test user `reader`
+#     (deploy/demo/identity-provider.yaml), who calls the search and
+#     detail endpoints the benchmark exercises.
 #
 # Paths are relative to this file's directory (the repository root).
 
@@ -38,7 +39,7 @@ namespaces:
     title: Default
     approval_policy: bench
     access:
-      read: [adr-reviewer, bench-reader]
+      read: [adr-reviewer, reader]
 
 sources:
   - id: synthetic

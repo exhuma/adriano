@@ -18,8 +18,16 @@ vars:
     export ADRIANO_CONFIG_FILE="$adriano_cfg"
   # Shell fragment: the compose command of the demo stack. It is
   # spliced into commands, so the shell expands it and
-  # `COMPOSE="podman compose" task demo` works.
-  DEMO_COMPOSE: '${COMPOSE:-docker compose} -p adriano-demo'
+  # `COMPOSE="podman compose" task demo` works. The second file adds
+  # the identity provider with the test users.
+  DEMO_COMPOSE: >-
+    ${COMPOSE:-docker compose} -p adriano-demo
+    -f docker-compose.yml -f deploy/demo/docker-compose.yml
+  # Shell fragment: sign in with the test users of the demo, unless
+  # .env or the environment names an identity provider.
+  DEMO_SIGN_IN: >-
+    if [ -z "${ADRIANO_OIDC_ISSUER:-}" ]; then
+    set -a; . "{{.ROOT_DIR}}/deploy/demo/sign-in.env"; set +a; fi
   # The image tag the demo builds (demo:build) and runs (demo:up, for
   # the web and every runner). A local tag keeps `up` from pulling.
   DEMO_IMAGE_TAG: demo
@@ -112,11 +120,14 @@ tasks:
 
   dev:
     desc: >-
-      Start the ephemeral DB, apply migrations, then run the backend
-      (8100) and frontend (5173) dev servers in parallel. Ctrl-C stops
-      both servers; the DB keeps running until `task db:down`.
+      Start the ephemeral DB and the identity provider with the test
+      users (deploy/demo/identity-provider.yaml), apply migrations,
+      then run the backend (8100) and frontend (5173) dev servers in
+      parallel. Ctrl-C stops both servers; the containers keep running
+      until `task db:down` and `task dev:idp:down`.
     cmds:
       - task: db:up
+      - task: dev:idp
       - task: migrate
       - task: dev:servers
 
@@ -124,12 +135,33 @@ tasks:
     internal: true
     deps: [dev:backend, dev:frontend]
 
+  dev:idp:
+    desc: >-
+      Start the identity provider with the test users of the demo on
+      http://localhost:5556 (no-op if already running). It takes the
+      port of the one in `task demo`: run one at a time.
+    status:
+      - test -n "$(docker ps -q -f name=^/adriano-idp$ -f status=running)"
+    cmds:
+      # The same version as in deploy/demo/docker-compose.yml.
+      - >-
+        docker run -d --rm --name adriano-idp -p 127.0.0.1:5556:5556
+        -v "{{.ROOT_DIR}}/deploy/demo/identity-provider.yaml:/etc/dex/identity-provider.yaml:ro"
+        docker.io/dexidp/dex:v2.45.0
+        dex serve /etc/dex/identity-provider.yaml
+
+  dev:idp:down:
+    desc: Stop the identity provider of `task dev`.
+    cmds:
+      - docker stop adriano-idp >/dev/null 2>&1 || true
+
   dev:backend:
     desc: Run the FastAPI dev server with reload on port 8100.
     dir: backend
     cmds:
       - |
         {{.RESOLVE_CONFIG}}
+        {{.DEMO_SIGN_IN}}
         uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8100
 
   dev:frontend:
@@ -195,8 +227,9 @@ tasks:
     desc: >-
       End-to-end search/browse latency benchmark (P95 target): `task bench:seed` (20,000 records /
       100 projects), start the backend (uvicorn, 4 workers like the
-      container default, port 8100, dev auth with a throwaway
-      secret, ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml), run
+      container default, port 8100,
+      ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml), sign in as the
+      test user `reader` of the demo's identity provider, run
       backend/bench/bench.py at concurrency 1 and 8, then stop the
       backend. Pass bench.py args after `--`, e.g.
       `task bench -- --requests 500` (to reseed a different size
@@ -210,15 +243,11 @@ tasks:
       # own CLI_ARGS (meant for bench.py below) are not also passed
       # to bench:seed.
       - task bench:seed
+      - task: dev:idp
       - |
         set -e
         export ADRIANO_CONFIG_FILE=bench/catalog.bench.yaml
-        export ADRIANO_DEV_AUTH_ENABLED=true
-        export ADRIANO_DEV_SHARED_SECRET="$(python3 -c \
-          'import secrets; print(secrets.token_hex(32))')"
-        export ADRIANO_SESSION_KEY="$(uv run --project backend python \
-          -c 'from cryptography.fernet import Fernet; \
-          print(Fernet.generate_key().decode())')"
+        set -a; . deploy/demo/sign-in.env; set +a
         export ADRIANO_WORKERS=4
         uv run --project backend uvicorn app.main:app \
           --host 0.0.0.0 --port 8100 --workers "$ADRIANO_WORKERS" \
@@ -240,6 +269,8 @@ tasks:
         done
         uv run --project backend python backend/bench/bench.py \
           --base-url http://localhost:8100 --out bench-results.json \
+          --session "$(scripts/demo_sign_in.py \
+            http://localhost:8100 reader)" \
           {{.CLI_ARGS}}
 
   docs:
@@ -296,8 +327,8 @@ tasks:
   demo:env:
     internal: true
     desc: >-
-      Generate the gitignored .env.demo (dev auth, a session key and a
-      push token per registration) and the runners' env files
+      Generate the gitignored .env.demo (a push token per
+      registration) and the runners' env files
       .env.runner-platform and .env.runner-payments for the local demo
       stack, if they do not already exist. Never commit these files.
     status:
@@ -307,24 +338,14 @@ tasks:
     cmds:
       - |
         [ -f .env.demo ] || python3 - <<'PY'
-        import base64
         import secrets
 
         with open(".env.demo", "w", encoding="utf-8") as fh:
             fh.write(
-                "# Generated by `task demo`. DEV AUTH ONLY. Never\n"
+                "# Generated by `task demo`. DEMO ONLY. Never\n"
                 "# commit this file (see .gitignore) and never reuse\n"
                 "# these values outside a throwaway local demo.\n"
             )
-            fh.write("ADRIANO_DEV_AUTH_ENABLED=true\n")
-            fh.write(
-                f"ADRIANO_DEV_SHARED_SECRET={secrets.token_hex(32)}\n"
-            )
-            # A Fernet key is 32 random bytes, urlsafe-base64 encoded.
-            session_key = base64.urlsafe_b64encode(
-                secrets.token_bytes(32)
-            ).decode()
-            fh.write(f"ADRIANO_SESSION_KEY={session_key}\n")
             fh.write(
                 "ADRIANO_PUSH_TOKEN_CENTRAL="
                 f"{secrets.token_urlsafe(32)}\n"
@@ -425,10 +446,9 @@ tasks:
         echo "  Web UI:    http://localhost:${port}/"
         echo "  Healthz:   http://localhost:${port}/healthz"
         echo
-        echo "The image serves a PRODUCTION web build (no dev-login"
-        echo "UI). To sign in interactively, run" \
-          "\`task demo:ui\` in another terminal (a Vite dev server" \
-          "with dev login, proxying to this same demo container)."
+        echo "Sign in with the password \"password\" as" \
+          "reader@example.com, reviewer@example.com," \
+          "operator@example.com or admin@example.com."
         echo
         echo "Push a candidate (CI push demo; see samples/push-" \
           "candidate.sh and docs/operator/ci-push.rst). A push token" \
@@ -456,9 +476,9 @@ tasks:
 
   demo:
     desc: >-
-      Build and start the full containerised demo stack (dev auth
-      ENABLED for this local demo only; see
-      docs/operator/authentication.rst), wait for health and for the
+      Build and start the full containerised demo stack (with
+      an identity provider and test users for this local demo only; see
+      deploy/demo), wait for health and for the
       runners (which poll the samples at start-up), and print how to
       sign in / push candidates.
     cmds:
@@ -472,23 +492,3 @@ tasks:
     desc: Stop and discard the demo stack (compose down -v).
     cmds:
       - "{{.DEMO_COMPOSE}} down -v"
-
-  demo:ui:
-    desc: >-
-      Run the Vite dev server with dev login enabled, proxying to
-      the running demo container (the image serves a production web
-      build with no dev-login UI; use this for an interactive
-      sign-in against the same demo data).
-    dotenv: [".env.demo"]
-    dir: frontend
-    deps: [frontend:install]
-    cmds:
-      - |
-        if [ ! -f package.json ]; then
-          echo "frontend/package.json not found; skipping demo:ui."
-          exit 0
-        fi
-        port="${ADRIANO_PORT:-8180}"
-        export VITE_DEV_AUTH=true
-        export VITE_DEV_PROXY_TARGET="http://localhost:${port}"
-        npm run dev -- --port 5180

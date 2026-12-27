@@ -52,8 +52,7 @@ spec:
           image: ghcr.io/exhuma/adriano
           command: ["adriano", "runner", "--namespace", "default"]
           # The shared settings and this namespace's Secret. NOT the
-          # ConfigMap adriano-web: a runner given the OIDC settings
-          # refuses to start without a client secret and session key.
+          # ConfigMap adriano-web: a runner needs no sign-in settings.
           envFrom:
             - configMapRef:
                 name: adriano

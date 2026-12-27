@@ -2,7 +2,7 @@
 # Smoke-test poll jobs and the per-namespace ingest runners of the
 # running demo stack (`task demo`).
 #
-# Usage: scripts/smoke_poll_jobs.sh   (or `task demo:poll`)
+# Usage: task demo:poll
 #
 # Checks, in order:
 #   1. a poll job of the `platform` namespace is picked up by its
@@ -15,18 +15,17 @@
 #      reports `runners: ok`.
 #
 # Environment:
-#   DEMO_COMPOSE   the compose command with its project flags (default:
-#                  "${COMPOSE:-docker compose} -p adriano-demo")
-#   COMPOSE        the compose program, e.g. "podman compose"
+#   DEMO_COMPOSE   the compose command with its project flags (set by
+#                  `task demo:poll`)
 #   ADRIANO_PORT   host port of the web service (default 8180)
 #   BASE_URL       overrides the URL built from ADRIANO_PORT
 #
-# Needs curl and python3. The demo stack has dev auth enabled; the
-# script signs in as an admin through POST /auth/dev/login.
+# Needs curl and python3. The script signs in as the test user
+# `operator` of the demo's identity provider.
 set -euo pipefail
 
 base_url="${BASE_URL:-http://localhost:${ADRIANO_PORT:-8180}}"
-compose_cmd="${DEMO_COMPOSE:-${COMPOSE:-docker compose} -p adriano-demo}"
+compose_cmd="${DEMO_COMPOSE:?run this through \`task demo:poll\`}"
 read -r -a compose <<<"$compose_cmd"
 workdir="$(mktemp -d)"
 cookie=""
@@ -51,7 +50,7 @@ api() {
   local method="$1" path="$2" body="${3:-}"
   local args=(-sS -D "$workdir/headers" -o "$workdir/body"
     -w '%{http_code}' -X "$method"
-    -H "Cookie: $cookie" -H 'X-Adriano-CSRF: 1' -H "Origin: $base_url")
+    -H "Cookie: $cookie" -H 'X-CSRF-Protection: 1')
   if [ -n "$body" ]; then
     args+=(-H 'Content-Type: application/json' -d "$body")
   fi
@@ -61,17 +60,9 @@ api() {
   location="$(header location || true)"
 }
 
-# sign_in: the __Host- session cookie is not kept by curl's cookie jar
-# over plain http, so it is read from the response and passed by hand.
 sign_in() {
-  cookie="$(curl -sS -D - -o /dev/null -X POST \
-    -H 'X-Adriano-CSRF: 1' -H "Origin: $base_url" \
-    -H 'Content-Type: application/json' \
-    -d '{"sub": "smoke", "name": "Smoke test", "roles": ["admin"]}' \
-    "$base_url/auth/dev/login" | tr -d '\r' |
-    sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-adriano-session=[^;]*\).*/\1/p' |
-    head -n 1)"
-  [ -n "$cookie" ] || fail "dev login returned no session cookie"
+  cookie="__Host-adriano-session=$("$(dirname "${BASH_SOURCE[0]}")/demo_sign_in.py" \
+    "$base_url" operator)" || fail "could not sign in"
 }
 
 # enqueue NAMESPACE -> sets $job_path (the job's address).

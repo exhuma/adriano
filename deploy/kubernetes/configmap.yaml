@@ -26,9 +26,8 @@ data:
   # deployment.yaml and runner-default.yaml.
   # ADRIANO_EXTRA_CA_CERTS: "/etc/adriano-ca"
 ---
-# Settings of the web only. The migration and the runners must not
-# load them: a process that is given the OIDC authority also needs the
-# client secret and the session key, and refuses to start without them.
+# Settings of the web only. The migration and the runners need none of
+# them.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -39,12 +38,14 @@ metadata:
     app.kubernetes.io/part-of: adriano
 data:
   # Your identity provider (see docs/operator/authentication.rst).
-  ADRIANO_OIDC_AUTHORITY: "https://idp.example.com/realms/adr"
+  ADRIANO_OIDC_ISSUER: "https://idp.example.com/realms/adr"
   # Confidential client; its secret is ADRIANO_OIDC_CLIENT_SECRET in
   # the Secret adriano-web.
   ADRIANO_OIDC_CLIENT_ID: "adriano"
   ADRIANO_OIDC_AUDIENCE: "adr_viewer"
   ADRIANO_OIDC_ROLES_CLAIM: "realm_access.roles"
+  # Roles whose holders run the instance (comma-separated).
+  ADRIANO_OIDC_ADMIN_ROLES: "admin"
 
   # The migrate init container applies migrations; the serving pods
   # do not repeat them.
@@ -78,7 +79,6 @@ data:
         version: 1
         required: true
         reviewers:
-          users: []
           roles: [adr-reviewer]
         allow_self_approval: false
     access:

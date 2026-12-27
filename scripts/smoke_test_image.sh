@@ -32,7 +32,7 @@ idp="https://idp.example.test"
 client_id="adriano-smoke"
 client_secret="adriano-smoke-secret"
 # A Fernet key is 32 random bytes, URL-safe base64-encoded.
-session_key="$(python3 -c \
+encryption_key="$(python3 -c \
   'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
 suffix="$$"
 network="adriano-smoke-net-$suffix"
@@ -106,10 +106,11 @@ start_app() {
     -v "$workdir/catalog.yaml:/app/catalog.yaml:ro" \
     -e "ADRIANO_DATABASE_URL=$dsn" \
     -e ADRIANO_CONFIG_FILE=/app/catalog.yaml \
-    -e "ADRIANO_OIDC_AUTHORITY=$idp/realms/x" \
+    -e "ADRIANO_OIDC_ISSUER=$idp/realms/x" \
+    -e ADRIANO_OIDC_AUDIENCE=adriano \
     -e "ADRIANO_OIDC_CLIENT_ID=$client_id" \
     -e "ADRIANO_OIDC_CLIENT_SECRET=$client_secret" \
-    -e "ADRIANO_SESSION_KEY=$session_key" \
+    -e "ADRIANO_ENCRYPTION_KEY=$encryption_key" \
     "$image" >/dev/null
 }
 
@@ -155,13 +156,8 @@ check_endpoints() {
 
   http_get /config.js
   [ "$status" = 200 ] || fail "/config.js returned $status, want 200"
-  grep -q '"oidcEnabled": true' "$body_file" ||
-    fail "/config.js does not enable OIDC login"
   if grep -q "$client_id" "$body_file"; then
     fail "/config.js leaks the OIDC client id (the backend runs the flow)"
-  fi
-  if grep -qi 'dev' "$body_file"; then
-    fail "/config.js mentions a dev key: $(grep -i dev "$body_file")"
   fi
 
   http_get /

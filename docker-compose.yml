@@ -118,7 +118,7 @@ services:
     # The committed defaults first, then this runner's own optional
     # env file: the access tokens its sources name (token_env) and
     # ADRIANO_POLL_INTERVAL_MINUTES. Never the web's env file: a runner
-    # does not need the session key or any sign-in setting.
+    # does not need any sign-in setting.
     env_file:
       - path: ./deploy/compose.defaults.env
         required: true
