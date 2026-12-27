@@ -17,15 +17,13 @@ of the two links they hold and their draft flag leave the database.
 Their UUID, links, title, path and everything else stay behind, and
 they come back as :class:`~app.domain.relationships.HiddenLink`, apart
 from the summaries, so nothing can mistake them for a link target. The
-store does not know the configuration, so this includes linkers of
-spaces that are no longer configured; the relationship index drops
-those (:meth:`~app.domain.relationships.LinkScope.admits`), which is
-why the space leaves the database. The service withholds it from a
+service withholds the space from a
 caller at the published level (:mod:`app.services.record_relationships`).
 """
 
 from collections.abc import Collection
 
+from purveyor.sources.models import Source
 from sqlalchemy import (
     RowMapping,
     Select,
@@ -186,21 +184,28 @@ def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:
     """
     Count decision ADRs per space, source and project, for filter UIs.
 
-    A registration belongs to one space, so counting distinct UUIDs
+    A source belongs to one space, so counting distinct UUIDs
     per group counts distinct ADRs. Errata are not counted, matching
     the default search, and neither are rows the caller cannot see.
 
     :param session: Unit-of-work session.
     :param visibility: What the caller may see.
-    :returns: One entry per group, ordered by space, source id and
+    :returns: One entry per group, ordered by space, source and
         project.
     """
-    group = (RECORD.c.space, RECORD.c.source_id, RECORD.c.project)
+    group = (
+        RECORD.c.space,
+        Source.position,
+        RECORD.c.source_id,
+        Source.name.label("source"),
+        RECORD.c.project,
+    )
     stmt = (
         select(
             *group,
             func.count(RECORD.c.adr_uuid.distinct()).label("count"),
         )
+        .join(Source, Source.id == RECORD.c.source_id)
         .where(
             RECORD.c.record_kind == RecordKind.DECISION.value,
             rows_visible(RECORD, visibility),
@@ -212,6 +217,7 @@ def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:
         FacetEntry(
             space=row["space"],
             source_id=row["source_id"],
+            source=row["source"],
             project=row["project"],
             count=row["count"],
         )

@@ -2,7 +2,7 @@
 Promotion of an accepted candidate must not look like a duplicate.
 
 Regression for the phase 07 smoke: a candidate pushed on a feature ref
-is accepted, the identical file is then published (filesystem poll),
+is accepted, the identical file is then published (a sync),
 and the published record's detail page reported ``duplicate_uuid``
 against its own candidate. Rows of one UUID are revisions of one ADR;
 only a second file claiming an indexed UUID is a duplicate, and it is
@@ -10,21 +10,20 @@ not indexed at all (it goes to the not-indexed list).
 """
 
 import uuid
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
+from app.storage.port import IntakeKind
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     adr_text,
     as_user,
     candidate,
     decide,
-    poll_as_admin,
     push,
+    sync_as_manager,
 )
 from tests.routers.conftest import get_detail
 from tests.storage.conftest import EVERYTHING
@@ -33,13 +32,6 @@ ADR = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b01")
 LINKER = uuid.UUID("7f3b1e52-4c1d-4a8e-9b0f-2d6e8c4a1b02")
 FILE = "doc/decisions/2024-03-01-use-a-catalog.md"
 REF = "feature/ui-demo"
-
-
-def _write(root: Path, text: str, name: str = FILE) -> None:
-    """Write an ADR into the polled tree of project ``platform``."""
-    path = root / "platform" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def _published(client: TestClient) -> list[str]:
@@ -55,22 +47,17 @@ def _codes(detail: dict[str, Any]) -> list[str]:
 
 
 @pytest.fixture
-def promoted(
-    client: TestClient, router_settings: Settings, root: Path
-) -> dict[str, str]:
+def promoted(client: TestClient) -> dict[str, str]:
     """
     Push and accept a candidate, then publish identical content.
 
     :param client: Test client.
-    :param router_settings: Its settings.
-    :param root: Polled filesystem root.
     :returns: ``{"candidate": id, "published": id, "digest": digest}``.
     """
     pushed = push(client, candidate(ADR, path=FILE, ref=REF)).json()
     as_user(client)
     assert decide(client, pushed["adr_uuid"]).status_code == 201
-    _write(root, adr_text(ADR))
-    poll_as_admin(client, router_settings)
+    sync_as_manager(client, {"platform": {FILE: adr_text(ADR)}})
     (published_id,) = _published(client)
     return {
         "candidate": pushed["adr_uuid"],
@@ -102,7 +89,6 @@ def test_promoted_record_has_no_duplicate_uuid(
 
 def test_competing_candidate_is_not_a_duplicate(
     client: TestClient,
-    router_settings: Settings,
     promoted: dict[str, str],
 ) -> None:
     """Ensure a differing candidate competes without ``duplicate_uuid``."""
@@ -134,14 +120,14 @@ def test_competing_candidate_is_not_a_duplicate(
 
 
 def test_divergent_published_content_stays_decidable(
-    client: TestClient, router_settings: Settings, root: Path
+    client: TestClient,
 ) -> None:
     """Ensure a published row with an accepted candidate can be decided."""
     pushed = push(client, candidate(ADR, path=FILE, ref=REF)).json()
     as_user(client)
     assert decide(client, pushed["adr_uuid"]).status_code == 201
-    _write(root, adr_text(ADR, body="Published differently."))
-    poll_as_admin(client, router_settings)
+    text = adr_text(ADR, body="Published differently.")
+    sync_as_manager(client, {"platform": {FILE: text}})
     (published_id,) = _published(client)
     as_user(client)
 
@@ -158,16 +144,17 @@ def test_divergent_published_content_stays_decidable(
 
 def test_link_to_promoted_record_resolves_once(
     client: TestClient,
-    router_settings: Settings,
-    root: Path,
     promoted: dict[str, str],
 ) -> None:
     """Ensure a link to an ADR with a candidate resolves once."""
     linker = adr_text(LINKER, title="Replace the catalog").replace(
         "decision-date:", f"obsoletes: [{ADR}]\ndecision-date:"
     )
-    _write(root, linker, "doc/decisions/2024-04-01-replace.md")
-    poll_as_admin(client, router_settings)
+    files = {
+        FILE: adr_text(ADR),
+        "doc/decisions/2024-04-01-replace.md": linker,
+    }
+    sync_as_manager(client, {"platform": files})
     published = get_detail(client, promoted["published"])
 
     inbound = published["inbound_links"]
@@ -179,23 +166,22 @@ def test_link_to_promoted_record_resolves_once(
 
 def test_second_file_with_an_indexed_uuid_is_not_indexed(
     client: TestClient,
-    router_settings: Settings,
-    root: Path,
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure the first file (by path) holds a UUID, the copy is queued."""
-    _write(root, adr_text(ADR))
-    _write(root, adr_text(ADR), "doc/decisions/2024-03-02-copy.md")
-    poll_as_admin(client, router_settings)
+    copy = "doc/decisions/2024-03-02-copy.md"
+    files = {FILE: adr_text(ADR), copy: adr_text(ADR)}
+    sync_as_manager(client, {"platform": files})
 
     [held] = _published(client)
     with provider.unit_of_work() as store:
-        [entry] = store.list_not_indexed(visibility=EVERYTHING)
+        [entry] = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
 
     detail = get_detail(client, held)
     assert detail["provenance"]["path"] == FILE
     assert "duplicate_uuid" not in _codes(detail)
-    assert entry.key.path == "doc/decisions/2024-03-02-copy.md"
+    assert entry.key.path == copy
     assert entry.holder_uuid == ADR
     assert [r.code.value for r in entry.reasons] == ["duplicate_uuid"]
-    assert FILE in entry.reasons[0].message

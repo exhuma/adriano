@@ -19,12 +19,12 @@ from typing import TextIO
 from app.auth.sign_in import build_sign_in
 from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.cli.migrate import migrate
-from app.config import Settings
+from app.config import SERVE_HOST, SERVE_PORT, Settings
 from app.errors import ConfigurationError
 
-#: Address and port ``adriano serve`` binds (the image's EXPOSE).
-SERVE_HOST = "0.0.0.0"
-SERVE_PORT = 8000
+#: How long a stop waits for open requests. A runner without work keeps a
+#: request open much longer, and containers are killed after ten seconds.
+_LAST_REQUESTS_SECONDS = 4
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
@@ -70,6 +70,8 @@ def uvicorn_argv(settings: Settings) -> list[str]:
         str(SERVE_PORT),
         "--workers",
         str(settings.workers),
+        "--timeout-graceful-shutdown",
+        str(_LAST_REQUESTS_SECONDS),
     ]
     if settings.forwarded_allow_ips:
         argv += ["--forwarded-allow-ips", settings.forwarded_allow_ips]

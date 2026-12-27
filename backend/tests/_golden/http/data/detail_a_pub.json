@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
       "divergence": null,
       "history": [],
@@ -14,10 +14,7 @@
       "needs_approval": true,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "pending"
@@ -36,10 +33,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll",
-        "push"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -100,7 +93,8 @@
       "path": "doc/decisions/2024-01-01-a.md",
       "project": "platform",
       "ref": "local",
-      "source_id": "central",
+      "source": "central",
+      "source_id": "<uuid-1>",
       "source_url": null,
       "updated_at": "<timestamp>"
     },

@@ -18,7 +18,7 @@ class NotIndexedItemOut(BaseModel):
     """
     One document intake could not index, addressed by its location.
 
-    ``space`` is the space of the location's registration.
+    ``space`` is the space of the source.
     ``holder_uuid`` is set for a duplicate UUID: the ADR of that
     space that holds it (``/spaces/{space}/records/{holder_uuid}``).
     """
@@ -26,7 +26,8 @@ class NotIndexedItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     space: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str

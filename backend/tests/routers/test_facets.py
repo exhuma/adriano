@@ -12,7 +12,7 @@ def test_facets_count_rows_per_source_and_project(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure facets group record counts by source then project."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="central",
@@ -34,7 +34,7 @@ def test_facets_count_rows_per_source_and_project(
             path="doc/decisions/2024-01-01-c.md",
             content=adr(uuid.uuid4(), title="C"),
         )
-    with provider.lock_registration("other") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="other",
@@ -46,7 +46,7 @@ def test_facets_count_rows_per_source_and_project(
     response = client.get("/api/v1/facets")
 
     assert response.status_code == 200
-    sources = {s["source_id"]: s for s in response.json()["sources"]}
+    sources = {s["source"]: s for s in response.json()["sources"]}
     assert sources["central"]["count"] == 3
     central_projects = {
         p["project"]: p["count"] for p in sources["central"]["projects"]
@@ -55,7 +55,7 @@ def test_facets_count_rows_per_source_and_project(
     assert sources["other"]["count"] == 1
     assert {s["space"] for s in sources.values()} == {"test"}
     assert response.json()["spaces"] == [
-        {"id": "test", "title": "Test", "count": 4}
+        {"slug": "test", "name": "Test", "count": 4}
     ]
 
 

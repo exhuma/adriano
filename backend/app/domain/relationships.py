@@ -30,12 +30,12 @@ leave the target's display status unchanged until the flag is removed.
 - an outbound link into a space the reader cannot read
   (:meth:`~app.domain.visibility.Visibility.can_read`) is *restricted*
   (:attr:`ResolvedLink.restricted`), whether that space is
-  configured or not: it is never resolved and never reported missing,
+  existing or not: it is never resolved and never reported missing,
   so the view reveals nothing about the target, not even whether it
   or its space exists;
-- an outbound link into a space that is not configured yields
+- an outbound link into a space that does not exist yields
   ``unknown_space`` instead of ``missing_target``, but only for a
-  reader of every configured space, who knows their ids anyway.
+  reader of every space, who knows their names anyway.
   The published level does not count as reading: otherwise the issue
   would tell an anonymous caller whether a hidden space exists
   (ADR 0028);
@@ -50,7 +50,7 @@ leave the target's display status unchanged until the flag is removed.
   draft. Only a reader of the viewed record's space learns the
   linker's space (:meth:`LinkScope.names_linkers`): the published
   level names no space it cannot read (ADR 0028);
-- a hidden link from a space that is no longer configured has no
+- a hidden link from a space that no longer exists has no
   effect for any reader (:meth:`LinkScope.admits`): such rows stay in
   the database but are invisible to everyone.
 """
@@ -97,18 +97,18 @@ class LinkScope:
     :meth:`admits` and :meth:`names_linkers`.
 
     :param visibility: What the reader may see.
-    :param configured: Ids of the configured spaces.
+    :param existing: Short names of the existing spaces.
     """
 
     visibility: Visibility
-    configured: frozenset[str]
+    existing: frozenset[str]
 
     def restricts(self, space: str) -> bool:
         """
         Tell whether links into a space are restricted placeholders.
 
-        Configured or not makes no difference, so a link never tells a
-        reader which space ids exist.
+        Whether the space exists makes no difference, so a link never
+        tells a reader which spaces there are.
 
         :param space: Space of a link target.
         :returns: ``True`` for a space the reader cannot read.
@@ -120,25 +120,24 @@ class LinkScope:
         Tell whether a link into a space is ``unknown_space``.
 
         :param space: Space of a link target.
-        :returns: ``True`` if it is not configured and the reader sees
-            every configured space fully.
+        :returns: ``True`` if it does not exist and the reader sees every
+            space fully.
         """
-        if space in self.configured:
+        if space in self.existing:
             return False
-        return all(map(self.visibility.reads_fully, self.configured))
+        return all(map(self.visibility.reads_fully, self.existing))
 
     def admits(self, link: HiddenLink) -> bool:
         """
         Tell whether a link from a hidden linker may affect the view.
 
-        Rows of a space that is no longer configured are invisible
-        to everyone, so their links neither change the display status
-        nor show as placeholders.
+        Rows of a deleted space are on their way out, so their links
+        neither change the display status nor show as placeholders.
 
         :param link: A link from an ADR the reader cannot read.
-        :returns: ``True`` if the linker's space is configured.
+        :returns: ``True`` if the linker's space exists.
         """
-        return link.space in self.configured
+        return link.space in self.existing
 
     def names_linkers(self, space: str) -> bool:
         """

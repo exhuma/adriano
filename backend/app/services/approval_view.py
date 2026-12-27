@@ -17,8 +17,7 @@ derived exactly as for readers, from the digests, actions and times of
 the events, but the history comes redacted from the store (no reviewer,
 comment or provenance), the summary says so (``redacted``) and nobody
 decides: an anonymous caller is told to sign in, a signed-in one that
-deciding needs read. Neither reason, nor the policy summary, names a
-reviewer user or role.
+deciding needs read. Neither reason names a reviewer.
 
 Divergence (``divergence``, at most one):
 
@@ -37,7 +36,6 @@ The result types live in :mod:`app.services.approval_summary`.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import PolicyConfig
 from app.domain.approval import (
     NO_READ_REASON,
     NOT_SIGNED_IN_REASON,
@@ -104,18 +102,6 @@ def is_approvable(record: Approvable) -> bool:
     return approval_blocker(record) is None
 
 
-def _policy_summary(config: PolicyConfig) -> PolicySummary:
-    """Build :class:`PolicySummary` from the space's policy."""
-    policy = config.policy
-    return PolicySummary(
-        status=config.status,
-        id=policy.id if policy else None,
-        version=policy.version if policy else None,
-        required=policy.required if policy else None,
-        allow_self_approval=policy.allow_self_approval if policy else None,
-    )
-
-
 def _text(value: object) -> str | None:
     """Return *value* if it is a string, else ``None``."""
     return value if isinstance(value, str) else None
@@ -132,7 +118,7 @@ def _provenance(raw: JsonObject | None) -> DecisionProvenance | None:
         return None
     return DecisionProvenance(
         kind=_text(raw.get("kind")),
-        source_id=_text(raw.get("source_id")),
+        source=_text(raw.get("source")),
         project=_text(raw.get("project")),
         ref=_text(raw.get("ref")),
         path=_text(raw.get("path")),
@@ -159,8 +145,6 @@ def decision_summary(
         actor_id=event.actor_id,
         actor_display=event.actor_display,
         comment=event.comment,
-        policy_id=event.policy_id,
-        policy_version=event.policy_version,
         provenance=_provenance(event.provenance),
         created_at=event.created_at,
     )
@@ -228,7 +212,7 @@ def _divergence(
 def _competing(
     record: StoredRecord,
     siblings: Iterable[StoredRecord],
-    policy: Policy | None,
+    policy: Policy,
     views: Sequence[DecisionEventView],
 ) -> tuple[CompetingCandidate, ...]:
     """List the ADR's other candidates with different content."""
@@ -243,7 +227,7 @@ def _competing(
 
 def _competing_candidate(
     sibling: StoredRecord,
-    policy: Policy | None,
+    policy: Policy,
     views: Sequence[DecisionEventView],
 ) -> CompetingCandidate:
     """Build one :class:`CompetingCandidate` with its state."""
@@ -264,7 +248,7 @@ def _competing_candidate(
 def _caller_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
-    policy: PolicyConfig,
+    policy: Policy,
     viewer: ApprovalViewer,
 ) -> tuple[str | None, str | None]:
     """
@@ -272,8 +256,7 @@ def _caller_blocker(
 
     The first check mirrors the decision endpoint, which looks the
     record up with read access only: at the published level the caller
-    is refused before the policy is consulted, so a reviewer the policy
-    lists still cannot decide, and the reason names no reviewer.
+    is refused before the policy is consulted.
 
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
@@ -297,7 +280,7 @@ def build_approval(
     record: StoredRecord,
     siblings: Sequence[StoredRecord],
     events: Sequence[DecisionEvent],
-    policy: PolicyConfig,
+    policy: Policy,
     viewer: ApprovalViewer,
 ) -> ApprovalSummary:
     """
@@ -308,15 +291,14 @@ def build_approval(
         may see.
     :param events: Every decision event of its ADR, as the caller may
         see them (redacted at the published level).
-    :param policy: The approval policy of the record's space, or
-        why it has none.
+    :param policy: The approval policy of the record's space.
     :param viewer: The caller and how much they see.
     :returns: The summary.
     """
     views = [event.as_view() for event in events]
     blocker_reason = approval_blocker(record)
     state = evaluate(
-        policy.policy,
+        policy,
         views,
         record.digest,
         blocker_reason is None,
@@ -327,7 +309,10 @@ def build_approval(
         state=state.state,
         needs_approval=state.needs_approval,
         digest=record.digest,
-        policy=_policy_summary(policy),
+        policy=PolicySummary(
+            required=policy.required,
+            allow_self_approval=policy.allow_self_approval,
+        ),
         history=tuple(decision_summary(e, record.digest) for e in events),
         approvable=blocker_reason is None,
         approval_blocker=blocker_reason,
@@ -338,6 +323,6 @@ def build_approval(
         decide_blocked_code=code,
         decide_blocked_reason=reason,
         divergence=_divergence(record, siblings, views, state.state),
-        competing_candidates=_competing(record, siblings, policy.policy, views),
+        competing_candidates=_competing(record, siblings, policy, views),
         redacted=not viewer.full,
     )

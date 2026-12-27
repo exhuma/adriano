@@ -3,7 +3,7 @@ Read-only catalog search.
 
 Takes a :class:`~app.storage.port.CatalogStore` (already inside a unit
 of work opened by the caller) plus plain values, and returns plain
-dataclasses; nothing here imports FastAPI or a source adapter. Routers
+dataclasses; nothing here imports FastAPI. Routers
 convert the results with ``SomeSchema.model_validate(value)`` (the
 schemas declare ``from_attributes=True``).
 
@@ -23,7 +23,7 @@ when a non-blank query is set, otherwise ``title``; an explicit
 ``relevance`` without a query falls back to ``title`` (there is no
 rank to order by). ``recent`` orders by ``record.updated_at``, which
 moves only when the content digest changes (``last_seen_at`` is the
-poll heartbeat), newest first. Every order ends with title and the
+heartbeat of the syncs), newest first. Every order ends with title and the
 row key (space, UUID, state, ref), so pages are stable.
 
 **One hit per ADR.** A hit is the row the catalog shows for the ADR:
@@ -143,7 +143,8 @@ class CatalogSearchItem:
     :param adr_uuid: The ADR's UUID (with :attr:`space`,
         :attr:`kind` and :attr:`ref`, the row key).
     :param title: Display title.
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref of the content.
@@ -161,7 +162,8 @@ class CatalogSearchItem:
     space: str
     adr_uuid: uuid.UUID
     title: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -254,6 +256,7 @@ def _search_item(
         adr_uuid=item.adr_uuid,
         title=item.title,
         source_id=item.source_id,
+        source=item.source,
         project=item.project,
         path=item.path,
         ref=item.ref,
@@ -288,7 +291,7 @@ def search_records(
     store: CatalogStore,
     request: SearchRequest,
     *,
-    policies: Mapping[str, Policy | None],
+    policies: Mapping[str, Policy],
     visibility: Visibility,
 ) -> CatalogSearchPage:
     """
@@ -299,9 +302,7 @@ def search_records(
 
     :param store: Store of the caller's unit of work.
     :param request: Query, filters, page and order.
-    :param policies: The approval policy of each space (``None``
-        when missing or invalid; see
-        :meth:`app.catalog_config.CatalogConfig.policies`).
+    :param policies: The approval policy of each visible space.
     :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.

@@ -1,10 +1,10 @@
 """
 Deny paths of the storage port: a hidden space never leaves SQL.
 
-Space ``second`` (registration ``remote``) holds one row of every
+Space ``second`` (source ``remote``) holds one row of every
 kind a read can return: a published ADR with a candidate, a published
 erratum, a candidate-only draft, a decision, a Not indexed entry and
-the registration itself. Each read in :data:`READS` returns what it
+the source itself. Each read in :data:`READS` returns what it
 reveals of ``second``:
 
 - full visibility of ``second`` sees it (the control that keeps the
@@ -46,6 +46,7 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import accepted_decision, put_record
+from tests.support.catalog import source_id as id_of
 
 SECOND = "second"
 U1 = uuid.UUID("5ec0d000-0000-4000-8000-000000000001")
@@ -55,7 +56,7 @@ U4 = uuid.UUID("5ec0d000-0000-4000-8000-000000000004")
 U5 = uuid.UUID("5ec0d000-0000-4000-8000-000000000005")
 CANARY = AdrId(SECOND, U1)
 DRAFT = AdrId(SECOND, U3)
-KEY = NotIndexedKey("remote", "platform", "dup.md", "main")
+KEY = NotIndexedKey(id_of("remote"), "platform", "dup.md", "main")
 
 FULL = Visibility.internal([SECOND])
 PUBLISHED_ONLY = Visibility(published=frozenset({SECOND}))
@@ -141,7 +142,7 @@ READS: dict[str, Read] = {
         s.list_decisions_for([CANARY, DRAFT], visibility=v)
     ),
     "list_not_indexed": lambda s, v: _of_second(
-        s.list_not_indexed(visibility=v)
+        s.list_not_indexed(origin=IntakeKind.SYNC, visibility=v)
     ),
     "page_not_indexed": lambda s, v: _of_second(
         s.page_not_indexed(NotIndexedFilters(), 1, 10, visibility=v).items
@@ -150,14 +151,9 @@ READS: dict[str, Read] = {
     "count_not_indexed": lambda s, v: [
         source
         for source in s.count_not_indexed(visibility=v)
-        if source == "remote"
+        if source == id_of("remote")
     ],
-    "get_registration": lambda s, v: _one(
-        s.get_registration("remote", visibility=v)
-    ),
-    "list_registrations": lambda s, v: _of_second(
-        s.list_registrations(visibility=v)
-    ),
+    "list_sources": lambda s, v: _of_second(s.list_sources(visibility=v)),
 }
 
 #: Reads that return published record rows, or the decisions on them
@@ -216,7 +212,7 @@ def canaries(provider: PostgresStoreProvider) -> PostgresStoreProvider:
             NotIndexedWrite(
                 key=KEY,
                 space=SECOND,
-                origin=IntakeKind.POLL,
+                origin=IntakeKind.SYNC,
                 reasons=(error(IssueCode.DUPLICATE_UUID, "held"),),
                 holder_uuid=U1,
             )

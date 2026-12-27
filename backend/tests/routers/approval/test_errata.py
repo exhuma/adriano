@@ -16,7 +16,6 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 
-from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import as_user, candidate, decide, push
 from tests.routers.conftest import adr, get_detail, seed
@@ -66,7 +65,7 @@ def _seed_target(
     :returns: Target id and erratum ids.
     """
     ids: list[str] = []
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         target = seed(
             store,
             project=project,
@@ -98,7 +97,6 @@ def _snapshot(detail: dict[str, Any]) -> tuple[Any, ...]:
 def test_published_erratum_is_reported_then_verified_then_rejected(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure erratum decisions show on the target, never touching it."""
     target, [first, second] = _seed_target(provider, errata=2)
@@ -206,7 +204,7 @@ def test_unresolved_erratum_target(
 ) -> None:
     """Ensure an erratum for an unknown UUID reports it unresolved."""
     missing = uuid.uuid4()
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         erratum = seed(
             store,
             path="doc/decisions/errata/2024-04-01-x.md",
@@ -229,7 +227,7 @@ def test_erratum_belongs_to_its_target_wherever_it_lives(
     """Ensure ``erratum-for`` resolves by UUID across projects."""
     target, [] = _seed_target(provider, errata=0, project="platform")
     own = uuid.uuid5(TARGET, "elsewhere")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             project="payments",
@@ -254,7 +252,6 @@ def _search(client: TestClient, **params: Any) -> list[dict[str, Any]]:
 def test_search_record_type_filter(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure errata are hidden by default and selectable by type."""
     target, [first, second] = _seed_target(provider, errata=2)
@@ -317,7 +314,7 @@ def test_detail_query_count_does_not_grow_with_errata(
 ) -> None:
     """Ensure the detail request makes a constant number of queries."""
     one, _ = _seed_target(provider, errata=1, project="platform")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         many = seed(
             store,
             project="payments",

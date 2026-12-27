@@ -1,69 +1,329 @@
 """
-HTTP route for source registration status.
+Routes for the sources of spaces and their push tokens.
 
-The route is session-only: an anonymous caller gets 401
-``unauthorized`` before anything else
-(:func:`~app.auth.deps.require_session`), and the published level of a
-public space shows none of its registrations.
+``GET /sources`` tells every reader how the sources of their spaces are
+doing; problems are only shown to managers. Everything below
+``/spaces/{space}/sources`` is for managers: list, add, change, remove,
+reorder and sync now, and the push tokens of a source.
 
-``GET /api/v1/sources`` (``read`` or ``operate`` on some space)
-reports the configuration, freshness and Not indexed count of the
-registrations of every space the caller can read or operate
-(:attr:`app.auth.access.CallerAccess.sources_visibility`); error
-details only for the spaces the caller operates (see
-:func:`app.services.sources_view.list_sources`). The ``stale`` flag
-uses ``ADRIANO_STALE_AFTER_MINUTES`` (see
-:func:`app.services.sources_view.is_stale`).
-
-The web never polls: "Poll now" asks the space's ingest runner
-through a poll job (:mod:`app.routers.poll_jobs`).
+A change queues a sync; the next runner that can read the source takes it.
 """
 
 import datetime
+import uuid
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends
-
-from app.auth.deps import SignedInCaller
-from app.composition import (
-    CatalogRuntime,
-    get_catalog_runtime,
-    get_store_provider,
+from purveyor.sources.models import Source
+from purveyor.sources.service import (
+    NO_CREDENTIAL,
+    Credential,
+    RunnerCredential,
+    StoredCredential,
 )
-from app.config import Settings, get_settings
-from app.routers.request_params import read_or_operate
-from app.schemas.sources import SourceOut
+
+from app.auth.access import Permission
+from app.auth.deps import SignedInCaller, require_any
+from app.composition import get_store_provider
+from app.domain.visibility import Visibility
+from app.routers.management import RESPONSES, Person, Services, SpaceSlug
+from app.schemas.sources import (
+    CredentialOut,
+    ManagedSourceOut,
+    NameIn,
+    NewPushTokenOut,
+    NoCredentialIn,
+    PushTokenOut,
+    RunnerCredentialIn,
+    SourceChangeIn,
+    SourceIn,
+    SourceOrderIn,
+    SourceOut,
+    StoredCredentialIn,
+)
 from app.services import sources_view
+from app.spaces import push_tokens
+from app.spaces.library import Library
 from app.storage.port import CatalogStoreProvider
+from app.storage.postgres.store import PostgresCatalogStore
 
-router = APIRouter(prefix="/api/v1", tags=["sources"])
+router = APIRouter(prefix="/api/v1", tags=["sources"], responses=RESPONSES)
 
 
-@router.get("/sources", response_model=list[SourceOut])
+def _now() -> datetime.datetime:
+    """
+    Read the clock.
+
+    :returns: The current time.
+    """
+    return datetime.datetime.now(datetime.UTC)
+
+
+@router.get("/sources")
 def list_sources(
+    caller: Annotated[SignedInCaller, Depends(require_any([Permission.READ]))],
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
-    settings: Settings = Depends(get_settings),
-    caller: SignedInCaller = Depends(read_or_operate),
 ) -> list[SourceOut]:
     """
-    List the stored source registrations the caller may see.
+    List the sources of every space the caller reads.
 
-    :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state.
-    :param settings: Application settings (for the stale threshold).
-    :param caller: The caller, with ``read`` or ``operate`` somewhere.
-    :returns: One entry per visible registration, ordered by id.
+    :param caller: The caller, with ``read`` somewhere.
+    :param provider: Storage provider.
+    :returns: The sources by space, each space in its own order.
     """
-    context = sources_view.SourcesContext(
-        config_sources=runtime.config.sources if runtime is not None else (),
-        now=datetime.datetime.now(datetime.UTC),
-        stale_after_minutes=settings.stale_after_minutes,
-    )
     with provider.unit_of_work() as store:
         summaries = sources_view.list_sources(
             store,
-            context,
-            visibility=caller.access.sources_visibility,
-            operated=caller.access.operate,
+            _now(),
+            visibility=caller.access.read_visibility,
+            managed=caller.access.manage,
         )
     return [SourceOut.model_validate(summary) for summary in summaries]
+
+
+def _managed(
+    library: Library, space: str, sources: list[Source]
+) -> list[ManagedSourceOut]:
+    """
+    Describe sources to a manager, with how they are doing.
+
+    :param library: The services; the caller has checked the permission.
+    :param space: Short name of the space.
+    :param sources: The sources.
+    :returns: The responses in the same order.
+    """
+    summaries = {
+        summary.id: SourceOut.model_validate(summary)
+        for summary in sources_view.list_sources(
+            PostgresCatalogStore(library.session),
+            _now(),
+            visibility=Visibility.internal([space]),
+            managed=[space],
+        )
+    }
+    return [
+        ManagedSourceOut(
+            **summaries[source.id].model_dump(),
+            settings=source.settings,
+            credential=_credential_out(source),
+            runner_id=source.runner_id,
+            interval_seconds=source.interval_seconds,
+        )
+        for source in sources
+    ]
+
+
+def _credential_out(source: Source) -> CredentialOut:
+    """
+    Describe how a source is read, without any secret.
+
+    :param source: The source.
+    :returns: The response.
+    """
+    kind = cast(Literal["none", "runner", "stored"], source.credential_kind)
+    return CredentialOut(
+        kind=kind, name=source.credential if kind == "runner" else None
+    )
+
+
+def _credential(
+    given: NoCredentialIn | RunnerCredentialIn | StoredCredentialIn | None,
+) -> Credential | None:
+    """
+    Translate the credential of a request.
+
+    :param given: The credential; ``None`` keeps the present one.
+    :returns: What the library expects.
+    """
+    match given:
+        case RunnerCredentialIn():
+            return RunnerCredential(given.name)
+        case StoredCredentialIn():
+            return StoredCredential(given.token)
+        case NoCredentialIn():
+            return NO_CREDENTIAL
+        case _:
+            return None
+
+
+@router.get("/spaces/{space}/sources")
+def list_space_sources(
+    space: SpaceSlug, user: Person, library: Services
+) -> list[ManagedSourceOut]:
+    """
+    List the sources of a space with their settings.
+
+    :param space: Short name of the space.
+    :param user: A manager.
+    :param library: The services.
+    :returns: The sources in their order.
+    """
+    return _managed(library, space, list(library.sources.list(user, space)))
+
+
+@router.post("/spaces/{space}/sources", status_code=201)
+def add_source(
+    space: SpaceSlug, body: SourceIn, user: Person, library: Services
+) -> ManagedSourceOut:
+    """
+    Add a source after the others and queue its first sync.
+
+    :param space: Short name of the space.
+    :param body: The new source.
+    :param user: A manager.
+    :param library: The services.
+    :returns: The source.
+    """
+    source = library.sources.add(
+        user,
+        space,
+        name=body.name,
+        adapter=body.adapter,
+        settings=body.settings,
+        credential=_credential(body.credential) or NO_CREDENTIAL,
+        runner_id=body.runner_id,
+        interval=datetime.timedelta(seconds=body.interval_seconds),
+    )
+    return _managed(library, space, [source])[0]
+
+
+@router.put("/spaces/{space}/sources/order", status_code=204)
+def reorder_sources(
+    space: SpaceSlug, body: SourceOrderIn, user: Person, library: Services
+) -> None:
+    """
+    Put the sources in an order; it decides which waiting file gets a UUID.
+
+    :param space: Short name of the space.
+    :param body: The new order.
+    :param user: A manager.
+    :param library: The services.
+    """
+    library.sources.reorder(user, space, body.order)
+
+
+@router.put("/spaces/{space}/sources/{source_id}")
+def change_source(
+    space: SpaceSlug,
+    source_id: uuid.UUID,
+    body: SourceChangeIn,
+    user: Person,
+    library: Services,
+) -> ManagedSourceOut:
+    """
+    Change a source and queue a sync.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param body: What can change.
+    :param user: A manager.
+    :param library: The services.
+    :returns: The source.
+    """
+    source = library.sources.update(
+        user,
+        space,
+        source_id,
+        name=body.name,
+        settings=body.settings,
+        credential=_credential(body.credential),
+        runner_id=body.runner_id,
+        interval=datetime.timedelta(seconds=body.interval_seconds),
+    )
+    return _managed(library, space, [source])[0]
+
+
+@router.delete("/spaces/{space}/sources/{source_id}", status_code=204)
+def remove_source(
+    space: SpaceSlug, source_id: uuid.UUID, user: Person, library: Services
+) -> None:
+    """
+    Remove a source with its records; verdicts stay.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param user: A manager.
+    :param library: The services.
+    """
+    library.sources.remove(user, space, source_id)
+
+
+@router.post("/spaces/{space}/sources/{source_id}/sync", status_code=204)
+def sync_now(
+    space: SpaceSlug, source_id: uuid.UUID, user: Person, library: Services
+) -> None:
+    """
+    Queue a sync, unless one is waiting already.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param user: A manager.
+    :param library: The services.
+    """
+    library.sources.sync_now(user, space, source_id)
+
+
+@router.get("/spaces/{space}/sources/{source_id}/push-tokens")
+def list_push_tokens(
+    space: SpaceSlug, source_id: uuid.UUID, user: Person, library: Services
+) -> list[PushTokenOut]:
+    """
+    List the push tokens of a source.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param user: A manager.
+    :param library: The services.
+    :returns: The tokens without their values, oldest first.
+    """
+    tokens = push_tokens.list_push_tokens(library, user, space, source_id)
+    return [PushTokenOut.model_validate(token) for token in tokens]
+
+
+@router.post("/spaces/{space}/sources/{source_id}/push-tokens", status_code=201)
+def create_push_token(
+    space: SpaceSlug,
+    source_id: uuid.UUID,
+    body: NameIn,
+    user: Person,
+    library: Services,
+) -> NewPushTokenOut:
+    """
+    Create a token for a CI job to push candidates with.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param body: What the token is for.
+    :param user: A manager.
+    :param library: The services.
+    :returns: The token with its value, shown only here.
+    """
+    row, token = push_tokens.create_push_token(
+        library, user, space, source_id, body.name
+    )
+    return NewPushTokenOut(
+        **PushTokenOut.model_validate(row).model_dump(), token=token
+    )
+
+
+@router.delete(
+    "/spaces/{space}/sources/{source_id}/push-tokens/{token_id}",
+    status_code=204,
+)
+def delete_push_token(
+    space: SpaceSlug,
+    source_id: uuid.UUID,
+    token_id: uuid.UUID,
+    user: Person,
+    library: Services,
+) -> None:
+    """
+    Delete a push token; it stops working at once.
+
+    :param space: Short name of the space.
+    :param source_id: Id of the source.
+    :param token_id: Id of the token.
+    :param user: A manager.
+    :param library: The services.
+    """
+    push_tokens.delete_push_token(library, user, space, source_id, token_id)

@@ -1,28 +1,25 @@
 """
 Fixtures for the read-API router tests (real HTTP against real Postgres).
 
-Each test gets a truncated, re-migrated database and a ``client`` whose
-app lifespan has synced two ``filesystem`` registrations
-(``central``, ``other``) in space ``test`` plus its configured
-approval policy from a generated ``catalog.yaml``. Tests seed records
-directly through the storage port
-(:func:`app.services.ingest.ingest_document`), exactly like the phase
-04 ingest/polling tests, then exercise the HTTP routes.
+Each test gets an emptied database with the spaces of the :func:`spaces`
+fixture. Tests seed records directly through the storage port
+(:func:`app.services.ingest.ingest_document`) or deliver files as a
+runner (:mod:`tests.support.runner`), then exercise the HTTP routes.
 
-The ``client`` is signed in as an ``admin`` (read + operate) by
-default; tests sign in again (:func:`tests.auth_helpers.sign_in`) or
-drop the cookie to check authentication and permissions.
+The ``client`` is signed in with the role ``manager``, which reads and
+manages every space and reviews in none; tests sign in again
+(:func:`tests.auth_helpers.sign_in`) or drop the cookie to check
+authentication and permissions.
 """
 
-import datetime
 import uuid
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from sqlalchemy.orm import sessionmaker
 
 from app.config import Settings, get_settings
 from app.main import create_app
@@ -39,94 +36,62 @@ from tests.storage.conftest import (  # noqa: F401
     migrated_engine,
     truncate_all,
 )
+from tests.support.catalog import SpaceSpec, add_spaces
+from tests.support.catalog import source_id as id_of
 
-#: Two filesystem registrations in space ``test``, whose approval
-#: policy is enforced and lists the reviewer role ``adr-reviewer``.
-CATALOG_YAML = """
-approval_policies:
-  - id: global
-    version: 1
-    required: true
-    reviewers:
-      roles: [adr-reviewer]
-
-spaces:
-  - id: test
-    title: Test
-    approval_policy: global
-
-sources:
-  - id: central
-    space: test
-    type: filesystem
-    root: ./does-not-need-to-exist
-    published_ref: local
-  - id: other
-    space: test
-    type: filesystem
-    root: ./does-not-need-to-exist
-    published_ref: local
-access:
-  read: [admin, adr-reader]
-  operate: [admin, poller]
-"""
+#: What the linked roles of these tests may do in every space.
+ROLES = {
+    "manager": ("manage",),
+    "adr-reader": ("read",),
+    "adr-reviewer": ("review",),
+}
 
 
 @pytest.fixture
-def clean_engine(migrated_engine: Engine) -> Engine:  # noqa: F811
+def spaces() -> tuple[SpaceSpec, ...]:
     """
-    Provide the migrated engine with every table truncated.
+    Name the spaces that exist when a test starts.
+
+    :returns: The space ``test`` with the sources ``central`` and
+        ``other``; packages of tests override it.
+    """
+    sources = ("central", "other")
+    return (SpaceSpec(slug="test", sources=sources, roles=ROLES),)
+
+
+@pytest.fixture
+def clean_engine(
+    migrated_engine: Engine,  # noqa: F811
+    spaces: tuple[SpaceSpec, ...],
+) -> Engine:
+    """
+    Provide the migrated engine with nothing but the spaces of the test.
 
     :param migrated_engine: Session-wide migrated engine.
-    :returns: The same engine, with empty tables.
+    :param spaces: The spaces.
+    :returns: The same engine.
     """
     with migrated_engine.begin() as connection:
         truncate_all(connection)
+    add_spaces(migrated_engine, *spaces)
     return migrated_engine
 
 
 @pytest.fixture
-def catalog_file(tmp_path: Path) -> Path:
-    """
-    Write the two-registration ``catalog.yaml`` used by these tests.
-
-    :param tmp_path: Pytest temporary directory.
-    :returns: The file path.
-    """
-    path = tmp_path / "catalog.yaml"
-    path.write_text(CATALOG_YAML, encoding="utf-8")
-    return path
-
-
-@pytest.fixture
-def router_settings(test_settings: Settings, catalog_file: Path) -> Settings:
-    """
-    Build the settings of the router test client.
-
-    :param test_settings: Settings pointed at the test database.
-    :param catalog_file: The generated ``catalog.yaml``.
-    :returns: Settings reading that file.
-    """
-    return test_settings.model_copy(update={"config_file": str(catalog_file)})
-
-
-@pytest.fixture
 def client(
-    router_settings: Settings, clean_engine: Engine
+    test_settings: Settings, clean_engine: Engine
 ) -> Iterator[TestClient]:
     """
-    Build a test client whose lifespan synced the two registrations.
+    Build a test client that is signed in as a manager.
 
-    :param router_settings: Settings reading the generated
-        ``catalog.yaml``.
-    :param clean_engine: Truncated, migrated engine (ensures the sync
-        in this fixture's lifespan runs against empty tables).
-    :returns: The client, authenticated as an ``admin``.
+    :param test_settings: Settings pointed at the test database.
+    :param clean_engine: The database with the spaces of the test.
+    :returns: The client.
     """
-    app = create_app(router_settings)
-    app.dependency_overrides[get_settings] = lambda: router_settings
+    app = create_app(test_settings)
+    app.dependency_overrides[get_settings] = lambda: test_settings
     with https_client(app) as test_client:
-        sign_in(test_client, roles=["admin"])
+        sign_in(test_client, roles=["manager"])
         yield test_client
     app.dependency_overrides.clear()
 
@@ -139,7 +104,7 @@ def provider(clean_engine: Engine) -> PostgresStoreProvider:
     :param clean_engine: Truncated, migrated engine.
     :returns: The provider.
     """
-    return PostgresStoreProvider(clean_engine)
+    return PostgresStoreProvider(sessionmaker(clean_engine))
 
 
 def record_path(
@@ -193,7 +158,7 @@ def seed(
     Ingest one document straight through the shared ingest path.
 
     :param store: Store in the caller's (locked) unit of work.
-    :param source_id: Owning registration id; the document gets its
+    :param source_id: Name of the source; the document gets its
         space (:data:`tests.storage.conftest.SPACES`).
     :param project: Owning project path.
     :param path: File path inside the project.
@@ -203,7 +168,7 @@ def seed(
     :returns: The stored ADR UUID (with *ref*, a candidate's key).
     """
     document = IncomingDocument(
-        source_id=source_id,
+        source_id=id_of(source_id),
         space=SPACES[source_id],
         project=project,
         path=path,
@@ -256,26 +221,3 @@ def erratum(
         f"---\nuuid: {adr_uuid}\ntitle: {title}\nerratum-for: {target}\n"
         f"type: editorial\n{extra}---\n## Corrected text\n\nFixed.\n"
     ).encode()
-
-
-def mark_poll_ok(
-    provider: PostgresStoreProvider,
-    source_id: str,
-    *,
-    when: datetime.datetime | None = None,
-) -> None:
-    """
-    Record a successful poll for a registration.
-
-    :param provider: Storage provider.
-    :param source_id: Registration id.
-    :param when: Attempt time; defaults to now.
-    """
-    from app.storage.port import PollStatus
-
-    with provider.unit_of_work() as store:
-        store.update_poll_status(
-            source_id,
-            PollStatus.OK,
-            when or datetime.datetime.now(datetime.UTC),
-        )

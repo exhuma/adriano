@@ -42,7 +42,7 @@ class IssueCode(StrEnum):
     #: Not-indexed reason (push): the content exceeds the size limit.
     CONTENT_TOO_LARGE = "content_too_large"
     MISSING_TARGET = "missing_target"
-    #: Read-time only: a link names a space that is not configured
+    #: Read-time only: a link names a space that does not exist
     #: (see :mod:`app.domain.relationships`).
     UNKNOWN_SPACE = "unknown_space"
     LEGACY_ALIAS = "legacy_alias"

@@ -2,16 +2,12 @@
 
 import datetime
 import io
-from pathlib import Path
 
-import pytest
-
-from app.catalog_config import CatalogConfig, parse_catalog_config
 from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings
 from app.domain.issues import IssueCode, Severity
 from app.domain.records import ParsedRecord, parse_record
-from app.sources.registry import default_registry
+from app.domain.visibility import Visibility
 from app.storage.port import RecordState, SearchFilters, SearchQuery
 from app.storage.postgres.store import PostgresStoreProvider
 from bench.seed_synthetic.__main__ import main
@@ -22,28 +18,9 @@ from bench.seed_synthetic.gen import (
     generate_published,
 )
 from bench.seed_synthetic.seed import (
-    SeedConfig,
+    SPACE,
     looks_like_dev_database,
-    resolve_source,
-    seed_catalog,
 )
-from tests.storage.conftest import EVERYTHING
-
-_SEED_CATALOG = """
-approval_policies: [{id: bench, version: 1, reviewers: {roles: [r]}}]
-spaces:
-  - id: test
-    title: Test
-    approval_policy: bench
-
-sources:
-  - id: central
-    space: test
-    type: filesystem
-    root: ./does-not-exist
-    published_ref: bench
-access: {read: [admin], operate: [admin]}
-"""
 
 _TODAY = datetime.date(2026, 10, 19)
 _SPACE = "test"
@@ -60,58 +37,6 @@ def _parse(doc: GeneratedPublished) -> ParsedRecord:
         doc.content,
         filename=doc.path.rsplit("/", 1)[-1],
         space=_SPACE,
-    )
-
-
-def _catalog(source_id: str = "central") -> CatalogConfig:
-    """
-    Build a small, valid catalog configuration for the tests.
-
-    Space ``test`` (the source's) is decided under policy ``bench``
-    v2, space ``elsewhere`` under policy ``other`` v7.
-
-    :param source_id: Registration id of the single filesystem source.
-    :returns: The parsed configuration (``root`` never needs to exist).
-    """
-    data = {
-        "approval_policies": [
-            {
-                "id": "other",
-                "version": 7,
-                "reviewers": {"roles": ["other-reviewer"]},
-            },
-            {
-                "id": "bench",
-                "version": 2,
-                "required": True,
-                "reviewers": {"roles": ["adr-reviewer"]},
-            },
-        ],
-        "spaces": [
-            {
-                "id": "elsewhere",
-                "title": "Elsewhere",
-                "approval_policy": "other",
-            },
-            {"id": "test", "title": "Test", "approval_policy": "bench"},
-        ],
-        "sources": [
-            {
-                "id": source_id,
-                "space": "test",
-                "type": "filesystem",
-                "root": "./does-not-exist",
-                "path": "doc/decisions",
-                "published_ref": "bench",
-            }
-        ],
-    }
-    return parse_catalog_config(
-        data,
-        path="<test>",
-        env={},
-        registry=default_registry(),
-        base_dir=Path("."),
     )
 
 
@@ -215,188 +140,57 @@ def test_looks_like_dev_database() -> None:
     assert not looks_like_dev_database("postgresql://u:p@host:5432/production")
 
 
-def test_resolve_source_rejects_unknown_or_disabled() -> None:
-    """Ensure resolve_source reports a clear error for a bad source id."""
-    config = _catalog()
-    with pytest.raises(ValueError, match="missing"):
-        resolve_source(config, "missing")
+def _search(provider: PostgresStoreProvider, kind: RecordState) -> int:
+    """
+    Count the records of the seeded space.
 
-
-def test_seed_catalog_ingests_through_the_shared_path(
-    provider: PostgresStoreProvider,
-) -> None:
-    """Ensure seeding writes published, candidate and decision rows."""
-    config = _catalog("central")
-    seed_config = SeedConfig(
-        records=12,
-        projects=3,
-        source_id="central",
-        seed=5,
-        candidates_ratio=0.5,
-        decisions_ratio=0.5,
+    :param provider: Storage of the test database.
+    :param kind: Published records or candidates.
+    :returns: How many there are.
+    """
+    query = SearchQuery(
+        text=None,
+        filters=SearchFilters(spaces=(SPACE,), kind=kind),
+        page=1,
+        page_size=1,
     )
-    messages: list[str] = []
-    summary = seed_catalog(
-        provider, config, seed_config, progress=messages.append
-    )
-    assert summary.published == 12
-    assert summary.candidates >= 1
-    assert summary.decisions >= 1
-    assert messages  # progress was reported
-
     with provider.unit_of_work() as store:
-        published_rows = store.search(
-            SearchQuery(
-                text=None,
-                filters=SearchFilters(
-                    source_id="central", kind=RecordState.PUBLISHED
-                ),
-                page=1,
-                page_size=50,
-            ),
-            policies=config.policies(),
-            visibility=EVERYTHING,
-        ).items
-        candidate_rows = store.search(
-            SearchQuery(
-                text=None,
-                filters=SearchFilters(
-                    source_id="central", kind=RecordState.CANDIDATE
-                ),
-                page=1,
-                page_size=50,
-            ),
-            policies=config.policies(),
-            visibility=EVERYTHING,
-        ).items
-    assert len(published_rows) == 12
-    assert len(candidate_rows) == summary.candidates
-
-    # Re-running with the same seed is idempotent (no duplicate-key
-    # failures from upserts or already-decided decisions).
-    summary_again = seed_catalog(provider, config, seed_config)
-    assert summary_again.published == 12
-    assert summary_again.decisions == 0  # already recorded
+        return store.search(
+            query, policies={}, visibility=Visibility.internal([SPACE])
+        ).total
 
 
-def test_seeded_decisions_record_the_policy_of_the_space(
-    provider: PostgresStoreProvider,
+def test_the_command_seeds_a_space_and_can_run_again(
+    test_settings: Settings, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure decisions carry the source space's policy id/version."""
-    config = _catalog("central")
-    seed_config = SeedConfig(
-        records=6,
-        projects=2,
-        source_id="central",
-        seed=3,
-        candidates_ratio=0.0,
-        decisions_ratio=1.0,
-    )
+    """Ensure seeding writes records, candidates and decisions once."""
+    arguments = ["--records", "12", "--projects", "3", "--seed", "5"]
+    arguments += ["--candidates-ratio", "0.5", "--decisions-ratio", "0.5"]
+    first, again = io.StringIO(), io.StringIO()
 
-    seed_catalog(provider, config, seed_config)
+    codes = [
+        main(arguments, settings=test_settings, out=out)
+        for out in (first, again)
+    ]
 
-    with provider.unit_of_work() as store:
-        rows = store.search(
-            SearchQuery(
-                text=None,
-                filters=SearchFilters(source_id="central"),
-                page=1,
-                page_size=50,
-            ),
-            policies={},
-            visibility=EVERYTHING,
-        ).items
-        events = store.list_decisions_for(
-            {row.id for row in rows}, visibility=EVERYTHING
-        )
-    assert events
-    assert {(e.space, e.policy_id, e.policy_version) for e in events} == {
-        ("test", "bench", 2)
-    }
-
-
-def test_cli_seeds_through_the_test_database(
-    tmp_path: Path, test_settings: Settings, provider: PostgresStoreProvider
-) -> None:
-    """Ensure the seeder script runs end to end."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(_SEED_CATALOG, encoding="utf-8")
-    settings = test_settings.model_copy(update={"config_file": str(path)})
-    out = io.StringIO()
-
-    code = main(
-        [
-            "--records",
-            "5",
-            "--projects",
-            "2",
-            "--source-id",
-            "central",
-        ],
-        settings=settings,
-        out=out,
-    )
-
-    assert code == EXIT_OK
-    assert "seeded 5 published" in out.getvalue()
-    with provider.unit_of_work() as store:
-        page = store.search(
-            SearchQuery(
-                text=None,
-                filters=SearchFilters(source_id="central"),
-                page=1,
-                page_size=50,
-            ),
-            policies={},
-            visibility=EVERYTHING,
-        )
-    assert page.total >= 5
+    assert codes == [EXIT_OK, EXIT_OK]
+    assert _search(provider, RecordState.PUBLISHED) == 12
+    candidates = _search(provider, RecordState.CANDIDATE)
+    assert candidates > 0
+    assert f"seeded 12 published, {candidates} candidates" in first.getvalue()
+    assert ", 0 decisions" not in first.getvalue()
+    assert ", 0 decisions" in again.getvalue()
 
 
 def test_cli_refuses_unsafe_database_without_force(
-    tmp_path: Path, test_settings: Settings
+    test_settings: Settings,
 ) -> None:
     """Ensure the seeder refuses a database that is not dev/bench."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(_SEED_CATALOG, encoding="utf-8")
     unsafe_url = "postgresql://u:p@localhost:55432/production"
-    settings = test_settings.model_copy(
-        update={"config_file": str(path), "database_url": unsafe_url}
-    )
+    settings = test_settings.model_copy(update={"database_url": unsafe_url})
 
     code = main(
-        [
-            "--records",
-            "5",
-            "--projects",
-            "2",
-            "--source-id",
-            "central",
-        ],
-        settings=settings,
-        out=io.StringIO(),
-    )
-
-    assert code == EXIT_USAGE
-
-
-def test_cli_rejects_unknown_source(
-    tmp_path: Path, test_settings: Settings
-) -> None:
-    """Ensure the seeder reports an unconfigured ``--source-id``."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(_SEED_CATALOG, encoding="utf-8")
-    settings = test_settings.model_copy(update={"config_file": str(path)})
-
-    code = main(
-        [
-            "--records",
-            "5",
-            "--projects",
-            "2",
-            "--source-id",
-            "nope",
-        ],
+        ["--records", "5", "--projects", "2"],
         settings=settings,
         out=io.StringIO(),
     )

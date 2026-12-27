@@ -5,7 +5,7 @@ No I/O, no storage port, no FastAPI: everything here is a plain
 function over :mod:`random`, so a fixed seed reproduces the exact same
 documents (:func:`generate_published`, :func:`generate_candidates`,
 :func:`generate_decisions`). :mod:`bench.seed_synthetic.seed`
-ingests the result through the normal poll/push path. Title and body
+ingests the result through the normal sync/push path. Title and body
 text come from :mod:`bench.seed_synthetic.text`.
 
 Each generator draws from its own :class:`random.Random`, seeded from
@@ -18,7 +18,7 @@ Realism, kept deliberately small:
 - bodies are "Context" / "Decision" / "Consequences" sections built
   from sentence templates, stretched or trimmed to 300-3000 characters;
 - a share of records link ``updates``/``obsoletes`` to an earlier
-  record (by bare UUID, so within the seeded registration's space,
+  record (by bare UUID, so within the seeded space,
   matching how :mod:`app.services.record_relationships` resolves
   links); a smaller
   share are errata (``erratum-for``), small RFC-style reports against

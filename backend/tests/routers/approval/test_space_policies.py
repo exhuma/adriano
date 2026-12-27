@@ -1,78 +1,50 @@
 """
-Each space is decided under its own approval policy, end to end.
+Each space is decided under its own settings, end to end.
 
-The catalog of :func:`tests.routers.approval.support.catalog_yaml`
-(space ``test`` under policy ``global``) gets a second space
-``second`` with the pushable registration ``remote``. The policy of
-``second`` is chosen per test through the indirectly parametrized
-``catalog_file`` fixture (:data:`SECOND`): its own board with other
-reviewers that allows self-approval (the default), a policy that
-requires no approval, or none at all. The same UUID is pushed into both
-spaces, so the two ADRs differ only by their space.
+The space ``test`` keeps the defaults; ``second`` lets authors approve
+their own work and has a reviewer role of its own. The same UUID is
+pushed into both spaces, so the two ADRs differ only by their space.
 """
 
+import dataclasses
 import uuid
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from sqlalchemy import Engine
 
 from tests.routers.approval.support import (
-    POLICY,
-    CatalogExtra,
+    SECOND_SPACE,
+    TEST_SPACE,
     as_user,
     candidate,
-    catalog_yaml,
     push,
+    token_of,
 )
-from tests.routers.approval.test_spaces import REMOTE_TOKEN
 from tests.routers.conftest import record_path
+from tests.support.catalog import SpaceSpec, set_policy
 
 ADR = uuid.UUID("0b0c2f4e-4444-4a4a-9a9a-000000000001")
 
-#: Policy choices for space ``second``: the entry appended to
-#: ``approval_policies`` and the id ``second`` names (``None``: no
-#: ``approval_policy`` at all).
-SECOND: dict[str, tuple[str, str | None]] = {
-    "board": (
-        "  - id: second-board\n"
-        "    version: 7\n"
-        "    reviewers:\n"
-        "      roles: [second-reviewer]\n"
-        "    allow_self_approval: true\n",
-        "second-board",
-    ),
-    "open": ("  - id: open\n    version: 1\n    required: false\n", "open"),
-    "missing": ("", None),
-}
+REMOTE_TOKEN = token_of("remote")
 
 
 @pytest.fixture
-def catalog_file(
-    tmp_path: Path,
-    root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    request: pytest.FixtureRequest,
-) -> Path:
+def spaces() -> tuple[SpaceSpec, ...]:
     """
-    Write the catalog with space ``second`` under a chosen policy.
+    Name the spaces ``test`` and ``second``.
 
-    :param tmp_path: Pytest temporary directory.
-    :param root: Filesystem root.
-    :param monkeypatch: Pytest monkeypatch (exports the push token).
-    :param request: Carries the :data:`SECOND` key (default ``board``).
-    :returns: The file path.
+    :returns: The spaces.
     """
-    monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
-    entry, reference = SECOND[getattr(request, "param", "board")]
-    text = catalog_yaml(
-        root, POLICY + entry, extra=CatalogExtra(second=reference or "")
+    roles = {"adr-reader": ("read",), "adr-reviewer": ("read",)}
+    second = dataclasses.replace(
+        SECOND_SPACE,
+        roles={**roles, "second-reviewer": ("review",)},
+        allow_self_approval=True,
     )
-    path = tmp_path / "catalog.yaml"
-    path.write_text(text, encoding="utf-8")
-    return path
+    return (TEST_SPACE, second)
 
 
 def _push_both(client: TestClient, **overrides: Any) -> None:
@@ -85,7 +57,7 @@ def _push_both(client: TestClient, **overrides: Any) -> None:
     here = push(client, candidate(ADR, **overrides))
     there = push(
         client,
-        candidate(ADR, source_id="remote", **overrides),
+        candidate(ADR, **overrides),
         token=REMOTE_TOKEN,
     )
     assert (here.status_code, there.status_code) == (201, 201), there.text
@@ -134,39 +106,18 @@ def test_reviewer_of_one_space_cannot_decide_in_another(
     assert _approval(client, "second")["decide_blocked_code"] == "not_eligible"
 
 
-def test_decision_records_the_policy_of_its_space(
-    client: TestClient,
-) -> None:
-    """Ensure the event carries the space's policy id and version."""
-    _push_both(client)
-    as_user(client, sub="sam", roles=("adr-reader", "second-reviewer"))
-
-    response = _decide(client, "second")
-
-    assert response.status_code == 201, response.text
-    event = response.json()
-    assert (event["policy_id"], event["policy_version"]) == ("second-board", 7)
-    assert _approval(client, "second")["state"] == "accepted"
-    assert _approval(client, "test")["state"] == "pending"
-
-
 def test_detail_summarises_the_policy_of_its_space(
     client: TestClient,
 ) -> None:
     """Ensure each ADR's approval block shows its space's policy."""
     _push_both(client)
+    as_user(client)
 
     here = _approval(client, "test")["policy"]
     there = _approval(client, "second")["policy"]
 
-    assert (here["id"], here["version"]) == ("global", 3)
-    assert there == {
-        "status": "configured",
-        "id": "second-board",
-        "version": 7,
-        "required": True,
-        "allow_self_approval": True,
-    }
+    assert here == {"required": True, "allow_self_approval": False}
+    assert there == {"required": True, "allow_self_approval": True}
 
 
 def test_self_approval_follows_the_policy_of_the_space(
@@ -189,11 +140,11 @@ def test_self_approval_follows_the_policy_of_the_space(
     assert there.status_code == 201, there.text
 
 
-@pytest.mark.parametrize("catalog_file", ["open"], indirect=True)
 def test_space_without_required_approval_refuses_decisions(
-    client: TestClient,
+    client: TestClient, clean_engine: Engine
 ) -> None:
-    """Ensure ``required: false`` applies to its space only."""
+    """Ensure a space without required approval refuses verdicts, alone."""
+    set_policy(clean_engine, "second", approval_required=False)
     _push_both(client)
     as_user(client)
     needing = client.get("/api/v1/records", params={"needs_approval": "true"})
@@ -208,25 +159,6 @@ def test_space_without_required_approval_refuses_decisions(
     assert here.status_code == 201, here.text
 
 
-@pytest.mark.parametrize("catalog_file", ["missing"], indirect=True)
-def test_space_without_a_policy_refuses_decisions(
-    client: TestClient,
-) -> None:
-    """Ensure a missing policy blocks its space only."""
-    _push_both(client)
-    as_user(client)
-
-    there = _decide(client, "second")
-    here = _decide(client, "test")
-
-    assert there.status_code == 409
-    assert there.json()["code"] == "policy_missing"
-    approval = _approval(client, "second")
-    assert approval["state"] == "policy_missing"
-    assert approval["policy"]["status"] == "missing"
-    assert here.status_code == 201, here.text
-
-
 def _reviewer(client: TestClient) -> dict[str, bool]:
     """
     Read the caller's eligibility per space from ``/api/v1/me``.
@@ -235,7 +167,7 @@ def _reviewer(client: TestClient) -> dict[str, bool]:
     :returns: Space id to ``eligible``.
     """
     body = client.get("/api/v1/me").json()
-    return {ns["id"]: ns["reviewer"]["eligible"] for ns in body["spaces"]}
+    return {ns["slug"]: ns["reviewer"]["eligible"] for ns in body["spaces"]}
 
 
 def test_me_reports_eligibility_per_space(client: TestClient) -> None:
@@ -245,19 +177,6 @@ def test_me_reports_eligibility_per_space(client: TestClient) -> None:
     as_user(client, sub="sam", roles=("adr-reader", "second-reviewer"))
     sam = _reviewer(client)
 
-    assert list(rita) == ["test", "second"]
+    assert list(rita) == ["second", "test"]
     assert rita == {"test": True, "second": False}
     assert sam == {"test": False, "second": True}
-
-
-@pytest.mark.parametrize("catalog_file", ["missing"], indirect=True)
-def test_me_explains_a_missing_policy(client: TestClient) -> None:
-    """Ensure nobody is eligible where the policy is missing, with why."""
-    as_user(client)
-
-    body = client.get("/api/v1/me").json()
-
-    second = next(ns for ns in body["spaces"] if ns["id"] == "second")
-    assert second["title"] == "Second"
-    assert second["reviewer"]["eligible"] is False
-    assert "missing" in second["reviewer"]["reason"]

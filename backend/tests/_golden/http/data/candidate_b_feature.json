@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
       "divergence": {
         "kind": "published_differs",
@@ -30,15 +30,13 @@
           "created_at": "<timestamp>",
           "current_digest": false,
           "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
-          "id": "<uuid-1>",
-          "policy_id": "global",
-          "policy_version": 1,
+          "id": "<uuid-2>",
           "provenance": {
             "kind": null,
             "path": null,
             "project": null,
             "ref": null,
-            "source_id": null,
+            "source": null,
             "source_url": null
           }
         }
@@ -47,10 +45,7 @@
       "needs_approval": true,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "changed_since_acceptance"
@@ -69,10 +64,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll",
-        "push"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -99,7 +90,8 @@
       "path": "doc/decisions/2024-01-01-a.md",
       "project": "platform",
       "ref": "feature",
-      "source_id": "remote",
+      "source": "remote",
+      "source_id": "<uuid-1>",
       "source_url": null,
       "updated_at": "<timestamp>"
     },
@@ -116,7 +108,8 @@
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
         "space": "second",
         "title": "CANARY-B title"
       }

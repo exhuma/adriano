@@ -1,7 +1,7 @@
 """
 The ``python -m bench.seed_synthetic`` command.
 
-``python -m bench.seed_synthetic --records N --projects M --source-id ID
+``python -m bench.seed_synthetic --records N --projects M
 [--seed 42] [--candidates-ratio 0.1] [--decisions-ratio 0.3]
 [--force]`` generates and ingests a deterministic synthetic ADR corpus
 for benchmarking (see :mod:`bench.seed_synthetic.seed`). It refuses a
@@ -18,10 +18,11 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
 
-from app.cli.common import EXIT_OK, EXIT_USAGE, print_database_error
-from app.composition import build_store_provider, load_catalog, log_problems
+from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.config import Settings, get_settings
+from app.database import get_engine
 from bench.seed_synthetic.seed import (
     SeedConfig,
     looks_like_dev_database,
@@ -46,11 +47,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     seed.add_argument(
         "--projects", type=int, required=True, help="number of projects"
-    )
-    seed.add_argument(
-        "--source-id",
-        required=True,
-        help="target registration id (configured in catalog.yaml)",
     )
     seed.add_argument(
         "--seed", type=int, default=42, help="random seed (default 42)"
@@ -106,29 +102,21 @@ def main(
             file=sys.stderr,
         )
         return EXIT_USAGE
-    config = load_catalog(settings)
-    log_problems(config)
-    provider = build_store_provider(settings)
     seed_config = SeedConfig(
         records=args.records,
         projects=args.projects,
-        source_id=args.source_id,
         seed=args.seed,
         candidates_ratio=args.candidates_ratio,
         decisions_ratio=args.decisions_ratio,
     )
     try:
         summary = seed_catalog(
-            provider,
-            config,
+            sessionmaker(get_engine(database_url)),
             seed_config,
             progress=lambda message: print(message, file=out),
         )
-    except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return EXIT_USAGE
     except SQLAlchemyError as exc:
-        print_database_error(exc)
+        print(f"error: database error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     print(
         f"seeded {summary.published} published, {summary.candidates} "

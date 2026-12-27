@@ -15,7 +15,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "central",
+        "source": "central",
+        "source_id": "<uuid-1>",
         "space": "test",
         "title": "Alpha"
       },
@@ -33,7 +34,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "central",
+        "source": "central",
+        "source_id": "<uuid-1>",
         "space": "test",
         "title": "ALPHA-TO-OPEN"
       }

@@ -9,7 +9,8 @@
             "project": "platform"
           }
         ],
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
         "space": "open"
       },
       {
@@ -20,20 +21,21 @@
             "project": "platform"
           }
         ],
-        "source_id": "central",
+        "source": "central",
+        "source_id": "<uuid-2>",
         "space": "test"
       }
     ],
     "spaces": [
       {
         "count": 1,
-        "id": "open",
-        "title": "Open"
+        "name": "Open",
+        "slug": "open"
       },
       {
         "count": 2,
-        "id": "test",
-        "title": "Test"
+        "name": "Test",
+        "slug": "test"
       }
     ]
   },

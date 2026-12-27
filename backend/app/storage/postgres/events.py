@@ -1,5 +1,5 @@
 """
-Decision-event and intake-run queries of the PostgreSQL store.
+Decision queries of the PostgreSQL store.
 
 Decision uniqueness per (space, ADR UUID, digest) is enforced by
 ``uq_decision_event_space_uuid_digest``; inserts use ``ON CONFLICT DO
@@ -18,11 +18,8 @@ space being seen fully
 (:func:`~app.storage.postgres.visibility_sql.shown_if`) replaces them
 with ``NULL``, so their values never leave the database, and a column
 added to ``decision_event`` later is redacted until it is listed there.
-Intake runs are write-side bookkeeping of one registration and not
-filtered.
 """
 
-import uuid
 from collections.abc import Collection
 from typing import Any
 
@@ -32,26 +29,20 @@ from sqlalchemy import (
     Table,
     func,
     select,
-    text,
     tuple_,
-    update,
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.domain.frontmatter import JsonValue
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.errors import DecisionExistsError, DeliveryExistsError
+from app.errors import DecisionExistsError
 from app.storage.port import (
     DecisionEvent,
-    IntakeKind,
-    IntakeRun,
-    IntakeStatus,
     NewDecision,
 )
 from app.storage.postgres import convert
-from app.storage.postgres.models import DecisionEventRow, IntakeRunRow
+from app.storage.postgres.models import DecisionEventRow
 from app.storage.postgres.visibility_sql import (
     decisions_visible,
     fully_visible,
@@ -59,12 +50,9 @@ from app.storage.postgres.visibility_sql import (
 )
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
-INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
 
 #: Columns of a decision that every caller who sees it may read: which
-#: content of which ADR, the outcome, the policy applied and when. The
-#: approval state needs the id, digest, action and time, the grouping
-#: per ADR the space and UUID, and the history shows the policy.
+#: content of which ADR, the outcome and when.
 #: Every other column is ``NULL`` unless the caller sees the decision's
 #: space fully.
 PUBLIC_COLUMNS = frozenset(
@@ -74,8 +62,6 @@ PUBLIC_COLUMNS = frozenset(
         "adr_uuid",
         "digest",
         "action",
-        "policy_id",
-        "policy_version",
         "created_at",
     }
 )
@@ -105,8 +91,6 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
             actor_display=decision.actor_display,
             actor_email=decision.actor_email,
             comment=decision.comment,
-            policy_id=decision.policy_id,
-            policy_version=decision.policy_version,
             provenance=dict(decision.provenance),
             created_at=func.clock_timestamp(),
         )
@@ -186,102 +170,3 @@ def list_decisions_for(
     )
     rows = session.execute(stmt).mappings()
     return [convert.decision_event(row) for row in rows]
-
-
-def start_intake_run(
-    session: Session,
-    source_id: str,
-    kind: IntakeKind,
-    identity: JsonValue,
-    delivery_id: str | None,
-) -> IntakeRun:
-    """
-    Record the start of an intake run.
-
-    ``started_at`` uses ``clock_timestamp()`` so runs inside a long unit
-    of work get real times.
-
-    :param session: Unit-of-work session.
-    :param source_id: Registration id as requested.
-    :param kind: Poll or push.
-    :param identity: Who triggered the run.
-    :param delivery_id: Push delivery id, if any.
-    :returns: The running run.
-    :raises DeliveryExistsError: If the delivery id was used before.
-    """
-    stmt = (
-        insert(INTAKE)
-        .values(
-            source_id=source_id,
-            kind=kind.value,
-            identity=identity,
-            delivery_id=delivery_id,
-            started_at=func.clock_timestamp(),
-            status=IntakeStatus.RUNNING.value,
-        )
-        .on_conflict_do_nothing(
-            index_elements=["source_id", "delivery_id"],
-            index_where=text("delivery_id IS NOT NULL"),
-        )
-        .returning(*INTAKE.c)
-    )
-    row = session.execute(stmt).mappings().first()
-    if row is None:
-        raise DeliveryExistsError(
-            f"delivery {delivery_id!r} for {source_id!r} was already received"
-        )
-    return convert.intake_run(row)
-
-
-def finish_intake_run(
-    session: Session,
-    run_id: uuid.UUID,
-    status: IntakeStatus,
-    counts: JsonValue,
-    errors: JsonValue,
-) -> IntakeRun:
-    """
-    Record the end of an intake run.
-
-    :param session: Unit-of-work session.
-    :param run_id: Run id.
-    :param status: Final status.
-    :param counts: Outcome counters.
-    :param errors: Error details.
-    :returns: The finished run.
-    :raises LookupError: If the run does not exist.
-    """
-    stmt = (
-        update(INTAKE)
-        .where(INTAKE.c.id == run_id)
-        .values(
-            status=status.value,
-            counts=counts,
-            errors=errors,
-            finished_at=func.clock_timestamp(),
-        )
-        .returning(*INTAKE.c)
-    )
-    row = session.execute(stmt).mappings().first()
-    if row is None:
-        raise LookupError(f"unknown intake run {run_id}")
-    return convert.intake_run(row)
-
-
-def find_intake_run(
-    session: Session, source_id: str, delivery_id: str
-) -> IntakeRun | None:
-    """
-    Find the run of an earlier push delivery.
-
-    :param session: Unit-of-work session.
-    :param source_id: Registration id.
-    :param delivery_id: Push delivery id.
-    :returns: The run, or ``None``.
-    """
-    stmt = select(INTAKE).where(
-        INTAKE.c.source_id == source_id,
-        INTAKE.c.delivery_id == delivery_id,
-    )
-    row = session.execute(stmt).mappings().first()
-    return None if row is None else convert.intake_run(row)

@@ -14,11 +14,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
-from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
-    POLICY,
-    ClientFactory,
     approval_of,
     as_user,
     candidate,
@@ -42,9 +39,7 @@ def _pushed(client: TestClient, **overrides: Any) -> dict[str, str]:
     return response.json()
 
 
-def test_reviewer_role_accepts(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_reviewer_role_accepts(client: TestClient) -> None:
     """Ensure a reviewer role accepts the exact current digest."""
     pushed = _pushed(client)
     as_user(client)
@@ -63,7 +58,6 @@ def test_reviewer_role_accepts(
     assert event["action"] == "accepted"
     assert event["actor_id"] == client.get("/api/v1/me").json()["id"]
     assert event["comment"] == "Looks right."
-    assert (event["policy_id"], event["policy_version"]) == ("global", 3)
     assert "record_id" not in event["provenance"]
     assert event["provenance"]["kind"] == "candidate"
     assert event["provenance"]["ref"] == "feature/catalog"
@@ -77,9 +71,7 @@ def test_reviewer_role_accepts(
     assert history[0]["current_digest"] is True
 
 
-def test_reader_is_not_eligible(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_reader_is_not_eligible(client: TestClient) -> None:
     """Ensure read permission alone never allows a decision."""
     pushed = _pushed(client)
     as_user(client, sub="rob", roles=("adr-reader",))
@@ -89,32 +81,12 @@ def test_reader_is_not_eligible(
 
     assert response.status_code == 403
     assert response.json()["code"] == "not_eligible"
-    assert "reviewers" in response.json()["hint"]
+    assert "review" in response.json()["hint"]
     assert approval["can_decide"] is False
     assert approval["decide_blocked_code"] == "not_eligible"
 
 
-def test_missing_policy_refuses_decisions(
-    client: TestClient, make_client: ClientFactory, router_settings: Settings
-) -> None:
-    """Ensure decisions are refused (409) while the policy is missing."""
-    pushed = _pushed(client)
-    no_policy = make_client(None)
-    as_user(no_policy)
-
-    response = decide(no_policy, pushed["adr_uuid"])
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "policy_missing"
-    assert "approval_policy" in response.json()["hint"]
-    approval = approval_of(no_policy, pushed["adr_uuid"])
-    assert approval["state"] == "policy_missing"
-    assert approval["decide_blocked_code"] == "policy_missing"
-
-
-def test_self_approval_is_refused(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_self_approval_is_refused(client: TestClient) -> None:
     """Ensure the author (by verified email) cannot decide (403)."""
     pushed = _pushed(client, author="Rita@Example.com")
     as_user(client, email="rita@example.com")
@@ -127,9 +99,7 @@ def test_self_approval_is_refused(
     assert blocked == "self_approval"
 
 
-def test_deciding_twice_is_409(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_deciding_twice_is_409(client: TestClient) -> None:
     """Ensure one formal decision per (identity, digest)."""
     pushed = _pushed(client)
     as_user(client)
@@ -142,9 +112,7 @@ def test_deciding_twice_is_409(
     assert response.json()["code"] == "already_decided"
 
 
-def test_expected_digest_mismatch_is_409(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_expected_digest_mismatch_is_409(client: TestClient) -> None:
     """Ensure a reviewer never decides content they did not see."""
     pushed = _pushed(client)
     as_user(client)
@@ -157,9 +125,7 @@ def test_expected_digest_mismatch_is_409(
     assert response.json()["code"] == "digest_changed"
 
 
-def test_rejection_needs_approval(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_rejection_needs_approval(client: TestClient) -> None:
     """Ensure a rejected record appears in the needs-approval filter."""
     pushed = _pushed(client)
     as_user(client)
@@ -171,9 +137,7 @@ def test_rejection_needs_approval(
     assert ids[pushed["adr_uuid"]]["approval_state"] == "rejected"
 
 
-def test_unknown_record_is_404(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_unknown_record_is_404(client: TestClient) -> None:
     """Ensure deciding an unknown record answers 404."""
     as_user(client)
 
@@ -184,7 +148,7 @@ def test_unknown_record_is_404(
 
 
 def test_comment_length_and_extra_fields_are_validated(
-    client: TestClient, router_settings: Settings
+    client: TestClient,
 ) -> None:
     """Ensure overlong comments and unknown fields answer 422."""
     pushed = _pushed(client)
@@ -211,19 +175,16 @@ def test_decisions_need_authentication(client: TestClient) -> None:
     assert response.status_code == 401
 
 
-def test_history_survives_a_new_app_and_is_append_only(
+def test_history_is_append_only(
     client: TestClient,
-    make_client: ClientFactory,
-    router_settings: Settings,
     clean_engine: Engine,
 ) -> None:
-    """Ensure decisions persist across app instances and are immutable."""
+    """Ensure stored decisions are immutable."""
     pushed = _pushed(client)
     as_user(client)
     event = decide(client, pushed["adr_uuid"]).json()
 
-    restarted = make_client(POLICY)
-    history = approval_of(restarted, pushed["adr_uuid"])["history"]
+    history = approval_of(client, pushed["adr_uuid"])["history"]
 
     assert isinstance(history, list)
     assert [h["id"] for h in history] == [event["id"]]
@@ -238,12 +199,11 @@ def test_history_survives_a_new_app_and_is_append_only(
 
 def test_unapprovable_records_cannot_be_decided(
     client: TestClient,
-    router_settings: Settings,
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure content that is not valid UTF-8 answers 409."""
     content = f"---\nuuid: {uuid.uuid4()}\ntitle: x\n---\nCaf\xe9\n"
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         record_id = seed(store, content=content.encode("latin-1"))
     as_user(client)
 

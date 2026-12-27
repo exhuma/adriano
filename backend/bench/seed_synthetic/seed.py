@@ -1,47 +1,38 @@
 """
 Synthetic dataset seeding for benchmarking (``python -m bench.seed_synthetic``).
 
-A twelve-factor "admin process": a one-off command that shares the
-app's code and config, run against a throwaway dev/bench database. It
-generates a deterministic synthetic ADR corpus
-(:mod:`bench.seed_synthetic.gen`) and ingests it through the
-same shared path poll and push use
-(:func:`app.services.ingest.prepare_document`,
-:func:`app.services.ingest.ingest_document`), under
-:meth:`~app.storage.port.CatalogStoreProvider.lock_registration`, in
-batches -- never raw SQL. Decision events are appended directly
-through the store port
-(:meth:`~app.storage.port.CatalogStore.append_decision`) for a share
-of identities, using a synthetic reviewer identity and the id/version
-of the policy of the target registration's space (or a documented
-fallback).
+A one-off command that shares the app's code and settings, run against a
+throwaway dev/bench database. It generates a deterministic synthetic ADR
+corpus (:mod:`bench.seed_synthetic.gen`) and ingests it through the path
+that syncs and pushes share (:mod:`app.services.ingest`) in batches,
+never with raw SQL. For a share of the ADRs it also stores decisions, by
+a synthetic reviewer.
 
-The target registration must already be configured in ``catalog.yaml``
-(see ``bench/catalog.bench.yaml``: a ``filesystem`` registration whose
-``root`` never needs to exist, because seeding never calls the
-adapter -- it writes rows directly through the store port, the same
-way the push intake path never calls an adapter either).
-:func:`seed_catalog` syncs registrations itself, exactly like
-``adriano poll``.
+The corpus lands in the space :data:`SPACE`, which :func:`seed_catalog`
+creates with one folder source. No runner has that folder, so nothing
+ever syncs it.
 
-Safety: refuses to run against a database whose name does not look
-like a dev/test/bench database unless the caller passes ``force=True``
-(see :func:`looks_like_dev_database`); the CLI wires this to
-``--force``.
+Safety: the command refuses a database whose name does not look like a
+dev/test/bench database unless it is called with ``--force``
+(:func:`looks_like_dev_database`).
 
 Public API: :class:`SeedConfig`, :class:`SeedSummary`,
-:data:`DEFAULT_BATCH_SIZE`, :data:`SYNTHETIC_REVIEWER_ID`,
-:func:`looks_like_dev_database`,
-:func:`resolve_source`, :func:`seed_catalog`.
+:data:`DEFAULT_BATCH_SIZE`, :data:`SPACE`, :data:`SYNTHETIC_REVIEWER_ID`,
+:func:`looks_like_dev_database`, :func:`seed_catalog`.
 """
 
+import datetime
 import logging
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from app.catalog_config import CatalogConfig, SourceRegistration
-from app.domain.approval import Policy
+from purveyor.sources.models import Source
+from purveyor.spaces.models import RoleGrant, Space
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.errors import DecisionExistsError
 from app.services.ingest import (
     IncomingDocument,
@@ -50,13 +41,13 @@ from app.services.ingest import (
     prepare_document,
     queue_document,
 )
-from app.services.registrations import sync_registrations
 from app.storage.port import (
     CatalogStoreProvider,
     IntakeKind,
     NewDecision,
     RecordState,
 )
+from app.storage.postgres.store import PostgresStoreProvider
 from bench.seed_synthetic.gen import (
     GeneratedCandidate,
     GeneratedDecision,
@@ -70,11 +61,11 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_BATCH_SIZE",
+    "SPACE",
     "SYNTHETIC_REVIEWER_ID",
     "SeedConfig",
     "SeedSummary",
     "looks_like_dev_database",
-    "resolve_source",
     "seed_catalog",
 ]
 
@@ -85,12 +76,14 @@ DEFAULT_BATCH_SIZE = 500
 #: issuer/subject, so it can never collide with an actual reviewer.
 SYNTHETIC_REVIEWER_ID = "synthetic-reviewer"
 
-#: Fallback policy used only when the target registration's space
-#: has no valid policy in ``catalog.yaml``. A deviation of convenience
-#: -- prefer configuring one, as ``bench/catalog.bench.yaml`` does, so
-#: decisions reflect a real policy id/version.
-FALLBACK_POLICY_ID = "bench"
-FALLBACK_POLICY_VERSION = 1
+#: Short name of the space the corpus lands in.
+SPACE = "bench"
+
+#: The role that reads the space: the one of the demo's test users.
+READER_ROLE = "reader"
+
+#: Ref of the published records.
+_REF = "bench"
 
 #: Database name fragments considered safe to seed without ``--force``.
 _SAFE_DB_HINTS = ("dev", "test", "bench", "synthetic")
@@ -115,11 +108,8 @@ class SeedConfig:
 
     :param records: Number of published records to generate.
     :param projects: Number of projects to spread them across.
-    :param source_id: Target registration id (must be configured and
-        enabled in the loaded ``catalog.yaml``).
     :param seed: Random seed; a run is fully determined by
-        ``(records, projects, source_id, seed, candidates_ratio,
-        decisions_ratio)``.
+        ``(records, projects, seed, candidates_ratio, decisions_ratio)``.
     :param candidates_ratio: Share of identities that also get a
         competing candidate row.
     :param decisions_ratio: Share of identities that get an
@@ -129,7 +119,6 @@ class SeedConfig:
 
     records: int
     projects: int
-    source_id: str
     seed: int = 42
     candidates_ratio: float = 0.1
     decisions_ratio: float = 0.3
@@ -168,39 +157,39 @@ def looks_like_dev_database(database_url: str) -> bool:
     return any(hint in name for hint in _SAFE_DB_HINTS)
 
 
-def resolve_source(config: CatalogConfig, source_id: str) -> SourceRegistration:
+def _source(sessions: sessionmaker[Session]) -> uuid.UUID:
     """
-    Find the enabled registration seeding will write to.
+    Find the source of the corpus, or create it with its space.
 
-    :param config: Loaded catalog configuration.
-    :param source_id: Requested registration id.
-    :returns: The registration.
-    :raises ValueError: If it is not configured or disabled.
+    :param sessions: Opens the database.
+    :returns: Id of the source.
     """
-    source = config.get_source(source_id)
-    if source is None:
-        raise ValueError(
-            f"source {source_id!r} is not configured in catalog.yaml "
-            "(see bench/catalog.bench.yaml for a template)"
+    with sessions.begin() as session:
+        known = session.scalar(
+            select(Source.id).join(Space).where(Space.slug == SPACE)
         )
-    if not source.enabled:
-        raise ValueError(
-            f"source {source_id!r} is disabled: {source.config_error}"
+        if known is not None:
+            return known
+        now = datetime.datetime.now(datetime.UTC)
+        space = Space(slug=SPACE, name="Benchmark", created_at=now)
+        session.add(space)
+        session.flush()
+        source = Source(
+            space_id=space.id,
+            name="synthetic",
+            position=0,
+            adapter="folder",
+            settings={"folder": "synthetic", "path": ""},
+            credential_kind="none",
+            interval_seconds=900,
+            next_sync_at=now,
         )
-    return source
-
-
-def _policy_ids(policy: Policy | None) -> tuple[str, int]:
-    """
-    Resolve the policy id/version decisions are recorded against.
-
-    :param policy: The policy of the target registration's space,
-        or ``None`` when it is missing or invalid.
-    :returns: The policy's id/version, or the documented fallback.
-    """
-    if policy is not None:
-        return policy.id, policy.version
-    return FALLBACK_POLICY_ID, FALLBACK_POLICY_VERSION
+        grant = RoleGrant(
+            space_id=space.id, role=READER_ROLE, permissions=["read"]
+        )
+        session.add_all([source, grant])
+        session.flush()
+        return source.id
 
 
 def _batches[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
@@ -216,7 +205,7 @@ def _batches[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
 
 def _ingest_published(
     provider: CatalogStoreProvider,
-    source: SourceRegistration,
+    source_id: uuid.UUID,
     docs: Sequence[GeneratedPublished],
     batch_size: int,
     report: _Progress,
@@ -225,10 +214,10 @@ def _ingest_published(
     Ingest published documents in batches, each its own unit of work.
 
     A deliberately broken document without a valid UUID goes to the
-    not-indexed list, like a polled one.
+    not-indexed list, as in a sync.
 
     :param provider: Storage provider.
-    :param source: Target registration.
+    :param source_id: The source of the corpus.
     :param docs: Generated documents.
     :param batch_size: Documents per transaction.
     :param report: Progress callback.
@@ -236,20 +225,21 @@ def _ingest_published(
     """
     count = 0
     for batch in _batches(docs, batch_size):
-        with provider.lock_registration(source.id) as store:
+        with provider.unit_of_work() as store:
+            store.lock_space(SPACE)
             for doc in batch:
                 prepared = prepare_document(
                     IncomingDocument(
-                        source_id=source.id,
-                        space=source.space,
+                        source_id=source_id,
+                        space=SPACE,
                         project=doc.project,
                         path=doc.path,
-                        ref=source.published_ref,
+                        ref=_REF,
                         content=doc.content,
                     )
                 )
                 if prepared.record is None:
-                    entry = not_indexed_entry(prepared, IntakeKind.POLL)
+                    entry = not_indexed_entry(prepared, IntakeKind.SYNC)
                     queue_document(store, prepared, entry)
                     continue
                 ingest_document(store, prepared, RecordState.PUBLISHED)
@@ -260,7 +250,7 @@ def _ingest_published(
 
 def _ingest_candidates(
     provider: CatalogStoreProvider,
-    source: SourceRegistration,
+    source_id: uuid.UUID,
     docs: Sequence[GeneratedCandidate],
     batch_size: int,
     report: _Progress,
@@ -269,7 +259,7 @@ def _ingest_candidates(
     Ingest candidate documents in batches, each its own unit of work.
 
     :param provider: Storage provider.
-    :param source: Target registration.
+    :param source_id: The source of the corpus.
     :param docs: Generated candidates.
     :param batch_size: Documents per transaction.
     :param report: Progress callback.
@@ -277,12 +267,13 @@ def _ingest_candidates(
     """
     count = 0
     for batch in _batches(docs, batch_size):
-        with provider.lock_registration(source.id) as store:
+        with provider.unit_of_work() as store:
+            store.lock_space(SPACE)
             for doc in batch:
                 prepared = prepare_document(
                     IncomingDocument(
-                        source_id=source.id,
-                        space=source.space,
+                        source_id=source_id,
+                        space=SPACE,
                         project=doc.project,
                         path=doc.path,
                         ref=doc.ref,
@@ -297,25 +288,18 @@ def _ingest_candidates(
 
 def _append_decisions(
     provider: CatalogStoreProvider,
-    source: SourceRegistration,
     decisions: Sequence[GeneratedDecision],
-    policy_id: str,
-    policy_version: int,
     batch_size: int,
     report: _Progress,
 ) -> int:
     """
     Append decision events in batches, each its own unit of work.
 
-    Decisions are recorded in the registration's space. Re-running
-    with the same seed is safe: a decision that already exists for its
-    (space, UUID, digest) is skipped rather than failing the batch.
+    Re-running with the same seed is safe: a decision that already exists
+    for its (space, UUID, digest) is skipped rather than failing the batch.
 
     :param provider: Storage provider.
-    :param source: Target registration.
     :param decisions: Generated decisions.
-    :param policy_id: Policy id to record.
-    :param policy_version: Policy version to record.
     :param batch_size: Decisions per transaction.
     :param report: Progress callback.
     :returns: Number of decisions newly appended.
@@ -325,7 +309,7 @@ def _append_decisions(
         with provider.unit_of_work() as store:
             for item in batch:
                 decision = NewDecision(
-                    space=source.space,
+                    space=SPACE,
                     adr_uuid=item.adr_uuid,
                     digest=item.digest,
                     action=item.action,
@@ -333,8 +317,6 @@ def _append_decisions(
                     actor_display="Synthetic Reviewer",
                     actor_email=None,
                     comment="seeded synthetic decision",
-                    policy_id=policy_id,
-                    policy_version=policy_version,
                 )
                 try:
                     store.append_decision(decision)
@@ -342,19 +324,16 @@ def _append_decisions(
                 except DecisionExistsError:
                     logger.debug(
                         "decision for %s already exists; skipping",
-                        decision.adr_id,
+                        decision.adr_uuid,
                     )
         report(f"decisions {count}/{len(decisions)}")
     return count
 
 
-def _generate(
-    source: SourceRegistration, seed_config: SeedConfig, report: _Progress
-) -> _Corpus:
+def _generate(seed_config: SeedConfig, report: _Progress) -> _Corpus:
     """
     Generate the corpus of one seed run.
 
-    :param source: Target registration.
     :param seed_config: Generation parameters.
     :param report: Progress callback.
     :returns: Published records, candidates and decisions.
@@ -363,7 +342,7 @@ def _generate(
         records=seed_config.records,
         projects=seed_config.projects,
         seed=seed_config.seed,
-        path_prefix=source.path,
+        path_prefix="doc/decisions",
     )
     candidates = generate_candidates(
         published,
@@ -383,8 +362,7 @@ def _generate(
 
 
 def seed_catalog(
-    provider: CatalogStoreProvider,
-    config: CatalogConfig,
+    sessions: sessionmaker[Session],
     seed_config: SeedConfig,
     *,
     progress: _Progress | None = None,
@@ -392,37 +370,23 @@ def seed_catalog(
     """
     Generate and ingest a deterministic synthetic ADR corpus.
 
-    :param provider: Storage provider for the target database.
-    :param config: Loaded catalog configuration; the ``source_id`` of
-        *seed_config* must be one of its enabled registrations.
+    :param sessions: Opens the target database.
     :param seed_config: Generation and batching parameters.
     :param progress: Called with a short status line after each batch
         and generation step; defaults to a no-op.
     :returns: Counts of what was written.
-    :raises ValueError: If the source is not configured or disabled.
     """
     report = progress or (lambda _message: None)
-    config = sync_registrations(provider, config) or config
-    source = resolve_source(config, seed_config.source_id)
-    policy_id, policy_version = _policy_ids(config.policy_for(source.space))
-    published, candidates, decisions = _generate(source, seed_config, report)
-    published_count = _ingest_published(
-        provider, source, published, seed_config.batch_size, report
-    )
-    candidate_count = _ingest_candidates(
-        provider, source, candidates, seed_config.batch_size, report
-    )
-    decision_count = _append_decisions(
-        provider,
-        source,
-        decisions,
-        policy_id,
-        policy_version,
-        seed_config.batch_size,
-        report,
-    )
+    source_id = _source(sessions)
+    provider = PostgresStoreProvider(sessions)
+    size = seed_config.batch_size
+    published, candidates, decisions = _generate(seed_config, report)
     return SeedSummary(
-        published=published_count,
-        candidates=candidate_count,
-        decisions=decision_count,
+        published=_ingest_published(
+            provider, source_id, published, size, report
+        ),
+        candidates=_ingest_candidates(
+            provider, source_id, candidates, size, report
+        ),
+        decisions=_append_decisions(provider, decisions, size, report),
     )

@@ -1,8 +1,5 @@
 """Tests for the ``GET /healthz`` route."""
 
-from pathlib import Path
-
-import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
@@ -19,9 +16,6 @@ def test_healthz_reports_ok_when_database_is_reachable(
     body = response.json()
     assert body["status"] == "ok"
     assert body["database"] == "ok"
-    assert body["config"] == "missing"
-    assert (body["spaces"], body["policies"]) == (0, "ok")
-    assert body["registrations"] == "skipped"
 
 
 def test_healthz_reports_degraded_with_an_unreachable_database(
@@ -33,7 +27,7 @@ def test_healthz_reports_degraded_with_an_unreachable_database(
             "database_url": "postgresql://adriano:adriano@localhost:1/adriano"
         }
     )
-    app = create_app()
+    app = create_app(broken_settings)
     app.dependency_overrides[get_settings] = lambda: broken_settings
 
     with TestClient(app) as broken_client:
@@ -60,33 +54,3 @@ def test_healthz_and_openapi_report_the_version(
 
     assert health["version"] == "2026.10.21"
     assert schema["info"]["version"] == "2026.10.21"
-
-
-@pytest.mark.parametrize(
-    ("second", "policies"),
-    [("approval_policy: board", "ok"), ("approval_policy: nope", "problems")],
-)
-def test_healthz_reports_space_policies_without_ids(
-    test_settings: Settings, tmp_path: Path, second: str, policies: str
-) -> None:
-    """Ensure /healthz counts spaces and flags missing policies."""
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        "approval_policies: [{id: board, version: 1}]\n"
-        "spaces:\n"
-        "  - {id: secret-alpha, title: A, approval_policy: board}\n"
-        f"  - {{id: secret-beta, title: B, {second}}}\n",
-        encoding="utf-8",
-    )
-    settings = test_settings.model_copy(update={"config_file": str(path)})
-    app = create_app(settings)
-    app.dependency_overrides[get_settings] = lambda: settings
-
-    with TestClient(app) as configured:
-        response = configured.get("/healthz")
-
-    body = response.json()
-    assert (body["spaces"], body["policies"]) == (2, policies)
-    assert "policy" not in body
-    assert "secret" not in response.text
-    assert "board" not in response.text

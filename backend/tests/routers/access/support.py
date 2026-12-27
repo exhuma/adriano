@@ -1,15 +1,14 @@
 """
 Shared data and helpers of the per-space access tests.
 
-Space ``test`` (A; registrations ``central``, ``other``,
-``pollonly``) grants ``read`` to ``reader-a`` and ``operate`` to
-``operator-a``. Space ``second`` (B; registration ``remote``)
-grants ``read`` to ``reader-b``. ``admin`` reads and operates both
-through the top-level ``access`` block; ``nobody`` has no grant.
+Space ``test`` (A; sources ``central``, ``other``) gives ``read`` to the
+role ``reader-a`` and ``manage`` to ``manager-a``. Space ``second`` (B;
+source ``remote``) gives ``read`` to ``reader-b``. The role ``manager``
+manages both; ``nobody`` holds no permission.
 
 B holds a canary of every kind (:func:`seed_access`): a published
 record with a candidate, a candidate-only draft, a decision, a Not
-indexed entry and a registration with errors. Their UUIDs, titles,
+indexed entry and a source with problems. Their UUIDs, titles,
 paths, error texts and the decision's reviewer and comment are
 recognisable (:data:`CANARIES`), so a response that leaks one of them,
 in its body or a header, is found by :func:`leaks`.
@@ -28,7 +27,6 @@ names (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 The fixtures live in ``tests/routers/access/conftest.py``.
 """
 
-import datetime
 import json
 import uuid
 from typing import Any, Unpack
@@ -44,13 +42,14 @@ from app.storage.port import (
     IntakeKind,
     NotIndexedKey,
     NotIndexedWrite,
-    PollStatus,
     RecordState,
-    RegistrationConfig,
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, seed
 from tests.storage.conftest import DecisionOverrides, new_decision
+from tests.support.catalog import SpaceSpec
+from tests.support.catalog import source_id as id_of
+from tests.support.runner import fail_sync
 
 A, B = "test", "second"
 A_PUB = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
@@ -80,14 +79,25 @@ CANARIES = (
     *'"second" "Second" "remote"'.split(),
 )
 
-ACCESS = "\naccess: {read: [admin], operate: [admin]}\n"
-GRANTS = {
-    A: "{read: [reader-a], operate: [operator-a]}",
-    B: "{read: [reader-b]}",
-}
-A_SOURCES = ["central", "other", "pollonly"]
-B_ENTRY = NotIndexedKey("remote", "platform", f"doc/{CANARY}-dup.md", "local")
-A_ENTRY = NotIndexedKey("central", "platform", "doc/a-dup.md", "local")
+SPACE_A = SpaceSpec(
+    slug=A,
+    sources=("central", "other"),
+    roles={
+        "manager": ("manage",),
+        "manager-a": ("manage",),
+        "reader-a": ("read",),
+    },
+)
+SPACE_B = SpaceSpec(
+    slug=B,
+    sources=("remote",),
+    roles={"manager": ("manage",), "reader-b": ("read",)},
+)
+A_SOURCES = ["central", "other"]
+B_ENTRY = NotIndexedKey(
+    id_of("remote"), "platform", f"doc/{CANARY}-dup.md", "local"
+)
+A_ENTRY = NotIndexedKey(id_of("central"), "platform", "doc/a-dup.md", "local")
 
 
 def seed_records(provider: PostgresStoreProvider) -> None:
@@ -96,14 +106,14 @@ def seed_records(provider: PostgresStoreProvider) -> None:
 
     :param provider: Store provider.
     """
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             content=adr(
                 A_PUB, title="Alpha", extra=f"updates: [{B}:{B_TARGET}]\n"
             ),
         )
-    with provider.lock_registration("remote") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="remote",
@@ -147,8 +157,7 @@ def accept_published(
     """
     Accept the published row of an ADR.
 
-    :param store: Store of a locked unit of work of the ADR's
-        registration.
+    :param store: Store of the unit of work.
     :param adr_id: The ADR.
     :param overrides: Who decided and why, instead of the defaults of
         :func:`~tests.storage.conftest.new_decision`.
@@ -172,14 +181,15 @@ def seed_access(provider: PostgresStoreProvider) -> None:
     with provider.unit_of_work() as store:
         store.put_not_indexed(not_indexed_entry(B_ENTRY, B))
         store.put_not_indexed(not_indexed_entry(A_ENTRY, A))
-    break_sources(provider)
+    fail_sync("central", A_ERROR)
+    fail_sync("remote", B_ERROR)
 
 
 def _seed_b_links(store: CatalogStore) -> None:
     """
     Publish B's target of A's link and B's other linkers of A.
 
-    :param store: Store of ``remote``'s locked unit of work.
+    :param store: Store of the unit of work.
     """
     for adr_uuid, name, extra in (
         (B_TARGET, "target", ""),
@@ -203,7 +213,7 @@ def not_indexed_entry(
     Build a Not indexed entry that names the ADR holding its UUID.
 
     :param key: Location.
-    :param space: Space of its registration.
+    :param space: Space of its source.
     :param holder: The holding ADR; default: the published record of A
         or, in space B, of B.
     :returns: The entry.
@@ -213,44 +223,10 @@ def not_indexed_entry(
     return NotIndexedWrite(
         key=key,
         space=space,
-        origin=IntakeKind.POLL,
+        origin=IntakeKind.SYNC,
         reasons=(error(IssueCode.DUPLICATE_UUID, f"{key.path} held"),),
         holder_uuid=holder,
     )
-
-
-def break_sources(provider: PostgresStoreProvider) -> None:
-    """
-    Give ``central`` and ``remote`` a config error and a poll error.
-
-    :param provider: Store provider.
-    """
-    errors = {"central": A_ERROR, "remote": B_ERROR}
-    now = datetime.datetime.now(datetime.UTC)
-    with provider.unit_of_work() as store:
-        stored = store.list_registrations(
-            visibility=Visibility.internal([A, B])
-        )
-        for space in (A, B):
-            store.sync_registrations(
-                space,
-                [
-                    RegistrationConfig(
-                        id=row.id,
-                        space=row.space,
-                        type=row.type,
-                        config=row.config,
-                        enabled=row.enabled,
-                        config_error=errors.get(row.id, row.config_error),
-                    )
-                    for row in stored
-                    if row.space == space
-                ],
-            )
-        for source_id, message in errors.items():
-            store.update_poll_status(
-                source_id, PollStatus.FAILED, now, {"message": message}
-            )
 
 
 def entry_path(key: NotIndexedKey) -> str:
@@ -319,7 +295,7 @@ def leaks(
     :returns: The canaries it contains.
     """
     text = response.text
-    if response.headers.get("content-type") == "application/json":
+    if text and response.headers.get("content-type") == "application/json":
         text = json.dumps(without_placeholder_keys(response.json(), allowed))
     text += "".join(
         f"\n{name}: {value}" for name, value in response.headers.multi_items()
@@ -350,8 +326,8 @@ def sources(client: TestClient) -> dict[str, dict[str, Any]]:
     List the caller's sources.
 
     :param client: Test client.
-    :returns: Source by id.
+    :returns: Source by name.
     """
     response = client.get("/api/v1/sources")
     assert response.status_code == 200, response.text
-    return {source["id"]: source for source in response.json()}
+    return {source["name"]: source for source in response.json()}

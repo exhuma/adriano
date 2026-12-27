@@ -1,191 +1,90 @@
-"""Unit tests for :class:`app.auth.access.CallerAccess` and its sources."""
+"""What the permissions and settings of a space give a caller."""
 
 import pytest
 
-from app.auth.access import (
-    CallerAccess,
-    caller_access,
-    policy_eligibility,
-)
-from app.catalog_config import (
-    CatalogConfig,
-    ConfigFileStatus,
-    Grants,
-    PolicyConfig,
-    SpaceConfig,
-)
-from app.config_access import SIGNED_IN_ROLE
-from app.domain.approval import Policy, PolicyStatus
+from app.auth.access import CallerAccess, Permission, SpaceAccess, space_access
+from app.domain.space_settings import SpaceSettings, SpaceVisibility
 from app.domain.visibility import Visibility
 
-#: Reads ``a`` and operates ``b``.
-ACCESS = CallerAccess(read=frozenset({"a"}), operate=frozenset({"b"}))
+READ, REVIEW, MANAGE = Permission.READ, Permission.REVIEW, Permission.MANAGE
+MEMBERS = SpaceVisibility.MEMBERS
+SIGNED_IN = SpaceVisibility.SIGNED_IN
+PUBLIC = SpaceVisibility.PUBLIC
 
-POLICY = PolicyConfig(
-    PolicyStatus.CONFIGURED,
-    Policy(
-        id="global",
-        version=1,
-        required=True,
-        reviewer_roles=frozenset({"adr-reviewer"}),
-        allow_self_approval=False,
-    ),
+
+@pytest.mark.parametrize(
+    ("visibility", "held", "signed_in", "expected"),
+    [
+        # Reviewing and managing include reading, and nothing else.
+        (MEMBERS, {"read"}, True, {READ}),
+        (MEMBERS, {"review"}, True, {READ, REVIEW}),
+        (MEMBERS, {"manage"}, True, {READ, MANAGE}),
+        # Who holds nothing learns only of open spaces: everybody signed
+        # in reads one kind, everybody sees the other, published only.
+        (MEMBERS, (), True, None),
+        (SIGNED_IN, (), True, {READ}),
+        (SIGNED_IN, (), False, None),
+        (PUBLIC, (), True, set()),
+        (PUBLIC, (), False, set()),
+        # A reader of a public space reads all of it.
+        (PUBLIC, {"read"}, True, {READ}),
+    ],
 )
+def test_permissions_of_a_caller(
+    visibility: SpaceVisibility,
+    held: set[str],
+    signed_in: bool,
+    expected: set[Permission] | None,
+) -> None:
+    """Ensure each setting opens a space to nobody but those it names."""
+    settings = SpaceSettings(visibility=visibility)
+
+    assert space_access(held, settings, signed_in=signed_in) == expected
 
 
-def test_catalog_reads_see_only_read_spaces() -> None:
-    """Ensure the catalog visibility leaves operated spaces out."""
-    assert ACCESS.visibility == Visibility(full=frozenset({"a"}))
+def _space(slug: str, *permissions: Permission) -> SpaceAccess:
+    """
+    Build a space as a caller sees it.
 
-
-def test_sources_listing_sees_read_and_operated_spaces() -> None:
-    """Ensure registrations and counts show for read and for operate."""
-    expected = Visibility(full=frozenset({"a", "b"}))
-
-    assert ACCESS.sources_visibility == expected
-
-
-def test_read_visibility_covers_only_read_spaces() -> None:
-    """Ensure operate never makes a record decidable."""
-    assert ACCESS.read_visibility == Visibility(full=frozenset({"a"}))
-
-
-def test_no_grant_sees_nothing() -> None:
-    """Ensure a caller without grants gets empty visibilities."""
-    access = CallerAccess()
-
-    assert {
-        access.visibility,
-        access.sources_visibility,
-        access.read_visibility,
-    } == {Visibility()}
-
-
-def test_published_spaces_join_only_the_catalog_visibility() -> None:
-    """Ensure the published level reaches catalog reads, nothing else."""
-    access = CallerAccess(
-        read=frozenset({"a"}),
-        operate=frozenset({"b"}),
-        published=frozenset({"p"}),
+    :param slug: Short name.
+    :param permissions: What the caller may do; none means that the
+        published level is all they see.
+    :returns: The space.
+    """
+    return SpaceAccess(
+        slug=slug,
+        name=slug,
+        description="",
+        settings=SpaceSettings(),
+        accepts_shared_runners=True,
+        permissions=frozenset(permissions),
     )
+
+
+def test_only_catalog_reads_include_the_published_level() -> None:
+    """Ensure a public space can be read, but not decided or compared in."""
+    access = CallerAccess((_space("a", READ), _space("p")))
 
     assert access.visibility == Visibility(
         full=frozenset({"a"}), published=frozenset({"p"})
     )
-    assert access.sources_visibility == Visibility(full=frozenset({"a", "b"}))
     assert access.read_visibility == Visibility(full=frozenset({"a"}))
+    assert [access.can_read(slug) for slug in ("a", "p", "x")] == [
+        True,
+        False,
+        False,
+    ]
 
 
-def test_comparing_needs_read() -> None:
-    """Ensure only a read grant lets a caller compare revisions."""
-    access = CallerAccess(
-        read=frozenset({"a"}),
-        operate=frozenset({"b"}),
-        published=frozenset({"p"}),
-    )
+def test_only_the_review_permission_makes_a_reviewer() -> None:
+    """Ensure managers don't decide, and nobody does in a hidden space."""
+    spaces = (_space("r", READ, REVIEW), _space("m", READ, MANAGE), _space("p"))
+    access = CallerAccess(spaces)
 
-    assert [access.can_read(ns) for ns in ("a", "b", "p", "x")] == [
+    assert [access.reviewer(slug).eligible for slug in "rmpx"] == [
         True,
         False,
         False,
         False,
     ]
-
-
-def test_comparing_follows_the_full_level() -> None:
-    """Ensure a caller compares exactly where it reads fully."""
-    access = CallerAccess(
-        read=frozenset({"a"}),
-        operate=frozenset({"b"}),
-        published=frozenset({"p"}),
-    )
-
-    assert [access.can_read(ns) for ns in ("a", "b", "p", "x")] == [
-        access.visibility.reads_fully(ns) for ns in ("a", "b", "p", "x")
-    ]
-
-
-def _space(space: str, grants: Grants) -> SpaceConfig:
-    """
-    Build a configured space without an approval policy.
-
-    :param space: Space id.
-    :param grants: Its grants.
-    :returns: The space.
-    """
-    return SpaceConfig(
-        id=space,
-        title=space.title(),
-        policy=PolicyConfig(PolicyStatus.MISSING),
-        grants=grants,
-    )
-
-
-#: ``private`` and ``open`` (public) grant read to ``reader``;
-#: ``company`` grants read to every signed-in user; ``ops`` (public)
-#: grants operate to every signed-in user.
-CONFIG = CatalogConfig(
-    path="catalog.yaml",
-    file_status=ConfigFileStatus.OK,
-    spaces=(
-        _space("private", Grants(read=frozenset({"reader"}))),
-        _space("open", Grants(read=frozenset({"reader"}), public=True)),
-        _space("company", Grants(read=frozenset({SIGNED_IN_ROLE}))),
-        _space("ops", Grants(operate=frozenset({SIGNED_IN_ROLE}), public=True)),
-    ),
-)
-
-
-@pytest.mark.parametrize("roles", [(), (SIGNED_IN_ROLE,)])
-def test_anonymous_caller_sees_public_spaces_published(
-    roles: tuple[str, ...],
-) -> None:
-    """Ensure an anonymous caller holds no role, not even the pseudo-role."""
-    access = caller_access(CONFIG, roles, signed_in=False)
-
-    assert access == CallerAccess(published=frozenset({"open", "ops"}))
-    assert access.visibility == Visibility(published=frozenset({"open", "ops"}))
-
-
-def test_signed_in_caller_holds_the_pseudo_role() -> None:
-    """Ensure every signed-in caller gets the grants of adriano:signed-in."""
-    access = caller_access(CONFIG, (), signed_in=True)
-
-    assert access == CallerAccess(
-        read=frozenset({"company"}),
-        operate=frozenset({"ops"}),
-        published=frozenset({"open", "ops"}),
-    )
-
-
-def test_readable_public_space_is_not_published_level() -> None:
-    """Ensure a reader of a public space sees all of it, fully."""
-    access = caller_access(CONFIG, ("reader",), signed_in=True)
-
-    assert access.read == {"private", "open", "company"}
-    assert access.published == {"ops"}
-
-
-def test_no_configuration_grants_nothing_to_anybody() -> None:
-    """Ensure no configuration means no visibility, signed in or not."""
-    assert caller_access(None, ("reader",), signed_in=True) == CallerAccess()
-    assert caller_access(None, (), signed_in=False) == CallerAccess()
-
-
-@pytest.mark.parametrize(
-    ("policy", "roles", "eligible"),
-    [
-        (None, ["adr-reviewer"], False),
-        (PolicyConfig(PolicyStatus.INVALID), ["adr-reviewer"], False),
-        (POLICY, ["adr-reviewer"], True),
-        (POLICY, ["admin"], False),
-    ],
-)
-def test_policy_eligibility(
-    policy: PolicyConfig | None, roles: list[str], eligible: bool
-) -> None:
-    """Ensure eligibility follows the policy's reviewer roles only."""
-    result = policy_eligibility(policy, roles)
-
-    assert result.eligible is eligible
-    assert result.reason
+    assert all(access.reviewer(slug).reason for slug in "rmpx")

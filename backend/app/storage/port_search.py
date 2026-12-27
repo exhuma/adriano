@@ -29,8 +29,8 @@ class SearchStore(Protocol):
         (matching the default ``record_type=decision`` search).
 
         :param visibility: What the caller may see.
-        :returns: One entry per non-empty ``(space, source_id,
-            project)``, ordered by space, source id and project.
+        :returns: One entry per non-empty ``(space, source,
+            project)``, ordered by space, source and project.
         """
         ...
 
@@ -38,7 +38,7 @@ class SearchStore(Protocol):
         self,
         query: SearchQuery,
         *,
-        policies: Mapping[str, Policy | None],
+        policies: Mapping[str, Policy],
         visibility: Visibility,
     ) -> SearchPage:
         """
@@ -51,10 +51,8 @@ class SearchStore(Protocol):
         space matches nothing.
 
         :param query: Text, filters, order and page.
-        :param policies: The approval policy of each space
-            (``None`` when missing or invalid), used for approval
-            states; hits of a space not in the mapping are
-            ``policy_missing``.
+        :param policies: The approval policy of each visible space,
+            used for approval states.
         :param visibility: What the caller may see.
         :returns: The page.
         :raises ValueError: If the page or page size is out of bounds.

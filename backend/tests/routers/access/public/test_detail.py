@@ -9,7 +9,7 @@ siblings and errata without candidates, no competing candidate, a
 divergence that names no candidate row, inbound links from published
 rows of P like any visible link, placeholders for linkers in A and B
 that name neither space, published drafts marked as drafts, and no
-freshness or source location. A reader of P (``admin``) is the control.
+freshness or source location. A reader of P (``manager``) is the control.
 """
 
 import uuid
@@ -59,10 +59,10 @@ P_TO_B = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000b1")
 
 def _as(client: TestClient, who: str) -> TestClient:
     """
-    Make the anonymous client ``nobody``, ``admin`` or keep it.
+    Make the anonymous client ``nobody``, ``manager`` or keep it.
 
     :param client: The anonymous client.
-    :param who: ``anonymous``, ``nobody`` or ``admin``.
+    :param who: ``anonymous``, ``nobody`` or ``manager``.
     :returns: The client.
     """
     if who != "anonymous":
@@ -81,7 +81,7 @@ def with_errata(
     :param provider: Store provider.
     :returns: The client.
     """
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -124,7 +124,7 @@ def test_siblings_and_errata_are_published_rows(
 
 def test_reader_sees_the_candidate_rows(with_errata: TestClient) -> None:
     """Ensure a reader of P gets the candidates (control)."""
-    detail = get_detail(_as(with_errata, "admin"), P_PUB, space=P)
+    detail = get_detail(_as(with_errata, "manager"), P_PUB, space=P)
 
     assert [(s["kind"], s["ref"]) for s in detail["siblings"]] == [
         ("candidate", "feature")
@@ -159,7 +159,7 @@ def diverged(
     :returns: The client.
     """
     path = "doc/decisions/diverged.md"
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -187,7 +187,7 @@ def diverged(
     [
         ("anonymous", []),
         ("nobody", []),
-        ("admin", [DIVERGED_CANDIDATE]),
+        ("manager", [DIVERGED_CANDIDATE]),
     ],
 )
 def test_divergence_names_no_candidate_row_at_the_published_level(
@@ -214,7 +214,7 @@ def linked(
     :param provider: Store provider.
     :returns: The client.
     """
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -289,7 +289,7 @@ def linked_privately(
     :returns: The client.
     """
     link_to_p(provider)
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -389,7 +389,7 @@ def test_published_draft_is_visible_and_marked(
     who: str,
 ) -> None:
     """Ensure a published draft shows at the published level as a draft."""
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -425,14 +425,11 @@ def test_freshness_is_internal_at_the_published_level(
 
 def test_reader_sees_the_freshness(anonymous: TestClient) -> None:
     """Ensure a reader of P gets its source's freshness (control)."""
-    client = _as(anonymous, "admin")
+    client = _as(anonymous, "manager")
 
     freshness = get_detail(client, P_PUB, space=P)["freshness"]
 
-    assert (freshness["last_status"], freshness["intake"]) == (
-        "failed",
-        ["poll"],
-    )
+    assert freshness["last_status"] == "failed"
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
@@ -446,13 +443,13 @@ def test_source_location_is_internal_at_the_published_level(
 
     assert provenance["source_url"] is None
     assert [
-        provenance[key] for key in ("source_id", "project", "path", "ref")
+        provenance[key] for key in ("source", "project", "path", "ref")
     ] == ["opensrc", "platform", "doc/decisions/2024-01-01-a.md", "local"]
 
 
 def test_reader_sees_the_source_location(anonymous: TestClient) -> None:
     """Ensure a reader of P gets the source URL (control)."""
-    client = _as(anonymous, "admin")
+    client = _as(anonymous, "manager")
 
     provenance = get_detail(client, P_PUB, space=P)["provenance"]
 

@@ -9,7 +9,7 @@ use ``INSERT ... ON CONFLICT`` against those. The same UUID in two
 spaces is two ADRs and never conflicts. The search vector is
 maintained by a database trigger, so it is never written here.
 
-The ingest-sync queries live in :mod:`app.storage.postgres.record_sync`,
+The queries of a sync live in :mod:`app.storage.postgres.record_sync`,
 the listing queries in :mod:`app.storage.postgres.record_listings`.
 Reads add :func:`~app.storage.postgres.visibility_sql.rows_visible` to
 their ``WHERE``.
@@ -43,10 +43,13 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import RecordRow, RevisionRow
+from app.storage.postgres.sources import source_name
 from app.storage.postgres.visibility_sql import rows_visible
 
 RECORD: Table = RecordRow.__table__  # type: ignore[assignment]
 REVISION: Table = RevisionRow.__table__  # type: ignore[assignment]
+
+_COLUMNS = (*RECORD.c, source_name(RECORD.c.source_id))
 
 #: Conflict target columns and index predicate per state. The predicate
 #: of the published key must be a SQL literal identical to the partial
@@ -236,7 +239,7 @@ def get_record(
     :param visibility: What the caller may see.
     :returns: The row, or ``None`` (also when it is hidden).
     """
-    stmt = select(RECORD).where(
+    stmt = select(*_COLUMNS).where(
         _key_condition(adr, kind, ref), rows_visible(RECORD, visibility)
     )
     row = session.execute(stmt).mappings().first()
@@ -255,7 +258,7 @@ def list_records(
     :returns: The published row first, then candidates by ref.
     """
     stmt = (
-        select(RECORD)
+        select(*_COLUMNS)
         .where(is_adr(adr), rows_visible(RECORD, visibility))
         .order_by(~PUBLISHED, RECORD.c.ref)
     )

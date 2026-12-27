@@ -4,8 +4,9 @@ import uuid
 
 import pytest
 
-from app.auth.access import CallerAccess
+from app.auth.access import CallerAccess, SpaceAccess
 from app.domain.identity import AdrId
+from app.domain.space_settings import SpaceSettings, SpaceVisibility
 from app.errors import NotFoundError
 from app.services.diff import diff_record
 from app.services.record_lookup import RecordAddress
@@ -16,7 +17,18 @@ X = uuid.UUID("6a1f0000-0000-4000-8000-0000000000d1")
 ADDRESS = RecordAddress(AdrId("test", X))
 #: A caller who sees the public space ``test`` at the published
 #: level only.
-PUBLIC_READER = CallerAccess(published=frozenset({"test"}))
+PUBLIC_READER = CallerAccess(
+    (
+        SpaceAccess(
+            slug="test",
+            name="Test",
+            description="",
+            settings=SpaceSettings(visibility=SpaceVisibility.PUBLIC),
+            accepts_shared_runners=True,
+            permissions=frozenset(),
+        ),
+    )
+)
 
 
 def test_published_level_caller_cannot_compare(

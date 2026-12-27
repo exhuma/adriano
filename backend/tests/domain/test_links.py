@@ -28,6 +28,7 @@ from tests.domain.test_records import (
     doc,
     issue_for,
 )
+from tests.support.catalog import source_id as id_of
 
 OWN_B = AdrId(NS, uuid.UUID(UUID_B))
 FAR_C = AdrId("far-away", uuid.UUID(UUID_C))
@@ -154,7 +155,7 @@ def _submit(raw: bytes) -> None:
     :raises ValidationFailedError: If the push would be refused.
     """
     document = IncomingDocument(
-        source_id="central",
+        source_id=id_of("central"),
         space=NS,
         project="platform",
         path=NAME,
@@ -162,7 +163,6 @@ def _submit(raw: bytes) -> None:
         content=raw,
     )
     submission = CandidateSubmission(
-        source_id="central",
         project="platform",
         adr_uuid=uuid.UUID(ERRATUM_UUID),
         ref="feature",

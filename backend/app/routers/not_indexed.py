@@ -10,23 +10,22 @@ by hand.
 
 - ``GET /not-indexed``: a page, newest ``last_seen_at`` first,
   filterable by ``space`` (repeatable), ``source_id``,
-  ``project``, ``reason`` (an issue code) and ``origin`` (``poll`` or
-  ``push``). Every entry names the space of its registration.
+  ``project``, ``reason`` (an issue code) and ``origin`` (``sync`` or
+  ``push``). Every entry names the space of its source.
 - ``GET /not-indexed/entry``: one entry with its rejected content. A
   location is ``(source_id, project, path, ref)`` and project, path
   and ref contain slashes, so the location is passed as four required
   query parameters (not as path segments); the space follows from
-  the registration.
+  the source.
 """
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.auth.access import CallerAccess
+from app.auth.access import CallerAccess, Permission
 from app.auth.deps import get_access, require_any
 from app.composition import get_store_provider
-from app.config_access import Permission
 from app.errors import UnknownOrHiddenError
 from app.routers.request_params import (
     NotIndexedLocationParams,
@@ -53,7 +52,7 @@ def list_not_indexed(
     """
     List the documents intake could not index, newest first.
 
-    :param params: Filters (spaces, registration, project, reason
+    :param params: Filters (spaces, source, project, reason
         code, intake) and page (see
         :class:`~app.routers.request_params.NotIndexedParams`).
     :param provider: Storage provider (overridden by tests).
@@ -87,7 +86,7 @@ def get_not_indexed_entry(
     """
     Fetch one entry with the content intake rejected.
 
-    :param location: Registration id, project path, file path and ref
+    :param location: Source id, project path, file path and ref
         of the location.
     :param provider: Storage provider (overridden by tests).
     :param access: What the caller may read.

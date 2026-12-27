@@ -14,7 +14,7 @@ loading:
   ``published``. Only ``full`` shows who decided and why; the reads
   redact the rest in SQL with a ``CASE`` on :func:`fully_visible`
   (:mod:`app.storage.postgres.events`).
-- :func:`fully_visible` for Not indexed entries and registrations,
+- :func:`fully_visible` for Not indexed entries and sources,
   which only ``full`` reveals.
 
 An empty set compiles to a condition that is always false, so an empty

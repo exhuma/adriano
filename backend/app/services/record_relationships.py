@@ -9,7 +9,7 @@ read-time relationship issues).
 Design decisions worth recording:
 
 - **Links resolve by ADR.** A space and UUID identify one ADR
-  across every registration and project of the space, so a link
+  across every source and project of the space, so a link
   target is either in the catalog or missing; there are no resolution
   tiers and no ambiguity. A bare UUID in the frontmatter names an ADR
   of the linking record's own space, ``<space>:<uuid>`` one of
@@ -28,7 +28,7 @@ Design decisions worth recording:
 - **Which errata belong to a record.** Errata are fetched by the
   record's ADR (:meth:`~app.storage.port.CatalogStore.
   list_errata_for`, published *and* candidate rows from every
-  registration of its space): every erratum whose ``erratum-for``
+  source of its space): every erratum whose ``erratum-for``
   is the ADR belongs to it, on its published row and on its candidates
   alike. An erratum row of the ADR itself (``erratum-for`` its own
   UUID) is not listed.
@@ -44,13 +44,13 @@ Design decisions worth recording:
   read with the caller's visibility; errata stay in the record's
   space, which the caller can read. A link into another space
   is resolved per reader (:class:`~app.domain.relationships.LinkScope`,
-  from the visibility and the configured space ids passed in):
-  into a space the caller cannot read, configured or not, it is a
+  from the visibility and the existing spaces passed in):
+  into a space the caller cannot read, existing or not, it is a
   restricted placeholder with the link type and the authored target
   (space and UUID, which the viewed document already shows), and
   no title, resolution or ``missing_target`` issue. A link into a
-  space that is not configured gets the ``unknown_space``
-  issue only for a caller who reads every configured space fully;
+  space that does not exist gets the ``unknown_space``
+  issue only for a caller who reads every space fully;
   anyone else could learn from it which space ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
   space the caller cannot read still changes the display status
@@ -59,17 +59,16 @@ Design decisions worth recording:
   any identity of the linker, so no outbound link can resolve to one.
   They are listed as restricted inbound links with only the link type
   and the space (no UUID, title or draft flag), and a dormant one
-  is not listed. Links from a space that is no longer configured
+  is not listed. Links from a space that no longer exists
   have no effect at all: its rows are invisible to everyone.
 - **No space at the published level.** A caller who sees the
   viewed record's space only at the published level gets these
   placeholders without the space, ordered by link type alone, so
   neither their content nor their order names a space the caller
   cannot read (ADR 0028). The space is dropped here, not in SQL
-  like the linker's other columns: the store does not know the
-  configuration, and :meth:`~app.domain.relationships.LinkScope.admits`
-  needs the space to drop the linkers of spaces that are no
-  longer configured. It never leaves this module.
+  like the linker's other columns, because
+  :meth:`~app.domain.relationships.LinkScope.admits` needs it to drop the
+  linkers of spaces that no longer exist. It never leaves this module.
 """
 
 import uuid
@@ -393,13 +392,13 @@ def build_relationships(
     :param visibility: What the caller may see; every related row is
         read with it, and links into spaces it does not show are
         placeholders.
-    :param spaces: Ids of the configured spaces; a link into
+    :param spaces: Short names of the existing spaces; a link into
         any other is ``unknown_space`` for a full reader of all of
         them.
     :returns: Links, errata, status and read-time issues.
     """
     summaries, hidden = _summaries(store, record, visibility)
-    scope = LinkScope(visibility, configured=frozenset(spaces))
+    scope = LinkScope(visibility, existing=frozenset(spaces))
     index = RelationshipIndex(summaries.values(), hidden)
     view = index.view(record.id, scope)
     titles = _related_titles(store, view, visibility)

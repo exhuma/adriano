@@ -2,7 +2,7 @@
   "body": {
     "code": "not_authenticated",
     "detail": "a push token is required",
-    "hint": "send `Authorization: Bearer <push token>` with a token listed in the registration's `push_tokens_env`"
+    "hint": "send `Authorization: Bearer <push token>` with a push token of the source"
   },
   "headers": {
     "content-type": "application/json",

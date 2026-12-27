@@ -2,14 +2,15 @@
 Not-indexed list queries of the PostgreSQL store.
 
 Entries are keyed by location (``pk_not_indexed``: source, project,
-path, ref) and carry the space of their registration, which the
+path, ref) and carry the space of their source, which the
 list filter uses. An upsert keeps ``first_seen_at`` and moves
 ``last_seen_at``. Deciding when an entry is written or cleared is up
-to intake (:mod:`app.services.poll_apply`). Reads return only entries
+to intake (:mod:`app.services.sync`). Reads return only entries
 of spaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
 """
 
+import uuid
 from collections.abc import Collection
 
 from sqlalchemy import ColumnElement, Table, delete, func, select, tuple_
@@ -29,9 +30,12 @@ from app.storage.port import (
 )
 from app.storage.postgres import convert
 from app.storage.postgres.models import NotIndexedRow
+from app.storage.postgres.sources import source_name
 from app.storage.postgres.visibility_sql import fully_visible
 
 QUEUE: Table = NotIndexedRow.__table__  # type: ignore[assignment]
+
+_COLUMNS = (*QUEUE.c, source_name(QUEUE.c.source_id))
 
 _KEY = ("source_id", "project", "path", "ref")
 
@@ -53,26 +57,24 @@ def put_not_indexed(session: Session, entry: NotIndexedWrite) -> None:
 
 
 def list_not_indexed(
-    session: Session,
-    source_id: str | None,
-    origin: IntakeKind | None,
-    visibility: Visibility,
+    session: Session, origin: IntakeKind, visibility: Visibility
 ) -> list[NotIndexedEntry]:
     """
-    List visible entries, optionally of one registration and origin.
+    List the visible entries of one origin.
 
     :param session: Unit-of-work session.
-    :param source_id: Registration id, or ``None`` for all.
-    :param origin: Poll or push, or ``None`` for both.
+    :param origin: Sync or push.
     :param visibility: What the caller may see.
     :returns: Entries ordered by key.
     """
-    stmt = select(QUEUE).where(fully_visible(QUEUE.c.space, visibility))
-    if source_id is not None:
-        stmt = stmt.where(QUEUE.c.source_id == source_id)
-    if origin is not None:
-        stmt = stmt.where(QUEUE.c.origin == origin.value)
-    stmt = stmt.order_by(*(QUEUE.c[name] for name in _KEY))
+    stmt = (
+        select(*_COLUMNS)
+        .where(
+            fully_visible(QUEUE.c.space, visibility),
+            QUEUE.c.origin == origin.value,
+        )
+        .order_by(*(QUEUE.c[name] for name in _KEY))
+    )
     return [
         convert.not_indexed(row) for row in session.execute(stmt).mappings()
     ]
@@ -135,7 +137,7 @@ def page_not_indexed(
         select(func.count()).select_from(QUEUE).where(*where)
     ).scalar_one()
     stmt = (
-        select(QUEUE)
+        select(*_COLUMNS)
         .where(*where)
         .order_by(QUEUE.c.last_seen_at.desc(), *(QUEUE.c[n] for n in _KEY))
         .limit(page_size)
@@ -162,7 +164,7 @@ def get_not_indexed(
     :param visibility: What the caller may see.
     :returns: The entry, or ``None`` (also when it is hidden).
     """
-    stmt = select(QUEUE).where(
+    stmt = select(*_COLUMNS).where(
         QUEUE.c.source_id == key.source_id,
         QUEUE.c.project == key.project,
         QUEUE.c.path == key.path,
@@ -175,13 +177,13 @@ def get_not_indexed(
 
 def count_not_indexed(
     session: Session, visibility: Visibility
-) -> dict[str, int]:
+) -> dict[uuid.UUID, int]:
     """
-    Count visible entries per registration.
+    Count visible entries per source.
 
     :param session: Unit-of-work session.
     :param visibility: What the caller may see.
-    :returns: Count by registration id.
+    :returns: Count by source id.
     """
     stmt = (
         select(QUEUE.c.source_id, func.count())
@@ -196,7 +198,7 @@ def clear_pushed_at(session: Session, locations: Collection[Location]) -> int:
     Delete every push entry at the given file locations, any ref.
 
     :param session: Unit-of-work session.
-    :param locations: File locations a poll just indexed.
+    :param locations: File locations a sync just indexed.
     :returns: Number of deleted entries; no query for no locations.
     """
     if not locations:

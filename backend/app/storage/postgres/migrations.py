@@ -9,18 +9,18 @@ one first takes the session-level advisory lock
 afterwards. A process that waits for the lock finds the schema already
 at head and upgrades nothing.
 
-The tables of the sign-in library come first, with the library's own
-migrations (:func:`turnstile.migrate.upgrade`) and version table.
+The tables of the libraries for the sign-in (``turnstile``) and for spaces
+and sources (``purveyor``) come first, each with the library's own
+migrations and version table.
 
 A database at a revision these scripts do not know (one of another,
 incompatible version of Adriano) is refused before anything changes.
-
-Ingest runners do not migrate; they wait until :func:`schema_at_head`.
 """
 
 import logging
 from pathlib import Path
 
+import purveyor.migrate
 import turnstile.migrate
 from alembic.config import Config
 from alembic.migration import MigrationContext
@@ -38,10 +38,8 @@ logger = logging.getLogger(__name__)
 #: Single-key (``bigint``) advisory lock serialising migrations: the
 #: ASCII bytes of ``adriano!`` read as a big-endian integer. Single-key
 #: and two-key advisory locks never conflict in PostgreSQL, so this is
-#: independent of the registration, published-rows and sync locks
-#: (:data:`app.storage.postgres.store.LOCK_SPACE`,
-#: :data:`app.storage.postgres.store.PUBLISHED_LOCK_SPACE`,
-#: :data:`app.storage.postgres.store.SYNC_LOCK_SPACE`).
+#: independent of the per-space lock
+#: (:data:`app.storage.postgres.store.LOCK_SPACE`).
 MIGRATION_LOCK_KEY = 0x61647269616E6F21
 
 
@@ -65,28 +63,6 @@ def alembic_ini_path() -> Path:
         f"alembic.ini not found in {package_parent} or {Path.cwd()}: run "
         "the command from the backend directory (or /app in the image)"
     )
-
-
-def schema_at_head(database_url: str) -> bool:
-    """
-    Tell whether the database schema is at the head revision.
-
-    Ingest runners wait for it at startup instead of migrating.
-
-    :param database_url: Plain ``postgresql://`` DSN.
-    :returns: Whether ``alembic_version`` names the scripts' head.
-    :raises sqlalchemy.exc.SQLAlchemyError: If the database is
-        unreachable.
-    :raises ConfigurationError: If ``alembic.ini`` cannot be found.
-    """
-    scripts = ScriptDirectory.from_config(Config(str(alembic_ini_path())))
-    engine = create_engine(_make_engine_url(database_url), poolclass=NullPool)
-    try:
-        with engine.connect() as connection:
-            current = MigrationContext.configure(connection).get_current_heads()
-    finally:
-        engine.dispose()
-    return set(current) == set(scripts.get_heads())
 
 
 def _refuse_unknown_revision(engine: Engine, config: Config) -> None:
@@ -144,6 +120,7 @@ def upgrade_to_head(database_url: str) -> None:
                 _refuse_unknown_revision(engine, config)
                 logger.info("migration lock held: upgrading to head")
                 turnstile.migrate.upgrade(engine)
+                purveyor.migrate.upgrade(engine)
                 command.upgrade(config, "head")
             finally:
                 lock_connection.execute(

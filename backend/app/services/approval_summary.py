@@ -17,11 +17,7 @@ import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.domain.approval import (
-    ApprovalStateCode,
-    DecisionAction,
-    PolicyStatus,
-)
+from app.domain.approval import ApprovalStateCode, DecisionAction
 
 __all__ = [
     "ApprovalSummary",
@@ -38,21 +34,15 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PolicySummary:
     """
-    The approval policy of the record's space, or why it has none.
+    The approval policy of the record's space.
 
-    :param status: Configured, missing or invalid.
-    :param id: Policy id, when configured.
-    :param version: Policy version, when configured.
-    :param required: Whether approval is required, when configured.
+    :param required: Whether approval is required.
     :param allow_self_approval: Whether authors may decide their own
-        content, when configured.
+        content.
     """
 
-    status: PolicyStatus
-    id: str | None
-    version: int | None
-    required: bool | None
-    allow_self_approval: bool | None
+    required: bool
+    allow_self_approval: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -61,7 +51,7 @@ class DecisionProvenance:
     The decided row as it was at decision time (historical snapshot).
 
     :param kind: ``published`` or ``candidate``.
-    :param source_id: Registration id.
+    :param source: Name of the source.
     :param project: Project path.
     :param ref: Branch/ref.
     :param path: File path.
@@ -69,7 +59,7 @@ class DecisionProvenance:
     """
 
     kind: str | None
-    source_id: str | None
+    source: str | None
     project: str | None
     ref: str | None
     path: str | None
@@ -94,8 +84,6 @@ class DecisionSummary:
     :param actor_display: Reviewer display name, if known and not
         redacted.
     :param comment: Reviewer comment, if any and not redacted.
-    :param policy_id: Applied policy id.
-    :param policy_version: Applied policy version.
     :param provenance: The decided row at decision time; ``None`` when
         redacted.
     :param created_at: Server timestamp of the decision.
@@ -108,8 +96,6 @@ class DecisionSummary:
     actor_id: str | None
     actor_display: str | None
     comment: str | None
-    policy_id: str
-    policy_version: int
     provenance: DecisionProvenance | None
     created_at: datetime.datetime
 

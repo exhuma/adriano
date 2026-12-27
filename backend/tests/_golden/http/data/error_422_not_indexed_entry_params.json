@@ -3,7 +3,7 @@
     "detail": [
       {
         "input": {
-          "source_id": "central"
+          "source_id": "<uuid-1>"
         },
         "loc": [
           "query",
@@ -14,7 +14,7 @@
       },
       {
         "input": {
-          "source_id": "central"
+          "source_id": "<uuid-1>"
         },
         "loc": [
           "query",
@@ -25,7 +25,7 @@
       },
       {
         "input": {
-          "source_id": "central"
+          "source_id": "<uuid-1>"
         },
         "loc": [
           "query",

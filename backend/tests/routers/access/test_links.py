@@ -1,7 +1,7 @@
 """
 Links across spaces on the detail page, per reader.
 
-Spaces, registrations and roles come from
+Spaces, sources and roles come from
 :mod:`tests.routers.access.support`: ``reader-a`` reads A (``test``),
 ``reader-b`` reads B (``second``). A reader of both sees a link across
 spaces in full, both ways. A reader of A gets placeholders for B
@@ -16,12 +16,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.services.ingest import (
-    IncomingDocument,
-    ingest_document,
-    prepare_document,
-)
-from app.storage.port import RecordState, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.support import A, B
 from tests.routers.approval.support import as_user
@@ -57,7 +51,7 @@ def linked(client: TestClient, provider: PostgresStoreProvider) -> TestClient:
     :returns: The client.
     """
     gone = f"updates: [nowhere:{GONE_A}, {B}:{GONE_B}, {GONE_A}]\n"
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         for adr_uuid, extra in (
             (A1, f"updates: [{B}:{B1}]\n"),
             (A2, ""),
@@ -68,7 +62,7 @@ def linked(client: TestClient, provider: PostgresStoreProvider) -> TestClient:
                 path=f"doc/decisions/{adr_uuid}.md",
                 content=adr(adr_uuid, title=f"A {adr_uuid}", extra=extra),
             )
-    with provider.lock_registration("remote") as store:
+    with provider.unit_of_work() as store:
         for adr_uuid, extra in (
             (B1, f"obsoletes: [{A}:{A1}]\n"),
             (B2, f"draft: true\nobsoletes: [{A}:{A2}]\n"),
@@ -151,59 +145,6 @@ def test_dormant_link_from_b(
         for link in detail["inbound_links"]
     ] == inbound
     assert detail["status"] == status
-
-
-def _publish_in_removed_space(
-    provider: PostgresStoreProvider, extra: str
-) -> None:
-    """
-    Publish an ADR in a space removed from ``catalog.yaml``.
-
-    Its registration is stored disabled, its rows kept.
-
-    :param provider: Store provider.
-    :param extra: Extra frontmatter lines (its links).
-    """
-    with provider.unit_of_work() as store:
-        store.sync_registrations(
-            REMOVED,
-            [
-                RegistrationConfig(
-                    id="removed-src",
-                    space=REMOVED,
-                    type="filesystem",
-                    config={},
-                    enabled=False,
-                ),
-            ],
-        )
-    document = IncomingDocument(
-        source_id="removed-src",
-        space=REMOVED,
-        project="platform",
-        path=f"doc/decisions/{REMOVED_LINKER}.md",
-        ref="local",
-        content=adr(REMOVED_LINKER, title="Removed", extra=extra),
-        change_token="1:1",
-    )
-    with provider.lock_registration("removed-src") as store:
-        ingest_document(
-            store, prepare_document(document), RecordState.PUBLISHED
-        )
-
-
-@pytest.mark.parametrize(
-    "roles", [ONLY_A, ("admin",)], ids=["reader-of-a", "admin"]
-)
-def test_linker_in_a_removed_space_changes_nothing(
-    linked: TestClient, provider: PostgresStoreProvider, roles: tuple[str, ...]
-) -> None:
-    """Ensure rows of a space no longer configured are invisible to all."""
-    _publish_in_removed_space(provider, f"obsoletes: [{A}:{A3}]\n")
-
-    detail = _detail(linked, roles, A3, A)
-
-    assert (detail["status"], detail["inbound_links"]) == ("active", [])
 
 
 def _issues(detail: Any) -> list[tuple[str, str]]:

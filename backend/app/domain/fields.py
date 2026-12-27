@@ -12,8 +12,8 @@ names an ADR of the linking record's own space, or as
 ``<space>:<uuid>``. The own space written out is the same as
 the bare UUID. :func:`parse_link_target` resolves both forms into an
 :class:`~app.domain.identity.AdrId`; a malformed space or UUID is a
-``bad_uuid`` issue and the value is dropped. Whether the space is
-configured is only known at read time
+``bad_uuid`` issue and the value is dropped. Whether the space
+exists is only known at read time
 (:mod:`app.domain.relationships`).
 """
 

@@ -20,15 +20,11 @@ from app.storage.port import (
     DecisionEvent,
     ErratumRow,
     IntakeKind,
-    IntakeRun,
-    IntakeStatus,
     NotIndexedEntry,
     NotIndexedKey,
     NotIndexedWrite,
-    PollStatus,
     RecordState,
     RecordWrite,
-    Registration,
     Revision,
     SearchItem,
     StoredErratum,
@@ -130,13 +126,14 @@ def stored_record(row: RowMapping) -> StoredRecord:
     """
     Convert a full ``record`` row.
 
-    :param row: Row with every ``record`` column.
+    :param row: Row with every ``record`` column and ``source``.
     :returns: The stored record.
     """
     return StoredRecord(
         space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -174,6 +171,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
         space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -199,6 +197,7 @@ def search_item(row: RowMapping) -> SearchItem:
         space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -212,27 +211,6 @@ def search_item(row: RowMapping) -> SearchItem:
         draft=row["draft"],
         approval_state=ApprovalStateCode(row["approval_state"]),
         corrects=links.corrects,
-    )
-
-
-def registration(row: RowMapping) -> Registration:
-    """
-    Convert a ``source_registration`` row.
-
-    :param row: The row.
-    :returns: The registration.
-    """
-    return Registration(
-        id=row["id"],
-        space=row["space"],
-        type=row["type"],
-        config=row["config"],
-        enabled=row["enabled"],
-        config_error=row["config_error"],
-        last_attempt_at=row["last_attempt_at"],
-        last_success_at=row["last_success_at"],
-        last_status=PollStatus(row["last_status"]),
-        last_error=row["last_error"],
     )
 
 
@@ -269,31 +247,8 @@ def decision_event(row: RowMapping) -> DecisionEvent:
         actor_display=row["actor_display"],
         actor_email=row["actor_email"],
         comment=row["comment"],
-        policy_id=row["policy_id"],
-        policy_version=row["policy_version"],
         provenance=row["provenance"],
         created_at=row["created_at"],
-    )
-
-
-def intake_run(row: RowMapping) -> IntakeRun:
-    """
-    Convert an ``intake_run`` row.
-
-    :param row: The row.
-    :returns: The run.
-    """
-    return IntakeRun(
-        id=row["id"],
-        source_id=row["source_id"],
-        kind=IntakeKind(row["kind"]),
-        identity=row["identity"],
-        delivery_id=row["delivery_id"],
-        started_at=row["started_at"],
-        finished_at=row["finished_at"],
-        status=IntakeStatus(row["status"]),
-        counts=row["counts"],
-        errors=row["errors"],
     )
 
 
@@ -332,6 +287,7 @@ def not_indexed(row: RowMapping) -> NotIndexedEntry:
             row["source_id"], row["project"], row["path"], row["ref"]
         ),
         space=row["space"],
+        source=row["source"],
         origin=IntakeKind(row["origin"]),
         reasons=_issues(row["reasons"]),
         digest=row["digest"],

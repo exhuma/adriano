@@ -13,6 +13,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from purveyor.tokens import hash_token
+from sqlalchemy import Engine
 
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
@@ -27,16 +29,14 @@ from tests.routers.access.public.support import (
 from tests.routers.access.support import (
     A_PUB,
     UNKNOWN,
-    A,
-    B,
     swapped,
 )
 from tests.routers.approval.support import (
     CENTRAL_TOKEN,
     as_user,
-    set_push_tokens,
 )
 from tests.routers.conftest import record_path
+from tests.support.catalog import add_push_token
 
 #: GET routes that refuse a push token of A: P's
 #: published level, a record of A and a session-only route.
@@ -50,13 +50,13 @@ PUSH_TOKEN_GETS = (
 
 
 @pytest.fixture(autouse=True)
-def push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+def push_token(clean_engine: Engine) -> None:
     """
-    Export the test push tokens before any client starts.
+    Store a push token of A.
 
-    :param monkeypatch: Pytest monkeypatch.
+    :param clean_engine: The database with the spaces.
     """
-    set_push_tokens(monkeypatch)
+    add_push_token(clean_engine, "central", hash_token(CENTRAL_TOKEN))
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
@@ -71,7 +71,7 @@ def test_published_level_shows_the_published_record(
     detail = client.get(record_path(P_PUB, space=P)).json()
 
     assert [item["adr_uuid"] for item in records["items"]] == [str(P_PUB)]
-    assert [space["id"] for space in facets["spaces"]] == [P]
+    assert [space["slug"] for space in facets["spaces"]] == [P]
     assert detail["metadata"]["title"] == P_TITLE
 
 
@@ -134,9 +134,13 @@ def _open_entry(reason: str) -> dict[str, Any]:
     :returns: The expected JSON object.
     """
     return {
-        "id": P,
-        "title": "Open",
-        "public": True,
+        "slug": P,
+        "name": "Open",
+        "description": "",
+        "visibility": "public",
+        "approval_required": True,
+        "allow_self_approval": False,
+        "accepts_shared_runners": None,
         "permissions": [],
         "reviewer": {"eligible": False, "reason": reason},
     }
@@ -153,6 +157,8 @@ def test_me_answers_anonymous_callers(anonymous: TestClient) -> None:
         "display": None,
         "email": None,
         "roles": [],
+        "is_admin": False,
+        "may_create_spaces": False,
         "spaces": [
             _open_entry("not signed in: sign in as a reviewer to decide")
         ],
@@ -170,26 +176,11 @@ def test_me_lists_public_spaces_without_grant(nobody: TestClient) -> None:
     ]
 
 
-def test_me_marks_public_spaces_for_readers(anonymous: TestClient) -> None:
-    """Ensure an admin's /me flags only P as public, with full grants."""
-    as_user(anonymous, sub="admin", roles=("admin",))
-
-    body = anonymous.get("/api/v1/me").json()
-
-    assert [
-        (ns["id"], ns["public"], ns["permissions"]) for ns in body["spaces"]
-    ] == [
-        (A, False, ["operate", "read"]),
-        (B, False, ["operate", "read"]),
-        (P, True, ["operate", "read"]),
-    ]
-
-
 def test_reader_of_p_sees_what_the_published_level_hides(
     anonymous: TestClient,
 ) -> None:
     """Ensure the canaries of P are in its detail for a reader (control)."""
-    as_user(anonymous, sub="admin", roles=("admin",))
+    as_user(anonymous, sub="manager", roles=("manager",))
 
     response = anonymous.get(record_path(P_PUB, space=P))
 

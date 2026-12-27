@@ -5,7 +5,7 @@
     "has_content": false,
     "holder_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
     "last_seen_at": "<timestamp>",
-    "origin": "poll",
+    "origin": "sync",
     "path": "doc/CANARY-B-dup.md",
     "project": "platform",
     "reasons": [
@@ -16,7 +16,8 @@
       }
     ],
     "ref": "local",
-    "source_id": "remote",
+    "source": "remote",
+    "source_id": "<uuid-1>",
     "source_url": null,
     "space": "second"
   },

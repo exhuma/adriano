@@ -19,7 +19,6 @@ suite. Their provider does not exist, so no test can reach one.
 import contextlib
 import datetime
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -34,6 +33,7 @@ from turnstile.web import CSRF_HEADER
 
 from app.config import Settings, get_settings
 from app.database import get_engine
+from app.keys import derived_key
 from app.main import create_app
 
 #: Encryption key of the test settings (tests only).
@@ -85,24 +85,19 @@ def https_client(app: FastAPI, *, csrf: bool = True) -> TestClient:
 
 
 @contextlib.contextmanager
-def client_factory(
-    base_settings: Settings, catalog_file: Path
-) -> Iterator[ClientFactory]:
+def client_factory(base_settings: Settings) -> Iterator[ClientFactory]:
     """
     Build https clients of apps with custom settings.
 
     Entered clients are exited when the context ends.
 
     :param base_settings: Base test settings.
-    :param catalog_file: The router tests' ``catalog.yaml``.
     :returns: A factory ``(csrf=True, **settings_updates) -> client``.
     """
     stack: list[TestClient] = []
 
     def _make(*, csrf: bool = True, **updates: Any) -> TestClient:
-        settings = base_settings.model_copy(
-            update={"config_file": str(catalog_file), **updates}
-        )
+        settings = base_settings.model_copy(update=updates)
         app = create_app(settings)
         app.dependency_overrides[get_settings] = lambda: settings
         client = https_client(app, csrf=csrf)
@@ -124,7 +119,7 @@ def _sessions() -> Sessions:
     :returns: The sessions of the test database.
     """
     # Imported late: the conftest needs this module to build its settings.
-    from tests.conftest import TEST_DATABASE_URL
+    from tests.conftest import TEST_DATABASE_URL, build_test_settings
 
     provider = ProviderSettings(
         issuer=SIGN_IN_SETTINGS["oidc_issuer"],
@@ -134,7 +129,7 @@ def _sessions() -> Sessions:
     )
     return Sessions(
         sessionmaker(get_engine(TEST_DATABASE_URL)),
-        Cipher(TEST_ENCRYPTION_KEY),
+        Cipher(derived_key(build_test_settings(), "turnstile")),
         Provider(provider),
         Lifetimes(),
     )

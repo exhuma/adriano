@@ -7,7 +7,7 @@ The reverse lookup "errata of one decision" filters on the expression
 stores it) and on the decision's space: errata stay in their
 space. The expression is written with a literal key so it matches
 the partial expression index ``ix_record_links_corrects`` (migration
-``0001_spaces``) exactly. A bound key (SQLAlchemy's
+``0001_catalog``) exactly. A bound key (SQLAlchemy's
 ``links["corrects"].astext``) would not match the index in a generic
 plan.
 
@@ -40,6 +40,7 @@ from app.domain.visibility import Visibility
 from app.storage.port import ErratumRow, RecordState
 from app.storage.postgres import convert
 from app.storage.postgres.models import RecordRow
+from app.storage.postgres.sources import source_name
 from app.storage.postgres.visibility_sql import rows_visible
 
 RECORD: Table = RecordRow.__table__  # type: ignore[assignment]
@@ -54,6 +55,7 @@ CORRECTS_TARGET: ColumnElement[str] = RECORD.c.links.op(
 _ERRATUM_COLUMNS = (
     RECORD.c.kind,
     RECORD.c.source_id,
+    source_name(RECORD.c.source_id),
     RECORD.c.space,
     RECORD.c.project,
     RECORD.c.path,
@@ -78,7 +80,7 @@ def list_errata_for(
     :param target: Identity of the corrected decision.
     :param visibility: What the caller may see.
     :returns: Visible errata of the target's space, published rows
-        first, then by source, project, path, ref and UUID.
+        first, then by project, path, ref and UUID.
     """
     stmt = (
         select(*_ERRATUM_COLUMNS)
@@ -90,7 +92,6 @@ def list_errata_for(
         )
         .order_by(
             RECORD.c.kind != RecordState.PUBLISHED.value,
-            RECORD.c.source_id,
             RECORD.c.project,
             RECORD.c.path,
             RECORD.c.ref,

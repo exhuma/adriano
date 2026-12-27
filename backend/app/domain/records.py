@@ -9,7 +9,7 @@ storable and browseable.
 Field handling (see ``docs/developer/domain/schema.rst``):
 
 - ``uuid`` -- required; canonical hyphenated UUID. With the space
-  of the registration it is the identity of the ADR
+  of the source it is the identity of the ADR
   (:class:`~app.domain.identity.AdrId`), unique within the space. A document
   without a valid UUID is not a record: intake lists it as not indexed
   with :attr:`ParsedRecord.not_indexed_reasons`.
@@ -264,7 +264,7 @@ def parse_record(raw: bytes, *, filename: str, space: str) -> ParsedRecord:
     :param raw: The exact bytes fetched or pushed.
     :param filename: File name or repository path (used for the title
         fallback and the inferred date only).
-    :param space: Space of the registration the file belongs
+    :param space: Space of the source the file belongs
         to; bare link targets resolve into it.
     :returns: The parsed record with all issues found.
     """

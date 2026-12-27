@@ -2,56 +2,39 @@
 The governance loop end to end: push -> accept -> publish -> edit.
 
 A candidate is pushed and accepted; the identical file (with CRLF line
-endings and a BOM) is then written into the polled filesystem tree and
-polled on the ingest runner's code path; later the file is edited and
-polled again. Covers criteria 13, 16-20; diff behaviour per the
-approval domain docs.
+endings and a BOM) is then delivered by a sync; later the file is edited
+and synced again.
 """
 
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 
-from app.config import Settings
-from tests.auth_helpers import sign_in
 from tests.routers.approval.support import (
-    ClientFactory,
     adr_text,
     approval_of,
     as_user,
     candidate,
     decide,
     push,
+    sync_as_manager,
 )
 from tests.routers.conftest import get_detail, record_path
-from tests.support.ingest import poll_now
+from tests.support.catalog import set_policy
 
 ADR = uuid.UUID("5d2a7c61-0c4e-4f43-9a61-3c1d1f1e0a01")
 #: Ref of the pushed candidates (the :func:`candidate` default).
 REF = "feature/catalog"
 FILE = "doc/decisions/2024-03-01-use-a-catalog.md"
-REQUIRED_FALSE = """
-approval_policies:
-  - id: global
-    version: 4
-    required: false
-"""
 
 
-def _admin(client: TestClient, settings: Settings) -> None:
-    """Switch the client back to an admin (read + operate)."""
-    sign_in(client, roles=["admin"])
-
-
-def _poll(client: TestClient, settings: Settings) -> None:
-    """Poll ``central`` inline, then check its status as an admin."""
-    poll_now(settings, "test", "central")
-    _admin(client, settings)
-    source = next(
-        s for s in client.get("/api/v1/sources").json() if s["id"] == "central"
-    )
+def _sync(client: TestClient, text: str) -> None:
+    """Publish the ADR with CRLF and a BOM, as Windows editors do."""
+    content = b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode()
+    sync_as_manager(client, {"platform": {FILE: content}})
+    [source, _other] = client.get("/api/v1/sources").json()
     assert source["last_status"] == "ok"
 
 
@@ -64,20 +47,12 @@ def _published_id(client: TestClient) -> str:
     return items[0]["adr_uuid"]
 
 
-def _write(root: Path, text: str) -> None:
-    """Write the ADR into the polled tree with CRLF and a BOM."""
-    path = root / "platform" / FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode())
-
-
 @pytest.fixture
-def accepted(client: TestClient, router_settings: Settings) -> dict[str, str]:
+def accepted(client: TestClient) -> dict[str, str]:
     """
     Push a candidate and accept it as a reviewer.
 
     :param client: Test client.
-    :param router_settings: Its settings.
     :returns: The intake response body.
     """
     pushed = push(client, candidate(ADR, path=FILE)).json()
@@ -88,14 +63,10 @@ def accepted(client: TestClient, router_settings: Settings) -> dict[str, str]:
 
 def test_identical_content_is_accepted_when_published(
     client: TestClient,
-    router_settings: Settings,
-    root: Path,
     accepted: dict[str, str],
 ) -> None:
     """Ensure promotion keeps the digest and the acceptance history."""
-    _write(root, adr_text(ADR))
-
-    _poll(client, router_settings)
+    _sync(client, adr_text(ADR))
     published_id = _published_id(client)
     detail = get_detail(client, published_id)
     approval = approval_of(client, published_id)
@@ -119,17 +90,12 @@ def test_identical_content_is_accepted_when_published(
 
 def test_edited_content_needs_new_approval_and_diffs(
     client: TestClient,
-    router_settings: Settings,
-    root: Path,
     accepted: dict[str, str],
 ) -> None:
     """Ensure an edit changes the digest and keeps the old history."""
-    _write(root, adr_text(ADR))
-    _poll(client, router_settings)
+    _sync(client, adr_text(ADR))
     published_id = _published_id(client)
-    _write(root, adr_text(ADR, body="We use a catalog and a review."))
-
-    _poll(client, router_settings)
+    _sync(client, adr_text(ADR, body="We use a catalog and a review."))
     approval = approval_of(client, published_id)
     diff = client.get(f"{record_path(published_id)}/diff")
 
@@ -201,22 +167,19 @@ def test_candidate_diff_uses_previous_revision(client: TestClient) -> None:
 
 def test_needs_approval_filter_across_states(
     client: TestClient,
-    router_settings: Settings,
-    make_client: ClientFactory,
-    root: Path,
+    clean_engine: Engine,
     accepted: dict[str, str],
 ) -> None:
     """Ensure needs-approval covers every unmet state and no other."""
-    _write(root, adr_text(ADR, body="Different published text."))
-    _poll(client, router_settings)
+    _sync(client, adr_text(ADR, body="Different published text."))
     changed = _published_id(client)
     pending = push(client, candidate(uuid.uuid4(), ref="feature/p")).json()
     rejected = push(client, candidate(uuid.uuid4(), ref="feature/r")).json()
     as_user(client)
     assert decide(client, rejected["adr_uuid"], "rejected").status_code == 201
 
-    def needing(test_client: TestClient) -> set[tuple[str, str]]:
-        response = test_client.get(
+    def needing() -> set[tuple[str, str]]:
+        response = client.get(
             "/api/v1/records", params={"needs_approval": "true"}
         )
         return {
@@ -229,6 +192,6 @@ def test_needs_approval_filter_across_states(
         (pending["adr_uuid"], "feature/p"),
         (rejected["adr_uuid"], "feature/r"),
     }
-    assert needing(client) == everything
-    assert needing(make_client(None)) == everything
-    assert needing(make_client(REQUIRED_FALSE)) == set()
+    assert needing() == everything
+    set_policy(clean_engine, "test", approval_required=False)
+    assert needing() == set()

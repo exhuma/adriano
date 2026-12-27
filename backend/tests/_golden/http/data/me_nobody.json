@@ -3,20 +3,26 @@
     "display": "Nobody",
     "email": "rita@example.com",
     "id": "<uuid-1>",
+    "is_admin": false,
+    "may_create_spaces": true,
     "roles": [
       "nobody"
     ],
     "signed_in": true,
     "spaces": [
       {
-        "id": "open",
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Open",
         "permissions": [],
-        "public": true,
         "reviewer": {
           "eligible": false,
           "reason": "no read access to this space; deciding needs read"
         },
-        "title": "Open"
+        "slug": "open",
+        "visibility": "public"
       }
     ]
   },

@@ -16,7 +16,7 @@
         }
       ],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
       "divergence": null,
       "history": [
@@ -28,15 +28,13 @@
           "created_at": "<timestamp>",
           "current_digest": true,
           "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
-          "id": "<uuid-1>",
-          "policy_id": "global",
-          "policy_version": 3,
+          "id": "<uuid-2>",
           "provenance": {
             "kind": "published",
             "path": null,
             "project": null,
             "ref": "OPEN-PROVENANCE",
-            "source_id": null,
+            "source": null,
             "source_url": null
           }
         }
@@ -45,10 +43,7 @@
       "needs_approval": false,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "accepted"
@@ -67,9 +62,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -113,7 +105,8 @@
       "path": "doc/decisions/2024-01-01-a.md",
       "project": "platform",
       "ref": "local",
-      "source_id": "opensrc",
+      "source": "opensrc",
+      "source_id": "<uuid-1>",
       "source_url": "/srv/OPEN-SOURCE-ROOT/doc/decisions/2024-01-01-a.md",
       "updated_at": "<timestamp>"
     },
@@ -130,7 +123,8 @@
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "ref": "feature",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
         "space": "open",
         "title": "OPEN-HIDDEN candidate"
       }

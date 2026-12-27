@@ -1,7 +1,7 @@
 """
 Decision events at the published level: the outcome without the people.
 
-Space ``second`` (registration ``remote``) is read at the published
+Space ``second`` (source ``remote``) is read at the published
 level, space ``test`` fully. Both hold a decision on a published
 ADR whose reviewer, comment and provenance are canaries. At the
 published level the store must return the digest, action, time and
@@ -46,7 +46,6 @@ CANARIED = DecisionOverrides(
     actor_display=f"{CANARY} display",
     actor_email=f"{CANARY}@example.com",
     comment=f"{CANARY} comment",
-    policy_version=2,
     provenance={"ref": f"{CANARY}-ref"},
 )
 
@@ -153,7 +152,6 @@ def test_published_level_keeps_the_outcome(
         original.action,
         original.created_at,
     )
-    assert (event.policy_id, event.policy_version) == ("global", 2)
     assert event.as_view() == original.as_view()
     assert (
         event.actor_id,

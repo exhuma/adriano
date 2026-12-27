@@ -1,35 +1,8 @@
-"""Response models of ``GET /api/v1/me``."""
+"""Response model of ``GET /api/v1/me``."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
-from app.config_access import Permission
-
-
-class ReviewerOut(BaseModel):
-    """Whether the caller may record approval decisions, and why."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    eligible: bool
-    reason: str
-
-
-class MeSpaceOut(BaseModel):
-    """A space the caller has a grant on or that is public."""
-
-    id: str
-    title: str
-    public: bool = Field(
-        description="Whether callers who cannot read it, signed-out "
-        "visitors included, see its published records."
-    )
-    permissions: list[Permission] = Field(
-        description="The caller's permissions on this space."
-    )
-    reviewer: ReviewerOut = Field(
-        description="Whether the caller may decide in this space: "
-        "needs read and eligibility under its approval policy."
-    )
+from app.schemas.spaces import SpaceOut
 
 
 class MeOut(BaseModel):
@@ -47,7 +20,11 @@ class MeOut(BaseModel):
         description="Verified email; null when not signed in or unknown."
     )
     roles: list[str]
-    spaces: list[MeSpaceOut] = Field(
-        description="Every space the caller has a grant on, and "
-        "every public one, in configuration order."
+    is_admin: bool = Field(
+        description="Whether the caller runs the instance: manages the "
+        "shared runners and appoints managers."
+    )
+    may_create_spaces: bool
+    spaces: list[SpaceOut] = Field(
+        description="Every space the caller sees, by short name."
     )

@@ -3,6 +3,8 @@
     "display": "Rita",
     "email": "rita@example.com",
     "id": "<uuid-1>",
+    "is_admin": false,
+    "may_create_spaces": true,
     "roles": [
       "adr-reviewer",
       "reader-a"
@@ -10,26 +12,35 @@
     "signed_in": true,
     "spaces": [
       {
-        "id": "test",
-        "permissions": [
-          "read"
-        ],
-        "public": false,
-        "reviewer": {
-          "eligible": true,
-          "reason": "listed as a reviewer by this space's approval policy"
-        },
-        "title": "Test"
-      },
-      {
-        "id": "open",
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Open",
         "permissions": [],
-        "public": true,
         "reviewer": {
           "eligible": false,
           "reason": "no read access to this space; deciding needs read"
         },
-        "title": "Open"
+        "slug": "open",
+        "visibility": "public"
+      },
+      {
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Test",
+        "permissions": [
+          "read",
+          "review"
+        ],
+        "reviewer": {
+          "eligible": true,
+          "reason": "you may review in this space"
+        },
+        "slug": "test",
+        "visibility": "members"
       }
     ]
   },

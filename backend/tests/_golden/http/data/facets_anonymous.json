@@ -9,15 +9,16 @@
             "project": "platform"
           }
         ],
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
         "space": "open"
       }
     ],
     "spaces": [
       {
         "count": 1,
-        "id": "open",
-        "title": "Open"
+        "name": "Open",
+        "slug": "open"
       }
     ]
   },

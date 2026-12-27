@@ -4,23 +4,19 @@ The FastAPI application is always built through :func:`create_app`.
 Routers, middleware, and exception handlers are registered inside the
 factory; nothing is registered at import time outside of it.
 
-The lifespan loads ``catalog.yaml`` and syncs source registrations
-(:func:`app.composition.start_catalog`). Startup never fails because of
-the configuration or the database: problems are logged and reported by
-``/healthz``. The exceptions are the sign-in and the outbound TLS
-context (:mod:`app.tls`): :func:`create_app` builds both, so an
-incomplete sign-in configuration or an unloadable
-``ADRIANO_EXTRA_CA_CERTS`` entry stops every worker at startup.
+Startup fails if the sign-in is not configured completely or the
+configuration of the built-in runner is wrong, so every worker stops
+there. The lifespan runs the built-in runner (:mod:`app.spaces.runners`).
 
-Authentication: every ``/api/v1`` route needs a signed-in caller
-(:mod:`app.auth`), except the read routes, which answer visitors at the
-published level of the public spaces (ADR 0028,
-:mod:`app.auth.deps`), and candidate
-intake (``/api/v1/candidates``), which accepts only per-registration CI
-push tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI
-schema/docs (``/openapi.json``, ``/api/docs``) are public -- they
-expose no record data or secrets. The routes below ``/auth`` are those
-of the ``turnstile`` library (:mod:`app.auth.sign_in`).
+Who may call what: the read routes answer visitors at the published level
+of the public spaces (ADR 0028, :mod:`app.auth.deps`); every other route
+below ``/api/v1`` needs a signed-in caller, except candidate intake
+(``/api/v1/candidates``), which accepts only the push tokens of a source
+(:mod:`app.services.intake`). Runners use the interface below
+``/api/runner`` with tokens of their own. ``/healthz`` and the OpenAPI
+schema/docs (``/openapi.json``, ``/api/docs``) are public: they expose no
+record data or secrets. The routes below ``/auth`` are those of the
+``turnstile`` library (:mod:`app.auth.sign_in`).
 
 Every response under ``/api/`` and ``/auth/``, errors included, carries
 ``Cache-Control: no-store`` and ``Vary: Cookie, Authorization``
@@ -39,12 +35,15 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from purveyor.cipher import Cipher
+from purveyor.web import runner_router
 
 from app.auth.sign_in import build_sign_in
-from app.composition import start_catalog
 from app.config import Settings, get_settings
-from app.errors import register_handlers
+from app.database import get_sessions
+from app.errors import RUNNER_PREFIX, register_handlers
 from app.http_headers import CacheHeadersMiddleware
+from app.keys import derived_key
 from app.nul_bytes import NulBytesMiddleware
 from app.routers import (
     candidates,
@@ -53,66 +52,71 @@ from app.routers import (
     health,
     me,
     not_indexed,
-    poll_jobs,
     records,
+    runners,
     sources,
+    spaces,
 )
-from app.tls import ssl_context_from_settings
+from app.spaces.runners import built_in_runner, runner_api
 from app.web import mount_spa
 
-
-@asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """
-    Load the catalog configuration and sync registrations at startup.
-
-    Settings come from the ``get_settings`` dependency, honouring a
-    dependency override (used by tests).
-
-    :param app: The application.
-    :returns: An async context manager spanning the app lifetime.
-    """
-    settings_factory = app.dependency_overrides.get(get_settings, get_settings)
-    app.state.catalog = start_catalog(settings_factory())
-    yield
+_ROUTERS = (
+    health,
+    me,
+    spaces,
+    sources,
+    runners,
+    records,
+    facets,
+    not_indexed,
+    decisions,
+    candidates,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build and return the configured FastAPI application.
 
-    :param settings: Settings of the sign-in, the SPA and the reported
-        version; defaults to
+    :param settings: Settings of the sign-in, the runners, the SPA and
+        the reported version; defaults to
         :func:`app.config.get_settings`. Request-time settings still
         come from the ``get_settings`` dependency.
     :returns: A fully configured :class:`~fastapi.FastAPI` instance
         with routers and exception handlers registered.
     :raises ConfigurationError: If the sign-in is not configured
-        completely, ``static_dir`` is set but holds no ``index.html``,
-        or an extra CA path cannot be loaded.
+        completely, or ``static_dir`` is set but holds no
+        ``index.html``.
     """
     settings = settings or get_settings()
-    ssl_context_from_settings(settings)
+    sign_in = build_sign_in(settings)
+    cipher = Cipher(derived_key(settings, "purveyor"))
+    sessions = get_sessions(settings)
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """
+        Run the built-in runner while the application runs.
+
+        :param _app: The application.
+        :returns: An async context manager spanning the app lifetime.
+        """
+        with built_in_runner(settings, sessions, cipher):
+            yield
+
     app = FastAPI(
         title="adriano",
         version=settings.version,
         docs_url="/api/docs",
         lifespan=_lifespan,
     )
-
-    app.include_router(health.router)
-    app.state.sign_in = build_sign_in(settings)
+    app.state.sign_in = sign_in
+    app.state.source_cipher = cipher
+    app.include_router(sign_in.router(), prefix="/auth", tags=["auth"])
     app.include_router(
-        app.state.sign_in.router(), prefix="/auth", tags=["auth"]
+        runner_router(runner_api(sessions, cipher)), prefix=RUNNER_PREFIX
     )
-    app.include_router(me.router)
-    app.include_router(records.router)
-    app.include_router(sources.router)
-    app.include_router(poll_jobs.router)
-    app.include_router(facets.router)
-    app.include_router(not_indexed.router)
-    app.include_router(decisions.router)
-    app.include_router(candidates.router)
-
+    for module in _ROUTERS:
+        app.include_router(module.router)
     register_handlers(app)
     # Middleware runs LIFO: the last one added is the outermost. The
     # NUL check answers itself, so it must stay inside the cache

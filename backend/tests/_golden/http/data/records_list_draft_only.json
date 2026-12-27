@@ -15,7 +15,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
         "space": "second",
         "title": "CANARY-B dormant"
       }

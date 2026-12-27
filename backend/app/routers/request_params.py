@@ -6,7 +6,7 @@ that addresses one lives under ``/api/v1/spaces/{space}/records/
 {adr_uuid}``. The dependencies here read those path parameters (and
 the ref, where the route has one) into a
 :class:`~app.services.record_lookup.RecordAddress`. The space is
-not validated against a pattern or the configuration: an unknown
+not validated here: an unknown
 space finds no record and answers exactly like an unknown UUID
 (404 ``record_not_found``).
 
@@ -25,8 +25,6 @@ from typing import Annotated, Any
 from fastapi import Path, Query
 from pydantic import BaseModel, Field
 
-from app.auth.deps import require_any
-from app.config_access import Permission
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode
 from app.services.record_lookup import RecordAddress
@@ -117,15 +115,16 @@ class SearchParams(BaseModel):
 
     q: str | None = Field(default=None, description="Free text search.")
     space: list[str] | None = Field(default=None, description=_SPACES)
-    source: str | None = Field(default=None, description="Registration id.")
+    source_id: uuid.UUID | None = Field(
+        default=None, description="Id of the source."
+    )
     project: str | None = Field(default=None, description="Project path.")
     state: RecordState | None = Field(default=None, description="state")
     needs_approval: bool = Field(
         default=False,
         description=(
             "Only records whose current content does not satisfy the "
-            "policy: pending, rejected, changed since acceptance, or "
-            "policy missing."
+            "policy: pending, rejected, or changed since acceptance."
         ),
     )
     record_type: RecordTypeFilter = Field(
@@ -160,13 +159,15 @@ class NotIndexedParams(BaseModel):
     """Query parameters of ``GET /api/v1/not-indexed``."""
 
     space: list[str] | None = Field(default=None, description=_SPACES)
-    source_id: str | None = Field(default=None, description="Registration.")
+    source_id: uuid.UUID | None = Field(
+        default=None, description="Id of the source."
+    )
     project: str | None = Field(default=None, description="Project path.")
     reason: IssueCode | None = Field(
         default=None, description="Only entries carrying this reason code."
     )
     origin: IntakeKind | None = Field(
-        default=None, description="Only entries found by `poll` or `push`."
+        default=None, description="Only entries found by a `sync` or a `push`."
     )
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
@@ -175,7 +176,7 @@ class NotIndexedParams(BaseModel):
 class NotIndexedLocationParams(BaseModel):
     """Query parameters of ``GET /api/v1/not-indexed/entry``."""
 
-    source_id: str = Field(description="Registration id of the location.")
+    source_id: uuid.UUID = Field(description="Source of the location.")
     project: str = Field(description="Project path of the location.")
     path: str = Field(description="File path of the location.")
     ref: str = Field(description="Ref of the location.")
@@ -197,10 +198,6 @@ def spaces(selected: list[str] | None) -> frozenset[str] | None:
     :returns: The filter; ``None`` (no restriction) when omitted.
     """
     return None if selected is None else frozenset(selected)
-
-
-read_or_operate = require_any([Permission.READ, Permission.OPERATE])
-"""Dependency: the caller holds ``read`` or ``operate``."""
 
 
 def error_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:

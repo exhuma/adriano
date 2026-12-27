@@ -5,7 +5,7 @@ The list holds every document intake could not index (see
 :mod:`app.storage.queue_values`). Same rules as
 :mod:`app.services.search`: a :class:`~app.storage.port.CatalogStore`
 inside the caller's unit of work in, plain dataclasses out. Every
-entry names the space of its registration; a duplicate's holder is
+entry names the space of its source; a duplicate's holder is
 an ADR of that space. Entries are read with the caller's
 visibility: a hidden entry is reported like a missing one.
 """
@@ -38,12 +38,13 @@ class NotIndexedItem:
     """
     One document intake could not index.
 
-    :param space: Space of the location's registration.
-    :param source_id: Registration id of the location.
+    :param space: Space of the source.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path of the location.
     :param path: File path of the location.
     :param ref: Branch/ref the document was read from or pushed to.
-    :param origin: The intake that found it (poll or push).
+    :param origin: The intake that found it (sync or push).
     :param reasons: Why it is not indexed.
     :param holder_uuid: For a duplicate UUID, the UUID (with
         :attr:`space`, it addresses the ADR that holds it).
@@ -54,7 +55,8 @@ class NotIndexedItem:
     """
 
     space: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -101,6 +103,7 @@ def _item(entry: NotIndexedEntry) -> NotIndexedItem:
     return NotIndexedItem(
         space=entry.space,
         source_id=entry.key.source_id,
+        source=entry.source,
         project=entry.key.project,
         path=entry.key.path,
         ref=entry.key.ref,

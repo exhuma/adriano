@@ -15,7 +15,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
         "space": "open",
         "title": "Open decision"
       }

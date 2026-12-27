@@ -139,7 +139,7 @@ def _assert_private(response: HttpResponse) -> None:
         ("GET", "/auth/session", 200),
         ("GET", "/auth/landing.js", 200),
         ("GET", "/api/v1/sources", 401),
-        ("POST", "/api/v1/spaces/test/sources/jobs", 401),
+        ("POST", "/api/v1/spaces/test/sources", 401),
         ("GET", "/api/v1/nothing-here", 404),
         ("DELETE", "/api/v1/me", 405),
         ("GET", "/auth/login", 503),

@@ -1,8 +1,8 @@
 {
   "body": {
     "code": "not_eligible",
-    "detail": "not a reviewer: this space's approval policy lists none of your roles",
-    "hint": "ask an operator to list one of your roles under the `reviewers` of this space's approval policy"
+    "detail": "you don't have the permission to review in this space",
+    "hint": "ask a manager of the space for the permission to review"
   },
   "headers": {
     "content-type": "application/json"

@@ -36,6 +36,7 @@ from tests.routers.access.support import (
 )
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import get_detail, record_path
+from tests.support.catalog import source_id as id_of
 
 #: GET routes answered for the reader of A, with what B must not leak.
 VISIBLE_GETS = (
@@ -47,7 +48,7 @@ VISIBLE_GETS = (
     "/api/v1/sources",
     "/api/v1/not-indexed",
     f"/api/v1/not-indexed?space={B}",
-    "/api/v1/not-indexed?source_id=remote",
+    f"/api/v1/not-indexed?source_id={id_of('remote')}",
     "/api/v1/me",
     record_path(A_PUB),
     f"{record_path(A_PUB)}/diff",
@@ -104,7 +105,7 @@ def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
 
 def test_admin_sees_the_links_with_b(seeded: TestClient) -> None:
     """Ensure the placeholders stand for real links (control)."""
-    as_user(seeded, sub="admin", roles=("admin",))
+    as_user(seeded, sub="manager", roles=("manager",))
 
     detail = get_detail(seeded, A_PUB)
 
@@ -150,7 +151,9 @@ def test_hidden_not_indexed_entry_is_an_unknown_entry(
     seeded: TestClient,
 ) -> None:
     """Ensure B's Not indexed entry answers like an unknown location."""
-    unknown_key = NotIndexedKey("central", "platform", "doc/none.md", "local")
+    unknown_key = NotIndexedKey(
+        id_of("central"), "platform", "doc/none.md", "local"
+    )
 
     hidden = seeded.get(entry_path(B_ENTRY))
     unknown = seeded.get(entry_path(unknown_key))
@@ -177,13 +180,13 @@ def test_reader_of_a_sees_a(seeded: TestClient) -> None:
     entries = seeded.get("/api/v1/not-indexed").json()
 
     assert [item["adr_uuid"] for item in records["items"]] == [str(A_PUB)]
-    assert [space["id"] for space in facets["spaces"]] == [A]
+    assert [space["slug"] for space in facets["spaces"]] == [A]
     assert [entry["path"] for entry in entries["items"]] == [A_ENTRY.path]
 
 
 def test_admin_sees_both_spaces(seeded: TestClient) -> None:
-    """Ensure the top-level grant reveals B (control for the scans)."""
-    as_user(seeded, sub="admin", roles=("admin",))
+    """Ensure a permission in B reveals it (control for the scans)."""
+    as_user(seeded, sub="manager", roles=("manager",))
 
     found = {path: leaks(seeded.get(path)) for path in VISIBLE_GETS}
     detail = seeded.get(record_path(B_PUB, space=B))
@@ -198,8 +201,8 @@ def test_admin_sees_both_spaces(seeded: TestClient) -> None:
     ("role", "expected"),
     [
         ("reader-a", [(A, ["read"])]),
-        ("operator-a", [(A, ["operate"])]),
-        ("admin", [(A, ["operate", "read"]), (B, ["operate", "read"])]),
+        ("manager-a", [(A, ["manage", "read"])]),
+        ("manager", [(B, ["manage", "read"]), (A, ["manage", "read"])]),
         ("nobody", []),
     ],
 )
@@ -211,7 +214,7 @@ def test_me_lists_only_granted_spaces(
 
     body = seeded.get("/api/v1/me").json()
 
-    assert [(ns["id"], ns["permissions"]) for ns in body["spaces"]] == (
+    assert [(ns["slug"], ns["permissions"]) for ns in body["spaces"]] == (
         expected
     )
 

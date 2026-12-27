@@ -1,0 +1,82 @@
+{
+  "body": [
+    {
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-1>",
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "name": "opensrc",
+      "not_indexed_count": 1,
+      "problems": [
+        {
+          "code": "unreachable",
+          "message": "OPEN-HIDDEN opensrc is broken",
+          "subject": ""
+        }
+      ],
+      "space": "open",
+      "stale": true,
+      "waiting_for_runner": false
+    },
+    {
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-2>",
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "name": "remote",
+      "not_indexed_count": 1,
+      "problems": [
+        {
+          "code": "unreachable",
+          "message": "CANARY-B remote is broken",
+          "subject": ""
+        }
+      ],
+      "space": "second",
+      "stale": true,
+      "waiting_for_runner": false
+    },
+    {
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-3>",
+      "last_attempt_at": "<timestamp>",
+      "last_status": "failed",
+      "last_success_at": null,
+      "name": "central",
+      "not_indexed_count": 1,
+      "problems": [
+        {
+          "code": "unreachable",
+          "message": "A-ERROR central is broken",
+          "subject": ""
+        }
+      ],
+      "space": "test",
+      "stale": true,
+      "waiting_for_runner": false
+    },
+    {
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-4>",
+      "last_attempt_at": null,
+      "last_status": "never",
+      "last_success_at": null,
+      "name": "other",
+      "not_indexed_count": 0,
+      "problems": [],
+      "space": "test",
+      "stale": true,
+      "waiting_for_runner": false
+    }
+  ],
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

@@ -14,6 +14,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import purveyor.migrate
 import pytest
 import turnstile.migrate
 from alembic.script import ScriptDirectory
@@ -27,7 +28,6 @@ from app.config import Settings
 from app.storage.postgres.migrations import (
     MIGRATION_LOCK_KEY,
     alembic_ini_path,
-    schema_at_head,
     upgrade_to_head,
 )
 from tests.storage.conftest import (
@@ -38,7 +38,9 @@ from tests.storage.conftest import (
     make_engine,
     migrated_engine,  # noqa: F401
 )
-from tests.support.jobs import DEADLINE_SECONDS
+
+#: How long the tests wait for another process.
+DEADLINE_SECONDS = 30
 
 
 def _head() -> str:
@@ -81,6 +83,7 @@ def base_engine(migrated_engine: Engine) -> Iterator[Engine]:  # noqa: F811
     config = alembic_config()
     engine = make_engine()
     command.downgrade(config, "base")
+    purveyor.migrate.downgrade(engine, "base")
     turnstile.migrate.downgrade(engine, "base")
     yield engine
     empty_database(engine)
@@ -128,19 +131,6 @@ def test_upgrade_to_head_releases_the_lock(base_engine: Engine) -> None:
     assert acquired is True
 
 
-def test_schema_at_head_tells_an_empty_database_from_a_migrated_one(
-    base_engine: Engine,
-) -> None:
-    """Ensure a runner waits until the schema is at head, not before."""
-    url = database_url_for_tests()
-    before = schema_at_head(url)
-
-    upgrade_to_head(url)
-
-    assert before is False
-    assert schema_at_head(url) is True
-
-
 def test_migrate_refuses_the_schema_of_an_old_version(
     test_settings: Settings,
     base_engine: Engine,
@@ -161,6 +151,7 @@ def test_migrate_refuses_the_schema_of_an_old_version(
     assert "empty database" in message
     assert sorted(inspect(base_engine).get_table_names()) == [
         "alembic_version",
+        "purveyor_version",
         "turnstile_version",
     ]
 
@@ -273,6 +264,8 @@ def test_serve_migrates_then_execs_uvicorn(
             "8000",
             "--workers",
             "3",
+            "--timeout-graceful-shutdown",
+            "4",
         ]
     ]
 

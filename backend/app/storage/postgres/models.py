@@ -4,22 +4,23 @@ SQLAlchemy ORM models of the PostgreSQL catalog store.
 The schema is owned by the Alembic migrations (``alembic/versions``);
 these classes only mirror it for querying and are never used to create
 tables outside tests. Triggers (search vector, append-only decisions)
-and column comments live in the migration only.
+and column comments live in the migration only. The tables of spaces and
+sources belong to the ``purveyor`` library.
 """
 
 import datetime
 import uuid
 from typing import Any
 
+from purveyor.sources.models import Source
+from purveyor.spaces.models import Space
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
-    Integer,
     Text,
     UniqueConstraint,
     func,
@@ -44,36 +45,23 @@ def _now_column() -> Mapped[datetime.datetime]:
     )
 
 
-class SourceRegistrationRow(Base):
-    """A source registration synced from ``catalog.yaml``."""
+class SpaceSettingsRow(Base):
+    """What the managers of a space decide; no row means the defaults."""
 
-    __tablename__ = "source_registration"
+    __tablename__ = "space_settings"
     __table_args__ = (
         CheckConstraint(
-            "last_status IN ('never', 'ok', 'partial', 'failed', 'disabled')",
-            name="ck_source_registration_last_status",
+            "visibility IN ('members', 'signed_in', 'public')",
+            name="ck_space_settings_visibility",
         ),
-        UniqueConstraint("id", "space", name="uq_source_registration_id_space"),
     )
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    space: Mapped[str] = mapped_column(Text, nullable=False)
-    type: Mapped[str] = mapped_column(Text, nullable=False)
-    config: Mapped[Any] = mapped_column(JSONB, nullable=False)
-    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    config_error: Mapped[str | None] = mapped_column(Text)
-    last_attempt_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
+    space_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(Space.id, ondelete="CASCADE"), primary_key=True
     )
-    last_success_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
-    last_status: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="never"
-    )
-    last_error: Mapped[Any] = mapped_column(
-        JSONB(none_as_null=True), nullable=True
-    )
+    visibility: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_required: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    allow_self_approval: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
 
 class RevisionRow(Base):
@@ -86,20 +74,17 @@ class RevisionRow(Base):
     created_at: Mapped[datetime.datetime] = _now_column()
 
 
-def _registration_fk(table: str) -> ForeignKeyConstraint:
+def _source_id_column(*, primary_key: bool = False) -> Mapped[uuid.UUID]:
     """
-    Build the composite foreign key to a row's registration.
+    Build the reference of a row that goes with its source.
 
-    Referencing ``(id, space)`` keeps a row's space equal to the
-    space of its registration.
-
-    :param table: The referencing table (``record`` or ``not_indexed``).
-    :returns: The constraint ``fk_<table>_registration``.
+    :param primary_key: Whether the column is part of the primary key.
+    :returns: The mapped column.
     """
-    return ForeignKeyConstraint(
-        ["source_id", "space"],
-        ["source_registration.id", "source_registration.space"],
-        name=f"fk_{table}_registration",
+    return mapped_column(
+        ForeignKey(Source.id, ondelete="CASCADE"),
+        primary_key=primary_key,
+        nullable=False,
     )
 
 
@@ -108,7 +93,6 @@ class RecordRow(Base):
 
     __tablename__ = "record"
     __table_args__ = (
-        _registration_fk("record"),
         CheckConstraint(
             "kind IN ('published', 'candidate')", name="ck_record_kind"
         ),
@@ -142,7 +126,7 @@ class RecordRow(Base):
     )
     kind: Mapped[str] = mapped_column(Text, primary_key=True)
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
-    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[uuid.UUID] = _source_id_column()
     project: Mapped[str] = mapped_column(Text, nullable=False)
     path: Mapped[str] = mapped_column(Text, nullable=False)
     digest: Mapped[str] = mapped_column(
@@ -197,7 +181,9 @@ class DecisionEventRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
     )
-    space: Mapped[str] = mapped_column(Text, nullable=False)
+    space: Mapped[str] = mapped_column(
+        Text, ForeignKey(Space.slug, ondelete="RESTRICT"), nullable=False
+    )
     adr_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), nullable=False
     )
@@ -209,8 +195,6 @@ class DecisionEventRow(Base):
     actor_display: Mapped[str | None] = mapped_column(Text)
     actor_email: Mapped[str | None] = mapped_column(Text)
     comment: Mapped[str | None] = mapped_column(Text)
-    policy_id: Mapped[str] = mapped_column(Text, nullable=False)
-    policy_version: Mapped[int] = mapped_column(Integer, nullable=False)
     provenance: Mapped[Any] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime.datetime] = _now_column()
 
@@ -221,12 +205,11 @@ class NotIndexedRow(Base):
     __tablename__ = "not_indexed"
     __table_args__ = (
         CheckConstraint(
-            "origin IN ('poll', 'push')", name="ck_not_indexed_origin"
+            "origin IN ('sync', 'push')", name="ck_not_indexed_origin"
         ),
-        _registration_fk("not_indexed"),
     )
 
-    source_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    source_id: Mapped[uuid.UUID] = _source_id_column(primary_key=True)
     space: Mapped[str] = mapped_column(Text, nullable=False)
     project: Mapped[str] = mapped_column(Text, primary_key=True)
     path: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -243,141 +226,34 @@ class NotIndexedRow(Base):
     last_seen_at: Mapped[datetime.datetime] = _now_column()
 
 
-class IntakeRunRow(Base):
-    """One poll or push intake run."""
+class PushTokenRow(Base):
+    """A token a CI job pushes candidates to one source with."""
 
-    __tablename__ = "intake_run"
+    __tablename__ = "push_token"
     __table_args__ = (
-        CheckConstraint("kind IN ('poll', 'push')", name="ck_intake_run_kind"),
-        CheckConstraint(
-            "status IN ('running', 'ok', 'partial', 'failed')",
-            name="ck_intake_run_status",
-        ),
-        Index(
-            "uq_intake_run_delivery",
-            "source_id",
-            "delivery_id",
-            unique=True,
-            postgresql_where=text("delivery_id IS NOT NULL"),
-        ),
+        UniqueConstraint("token_hash", name="uq_push_token_token_hash"),
+        Index("ix_push_token_source_id", "source_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
     )
-    source_id: Mapped[str] = mapped_column(Text, nullable=False)
-    kind: Mapped[str] = mapped_column(Text, nullable=False)
-    identity: Mapped[Any] = mapped_column(
-        JSONB(none_as_null=True), nullable=True
-    )
-    delivery_id: Mapped[str | None] = mapped_column(Text)
-    started_at: Mapped[datetime.datetime] = _now_column()
-    finished_at: Mapped[datetime.datetime | None] = mapped_column(
+    source_id: Mapped[uuid.UUID] = _source_id_column()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime.datetime] = _now_column()
+    last_used_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
-    status: Mapped[str] = mapped_column(Text, nullable=False)
-    counts: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
-    errors: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
-class PollJobRow(Base):
-    """A poll request for a space's ingest runner."""
+class PushDeliveryRow(Base):
+    """An accepted push that named a delivery id."""
 
-    __tablename__ = "poll_job"
-    __table_args__ = (
-        CheckConstraint(
-            "trigger IN ('api', 'cli', 'schedule')",
-            name="ck_poll_job_trigger",
-        ),
-        CheckConstraint(
-            "state IN ('pending', 'running', 'done', 'failed')",
-            name="ck_poll_job_state",
-        ),
-        CheckConstraint(
-            "(state = 'pending') = (started_at IS NULL)",
-            name="ck_poll_job_started",
-        ),
-        CheckConstraint(
-            "(state IN ('done', 'failed')) = (finished_at IS NOT NULL)",
-            name="ck_poll_job_finished",
-        ),
-        Index(
-            "uq_poll_job_pending",
-            "space",
-            "source_id",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-            postgresql_where=text("state = 'pending'"),
-        ),
-        Index(
-            "ix_poll_job_claim",
-            "space",
-            "requested_at",
-            postgresql_where=text("state = 'pending'"),
-        ),
-        Index(
-            "ix_poll_job_space_requested",
-            "space",
-            text("requested_at DESC"),
-        ),
-    )
+    __tablename__ = "push_delivery"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
-    )
-    space: Mapped[str] = mapped_column(Text, nullable=False)
-    source_id: Mapped[str | None] = mapped_column(Text)
-    trigger: Mapped[str] = mapped_column(Text, nullable=False)
-    requested_by: Mapped[Any] = mapped_column(
-        JSONB(none_as_null=True), nullable=True
-    )
-    state: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="pending"
-    )
-    requested_at: Mapped[datetime.datetime] = _now_column()
-    started_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
-    finished_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
-    runner_id: Mapped[str | None] = mapped_column(Text)
-    outcome: Mapped[Any] = mapped_column(
-        JSONB(none_as_null=True), nullable=True
-    )
-    error: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
-
-
-class IngestRunnerRow(Base):
-    """The ingest runner of one space, as it last reported itself."""
-
-    __tablename__ = "ingest_runner"
-    __table_args__ = (
-        CheckConstraint(
-            "activity IN ('idle', 'polling')",
-            name="ck_ingest_runner_activity",
-        ),
-        CheckConstraint(
-            "poll_interval_minutes >= 0",
-            name="ck_ingest_runner_poll_interval_minutes",
-        ),
-    )
-
-    space: Mapped[str] = mapped_column(Text, primary_key=True)
-    instance_id: Mapped[str] = mapped_column(Text, nullable=False)
-    version: Mapped[str] = mapped_column(Text, nullable=False)
-    poll_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
-    started_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    heartbeat_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    stopped_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
-    activity: Mapped[str] = mapped_column(Text, nullable=False)
-    current_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    next_poll_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
+    source_id: Mapped[uuid.UUID] = _source_id_column(primary_key=True)
+    delivery_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    result: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    received_at: Mapped[datetime.datetime] = _now_column()

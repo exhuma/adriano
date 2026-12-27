@@ -25,6 +25,7 @@ from collections.abc import Mapping
 
 import pytest
 from sqlalchemy import Engine
+from sqlalchemy.orm import sessionmaker
 
 from app.domain.approval import ApprovalStateCode, Policy, evaluate
 from app.domain.values import RecordKind
@@ -42,7 +43,6 @@ from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import (
     EVERYTHING,
     SOURCES,
-    sync_test_registrations,
     truncate_all,
 )
 from tests.storage.parity_scenarios import (
@@ -61,8 +61,10 @@ from tests.storage.parity_scenarios import (
     scenario_uuid,
     store_scenarios,
 )
+from tests.support.catalog import SpaceSpec, add_spaces
+from tests.support.catalog import source_id as id_of
 
-type Policies = Mapping[str, Policy | None]
+type Policies = Mapping[str, Policy]
 
 
 @pytest.fixture(scope="module")
@@ -76,8 +78,12 @@ def scenarios(migrated_engine: Engine) -> PostgresStoreProvider:
     """
     with migrated_engine.begin() as connection:
         truncate_all(connection)
-    sync_test_registrations(migrated_engine, (*SOURCES, MIRROR_SOURCE))
-    provider = PostgresStoreProvider(migrated_engine)
+    add_spaces(
+        migrated_engine,
+        SpaceSpec(slug=SPACE, sources=SOURCES),
+        SpaceSpec(slug=MIRROR_SPACE, sources=(MIRROR_SOURCE,)),
+    )
+    provider = PostgresStoreProvider(sessionmaker(migrated_engine))
     with provider.unit_of_work() as store:
         store_scenarios(store)
     return provider
@@ -236,7 +242,7 @@ def test_fixture_covers_every_required_state(
         for item in items
     }
     for name, (_, state) in SCENARIOS.items():
-        assert by_location["central", "platform", name] == state, name
+        assert by_location[id_of("central"), "platform", name] == state, name
     by_ref = {(item.id, item.ref): item.approval_state for item in items}
     for name, (_, _, states) in MULTI_ROW.items():
         for ref, state in states.items():
@@ -366,7 +372,7 @@ def _states_by_space(
 def test_each_space_follows_its_own_policy(
     scenarios: PostgresStoreProvider, policy_name: str
 ) -> None:
-    """Ensure missing and not-required policies apply per space."""
+    """Ensure the policy of each space applies to it alone."""
     policies = POLICIES[policy_name]
     with scenarios.unit_of_work() as store:
         items = store.search(
@@ -383,18 +389,10 @@ def test_each_space_follows_its_own_policy(
     states = _states_by_space(list(items))
 
     for space in (SPACE, MIRROR_SPACE):
-        policy = policies.get(space)
-        if policy is None:
-            assert states[space] == {ApprovalStateCode.POLICY_MISSING}
-        elif not policy.required:
-            assert states[space] == {ApprovalStateCode.NOT_REQUIRED}
+        if policies[space].required:
+            assert ApprovalStateCode.NOT_REQUIRED not in states[space]
         else:
-            assert states[space].isdisjoint(
-                {
-                    ApprovalStateCode.POLICY_MISSING,
-                    ApprovalStateCode.NOT_REQUIRED,
-                }
-            )
+            assert states[space] == {ApprovalStateCode.NOT_REQUIRED}
 
 
 @pytest.mark.parametrize(

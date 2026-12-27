@@ -21,6 +21,7 @@ BLANK_OPTIONAL = [
     "ADRIANO_STATIC_DIR",
     "ADRIANO_FORWARDED_ALLOW_IPS",
     "ADRIANO_EXTRA_CA_CERTS",
+    "ADRIANO_RUNNER_CONFIG",
 ]
 
 
@@ -81,11 +82,14 @@ def test_secrets_stay_out_of_the_representation(
     assert "k3y" not in text
 
 
-def test_admin_roles_split_on_commas(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ensure ADRIANO_OIDC_ADMIN_ROLES takes comma-separated names."""
-    monkeypatch.setenv("ADRIANO_OIDC_ADMIN_ROLES", " admin ,ops,, ")
+@pytest.mark.parametrize("name", ["oidc_admin_roles", "space_creator_roles"])
+def test_roles_split_on_commas(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Ensure the settings with roles take comma-separated names."""
+    monkeypatch.setenv(f"ADRIANO_{name.upper()}", " admin ,ops,, ")
 
-    assert Settings().oidc_admin_roles == {"admin", "ops"}
+    assert getattr(Settings(), name) == {"admin", "ops"}
 
 
 @pytest.mark.parametrize(
@@ -100,13 +104,14 @@ def test_admin_roles_split_on_commas(monkeypatch: pytest.MonkeyPatch) -> None:
         ("version", "dev"),
         ("workers", 4),
         ("forwarded_allow_ips", None),
-        ("poll_interval_minutes", 15),
-        ("tls_verify", True),
+        ("space_creator_roles", frozenset()),
+        ("built_in_runner", True),
+        ("runner_config", None),
         ("extra_ca_certs", None),
     ],
 )
 def test_defaults(field: str, expected: object) -> None:
-    """Ensure the session, serving, poll and TLS settings have defaults."""
+    """Ensure the session, serving and runner settings have defaults."""
     assert getattr(Settings(), field) == expected
 
 
@@ -116,38 +121,16 @@ def test_defaults(field: str, expected: object) -> None:
         ("ADRIANO_SESSION_IDLE_MINUTES", "0", None),
         ("ADRIANO_SESSION_MAX_HOURS", "0", None),
         ("ADRIANO_WORKERS", "0", "workers"),
-        ("ADRIANO_POLL_INTERVAL_MINUTES", "-1", "poll_interval_minutes"),
     ],
 )
 def test_rejected_values(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str, match: str | None
 ) -> None:
-    """Ensure zero lifetimes, zero workers and a negative poll interval fail."""
+    """Ensure zero lifetimes and zero workers fail."""
     monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=match):
         Settings()
-
-
-@pytest.mark.parametrize(("value", "minutes"), [("0", 0), ("60", 60)])
-def test_poll_interval_accepts_zero_for_on_request_only(
-    monkeypatch: pytest.MonkeyPatch, value: str, minutes: int
-) -> None:
-    """Ensure 0 (on request only) and longer intervals are accepted."""
-    monkeypatch.setenv("ADRIANO_POLL_INTERVAL_MINUTES", value)
-
-    assert Settings().poll_interval_minutes == minutes
-
-
-def test_tls_verification_can_be_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure ADRIANO_TLS_VERIFY=false turns verification off."""
-    monkeypatch.setenv("ADRIANO_TLS_VERIFY", "false")
-
-    settings = Settings()
-
-    assert settings.tls_verify is False
 
 
 def test_extra_ca_certs_split_on_commas(

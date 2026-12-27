@@ -15,7 +15,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "central",
+        "source": "central",
+        "source_id": "<uuid-1>",
         "space": "test",
         "title": "Alpha"
       },
@@ -33,7 +34,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "central",
+        "source": "central",
+        "source_id": "<uuid-1>",
         "space": "test",
         "title": "ALPHA-TO-OPEN"
       },
@@ -51,7 +53,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-2>",
         "space": "second",
         "title": "CANARY-B draft"
       },
@@ -69,7 +72,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-2>",
         "space": "second",
         "title": "CANARY-B target"
       },
@@ -87,7 +91,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-2>",
         "space": "second",
         "title": "CANARY-B to open"
       },
@@ -105,7 +110,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-2>",
         "space": "second",
         "title": "CANARY-B updater"
       },
@@ -123,7 +129,8 @@
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-3>",
         "space": "open",
         "title": "OPEN-HIDDEN draft"
       }

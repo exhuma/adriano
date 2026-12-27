@@ -10,18 +10,11 @@ from app.domain.approval import (
     DecisionEventView,
     Policy,
     evaluate,
-    is_eligible,
     is_self_approval,
     last_decided,
 )
 
-ISSUER = "https://idp.example.com"
-POLICY = Policy(
-    id="global",
-    version=1,
-    required=True,
-    reviewer_roles=frozenset({"adr-reviewer"}),
-)
+POLICY = Policy()
 CURRENT = "sha256-v1:" + "a" * 64
 OLDER = "sha256-v1:" + "b" * 64
 T0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
@@ -53,9 +46,8 @@ REJECT = DecisionAction.REJECTED
 
 #: (policy, events, state of the current digest, needs approval).
 STATE_CASES = [
-    (None, [], ApprovalStateCode.POLICY_MISSING, True),
     (
-        Policy(id="global", version=1, required=False),
+        Policy(required=False),
         [],
         ApprovalStateCode.NOT_REQUIRED,
         False,
@@ -72,7 +64,6 @@ STATE_CASES = [
     (POLICY, [event(OLDER, REJECT)], ApprovalStateCode.PENDING, True),
 ]
 STATE_IDS = [
-    "policy-missing",
     "not-required",
     "accepted",
     "rejected",
@@ -86,7 +77,7 @@ STATE_IDS = [
     ("policy", "events", "state", "needs"), STATE_CASES, ids=STATE_IDS
 )
 def test_approval_states(
-    policy: Policy | None,
+    policy: Policy,
     events: list[DecisionEventView],
     state: ApprovalStateCode,
     needs: bool,
@@ -101,7 +92,7 @@ def test_approval_states(
     ("policy", "events", "state", "needs"), STATE_CASES, ids=STATE_IDS
 )
 def test_draft_comes_before_every_other_state(
-    policy: Policy | None,
+    policy: Policy,
     events: list[DecisionEventView],
     state: ApprovalStateCode,
     needs: bool,
@@ -138,17 +129,6 @@ def test_changed_since_acceptance_reports_last_accepted() -> None:
 
     assert result.last_accepted == events[1]
     assert result.can_decide
-
-
-def test_missing_policy_is_not_treated_as_not_required() -> None:
-    """Ensure a missing policy needs approval even with an acceptance."""
-    result = evaluate(
-        None, [event(CURRENT, ACCEPT)], CURRENT, True, draft=False
-    )
-
-    assert result.state is ApprovalStateCode.POLICY_MISSING
-    assert result.needs_approval
-    assert not result.can_decide
 
 
 def test_unapprovable_record_is_pending_and_cannot_be_decided() -> None:
@@ -196,21 +176,6 @@ def test_last_decided_without_events() -> None:
     assert last_decided([]) is None
 
 
-def test_eligible_by_role() -> None:
-    """Ensure a caller holding a reviewer role is eligible."""
-    assert is_eligible(POLICY, ["adr-reader", "adr-reviewer"])
-
-
-def test_read_role_not_eligible() -> None:
-    """Ensure read permission alone never implies review rights."""
-    assert not is_eligible(POLICY, ["adr-reader", "admin"])
-
-
-def test_no_policy_means_nobody_is_eligible() -> None:
-    """Ensure nobody is eligible while the policy is missing."""
-    assert not is_eligible(None, ["adr-reviewer"])
-
-
 @pytest.mark.parametrize(
     ("allow", "email", "author", "expected"),
     [
@@ -224,6 +189,6 @@ def test_self_approval(
     allow: bool, email: str, author: str | None, expected: bool
 ) -> None:
     """Ensure self-approval is detected only when disallowed and known."""
-    policy = Policy(id="global", version=1, allow_self_approval=allow)
+    policy = Policy(allow_self_approval=allow)
 
     assert is_self_approval(policy, email, author) is expected

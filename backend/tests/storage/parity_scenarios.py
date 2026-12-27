@@ -10,9 +10,9 @@ under a required policy. :data:`POLICIES` names the policy mappings
 the tests run under: each space has its own policy. The tests are
 in ``tests/storage/test_approval_parity.py``.
 
-Everything is stored in space ``test`` (registration ``central``).
+Everything is stored in space ``test`` (source ``central``).
 The ADRs of :data:`MIRRORED` are also copied into a second space
-(registration ``remote``) with the same UUIDs and content, so the same
+(source ``remote``) with the same UUIDs and content, so the same
 digests, and every copy's digest is accepted there: a decision that
 crossed spaces would change a state on one side or the other.
 """
@@ -34,6 +34,7 @@ from tests.storage.conftest import (
     new_decision,
     put_record,
 )
+from tests.support.catalog import source_id as id_of
 
 A = DecisionAction.ACCEPTED
 R = DecisionAction.REJECTED
@@ -159,7 +160,7 @@ DRAFTS: dict[
 
 #: Space of the scenarios.
 SPACE = SPACES["central"]
-#: Registration and space of the copies of :data:`MIRRORED`.
+#: Source and space of the copies of :data:`MIRRORED`.
 MIRROR_SOURCE = "remote"
 MIRROR_SPACE = SPACES[MIRROR_SOURCE]
 #: Scenarios copied into the second space.
@@ -186,22 +187,16 @@ EXPECTED_TOTAL = {
     RecordState.CANDIDATE: CANDIDATE_COUNT,
 }
 
-_BOARD = Policy(id="board", version=1)
-_SECOND_BOARD = Policy(id="second-board", version=2)
-_OPEN = Policy(id="open", version=1, required=False)
+_REQUIRED = Policy()
+_OPEN = Policy(required=False)
 
-#: Policy mappings by ``<policy of SPACE>/<policy of the mirror>``:
-#: ``missing`` maps the space to ``None``, ``absent`` leaves it out
-#: (both mean no valid policy). The uniform mappings keep one rule for
-#: every row; the mixed ones put each space under another rule,
-#: with and without the decision join.
-POLICIES: dict[str, dict[str, Policy | None]] = {
-    "absent/absent": {},
+#: Policy mappings by ``<policy of SPACE>/<policy of the mirror>``. The
+#: uniform mappings keep one rule for every row; the mixed one puts each
+#: space under another rule.
+POLICIES: dict[str, dict[str, Policy]] = {
     "not_required/not_required": {SPACE: _OPEN, MIRROR_SPACE: _OPEN},
-    "required/required": {SPACE: _BOARD, MIRROR_SPACE: _SECOND_BOARD},
-    "required/absent": {SPACE: _BOARD},
-    "not_required/required": {SPACE: _OPEN, MIRROR_SPACE: _BOARD},
-    "missing/not_required": {SPACE: None, MIRROR_SPACE: _OPEN},
+    "required/required": {SPACE: _REQUIRED, MIRROR_SPACE: _REQUIRED},
+    "not_required/required": {SPACE: _OPEN, MIRROR_SPACE: _REQUIRED},
 }
 
 #: The mapping that puts every scenario under a required policy.
@@ -385,7 +380,7 @@ def _store_mirror(store: CatalogStore) -> None:
                 **{field.name: getattr(row, field.name) for field in fields}
             )
             copy = dataclasses.replace(
-                copy, source_id=MIRROR_SOURCE, space=MIRROR_SPACE
+                copy, source_id=id_of(MIRROR_SOURCE), space=MIRROR_SPACE
             )
             if row.kind is RecordState.PUBLISHED:
                 store.upsert_published(copy)
@@ -400,7 +395,7 @@ def store_scenarios(store: CatalogStore) -> None:
     """
     Store every scenario of this module, then the mirrored copies.
 
-    Needs the ``remote`` registration (the ``second_space``
+    Needs the ``remote`` source (the ``second_space``
     fixture).
 
     :param store: Store in the current unit of work.

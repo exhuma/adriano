@@ -23,7 +23,7 @@ class SearchFilters:
     Search filters; ``None`` / ``False`` means "no filter".
 
     :param spaces: Only rows of these spaces.
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
     :param project: Project path.
     :param kind: Published or candidate.
     :param needs_approval: Only records whose approval state needs
@@ -34,7 +34,7 @@ class SearchFilters:
     """
 
     spaces: frozenset[str] | None = None
-    source_id: str | None = None
+    source_id: uuid.UUID | None = None
     project: str | None = None
     kind: RecordState | None = None
     needs_approval: bool = False
@@ -70,7 +70,8 @@ class SearchItem:
     One search hit (one row: a published ADR or a candidate).
 
     :param kind: Published or candidate.
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param space: The ADR's space.
     :param project: Project path.
     :param path: File path inside the project.
@@ -91,7 +92,8 @@ class SearchItem:
     """
 
     kind: RecordState
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     space: str
     project: str
     path: str
@@ -144,13 +146,15 @@ class FacetEntry:
     decisions (one per ADR, published or only proposed as a
     candidate), never errata.
 
-    :param space: Space of the registration.
-    :param source_id: Registration id.
+    :param space: Space of the source.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path.
     :param count: Number of decision ADRs in this source and project.
     """
 
     space: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     count: int

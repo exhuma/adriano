@@ -2,17 +2,17 @@
 The holder rule and the not-indexed list for CI push intake.
 
 An ADR's UUID is held by the file already indexed under it (its
-published row) in the space of the pushing registration; the same
+published row) in the space of the source it is pushed to; the same
 UUID in another space is another ADR and never conflicts. A push
 may carry a UUID that nobody holds, or one whose published holder lives
-in the **same registration and project** as the push (the same
+in the **same source and project** as the push (the same
 repository, so a branch of the holder's own file). The
 candidate of the pushed ref counts as a holder as well, so a push never
 replaces another project's candidate of the same UUID and ref. Any
 other push claims a UUID held elsewhere and is refused:
 :func:`ensure_not_held_elsewhere` raises ``duplicate_uuid`` (409). The
 message names the UUID but not where it is held: the caller holds only
-a push token of its own registration.
+a push token of its own source.
 
 Every refused push that concerns a document is written to the
 not-indexed list (:func:`queue_rejection`), keyed by the location the
@@ -24,15 +24,12 @@ acceptable size. These refusals are queued:
 ``invalid_document``, ``uuid_mismatch`` and ``duplicate_uuid``. Not
 queued are refusals that
 say nothing about the document: authentication, malformed requests,
-``push_disabled`` and ``project_out_of_scope`` (the location is not the
-registration's), and ``candidate_exists`` (the candidate is indexed).
+``project_out_of_scope`` (the location is not one of the source), and
+``candidate_exists`` (the candidate is indexed).
 
 A later successful push for the same location removes its push entry
-(:func:`clear_push_entry`). Only that, a poll indexing a document at
-the same file location (any ref, any reason), and the removal of the
-registration from the configuration
-(:func:`app.services.poll_apply.clear_removed_sources`) ever remove
-one.
+(:func:`clear_push_entry`). So does a sync that indexes a document at the
+same file location, whatever the ref and the reason.
 """
 
 from app.domain.identity import AdrId
@@ -50,12 +47,12 @@ from app.services.intake_checks import (
     build_document,
     document_path,
 )
-from app.source_config import SourceRegistration
 from app.storage.port import (
     CatalogStore,
     IntakeKind,
     NotIndexedKey,
     NotIndexedWrite,
+    PushTarget,
 )
 
 __all__ = [
@@ -78,24 +75,24 @@ _REASONS: dict[str, IssueCode | None] = {
 
 def ensure_not_held_elsewhere(
     store: CatalogStore,
-    source: SourceRegistration,
+    target: PushTarget,
     submission: CandidateSubmission,
 ) -> None:
     """
-    Refuse a UUID held in another registration or project.
+    Refuse a UUID held in another source or project.
 
     The holder is the published row of the UUID or, for the pushed ref,
-    its candidate, both in the registration's space: a push never
+    its candidate, both in the space of the source: a push never
     replaces another project's candidate.
 
     :param store: Store of the caller's (locked) unit of work.
-    :param source: The authenticated registration.
+    :param target: The source of the token.
     :param submission: The validated body.
     :raises app.errors.ConflictError: ``duplicate_uuid``.
     """
-    here = (source.id, submission.project)
-    adr = AdrId(source.space, submission.adr_uuid)
-    visibility = Visibility.internal([source.space])
+    here = (target.id, submission.project)
+    adr = AdrId(target.space, submission.adr_uuid)
+    visibility = Visibility.internal([target.space])
     holders = (
         store.get_published(adr, visibility=visibility),
         store.get_candidate(adr, submission.ref, visibility=visibility),
@@ -115,18 +112,18 @@ def ensure_not_held_elsewhere(
 
 
 def _prepared(
-    source: SourceRegistration, submission: CandidateSubmission
+    target: PushTarget, submission: CandidateSubmission
 ) -> PreparedDocument | None:
     """
     Prepare the pushed content, if it can be stored.
 
-    :param source: The registration.
+    :param target: The source of the token.
     :param submission: The validated body.
     :returns: The prepared document; ``None`` for content that cannot be
         encoded or is too large.
     """
     try:
-        return prepare_document(build_document(source, submission))
+        return prepare_document(build_document(target, submission))
     except AdrianoError:
         return None
 
@@ -149,7 +146,7 @@ def _reasons(
 
 def queue_rejection(
     store: CatalogStore,
-    source: SourceRegistration,
+    target: PushTarget,
     submission: CandidateSubmission,
     refusal: AdrianoError,
 ) -> None:
@@ -157,13 +154,13 @@ def queue_rejection(
     Write a refused push to the not-indexed list, if it belongs there.
 
     :param store: Store of the caller's unit of work.
-    :param source: The authenticated registration.
+    :param target: The source of the token.
     :param submission: The validated body.
     :param refusal: Why the push was refused.
     """
     if refusal.code not in _REASONS:
         return
-    prepared = _prepared(source, submission)
+    prepared = _prepared(target, submission)
     reasons = _reasons(refusal, prepared)
     holder_uuid = (
         submission.adr_uuid if refusal.code == "duplicate_uuid" else None
@@ -184,12 +181,12 @@ def queue_rejection(
     store.put_not_indexed(
         NotIndexedWrite(
             key=NotIndexedKey(
-                source.id,
+                target.id,
                 submission.project,
-                document_path(source, submission),
+                document_path(target, submission),
                 submission.ref,
             ),
-            space=source.space,
+            space=target.space,
             origin=IntakeKind.PUSH,
             reasons=reasons,
             digest=None,
@@ -200,18 +197,18 @@ def queue_rejection(
 
 def clear_push_entry(
     store: CatalogStore,
-    source: SourceRegistration,
+    target: PushTarget,
     submission: CandidateSubmission,
 ) -> None:
     """
     Remove the push entry of the location a push just succeeded at.
 
     :param store: Store of the caller's (locked) unit of work.
-    :param source: The authenticated registration.
+    :param target: The source of the token.
     :param submission: The validated body of the accepted push.
     """
-    key = build_document(source, submission).key
-    visibility = Visibility.internal([source.space])
+    key = build_document(target, submission).key
+    visibility = Visibility.internal([target.space])
     entry = store.get_not_indexed(key, visibility=visibility)
     if entry is not None and entry.origin is IntakeKind.PUSH:
         store.delete_not_indexed([key])

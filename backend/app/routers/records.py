@@ -43,10 +43,8 @@ The address and query parameters are declared in
 Thin: query-parameter validation and status codes only; all assembly
 logic lives in :mod:`app.services.search` and
 :mod:`app.services.record_detail`. These routes only use the
-storage provider (:func:`app.composition.get_store_provider`) and the
-catalog configuration loaded at startup
-(:func:`app.composition.get_catalog_runtime`) -- never a source
-adapter, so normal browse/search requests make no source calls (see
+storage provider (:func:`app.composition.get_store_provider`), never a
+source, so normal browse/search requests make no source calls (see
 ``docs/developer/decisions/0004-reads-from-local-index.rst``).
 """
 
@@ -62,14 +60,7 @@ from app.auth.deps import (
     require_comparable,
     require_visible,
 )
-from app.catalog_config import PolicyConfig
-from app.composition import (
-    CatalogRuntime,
-    get_catalog_runtime,
-    get_store_provider,
-)
-from app.config import Settings, get_settings
-from app.domain.approval import PolicyStatus
+from app.composition import get_store_provider
 from app.routers.decisions import reviewer_from
 from app.routers.request_params import (
     SearchParams,
@@ -92,37 +83,20 @@ router = APIRouter(
 )
 
 
-def _policy(runtime: CatalogRuntime | None, space: str) -> PolicyConfig:
-    """
-    Read the approval policy of a space from the runtime.
-
-    :param runtime: Startup state; ``None`` only when the application
-        lifespan did not run (not possible for a real request).
-    :param space: Space id.
-    :returns: The space's policy, or why it has none.
-    """
-    if runtime is None:
-        return PolicyConfig(PolicyStatus.MISSING)
-    return runtime.config.policy_config_for(space)
-
-
 @router.get("/records", response_model=SearchPageOut)
 def list_records(
     params: Annotated[SearchParams, Query()],
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
     access: CallerAccess = Depends(get_access),
 ) -> SearchPageOut:
     """
-    Search the records the caller can see, with the Phase 1 filters.
+    Search the records the caller can see, with filters.
 
     :param params: Free text (titles, bodies, UUIDs, paths; blank or
-        omitted matches everything), filters (spaces, registration,
+        omitted matches everything), filters (spaces, source,
         project, state, needs approval, record type, draft), order and
         page (see :class:`~app.routers.request_params.SearchParams`).
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state (each hit's approval
-        state follows the policy of its space).
     :param access: What the caller may read.
     :returns: The page.
     """
@@ -130,7 +104,7 @@ def list_records(
         query=params.q,
         filters=SearchFilters(
             spaces=spaces(params.space),
-            source_id=params.source,
+            source_id=params.source_id,
             project=params.project,
             kind=params.state,
             needs_approval=params.needs_approval,
@@ -145,7 +119,7 @@ def list_records(
         page_result = search.search_records(
             store,
             request,
-            policies=runtime.config.policies() if runtime else {},
+            policies=access.policies,
             visibility=access.visibility,
         )
     return SearchPageOut.model_validate(page_result)
@@ -154,8 +128,6 @@ def list_records(
 def _detail(
     address: RecordAddress,
     provider: CatalogStoreProvider,
-    runtime: CatalogRuntime | None,
-    settings: Settings,
     caller: Caller,
 ) -> RecordDetailOut:
     """
@@ -163,8 +135,6 @@ def _detail(
 
     :param address: The ADR and the candidate's ref, if any.
     :param provider: Storage provider.
-    :param runtime: Startup configuration state.
-    :param settings: Application settings.
     :param caller: The caller and their access; only a signed-in person
         decides, and only a reader compares revisions.
     :returns: The detail.
@@ -173,17 +143,19 @@ def _detail(
         same code and message form).
     """
     space = address.adr.space
+    access = caller.access
+    reviewer = None
+    if caller.decider is not None:
+        reviewer = reviewer_from(caller.decider, access.reviewer(space))
     context = DetailContext(
-        policy=_policy(runtime, space),
+        policy=access.policy(space),
         now=datetime.datetime.now(datetime.UTC),
-        stale_after_minutes=settings.stale_after_minutes,
-        spaces=runtime.config.space_ids() if runtime else frozenset(),
-        reviewer=reviewer_from(caller.decider) if caller.decider else None,
-        config_sources=runtime.config.sources if runtime else (),
+        spaces=access.existing,
+        reviewer=reviewer,
     )
     with provider.unit_of_work() as store:
         detail = record_detail.get_record_detail(
-            store, address, context, visibility=caller.access.visibility
+            store, address, context, visibility=access.visibility
         )
     return RecordDetailOut.model_validate(detail)
 
@@ -194,8 +166,6 @@ def _detail(
 def get_record(
     address: RecordAddress = Depends(adr_address),
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
-    settings: Settings = Depends(get_settings),
     caller: Caller = Depends(require_visible),
 ) -> RecordDetailOut:
     """
@@ -208,14 +178,12 @@ def get_record(
 
     :param address: The ADR (space and UUID path parameters).
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state.
-    :param settings: Application settings (for the stale threshold).
     :param caller: The caller, signed in or anonymous, and their access.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the record does not exist or
         the caller may not see it.
     """
-    return _detail(address, provider, runtime, settings, caller)
+    return _detail(address, provider, caller)
 
 
 @router.get(
@@ -225,8 +193,6 @@ def get_record(
 def get_candidate(
     address: RecordAddress = Depends(candidate_address),
     provider: CatalogStoreProvider = Depends(get_store_provider),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
-    settings: Settings = Depends(get_settings),
     caller: Caller = Depends(require_visible),
 ) -> RecordDetailOut:
     """
@@ -235,14 +201,12 @@ def get_candidate(
     :param address: The ADR and the candidate's git ref (path
         parameters; the ref may contain slashes).
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state.
-    :param settings: Application settings (for the stale threshold).
     :param caller: The caller, signed in or anonymous, and their access.
     :returns: The detail.
     :raises app.errors.NotFoundError: If there is no row at *ref* the
         caller may see.
     """
-    return _detail(address, provider, runtime, settings, caller)
+    return _detail(address, provider, caller)
 
 
 @router.get(

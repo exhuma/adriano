@@ -5,13 +5,12 @@ description = "ADR governance catalog backend (adriano)"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.0",
-    "certifi>=2026.10.18",
     "cryptography>=50.0.2",
     "fastapi>=0.148.0",
-    "httpx>=0.28.1",
     "markdown-it-py>=4.2.0",
     "nh3>=0.3.7",
     "psycopg[binary]>=3.3.6",
+    "purveyor[postgresql,runner] @ git+https://github.com/exhuma/purveyor@v0.2.0",
     "pydantic-settings>=2.16.0",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.5",
@@ -24,6 +23,7 @@ adriano = "app.cli:run"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "hypothesis>=6.170.2",
     "pyjwt[crypto]>=2.15.1",
     "pytest>=9.1.1",
@@ -42,7 +42,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.metadata]
-# turnstile is installed from its git tag.
+# purveyor and turnstile are installed from their git tags.
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]

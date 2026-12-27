@@ -1,12 +1,8 @@
 """
-Tests for authorization (``read`` / ``operate``) and ``GET /api/v1/me``.
+Tests for callers without a permission and for ``GET /api/v1/me``.
 
-Roles from the router tests' ``catalog.yaml``, granted on every
-space by its top-level ``access`` block: ``admin`` (read, operate),
-``adr-reader`` (read), ``poller`` (operate only). The policy of the
-only space, ``test``, lists the ``adr-reviewer`` role as reviewer,
-which has no grant of its own. Per-space grants are covered by
-``test_space_access.py``.
+What each permission allows is checked for every route by the access
+matrix (:mod:`tests.routers.test_access_matrix`).
 """
 
 from collections.abc import Callable
@@ -45,43 +41,14 @@ def as_roles(client: TestClient) -> AsRoles:
 def test_roles_without_read_are_forbidden(
     client: TestClient, as_roles: AsRoles, path: str
 ) -> None:
-    """Ensure operate-only and unknown roles cannot browse (403)."""
-    as_roles("poller", "unknown-role")
+    """Ensure a caller whose roles no space links cannot browse (403)."""
+    as_roles("unknown-role")
 
     response = client.get(path)
 
     assert response.status_code == 403
     assert response.json()["code"] == "permission_required"
     assert "'read'" in response.json()["detail"]
-
-
-def test_sources_need_read_or_operate(
-    client: TestClient, as_roles: AsRoles
-) -> None:
-    """Ensure operators may list sources, roles without grants may not."""
-    as_roles("poller")
-    operator = client.get("/api/v1/sources")
-    as_roles("unknown-role")
-    nobody = client.get("/api/v1/sources")
-
-    assert operator.status_code == 200
-    assert nobody.status_code == 403
-    assert nobody.json()["code"] == "permission_required"
-    assert "'read' or 'operate'" in nobody.json()["detail"]
-
-
-def test_reader_cannot_poll(client: TestClient, as_roles: AsRoles) -> None:
-    """Ensure read permission never allows a poll (403 naming operate)."""
-    as_roles("adr-reader")
-
-    every = client.post("/api/v1/spaces/test/sources/jobs", json={})
-    one = client.post(
-        "/api/v1/spaces/test/sources/jobs", json={"source_id": "central"}
-    )
-
-    assert every.status_code == 403
-    assert one.status_code == 403
-    assert "'operate'" in every.json()["detail"]
 
 
 def test_me_describes_the_caller(client: TestClient) -> None:
@@ -96,46 +63,37 @@ def test_me_describes_the_caller(client: TestClient) -> None:
         "id": body["id"],
         "display": "Test User",
         "email": "tester@example.com",
-        "roles": ["admin"],
+        "roles": ["manager"],
+        "is_admin": False,
+        "may_create_spaces": True,
         "spaces": [
             {
-                "id": "test",
-                "title": "Test",
-                "public": False,
-                "permissions": ["operate", "read"],
+                "slug": "test",
+                "name": "Test",
+                "description": "",
+                "visibility": "members",
+                "approval_required": True,
+                "allow_self_approval": False,
+                "accepts_shared_runners": True,
+                "permissions": ["manage", "read"],
                 "reviewer": {"eligible": False, "reason": reason},
             }
         ],
     }
     assert body["id"]
-    assert "not a reviewer" in reason
+    assert "permission to review" in reason
 
 
 def test_me_reports_reviewer_eligibility(
     client: TestClient, as_roles: AsRoles
 ) -> None:
-    """Ensure a policy reviewer role with read makes /me report it."""
-    as_roles("adr-reviewer", "adr-reader")
+    """Ensure the permission to review makes /me report it."""
+    as_roles("adr-reviewer")
 
     body = client.get("/api/v1/me").json()
 
-    assert body["spaces"][0]["permissions"] == ["read"]
+    assert body["spaces"][0]["permissions"] == ["read", "review"]
     assert body["spaces"][0]["reviewer"]["eligible"] is True
-
-
-def test_me_reviewer_without_read_is_not_eligible(
-    client: TestClient, as_roles: AsRoles
-) -> None:
-    """Ensure a policy reviewer who cannot read may not decide."""
-    as_roles("adr-reviewer", "poller")
-
-    (space,) = client.get("/api/v1/me").json()["spaces"]
-
-    assert space["permissions"] == ["operate"]
-    assert space["reviewer"] == {
-        "eligible": False,
-        "reason": "no read access to this space; deciding needs read",
-    }
 
 
 def test_me_needs_no_permission(client: TestClient, as_roles: AsRoles) -> None:

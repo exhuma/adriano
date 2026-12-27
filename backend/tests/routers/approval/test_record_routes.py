@@ -88,7 +88,7 @@ def test_the_plain_route_prefers_the_published_row(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure /records/{uuid} is the published row, not a candidate."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, content=adr_text(ADR, title="Proposed")))
 
@@ -158,7 +158,7 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure siblings, competing rows and divergence use ns, UUID, ref."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
     push(
@@ -186,7 +186,7 @@ def test_search_has_one_hit_per_adr(
 ) -> None:
     """Ensure candidates do not add hits next to the published row."""
     other = uuid.UUID("0b0c2f4e-2222-4a4a-9a9a-000000000002")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
     push(client, candidate(ADR, ref="feature/b"))
@@ -214,7 +214,7 @@ def test_search_by_state_picks_the_row_kind(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure state filters keep one row per ADR as well."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
         seed(
             store,

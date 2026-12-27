@@ -6,15 +6,15 @@ person with the session cookie of a browser, or an agent with a bearer
 token that acts for its owner. A request with neither is anonymous (ADR
 0028): its :class:`Caller` has no principal. An invalid cookie or token
 answers 401, whatever the method, so the web UI can sign in again. CI
-push tokens are a separate scheme (:mod:`app.auth.push`).
+push tokens are a separate scheme (:mod:`app.services.intake`).
 
-Permissions are granted per space by the ``access`` blocks loaded
-at startup (:mod:`app.config_access`); no configuration means no
-permissions. :func:`get_access` collects them into the caller's
-:class:`~app.auth.access.CallerAccess`, whose visibility every read of
-the catalog passes to the storage port; it shows public spaces at
-the published level to callers who cannot read them, anonymous ones
-included. Every route that reads the catalog has one guard:
+What a caller may do is stored per space
+(:func:`app.spaces.settings.load_access`), read anew for every request,
+and handed on as the caller's :class:`~app.auth.access.CallerAccess`,
+whose visibility every read of the catalog passes to the storage port; it
+shows public spaces at the published level to callers who cannot read
+them, anonymous ones included. Every route that reads the catalog has one
+guard:
 
 - :func:`require_visible` on the anonymous read routes: a caller who
   sees no space gets 401 when anonymous and 403 when signed in;
@@ -40,15 +40,16 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Path, Request
+from sqlalchemy.orm import Session, sessionmaker
 from turnstile.errors import UnauthorizedError
 from turnstile.identity import Caller as Identity
 from turnstile.identity import Principal
 from turnstile.web import SignIn
 
-from app.auth.access import CallerAccess, caller_access
-from app.composition import CatalogRuntime, get_catalog_runtime
-from app.config_access import Permission
+from app.auth.access import CallerAccess, Permission
+from app.database import get_sessions
 from app.errors import ForbiddenError, mark_anonymous
+from app.spaces.settings import load_access
 
 __all__ = [
     "Caller",
@@ -72,8 +73,8 @@ class Caller:
 
     :param principal: Who the caller is; ``None`` for an anonymous
         caller.
-    :param access: The spaces the caller may read and operate, and
-        the public ones they see at the published level.
+    :param access: The spaces the caller sees and what they may do
+        there.
     :param decider: The caller if they may decide at all: a person,
         never an agent.
     """
@@ -110,8 +111,8 @@ def _permission_required(
     wanted = " or ".join(f"'{permission}'" for permission in permissions)
     return ForbiddenError(
         detail
-        or f"the {wanted} permission is required; ask an administrator "
-        "for a role that grants it",
+        or f"the {wanted} permission is required; ask a manager of the "
+        "space for it",
         code="permission_required",
     )
 
@@ -150,25 +151,9 @@ def get_identity(
     return identity
 
 
-def _access(
-    runtime: CatalogRuntime | None, principal: Principal | None
-) -> CallerAccess:
-    """
-    Collect what the caller may read and operate.
-
-    :param runtime: Startup state (the loaded configuration).
-    :param principal: The caller, ``None`` when anonymous.
-    :returns: The caller's access (nothing without configuration).
-    """
-    config = runtime.config if runtime is not None else None
-    if principal is None:
-        return caller_access(config, (), signed_in=False)
-    return caller_access(config, principal.roles, signed_in=True)
-
-
 def get_caller(
     identity: Identity | None = Depends(get_identity),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+    sessions: sessionmaker[Session] = Depends(get_sessions),
 ) -> Caller:
     """
     FastAPI dependency: the caller, signed in or anonymous, and access.
@@ -176,21 +161,19 @@ def get_caller(
     Requires nothing; the ``require_*`` dependencies refuse callers.
 
     :param identity: Who sends the request, ``None`` when anonymous.
-    :param runtime: Startup state (the loaded configuration).
+    :param sessions: Opens the database, which knows the permissions.
     :returns: The caller.
     """
     principal = identity.user if identity is not None else None
     in_person = identity is not None and identity.in_person
-    return Caller(
-        principal,
-        _access(runtime, principal),
-        decider=principal if in_person else None,
-    )
+    with sessions() as session:
+        access = load_access(session, principal)
+    return Caller(principal, access, decider=principal if in_person else None)
 
 
 def get_access(caller: Caller = Depends(get_caller)) -> CallerAccess:
     """
-    FastAPI dependency: what the caller may read and operate.
+    FastAPI dependency: what the caller sees and may do.
 
     :param caller: The caller, signed in or anonymous.
     :returns: Their access.
@@ -240,7 +223,7 @@ def require_session(caller: Caller = Depends(get_caller)) -> SignedInCaller:
 def require_person(
     request: Request,
     sign_in: SignIn = Depends(get_sign_in),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+    sessions: sessionmaker[Session] = Depends(get_sessions),
 ) -> SignedInCaller:
     """
     FastAPI dependency: refuse everyone but people in a browser.
@@ -250,7 +233,7 @@ def require_person(
 
     :param request: The request.
     :param sign_in: The sign-in.
-    :param runtime: Startup state (the loaded configuration).
+    :param sessions: Opens the database, which knows the permissions.
     :returns: The signed-in person.
     :raises turnstile.errors.UnauthorizedError: If nobody is signed in
         (HTTP 401).
@@ -258,7 +241,8 @@ def require_person(
         or the request may come from another website (HTTP 403).
     """
     principal = sign_in.person(request).user
-    return SignedInCaller(principal, _access(runtime, principal))
+    with sessions() as session:
+        return SignedInCaller(principal, load_access(session, principal))
 
 
 def require_any(
@@ -278,6 +262,7 @@ def require_any(
         :func:`require_session` or :func:`require_person`.
     :returns: A dependency returning the signed-in caller.
     """
+    wanted = frozenset(permissions)
 
     def _check(
         caller: SignedInCaller = Depends(guard),
@@ -289,7 +274,8 @@ def require_any(
         :returns: The caller.
         :raises ForbiddenError: If no space grants a permission.
         """
-        if not any(caller.access.holds_anywhere(p) for p in permissions):
+        held = (s.permissions for s in caller.access.spaces)
+        if not any(wanted & permissions for permissions in held):
             raise _permission_required(*permissions)
         return caller
 
@@ -327,7 +313,6 @@ def require_comparable(
         raise _permission_required(
             Permission.READ,
             detail="the 'read' permission on this space is required "
-            "to compare revisions; ask an administrator for a role that "
-            "grants it",
+            "to compare revisions; ask a manager of the space for it",
         )
     return caller

@@ -8,12 +8,10 @@ from sqlalchemy.exc import DBAPIError
 
 from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
-from app.errors import DecisionExistsError, DeliveryExistsError
+from app.errors import DecisionExistsError
 from app.storage.port import (
     CatalogStore,
     DecisionEvent,
-    IntakeKind,
-    IntakeStatus,
     NewDecision,
 )
 from app.storage.postgres.store import PostgresStoreProvider
@@ -31,7 +29,7 @@ def decide(
     adr: AdrId = I1,
 ) -> DecisionEvent:
     """
-    Append a decision with fixed reviewer and policy fields.
+    Append a decision with fixed reviewer fields.
 
     :param store: Store in the current unit of work.
     :param digest: Decided digest.
@@ -49,8 +47,6 @@ def decide(
             actor_display="Rev Iewer",
             actor_email="rev@example.com",
             comment="looks good",
-            policy_id="global",
-            policy_version=1,
             provenance={"ref": "main"},
         )
     )
@@ -113,50 +109,3 @@ def test_decision_events_are_append_only(
     with provider.unit_of_work() as store:
         events = store.list_decisions(I1, visibility=EVERYTHING)
     assert [event.comment for event in events] == ["looks good"]
-
-
-def test_intake_run_lifecycle(provider: PostgresStoreProvider) -> None:
-    """Ensure runs are started, finished and found by delivery id."""
-    with provider.unit_of_work() as store:
-        run = store.start_intake_run(
-            "central",
-            IntakeKind.PUSH,
-            identity={"token": "push-1"},
-            delivery_id="d-1",
-        )
-        assert run.status is IntakeStatus.RUNNING
-        assert run.finished_at is None
-        done = store.finish_intake_run(
-            run.id, IntakeStatus.OK, counts={"created": 1}
-        )
-        poll = store.start_intake_run("unknown-source", IntakeKind.POLL)
-    with provider.unit_of_work() as store:
-        found = store.find_intake_run("central", "d-1")
-        missing = store.find_intake_run("other", "d-1")
-    assert done.status is IntakeStatus.OK
-    assert done.finished_at is not None
-    assert done.finished_at >= done.started_at
-    assert done.counts == {"created": 1}
-    assert done.errors is None
-    assert poll.delivery_id is None
-    assert found == done
-    assert missing is None
-
-
-def test_duplicate_delivery_is_refused(
-    provider: PostgresStoreProvider,
-) -> None:
-    """Ensure a delivery id is unique per registration only."""
-    with provider.unit_of_work() as store:
-        store.start_intake_run("central", IntakeKind.PUSH, delivery_id="d")
-        store.start_intake_run("other", IntakeKind.PUSH, delivery_id="d")
-        store.start_intake_run("central", IntakeKind.POLL)
-        store.start_intake_run("central", IntakeKind.POLL)
-        with pytest.raises(DeliveryExistsError):
-            store.start_intake_run("central", IntakeKind.PUSH, delivery_id="d")
-
-
-def test_finish_unknown_run(provider: PostgresStoreProvider) -> None:
-    """Ensure finishing an unknown run raises LookupError."""
-    with provider.unit_of_work() as store, pytest.raises(LookupError):
-        store.finish_intake_run(uuid.uuid4(), IntakeStatus.FAILED)

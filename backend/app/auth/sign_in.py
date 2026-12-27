@@ -9,8 +9,8 @@ user may do stays in :mod:`app.auth.access`.
 
 Adriano does not start without a complete configuration: the web server
 builds the sign-in at startup, and ``adriano serve`` checks it before it
-migrates the database. Commands that serve nobody (``migrate``,
-``poll``, ``runner``) need none of these settings.
+migrates the database. ``adriano migrate`` serves nobody and needs
+none of these settings.
 """
 
 import datetime
@@ -26,6 +26,7 @@ from turnstile.web import SignIn, SignInSettings
 from app.config import Settings
 from app.database import get_engine
 from app.errors import ConfigurationError
+from app.keys import derived_key
 
 __all__ = ["build_sign_in"]
 
@@ -60,20 +61,6 @@ def _required(settings: Settings) -> dict[str, str]:
     }
 
 
-def _cipher(key: str) -> Cipher:
-    """
-    Build the encryption of what the database keeps secret.
-
-    :param key: ``ADRIANO_ENCRYPTION_KEY``.
-    :returns: The cipher.
-    :raises ConfigurationError: If it is not a usable key.
-    """
-    try:
-        return Cipher(key)
-    except ValueError as exc:
-        raise ConfigurationError(f"ADRIANO_ENCRYPTION_KEY: {exc}") from exc
-
-
 def build_sign_in(settings: Settings) -> SignIn:
     """
     Build the sign-in; does not contact the identity provider.
@@ -83,7 +70,7 @@ def build_sign_in(settings: Settings) -> SignIn:
     :raises ConfigurationError: If a setting is missing or unusable.
     """
     values = _required(settings)
-    cipher = _cipher(values["encryption_key"])
+    cipher = Cipher(derived_key(settings, "turnstile"))
     try:
         provider = ProviderSettings(
             issuer=values["oidc_issuer"],

@@ -7,16 +7,16 @@ it in SQL (:mod:`app.storage.port`), so a hidden row never leaves the
 database:
 
 - ``full``: every row of the space -- published rows, candidates,
-  decisions, Not indexed entries and registrations. A ``read`` grant
+  decisions, Not indexed entries and sources. A ``read`` grant
   gives this level.
 - ``published``: only the published record rows of the space,
   and the decisions on them without who decided and why (redacted in
-  SQL); candidates, Not indexed entries and registrations stay hidden.
+  SQL); candidates, Not indexed entries and sources stay hidden.
   A public space shows this level to callers who cannot read it
   (ADR 0028).
 
 A space in neither set is invisible, and an empty visibility sees
-nothing. System callers (ingest, polls, push intake, seeding, the CLI)
+nothing. System callers (syncs, push intake, seeding)
 see the spaces they work in fully, through :meth:`Visibility.internal`.
 """
 
@@ -68,7 +68,7 @@ class Visibility:
     @classmethod
     def internal(cls, spaces: Iterable[str]) -> Visibility:
         """
-        Full visibility for system callers (ingest, poll, CLI).
+        Full visibility for system callers (syncs, pushes).
 
         :param spaces: The spaces the caller works in.
         :returns: A visibility that sees every row of them.

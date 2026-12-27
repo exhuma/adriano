@@ -1,5 +1,5 @@
 """
-The shared ingest path used by poll and push intake.
+The shared ingest path of syncs and pushes.
 
 One document goes through exactly these steps, whoever delivered it:
 
@@ -23,13 +23,13 @@ inspect the result (e.g. compare the document UUID with the request,
 or apply the UUID holder rule) before writing anything;
 :func:`ingest_document` adds steps 3 and 5.
 
-Every row is written in the space of the delivering registration
+Every row is written in the space of the source
 (:attr:`IncomingDocument.space`); a bare UUID link in the
 frontmatter resolves into that space.
 
 Ingest never touches ``decision_event``: approval history is keyed by
-space, UUID and digest and is never rewritten by intake. Callers run ingest
-inside :meth:`~app.storage.port.CatalogStoreProvider.lock_registration`.
+space, UUID and digest and is never rewritten by intake. Callers hold
+:meth:`~app.storage.port.CatalogStore.lock_space`.
 
 Relationship issues (``missing_target``) are **not** stored by ingest.
 They depend on other records, which can change without this record
@@ -66,18 +66,18 @@ class IncomingDocument:
     """
     One delivered document, independent of the intake path.
 
-    :param source_id: Owning registration id.
-    :param space: Space of the owning registration.
+    :param source_id: Id of the source.
+    :param space: Space of the source.
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param content: The exact bytes fetched or pushed.
-    :param change_token: Source change token (``None`` for pushes).
+    :param content: The exact bytes of the file.
+    :param change_token: Hash of the synced file (``None`` for pushes).
     :param source_url: Link to the file at the source, if any.
     :param author: Push or commit author, if known.
     """
 
-    source_id: str
+    source_id: uuid.UUID
     space: str
     project: str
     path: str
@@ -274,7 +274,7 @@ def ingest_document(
 
     :param store: Store of the caller's (locked) unit of work.
     :param prepared: Output of :func:`prepare_document`.
-    :param kind: Published (poll) or candidate (push).
+    :param kind: Published (sync) or candidate (push).
     :param create_only: Candidates only: refuse to replace an existing
         candidate (``POST`` semantics).
     :returns: The outcome.
@@ -317,7 +317,7 @@ def not_indexed_entry(
 
     The change token is kept only when the content alone explains the
     entry: a losing duplicate (*holder_uuid*) depends on another file,
-    so it gets no token and the next poll reads it again.
+    so it gets no token and the next sync looks at it again.
 
     :param prepared: The prepared document.
     :param origin: The intake that found it.

@@ -8,30 +8,31 @@ from sqlalchemy import Engine, text
 from app.domain.issues import IssueCode, error
 from app.storage.port import IntakeKind, NotIndexedKey, NotIndexedWrite
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.storage.conftest import EVERYTHING, SPACES
+from tests.storage.conftest import EVERYTHING
+from tests.support.catalog import source_id as id_of
 
-KEY = NotIndexedKey("central", "platform", "doc/decisions/a.md", "main")
+KEY = NotIndexedKey(id_of("central"), "platform", "doc/decisions/a.md", "main")
 HOLDER = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 
 
 def entry(
     key: NotIndexedKey = KEY,
-    origin: IntakeKind = IntakeKind.POLL,
+    origin: IntakeKind = IntakeKind.SYNC,
     code: IssueCode = IssueCode.MISSING_UUID,
     **kwargs: object,
 ) -> NotIndexedWrite:
     """
-    Build a not-indexed entry in its registration's space.
+    Build a not-indexed entry in its source's space.
 
     :param key: Its key.
-    :param origin: Poll or push.
+    :param origin: Sync or push.
     :param code: The reason code.
     :param kwargs: Further :class:`NotIndexedWrite` fields.
     :returns: The entry.
     """
     return NotIndexedWrite(
         key=key,
-        space=SPACES[key.source_id],
+        space="test",
         origin=origin,
         reasons=(error(code, f"{code.value} here"),),
         **kwargs,  # type: ignore[arg-type]
@@ -50,7 +51,9 @@ def test_entry_round_trips(provider: PostgresStoreProvider) -> None:
     with provider.unit_of_work() as store:
         store.put_revision("sha256-v1:abc", "content")
         store.put_not_indexed(write)
-        [stored] = store.list_not_indexed(visibility=EVERYTHING)
+        [stored] = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
     for field in dataclasses.fields(NotIndexedWrite):
         assert getattr(stored, field.name) == getattr(write, field.name)
     assert stored.first_seen_at == stored.last_seen_at
@@ -71,7 +74,9 @@ def test_rewrite_keeps_first_seen(
         )
     with provider.unit_of_work() as store:
         store.put_not_indexed(entry(code=IssueCode.BAD_YAML))
-        [stored] = store.list_not_indexed(visibility=EVERYTHING)
+        [stored] = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
     assert stored.first_seen_at.year == 2020
     assert stored.last_seen_at.year > 2020
     assert [r.code for r in stored.reasons] == [IssueCode.BAD_YAML]
@@ -82,19 +87,19 @@ def test_entries_are_keyed_by_location_and_ref(
 ) -> None:
     """Ensure refs, sources and origins are listed and filtered apart."""
     other_ref = dataclasses.replace(KEY, ref="dev")
-    other_source = dataclasses.replace(KEY, source_id="other")
+    other_source = dataclasses.replace(KEY, source_id=id_of("other"))
     with provider.unit_of_work() as store:
         store.put_not_indexed(entry())
         store.put_not_indexed(entry(other_ref, IntakeKind.PUSH))
         store.put_not_indexed(entry(other_source))
-        everything = store.list_not_indexed(visibility=EVERYTHING)
-        central = store.list_not_indexed("central", visibility=EVERYTHING)
-        polled = store.list_not_indexed(
-            "central", IntakeKind.POLL, visibility=EVERYTHING
+        synced = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
         )
-    assert [e.key for e in everything] == sorted([KEY, other_ref, other_source])
-    assert [e.key for e in central] == sorted([KEY, other_ref])
-    assert [e.key for e in polled] == [KEY]
+        pushed = store.list_not_indexed(
+            origin=IntakeKind.PUSH, visibility=EVERYTHING
+        )
+    assert [e.key for e in synced] == sorted([KEY, other_source])
+    assert [e.key for e in pushed] == [other_ref]
 
 
 def test_delete_by_key(provider: PostgresStoreProvider) -> None:
@@ -106,6 +111,8 @@ def test_delete_by_key(provider: PostgresStoreProvider) -> None:
         assert store.delete_not_indexed([]) == 0
         unknown = dataclasses.replace(KEY, ref="x")
         deleted = store.delete_not_indexed([KEY, unknown])
-        remaining = store.list_not_indexed(visibility=EVERYTHING)
+        remaining = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
     assert deleted == 1
     assert [e.key for e in remaining] == [other]

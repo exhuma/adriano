@@ -1,9 +1,8 @@
 """
 The API keeps spaces apart, end to end.
 
-The catalog of :func:`tests.routers.approval.support.catalog_yaml` gets
-a second space ``second`` with a pollable and pushable registration
-``remote``. The same UUID pushed or seeded in ``test`` and ``second`` is
+Beside ``test`` there is a space ``second`` with the source ``remote``.
+The same UUID pushed or seeded in ``test`` and ``second`` is
 two ADRs: separate detail pages, candidates, decisions, links, errata,
 search hits, facets and not-indexed entries. An unknown space in a
 path answers exactly like an unknown record.
@@ -11,7 +10,6 @@ path answers exactly like an unknown record.
 
 import json
 import uuid
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,40 +20,32 @@ from app.storage.port import IntakeKind, NotIndexedKey, NotIndexedWrite
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     OTHER_TOKEN,
-    CatalogExtra,
+    SECOND_SPACE,
+    TEST_SPACE,
     adr_text,
     as_user,
     candidate,
-    catalog_yaml,
     push,
+    token_of,
 )
 from tests.routers.approval.test_errata import erratum_text
 from tests.routers.conftest import adr, get_detail, record_path, seed
+from tests.support.catalog import SpaceSpec
+from tests.support.catalog import source_id as id_of
 
 ADR = uuid.UUID("0b0c2f4e-3333-4a4a-9a9a-000000000001")
 OTHER = uuid.UUID("0b0c2f4e-3333-4a4a-9a9a-000000000002")
-REMOTE_TOKEN = "push-remote-" + "d4" * 16
+REMOTE_TOKEN = token_of("remote")
 
 
 @pytest.fixture
-def catalog_file(
-    tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch
-) -> Path:
+def spaces() -> tuple[SpaceSpec, ...]:
     """
-    Write the test catalog with a second space and ``remote``.
+    Name the spaces ``test`` and ``second``.
 
-    :param tmp_path: Pytest temporary directory.
-    :param root: Filesystem root.
-    :param monkeypatch: Pytest monkeypatch (exports the push token).
-    :returns: The file path.
+    :returns: The spaces.
     """
-    monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
-    path = tmp_path / "catalog.yaml"
-    path.write_text(
-        catalog_yaml(root, extra=CatalogExtra(second="global")),
-        encoding="utf-8",
-    )
-    return path
+    return (TEST_SPACE, SECOND_SPACE)
 
 
 def _seed_both(provider: PostgresStoreProvider) -> None:
@@ -64,9 +54,9 @@ def _seed_both(provider: PostgresStoreProvider) -> None:
 
     :param provider: Store provider.
     """
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(ADR, title="Here"))
-    with provider.lock_registration("remote") as store:
+    with provider.unit_of_work() as store:
         seed(store, source_id="remote", content=adr(ADR, title="There"))
 
 
@@ -107,12 +97,12 @@ def test_same_uuid_and_ref_push_into_each_space(
     here = push(client, candidate(ADR))
     there = push(
         client,
-        candidate(ADR, source_id="remote", content=adr_text(ADR, title="X")),
+        candidate(ADR, content=adr_text(ADR, title="X")),
         token=REMOTE_TOKEN,
     )
     clash = push(
         client,
-        candidate(ADR, source_id="other", project="payments"),
+        candidate(ADR, project="payments"),
         token=OTHER_TOKEN,
     )
 
@@ -132,7 +122,7 @@ def test_same_uuid_and_ref_push_into_each_space(
 def test_decisions_stay_in_their_space(client: TestClient) -> None:
     """Ensure accepting one space's ADR leaves the other pending."""
     push(client, candidate(ADR))
-    push(client, candidate(ADR, source_id="remote"), token=REMOTE_TOKEN)
+    push(client, candidate(ADR), token=REMOTE_TOKEN)
     as_user(client)
 
     accepted = client.post(
@@ -154,9 +144,9 @@ def test_links_and_errata_resolve_in_their_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a link or erratum never reaches the same UUID elsewhere."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(ADR, title="Here"))
-    with provider.lock_registration("remote") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="remote",
@@ -212,18 +202,18 @@ def test_search_lists_both_and_filters_by_space(
 def test_facets_group_per_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure space facets carry the configured title and count."""
+    """Ensure space facets carry the name and count."""
     _seed_both(provider)
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path="doc/decisions/b.md", content=adr(OTHER))
 
     facets = client.get("/api/v1/facets").json()
 
     assert facets["spaces"] == [
-        {"id": "second", "title": "Second", "count": 1},
-        {"id": "test", "title": "Test", "count": 2},
+        {"slug": "second", "name": "Second", "count": 1},
+        {"slug": "test", "name": "Test", "count": 2},
     ]
-    assert [(s["space"], s["source_id"]) for s in facets["sources"]] == [
+    assert [(s["space"], s["source"]) for s in facets["sources"]] == [
         ("second", "remote"),
         ("test", "central"),
     ]
@@ -234,19 +224,21 @@ def test_not_indexed_filters_by_space(
 ) -> None:
     """Ensure entries carry their space and the filter selects it."""
     for source_id, space in (("central", "test"), ("remote", "second")):
-        with provider.lock_registration(source_id) as store:
+        with provider.unit_of_work() as store:
             store.put_not_indexed(
                 NotIndexedWrite(
-                    key=NotIndexedKey(source_id, "platform", "x.md", "local"),
+                    key=NotIndexedKey(
+                        id_of(source_id), "platform", "x.md", "local"
+                    ),
                     space=space,
-                    origin=IntakeKind.POLL,
+                    origin=IntakeKind.SYNC,
                     reasons=(error(IssueCode.BAD_UUID, "bad"),),
                 )
             )
 
     def listed(**params: Any) -> list[tuple[str, str]]:
         body = client.get("/api/v1/not-indexed", params=params).json()
-        return [(i["space"], i["source_id"]) for i in body["items"]]
+        return [(i["space"], i["source"]) for i in body["items"]]
 
     assert sorted(listed()) == [("second", "remote"), ("test", "central")]
     assert listed(space="second") == [("second", "remote")]

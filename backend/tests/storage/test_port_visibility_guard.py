@@ -35,44 +35,31 @@ from app.storage.postgres.store import PostgresCatalogStore
 WRITES = frozenset(
     {
         "append_decision",
-        "claim_next_poll_job",
-        "claim_poll_job",
         "clear_pushed_at",
         "create_candidate",
         "delete_not_indexed",
         "delete_published",
-        "enqueue_poll_job",
-        "fail_running_poll_jobs",
-        "finish_intake_run",
-        "finish_poll_job",
-        "heartbeat_runner",
-        "hold_poll_job",
-        "lock_published",
-        "prune_poll_jobs",
+        "lock_space",
+        "put_delivery",
         "put_not_indexed",
         "put_revision",
-        "set_change_token",
-        "set_next_poll",
-        "start_intake_run",
-        "stop_runner",
-        "sync_registrations",
-        "update_poll_status",
+        "savepoint",
         "upsert_candidate",
         "upsert_published",
-        "upsert_runner",
     }
 )
 
 #: Reads that are not filtered by visibility, each with the reason.
 EXEMPT_READS: Mapping[str, str] = {
+    "oldest_waiting_sync": "a point in time for the health check; it "
+    "names no source",
     "get_revision": "content-addressed: callers pass only digests taken "
     "from rows they can see",
-    "list_change_tokens": "write side: the poll of one registration "
-    "reads its own rows to detect changes",
-    "find_intake_run": "write side: push intake of one registration "
-    "looks up its own earlier delivery",
-    "registration_spaces": "returns space ids only, for the "
-    "registration ids the sync's own configuration lists",
+    "list_change_tokens": "write side: the sync of one source reads its "
+    "own rows to detect changes",
+    "find_delivery": "write side: push intake of one source looks up its "
+    "own earlier delivery",
+    "find_push_target": "write side: the push token names its own source",
 }
 
 

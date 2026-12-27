@@ -10,26 +10,27 @@ import datetime
 import functools
 import uuid
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from sqlalchemy.orm import sessionmaker
 
 from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import SESSION_COOKIE, ClientFactory, client_factory
 from tests.fake_provider import FakeProvider, running
 from tests.routers.conftest import adr, record_path, seed
+from tests.support.catalog import source_id as id_of
 
 ADR = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
-JOBS = "/api/v1/spaces/test/sources/jobs"
+SYNC = f"/api/v1/spaces/test/sources/{id_of('central')}/sync"
 
 
 @pytest.fixture
 def provider() -> Iterator[FakeProvider]:
     """
-    Run an identity provider whose user may read, operate and review.
+    Run an identity provider whose user may read, manage and review.
 
     :returns: The provider.
     """
@@ -37,7 +38,7 @@ def provider() -> Iterator[FakeProvider]:
         "sub": "rita-1",
         "name": "Rita",
         "email": "rita@example.com",
-        "realm_access": {"roles": ["admin", "adr-reviewer"]},
+        "realm_access": {"roles": ["admin", "manager", "adr-reviewer"]},
     }
     with running(profile) as fake:
         yield fake
@@ -47,7 +48,6 @@ def provider() -> Iterator[FakeProvider]:
 def make_browser(
     provider: FakeProvider,
     test_settings: Settings,
-    catalog_file: Path,
     clean_engine: Engine,
 ) -> Iterator[ClientFactory]:
     """
@@ -55,11 +55,10 @@ def make_browser(
 
     :param provider: The identity provider.
     :param test_settings: Base test settings.
-    :param catalog_file: The router tests' ``catalog.yaml``.
     :param clean_engine: Truncated, migrated engine.
     :returns: A factory ``(**settings_updates) -> client``, signed out.
     """
-    with client_factory(test_settings, catalog_file) as make_client:
+    with client_factory(test_settings) as make_client:
         yield functools.partial(
             make_client,
             csrf=False,
@@ -121,8 +120,8 @@ def test_signing_in_at_the_provider_gives_the_users_permissions(
     session = browser.get("/auth/session").json()
 
     assert (me["display"], me["email"]) == ("Rita", "rita@example.com")
-    assert me["roles"] == ["admin", "adr-reviewer"]
-    assert me["spaces"][0]["permissions"] == ["operate", "read"]
+    assert me["roles"] == ["admin", "adr-reviewer", "manager"]
+    assert me["spaces"][0]["permissions"] == ["manage", "read", "review"]
     assert (session["id"], session["is_admin"]) == (me["id"], True)
 
 
@@ -153,20 +152,20 @@ def test_a_write_without_the_csrf_header_is_refused(
     """Ensure another website cannot use the session cookie to write."""
     _sign_in(browser, provider)
 
-    refused = browser.post(JOBS, json={})
-    accepted = browser.post(JOBS, json={}, headers={"X-CSRF-Protection": "1"})
+    refused = browser.post(SYNC)
+    accepted = browser.post(SYNC, headers={"X-CSRF-Protection": "1"})
 
     assert (refused.status_code, refused.json()["code"]) == (403, "cross_site")
     assert "detail" in refused.json()
-    assert accepted.status_code == 202
+    assert accepted.status_code == 204
 
 
-def test_an_agent_reads_but_never_decides_or_polls(
+def test_an_agent_reads_but_never_decides_or_syncs(
     browser: TestClient, provider: FakeProvider, clean_engine: Engine
 ) -> None:
     """Ensure a token reads what its owner reads and changes nothing."""
-    store_provider = PostgresStoreProvider(clean_engine)
-    with store_provider.lock_registration("central") as store:
+    store_provider = PostgresStoreProvider(sessionmaker(clean_engine))
+    with store_provider.unit_of_work() as store:
         seed(store, content=adr(ADR))
     _sign_in(browser, provider)
     in_person = browser.get(record_path(ADR)).json()
@@ -178,13 +177,13 @@ def test_an_agent_reads_but_never_decides_or_polls(
         json={"action": "accepted"},
         headers=agent,
     )
-    polled = browser.post(JOBS, json={}, headers=agent)
+    synced = browser.post(SYNC, headers=agent)
 
     assert in_person["approval"]["can_decide"] is True
     assert read.status_code == 200
     assert read.json()["approval"]["can_decide"] is False
     assert (decided.status_code, decided.json()["code"]) == (403, "forbidden")
-    assert (polled.status_code, polled.json()["code"]) == (403, "forbidden")
+    assert (synced.status_code, synced.json()["code"]) == (403, "forbidden")
 
 
 @pytest.mark.parametrize(

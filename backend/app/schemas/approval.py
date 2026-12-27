@@ -39,7 +39,7 @@ class CandidateResultOut(BaseModel):
     """
     Outcome of ``PUT``/``POST /api/v1/candidates``.
 
-    ``space`` is the space of the pushing registration (and so
+    ``space`` is the space of the source (and so
     of the ADR); ``catalog_path`` is the candidate's catalog page,
     ``/spaces/{space}/records/{uuid}/candidates/{ref}``.
     """

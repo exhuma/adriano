@@ -1,23 +1,18 @@
 {
   "body": [
     {
-      "config_error": null,
-      "config_error_code": null,
-      "enabled": true,
-      "id": "remote",
-      "intake": [
-        "poll",
-        "push"
-      ],
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-1>",
       "last_attempt_at": "<timestamp>",
-      "last_error": null,
       "last_status": "failed",
       "last_success_at": null,
+      "name": "remote",
       "not_indexed_count": 1,
-      "published_ref": "local",
+      "problems": null,
       "space": "second",
       "stale": true,
-      "type": "filesystem"
+      "waiting_for_runner": false
     }
   ],
   "headers": {

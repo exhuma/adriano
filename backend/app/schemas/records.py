@@ -14,13 +14,13 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict
 
-from app.domain.approval import ApprovalStateCode, DecisionAction, PolicyStatus
+from app.domain.approval import ApprovalStateCode, DecisionAction
 from app.domain.errata import ErratumType
 from app.domain.issues import IssueCode, Severity
 from app.domain.relationships import DisplayStatus, InboundType
 from app.domain.values import LinkType, RecordKind, TitleSource
 from app.services.approval_summary import DivergenceKind
-from app.storage.port import IntakeKind, PollStatus, RecordState
+from app.storage.port import RecordState, SyncStatus
 
 
 class IssueOut(BaseModel):
@@ -50,7 +50,8 @@ class SearchItemOut(BaseModel):
     space: str
     adr_uuid: uuid.UUID
     title: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -102,7 +103,8 @@ class ProvenanceOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -111,15 +113,14 @@ class ProvenanceOut(BaseModel):
 
 
 class FreshnessOut(BaseModel):
-    """Freshness of a record's owning registration."""
+    """Whether a record still shows what its source holds."""
 
     model_config = ConfigDict(from_attributes=True)
 
     last_attempt_at: datetime.datetime | None
     last_success_at: datetime.datetime | None
-    last_status: PollStatus
+    last_status: SyncStatus
     stale: bool
-    intake: list[IntakeKind]
 
 
 class OutboundLinkOut(BaseModel):
@@ -171,8 +172,8 @@ class ErratumOut(BaseModel):
     """
     One erratum (published or candidate) of the record being viewed.
 
-    ``approval_state`` is the erratum's own state: ``pending`` /
-    ``policy_missing`` = reported, ``accepted`` = verified,
+    ``approval_state`` is the erratum's own state: ``pending`` =
+    reported, ``accepted`` = verified,
     ``rejected``, ``changed_since_acceptance``; ``not_required`` means
     no review is required; ``draft`` means it is still being written.
     ``has_content`` is false (and the content fields empty) for a row
@@ -185,7 +186,8 @@ class ErratumOut(BaseModel):
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     title: str
@@ -257,7 +259,8 @@ class SiblingOut(BaseModel):
     space: str
     adr_uuid: uuid.UUID
     kind: RecordState
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -270,15 +273,12 @@ class SiblingOut(BaseModel):
 
 
 class PolicySummaryOut(BaseModel):
-    """The approval policy of the record's space, or why it has none."""
+    """The approval policy of the record's space."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    status: PolicyStatus
-    id: str | None
-    version: int | None
-    required: bool | None
-    allow_self_approval: bool | None
+    required: bool
+    allow_self_approval: bool
 
 
 class DecisionProvenanceOut(BaseModel):
@@ -287,7 +287,7 @@ class DecisionProvenanceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     kind: str | None
-    source_id: str | None
+    source: str | None
     project: str | None
     ref: str | None
     path: str | None
@@ -312,8 +312,6 @@ class DecisionSummaryOut(BaseModel):
     actor_id: str | None
     actor_display: str | None
     comment: str | None
-    policy_id: str
-    policy_version: int
     provenance: DecisionProvenanceOut | None
     created_at: datetime.datetime
 

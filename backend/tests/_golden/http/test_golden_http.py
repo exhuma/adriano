@@ -9,7 +9,7 @@ schema or service refactor which changes any of them fails.
 Regenerate deliberately with ``GOLDEN_UPDATE=1``.
 
 The world is that of the access tests: A (``test``), B (``second``)
-and the public P (``open``); the client is an ``admin`` unless noted.
+and the public P (``open``); the client is a ``manager`` unless noted.
 """
 
 import uuid
@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from app.config import Settings
 from app.main import create_app
 from app.storage.postgres.store import PostgresStoreProvider
 from tests._golden.http.golden import check
@@ -42,6 +43,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import adr, record_path, seed
+from tests.support.catalog import source_id as id_of
 
 _HEADERS = ("location", "www-authenticate", "content-type")
 NEW_ADR = uuid.UUID("f0f0f0f0-0000-4000-8000-000000000001")
@@ -88,7 +90,7 @@ LIST_QUERIES = {
     "text_no_hit": "q=zzzznothing",
     "space_a": "space=test",
     "spaces_two": "space=test&space=open",
-    "source": "source=remote",
+    "source": f"source_id={id_of('remote')}",
     "project": "project=platform",
     "state_candidate": "state=candidate",
     "state_published": "state=published",
@@ -140,7 +142,7 @@ def test_records_list_bad_params(world: TestClient) -> None:
 
 def test_facets(world: TestClient) -> None:
     """Pin the facets of the admin and of an anonymous caller."""
-    snap("facets_admin", world.get("/api/v1/facets"))
+    snap("facets_manager", world.get("/api/v1/facets"))
     as_user(world, sub="reader", roles=("reader-a",))
     snap("facets_reader_a", world.get("/api/v1/facets"))
     snap("facets_anonymous", _anonymous(world).get("/api/v1/facets"))
@@ -240,8 +242,8 @@ def test_error_payloads(world: TestClient) -> None:
         401,
     )
     snap(
-        "error_401_poll_request",
-        world.post("/api/v1/spaces/test/sources/jobs", json={}),
+        "error_401_sync",
+        world.post(f"/api/v1/spaces/test/sources/{UNKNOWN}/sync"),
         401,
     )
 
@@ -267,7 +269,7 @@ def test_error_bad_uuid(world: TestClient) -> None:
 def test_diff(world: TestClient, provider: PostgresStoreProvider) -> None:
     """Pin a diff with and without a prior revision."""
     snap("diff_no_prior", world.get(f"{record_path(A_PUB)}/diff"))
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             content=adr(
@@ -337,10 +339,6 @@ def test_put_and_post_candidates(world: TestClient) -> None:
             ),
         ),
     )
-    snap(
-        "error_candidates_unknown_source",
-        push(world, candidate(NEW_ADR, source_id="nope")),
-    )
 
 
 def test_decisions(world: TestClient) -> None:
@@ -377,51 +375,16 @@ def test_decisions(world: TestClient) -> None:
     snap("error_decision_not_reviewer", decide(world, str(NEW_ADR)))
 
 
-# -- sources and poll jobs --------------------------------------------------
+# -- sources ----------------------------------------------------------------
 
 
 def test_sources(world: TestClient) -> None:
-    """Pin the registrations list for the admin and a reader of B."""
-    snap("sources_admin", world.get("/api/v1/sources"))
+    """Pin the sources list for the manager and a reader of B."""
+    snap("sources_manager", world.get("/api/v1/sources"))
     as_user(world, sub="rb", roles=("reader-b",))
     snap("sources_reader_b", world.get("/api/v1/sources"))
     as_user(world, sub="reader", roles=("reader-a",))
     snap("sources_reader_a", world.get("/api/v1/sources"))
-
-
-def test_poll_jobs(world: TestClient) -> None:
-    """Pin job creation, reading, runners and refusals."""
-    created = world.post("/api/v1/spaces/test/sources/jobs", json={})
-    snap("poll_job_created", created, 202)
-    location = created.headers["location"]
-    snap("poll_job_read", world.get(location))
-    snap(
-        "poll_job_single_source",
-        world.post(
-            "/api/v1/spaces/test/sources/jobs", json={"source_id": "central"}
-        ),
-        202,
-    )
-    snap("poll_runners", world.get("/api/v1/sources/runners"))
-    snap(
-        "error_poll_job_unknown_source",
-        world.post("/api/v1/spaces/test/sources/jobs", json={"source_id": "x"}),
-    )
-    snap(
-        "error_poll_job_unknown_job",
-        world.get(f"/api/v1/spaces/test/sources/jobs/{uuid.UUID(int=7)}"),
-        404,
-    )
-    snap(
-        "error_poll_job_unknown_space",
-        world.post("/api/v1/spaces/nowhere/sources/jobs", json={}),
-        404,
-    )
-    as_user(world, sub="reader", roles=("reader-a",))
-    snap(
-        "error_poll_job_reader_cannot_request",
-        world.post("/api/v1/spaces/test/sources/jobs", json={}),
-    )
 
 
 # -- not indexed --------------------------------------------------------------
@@ -451,13 +414,14 @@ def test_not_indexed(world: TestClient) -> None:
     snap(
         "error_404_not_indexed_unknown_entry",
         world.get(
-            "/api/v1/not-indexed/entry?source_id=central&project=x&path=y&ref=z"
+            f"/api/v1/not-indexed/entry?source_id={id_of('central')}"
+            "&project=x&path=y&ref=z"
         ),
         404,
     )
     snap(
         "error_422_not_indexed_entry_params",
-        world.get("/api/v1/not-indexed/entry?source_id=central"),
+        world.get(f"/api/v1/not-indexed/entry?source_id={id_of('central')}"),
         422,
     )
 
@@ -467,11 +431,11 @@ def test_not_indexed(world: TestClient) -> None:
 
 def test_me(world: TestClient) -> None:
     """Pin the caller description for each kind of caller."""
-    snap("me_admin", world.get("/api/v1/me"))
+    snap("me_manager", world.get("/api/v1/me"))
     as_user(world, sub="rita", roles=("reader-a", "adr-reviewer"))
     snap("me_reviewer", world.get("/api/v1/me"))
-    as_user(world, sub="rb", roles=("reader-b", "operator-a"))
-    snap("me_reader_b_operator_a", world.get("/api/v1/me"))
+    as_user(world, sub="rb", roles=("reader-b", "manager-a"))
+    snap("me_reader_b_manager_a", world.get("/api/v1/me"))
     _nobody(world)
     snap("me_nobody", world.get("/api/v1/me"))
     snap("me_anonymous", _anonymous(world).get("/api/v1/me"))
@@ -497,9 +461,9 @@ def test_public_anonymous(world: TestClient) -> None:
 # -- OpenAPI ------------------------------------------------------------------
 
 
-def test_openapi_surface(router_settings: Any) -> None:
+def test_openapi_surface(test_settings: Settings) -> None:
     """Pin the paths, methods and component schema names of the API."""
-    spec = create_app(router_settings).openapi()
+    spec = create_app(test_settings).openapi()
     paths = {
         path: sorted(m for m in methods if m != "parameters")
         for path, methods in spec["paths"].items()

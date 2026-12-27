@@ -13,7 +13,7 @@ Scenarios, each run for ``--requests`` after a ``--warmup`` of
 discarded requests, at every concurrency in ``--concurrency``:
 
 - ``free_text``: ``GET /api/v1/records?q=<random vocabulary term>``.
-- ``filtered``: ``GET /api/v1/records?source=&project=&state=``.
+- ``filtered``: ``GET /api/v1/records?source_id=&project=&state=``.
 - ``needs_approval``: ``GET /api/v1/records?needs_approval=true``.
 - ``detail``: ``GET /api/v1/spaces/{space}/records/{uuid}`` for records
   collected from an initial search page.
@@ -195,7 +195,7 @@ def _fetch_facet(client: httpx.Client, source_id: str) -> str | None:
     Pick one project of *source_id* from ``GET /api/v1/facets``.
 
     :param client: Authenticated HTTP client.
-    :param source_id: Registration id to look up.
+    :param source_id: Id of the source.
     :returns: A project path, or ``None`` if the source has none.
     """
     response = client.get("/api/v1/facets")
@@ -213,7 +213,7 @@ def _fetch_sample_paths(
     Collect record detail paths to use for the ``detail`` scenario.
 
     :param client: Authenticated HTTP client.
-    :param source_id: Registration id to search.
+    :param source_id: Id of the source to search.
     :param count: Desired number of paths.
     :returns: Up to *count* paths
         (``/api/v1/spaces/{space}/records/{uuid}``); one unknown
@@ -225,7 +225,7 @@ def _fetch_sample_paths(
         response = client.get(
             "/api/v1/records",
             params={
-                "source": source_id,
+                "source_id": source_id,
                 "page": str(page),
                 "page_size": str(_DEFAULT_PAGE_SIZE),
             },
@@ -244,20 +244,25 @@ def _fetch_sample_paths(
 
 
 def build_scenarios(
-    client: httpx.Client, *, source_id: str, project: str | None, seed: int
+    client: httpx.Client, *, source: str, project: str | None, seed: int
 ) -> list[Scenario]:
     """
     Build the fixed scenario list, resolving its fixture data first.
 
     :param client: Authenticated HTTP client, used to fetch fixtures
         (a project name and sample record paths) before timing starts.
-    :param source_id: Registration id used by the filtered scenarios.
+    :param source: Name of the source used by the filtered scenarios.
     :param project: Project path for the ``filtered`` scenario
         (resolved from the facets endpoint when ``None``).
     :param seed: Random seed for picking vocabulary terms per request.
     :returns: The scenarios.
     """
     rng = random.Random(seed)
+    [source_id] = [
+        found["id"]
+        for found in client.get("/api/v1/sources").raise_for_status().json()
+        if found["name"] == source
+    ]
     resolved_project = project or _fetch_facet(client, source_id)
     sample_paths = _fetch_sample_paths(client, source_id, 50)
 
@@ -265,7 +270,7 @@ def build_scenarios(
         return "/api/v1/records", {"q": rng.choice(VOCABULARY)}
 
     def filtered() -> tuple[str, dict[str, str]]:
-        params = {"source": source_id, "state": "published"}
+        params = {"source_id": source_id, "state": "published"}
         if resolved_project:
             params["project"] = resolved_project
         return "/api/v1/records", params
@@ -319,7 +324,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--session", required=True, help="value of the session cookie"
     )
-    parser.add_argument("--source-id", default="synthetic")
+    parser.add_argument("--source", default="synthetic")
     parser.add_argument("--project", default=None)
     parser.add_argument("--requests", type=int, default=400)
     parser.add_argument("--warmup", type=int, default=20)
@@ -346,7 +351,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ) as client:
         scenarios = build_scenarios(
             client,
-            source_id=args.source_id,
+            source=args.source,
             project=args.project,
             seed=args.seed,
         )

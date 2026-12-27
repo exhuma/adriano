@@ -5,13 +5,11 @@ P's published record was accepted by a reviewer whose identity, comment
 and provenance are canaries (:mod:`tests.routers.access.public.support`).
 A caller who sees P only at the published level gets the outcome, the
 same as a reader, but a redacted history and no way to decide; a reader
-of P (``admin``) sees who decided and why. ``rita`` (holding the policy's
+of P (``manager``) sees who decided and why. ``rita`` (holding the policy's
 reviewer role) reads A but has no grant on P. A sign-off that a published
 ADR names in its own frontmatter is published content, not a recorded
 decision, and stays visible at the published level.
 """
-
-import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,7 +22,6 @@ from tests.routers.access.public.support import (
     P_COMMENT,
     P_PROVENANCE,
     P_PUB,
-    REVIEWER_ROLE,
     P,
 )
 from tests.routers.approval.support import as_user
@@ -73,14 +70,13 @@ def test_published_level_gets_the_outcome_without_who(
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", True)
     assert (event["action"], event["current_digest"]) == ("accepted", True)
-    assert (event["policy_id"], event["policy_version"]) == ("global", 3)
     assert event["digest"] == approval["digest"]
     assert [event[key] for key in REDACTED] == [None] * len(REDACTED)
 
 
 def test_reader_sees_who_decided_and_why(anonymous: TestClient) -> None:
     """Ensure a reader of P gets the unredacted history."""
-    as_user(anonymous, sub="admin", roles=("admin",))
+    as_user(anonymous, sub="manager", roles=("manager",))
 
     approval = get_detail(anonymous, P_PUB, space=P)["approval"]
 
@@ -114,9 +110,9 @@ def test_nobody_decides_at_the_published_level(
     code: str,
     reason: str,
 ) -> None:
-    """Ensure even a reviewer of the policy cannot decide without read."""
+    """Ensure even a reviewer elsewhere cannot decide without read."""
     undecided = "d0d0d0d0-0000-4000-8000-0000000000ee"
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",
@@ -150,32 +146,13 @@ def test_reviewer_without_read_on_p_finds_nothing_to_decide(
     assert response.json()["code"] == "record_not_found"
 
 
-@pytest.mark.parametrize("who", sorted(PUBLISHED_LEVEL))
-def test_published_level_names_no_reviewer(
-    anonymous: TestClient, who: str
-) -> None:
-    """Ensure the policy summary and the reasons name no reviewer role."""
-    client = _as(anonymous, who)
-
-    approval = get_detail(client, P_PUB, space=P)["approval"]
-
-    assert sorted(approval["policy"]) == [
-        "allow_self_approval",
-        "id",
-        "required",
-        "status",
-        "version",
-    ]
-    assert REVIEWER_ROLE not in json.dumps(approval)
-
-
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
 def test_authored_sign_off_is_published_content(
     anonymous: TestClient, provider: PostgresStoreProvider, who: str
 ) -> None:
     """Ensure the sign-off a published ADR names stays visible."""
     signed = "d0d0d0d0-0000-4000-8000-0000000000ef"
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="opensrc",

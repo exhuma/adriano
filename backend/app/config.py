@@ -21,6 +21,10 @@ from typing import Annotated
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+#: Address and port ``adriano serve`` binds (the image's EXPOSE).
+SERVE_HOST = "0.0.0.0"
+SERVE_PORT = 8000
+
 
 class Settings(BaseSettings):
     """Typed application settings sourced from the environment.
@@ -29,8 +33,6 @@ class Settings(BaseSettings):
         application database, validated at startup. Required: there is
         no default. The SQLAlchemy ``+psycopg`` dialect modifier is
         injected at runtime, never stored here.
-    :cvar config_file: Path to the ``catalog.yaml`` source and policy
-        configuration file.
     :cvar oidc_issuer: Address of the identity provider, exactly as
         its tokens name it (``iss``). The web server needs it, like
         the audience, the client id and secret and
@@ -46,37 +48,33 @@ class Settings(BaseSettings):
     :cvar oidc_scope: Scopes requested at sign-in. ``offline_access``
         asks for a refresh token, which keeps the session usable after
         the first access token expires.
-    :cvar encryption_key: Fernet key encrypting the secrets in the
-        database, such as the tokens of the browser sessions. Generate
+    :cvar encryption_key: Key encrypting the secrets in the database:
+        the tokens of the browser sessions and the access tokens of
+        sources (:mod:`app.keys`). Generate
         one with ``python -c "from cryptography.fernet import Fernet;
         print(Fernet.generate_key().decode())"``.
     :cvar session_idle_minutes: A session ends after this many minutes
         without a request.
     :cvar session_max_hours: A session ends this many hours after
         sign-in, however active it is.
-    :cvar stale_after_minutes: Minutes after the last successful poll
-        of a registration before its freshness is reported as
-        ``stale`` (see ``GET /api/v1/sources`` and the record detail
-        freshness field).
-    :cvar poll_interval_minutes: Minutes between two scheduled polls
-        of a space by its ingest runner (``adriano runner``),
-        counted from the end of the last whole-space poll. ``0``
-        polls on request only, plus once when the runner starts.
+    :cvar space_creator_roles: Roles whose holders may create spaces.
+        Comma-separated in the environment; empty lets everybody who is
+        signed in create one.
+    :cvar built_in_runner: Whether each web process starts a runner that
+        reads the sources of the spaces that accept shared runners.
+    :cvar runner_config: Configuration file of the built-in runner, for
+        folders, hosts and credentials.
     :cvar static_dir: Directory holding the built SPA (``index.html``,
         ``assets/``). When set, the API process also serves the SPA and
         ``/config.js`` (see :mod:`app.web`); unset, it serves the API
         only.
-    :cvar tls_verify: Whether network sources such as GitLab must
-        present a trusted server certificate. Sign-in always verifies.
-        ``False`` disables verification entirely; meant only as a
-        stop-gap for non-production instances behind an internal CA.
     :cvar extra_ca_certs: PEM files (bundles allowed) and directories
         (their ``*.pem`` and ``*.crt`` files) whose certificates
         outbound HTTPS trusts in addition to the standard set, e.g. an
         internal CA. Comma-separated in the environment; every path
         must exist. Unset (or blank) trusts the standard set only.
-        Ignored for network sources when ``tls_verify`` is ``False``.
-        Loaded by :mod:`app.tls` and :mod:`app.auth.sign_in`.
+        The sign-in (:mod:`app.auth.sign_in`) and the built-in runner
+        (:mod:`app.spaces.runners`) use them.
     :cvar migrate_on_start: Whether ``adriano serve`` applies the
         database migrations (under an advisory lock) before starting
         the server.
@@ -97,7 +95,6 @@ class Settings(BaseSettings):
     )
 
     database_url: PostgresDsn
-    config_file: str = "catalog.yaml"
 
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
@@ -111,12 +108,12 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=480, ge=1)
     session_max_hours: int = Field(default=24, ge=1)
 
-    stale_after_minutes: int = 120
-    poll_interval_minutes: int = Field(default=15, ge=0)
+    space_creator_roles: Annotated[frozenset[str], NoDecode] = frozenset()
+    built_in_runner: bool = True
+    runner_config: Path | None = None
 
     static_dir: Path | None = None
     migrate_on_start: bool = True
-    tls_verify: bool = True
     extra_ca_certs: Annotated[tuple[Path, ...] | None, NoDecode] = None
     version: str = "dev"
     workers: int = Field(default=4, ge=1)
@@ -128,6 +125,7 @@ class Settings(BaseSettings):
         "oidc_client_id",
         "oidc_client_secret",
         "encryption_key",
+        "runner_config",
         "static_dir",
         "forwarded_allow_ips",
         mode="before",
@@ -147,7 +145,7 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("oidc_admin_roles", mode="before")
+    @field_validator("oidc_admin_roles", "space_creator_roles", mode="before")
     @classmethod
     def _split_roles(cls, value: object) -> object:
         """
@@ -189,7 +187,7 @@ class Settings(BaseSettings):
         """
         Reject an extra CA path that does not exist.
 
-        The files themselves are parsed later, by :mod:`app.tls`.
+        The files themselves are read later, where they are used.
 
         :param value: The paths, ``None`` when unset.
         :returns: *value* unchanged.

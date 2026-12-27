@@ -1,18 +1,18 @@
 """
 Integration tests: the same UUID in two spaces is two ADRs.
 
-Registration ``central`` is in space ``test``, ``remote`` (the
+Source ``central`` is in space ``test``, ``remote`` (the
 ``second_space`` fixture) in ``second``. Rows written with the same
 UUID, ref and content in both must never meet: published rows,
 candidates, decisions, errata, links, search, facets, the not-indexed
-list and the published-rows lock are all per space.
+list and the lock are all per space.
 """
 
 import dataclasses
 import uuid
 
 import pytest
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import OperationalError
 
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
@@ -28,6 +28,7 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
+from tests.support.catalog import source_id as id_of
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -38,16 +39,16 @@ pytestmark = pytest.mark.usefixtures("second_space")
 
 def _not_indexed(source_id: str, space: str) -> NotIndexedWrite:
     """
-    Build a duplicate entry at one registration.
+    Build a duplicate entry at one source.
 
-    :param source_id: Registration id.
+    :param source_id: Name of the source.
     :param space: Its space.
     :returns: The entry.
     """
     return NotIndexedWrite(
-        key=NotIndexedKey(source_id, "platform", "dup.md", "main"),
+        key=NotIndexedKey(id_of(source_id), "platform", "dup.md", "main"),
         space=space,
-        origin=IntakeKind.POLL,
+        origin=IntakeKind.SYNC,
         reasons=(error(IssueCode.DUPLICATE_UUID, "held"),),
         holder_uuid=U1,
     )
@@ -70,8 +71,11 @@ def test_same_uuid_publishes_once_per_space(
             "second", [U1, U2], visibility=EVERYTHING
         )
     assert here.created and there.created and not there.moved
-    assert [row.source_id for row in rows if row] == ["central", "remote"]
-    assert [entry.source_id for entry in entries] == ["remote"]
+    assert [row.source_id for row in rows if row] == [
+        id_of("central"),
+        id_of("remote"),
+    ]
+    assert [entry.source_id for entry in entries] == [id_of("remote")]
 
 
 def test_same_uuid_and_ref_are_two_candidates(
@@ -94,7 +98,9 @@ def test_same_digest_is_decided_once_per_space(
     """Ensure one content can be decided in each space separately."""
     with provider.unit_of_work() as store:
         here = put_record(store, adr_uuid=U1)
-        there = dataclasses.replace(here, source_id="remote", space="second")
+        there = dataclasses.replace(
+            here, source_id=id_of("remote"), space="second"
+        )
         store.append_decision(accepted_decision(here))
         store.append_decision(accepted_decision(there))
         events = store.list_decisions(THERE, visibility=EVERYTHING)
@@ -102,15 +108,6 @@ def test_same_digest_is_decided_once_per_space(
     assert here.digest == there.digest
     assert [event.space for event in events] == ["second"]
     assert sorted(event.space for event in both) == ["second", "test"]
-
-
-def test_record_must_match_its_registration_space(
-    provider: PostgresStoreProvider,
-) -> None:
-    """Ensure the composite key refuses a row in a foreign space."""
-    with pytest.raises(IntegrityError), provider.unit_of_work() as store:
-        write = put_record(store, adr_uuid=U1)
-        store.upsert_published(dataclasses.replace(write, space="second"))
 
 
 def test_errata_and_links_resolve_in_their_space(
@@ -199,8 +196,8 @@ def test_facets_carry_the_space(provider: PostgresStoreProvider) -> None:
         )
         entries = store.list_facets(visibility=EVERYTHING)
     assert [(e.space, e.source_id, e.count) for e in entries] == [
-        ("second", "remote", 1),
-        ("test", "central", 1),
+        ("second", id_of("remote"), 1),
+        ("test", id_of("central"), 1),
     ]
 
 
@@ -224,22 +221,14 @@ def test_not_indexed_entries_carry_and_filter_space(
     assert everything.total == 2
 
 
-def test_not_indexed_entry_must_match_its_registration(
-    provider: PostgresStoreProvider,
-) -> None:
-    """Ensure an entry cannot claim another space than its source."""
-    with pytest.raises(IntegrityError), provider.unit_of_work() as store:
-        store.put_not_indexed(_not_indexed("central", "second"))
-
-
 def test_published_lock_is_per_space(
     provider: PostgresStoreProvider, impatient: PostgresStoreProvider
 ) -> None:
-    """Ensure the published-rows lock blocks only its own space."""
+    """Ensure the lock blocks only its own space."""
     with provider.unit_of_work() as store:
-        store.lock_published("test")
+        store.lock_space("test")
         with impatient.unit_of_work() as other:
-            other.lock_published("second")
+            other.lock_space("second")
         with pytest.raises(OperationalError, match="lock timeout"):
             with impatient.unit_of_work() as other:
-                other.lock_published("test")
+                other.lock_space("test")

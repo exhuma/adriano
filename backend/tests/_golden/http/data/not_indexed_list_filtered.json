@@ -6,7 +6,7 @@
         "has_content": false,
         "holder_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "origin": "poll",
+        "origin": "sync",
         "path": "doc/OPEN-HIDDEN-dup.md",
         "project": "platform",
         "reasons": [
@@ -17,7 +17,8 @@
           }
         ],
         "ref": "local",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
         "source_url": null,
         "space": "open"
       }

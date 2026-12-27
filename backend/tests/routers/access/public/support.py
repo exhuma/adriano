@@ -1,29 +1,24 @@
 """
 Shared data and helpers of the public space tests.
 
-Space ``open`` (P, registration ``opensrc``) is public; ``test``
+Space ``open`` (P, source ``opensrc``) is public; ``test``
 (A) and ``second`` (B) stay private, with the data of
 :mod:`tests.routers.access.support`. P holds a published record with
 an accepted decision, a candidate of it, a candidate-only draft, a Not
-indexed entry and a poll error. Only the published record and the
+indexed entry and a failed sync. Only the published record and the
 outcome of its decision are visible at the published level, so the
 rest of P carries the canary :data:`P_HIDDEN`, the record's source
 location is a canary (:data:`P_SOURCE_URL`), and the decision's
 reviewer, display name, comment and provenance carry canaries of their
-own (:data:`DECISION_CANARIES`). Every canary of A and B, and the
-reviewers the approval policy lists (:data:`REVIEWER_ROLE`), must stay
+own (:data:`DECISION_CANARIES`). Every canary of A and B must stay
 hidden as well: :data:`PRIVATE` holds them all.
 
-:func:`public_catalog` renders the catalog and :func:`seed_open` stores
-P's rows; :func:`link_to_p` adds the records of B and A that link to
-P's record (:data:`LINKERS_OF_P`). The fixtures live in
+:func:`seed_open` stores P's rows; :func:`link_to_p` adds the records of
+B and A that link to P's record (:data:`LINKERS_OF_P`). The fixtures live in
 ``tests/routers/access/public/conftest.py``.
 """
 
-import datetime
 import uuid
-from collections.abc import Mapping
-from pathlib import Path
 
 from httpx import Response
 
@@ -36,24 +31,23 @@ from app.services.ingest import (
 from app.storage.port import (
     CatalogStore,
     NotIndexedKey,
-    PollStatus,
     RecordState,
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.support import (
     A_ERROR,
     A_PUB,
-    ACCESS,
     CANARIES,
     CANARY,
-    GRANTS,
     PUBLISHED_PLACEHOLDER_KEYS,
     accept_published,
     leaks,
     not_indexed_entry,
 )
-from tests.routers.approval.support import CatalogExtra, catalog_yaml
 from tests.routers.conftest import adr, seed
+from tests.support.catalog import SpaceSpec
+from tests.support.catalog import source_id as id_of
+from tests.support.runner import fail_sync
 
 P = "open"
 P_PUB = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000001")
@@ -61,7 +55,7 @@ P_DRAFT = uuid.UUID("d0d0d0d0-0000-4000-8000-000000000002")
 P_HIDDEN = "OPEN-HIDDEN"
 P_TITLE = "Open decision"
 P_ENTRY = NotIndexedKey(
-    "opensrc", "platform", f"doc/{P_HIDDEN}-dup.md", "local"
+    id_of("opensrc"), "platform", f"doc/{P_HIDDEN}-dup.md", "local"
 )
 #: Where P's published record was read from: a server path, hidden at
 #: the published level.
@@ -81,29 +75,24 @@ DECISION_CANARIES = (
     P_PROVENANCE,
 )
 
-#: The reviewer role of the approval policy ``global``, which P is
-#: decided under.
-REVIEWER_ROLE = "adr-reviewer"
-
 #: The records of B and A that update and obsolete P's record, and the
 #: title of A's.
 B_TO_P = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000d1")
 A_TO_P = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000d1")
 A_TO_P_TITLE = "ALPHA-TO-OPEN"
-#: Registration, UUID, title and link of each linker of P's record.
+#: Source, UUID, title and link of each linker of P's record.
 LINKERS_OF_P = (
     ("remote", B_TO_P, f"{CANARY} to open", "updates"),
     ("central", A_TO_P, A_TO_P_TITLE, "obsoletes"),
 )
 
-#: The hidden rows and decision details of P, and the reviewer role of its
-#: policy: what the published level of P never shows.
+#: The hidden rows and decision details of P: what the published level
+#: never shows.
 PUBLISHED_LEVEL = (
     P_HIDDEN,
     str(P_DRAFT),
     P_SOURCE_URL,
     *DECISION_CANARIES,
-    REVIEWER_ROLE,
 )
 
 #: Strings of A, B and the hidden rows and decision details of P that
@@ -116,61 +105,28 @@ PRIVATE = (
     '"test"',
     '"Test"',
     '"central"',
-    '"pollonly"',
     str(A_TO_P),
     A_TO_P_TITLE,
     str(B_TO_P),
     *PUBLISHED_LEVEL,
 )
 
-OPEN_SPACE = """  - id: open
-    title: Open
-    approval_policy: global
-    access: {{public: {public}}}
-"""
-OPEN_SOURCE = """  - id: opensrc
-    space: open
-    type: filesystem
-    root: {root}
-    published_ref: local
-"""
-
-
-def public_catalog(
-    root: Path,
-    *,
-    public: bool = True,
-    grants: Mapping[str, str] = GRANTS,
-) -> str:
-    """
-    Render the catalog of A and B plus the space P.
-
-    :param root: Filesystem root shared by the registrations.
-    :param public: Whether P is public; ``False`` keeps every
-        registration but makes P visible to nobody but ``admin``.
-    :param grants: The ``access`` block of A and B, by space.
-    :returns: The YAML text.
-    """
-    return catalog_yaml(
-        root,
-        access=ACCESS,
-        space_access=grants,
-        extra=CatalogExtra(
-            second="global",
-            spaces=OPEN_SPACE.format(public=str(public).lower()),
-            sources=OPEN_SOURCE.format(root=root),
-        ),
-    )
+SPACE_P = SpaceSpec(
+    slug=P,
+    sources=("opensrc",),
+    roles={"manager": ("manage",)},
+    visibility="public",
+)
 
 
 def _publish(store: CatalogStore) -> None:
     """
     Publish P's record, read from :data:`P_SOURCE_URL`.
 
-    :param store: Store of ``opensrc``'s locked unit of work.
+    :param store: Store of the unit of work.
     """
     document = IncomingDocument(
-        source_id="opensrc",
+        source_id=id_of("opensrc"),
         space=P,
         project="platform",
         path="doc/decisions/2024-01-01-a.md",
@@ -184,11 +140,11 @@ def _publish(store: CatalogStore) -> None:
 
 def seed_open(provider: PostgresStoreProvider) -> None:
     """
-    Store P's published record, its hidden rows, entry and poll error.
+    Store P's published record, its hidden rows, entry and failed sync.
 
     :param provider: Store provider.
     """
-    with provider.lock_registration("opensrc") as store:
+    with provider.unit_of_work() as store:
         _publish(store)
         accept_published(
             store,
@@ -197,7 +153,6 @@ def seed_open(provider: PostgresStoreProvider) -> None:
             actor_display=P_ACTOR_DISPLAY,
             actor_email=P_ACTOR_EMAIL,
             comment=P_COMMENT,
-            policy_version=3,
             provenance={"kind": "published", "ref": P_PROVENANCE},
         )
         seed(
@@ -217,12 +172,7 @@ def seed_open(provider: PostgresStoreProvider) -> None:
         )
     with provider.unit_of_work() as store:
         store.put_not_indexed(not_indexed_entry(P_ENTRY, P, P_PUB))
-        store.update_poll_status(
-            "opensrc",
-            PollStatus.FAILED,
-            datetime.datetime.now(datetime.UTC),
-            {"message": f"{P_HIDDEN} opensrc is broken"},
-        )
+    fail_sync("opensrc", f"{P_HIDDEN} opensrc is broken")
 
 
 def link_to_p(provider: PostgresStoreProvider) -> None:
@@ -232,7 +182,7 @@ def link_to_p(provider: PostgresStoreProvider) -> None:
     :param provider: Store provider.
     """
     for source_id, adr_uuid, title, link in LINKERS_OF_P:
-        with provider.lock_registration(source_id) as store:
+        with provider.unit_of_work() as store:
             seed(
                 store,
                 source_id=source_id,

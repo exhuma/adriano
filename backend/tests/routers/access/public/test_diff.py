@@ -98,7 +98,7 @@ def test_reader_of_the_public_space_compares(
     anonymous: TestClient,
 ) -> None:
     """Ensure a reader of P gets the diff."""
-    as_user(anonymous, sub="admin", roles=("admin",))
+    as_user(anonymous, sub="manager", roles=("manager",))
 
     response = anonymous.get(_diff(P_PUB, P))
 
@@ -108,7 +108,7 @@ def test_reader_of_the_public_space_compares(
 
 @pytest.mark.parametrize(
     ("who", "available"),
-    [("anonymous", False), ("nobody", False), ("admin", True)],
+    [("anonymous", False), ("nobody", False), ("manager", True)],
 )
 def test_detail_tells_whether_a_diff_is_available(
     anonymous: TestClient, who: str, available: bool

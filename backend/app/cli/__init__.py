@@ -3,25 +3,13 @@ The ``adriano`` command line (admin processes run as one-off commands).
 
 Commands, one module each:
 
-- ``adriano check-config [--space ID]`` --
-  :mod:`app.cli.check_config`; needs no database.
-- ``adriano poll --space ID [--source ID]`` -- :mod:`app.cli.poll`.
-- ``adriano runner --space ID`` -- :mod:`app.cli.runner`.
 - ``adriano migrate`` -- :mod:`app.cli.migrate`.
 - ``adriano serve`` -- :mod:`app.cli.serve`.
 
 There is no default command: ``adriano`` alone prints the help to
 stderr and exits with code 2.
 
-Outbound TLS: ``check-config``, ``poll``, ``runner``
-and ``serve`` build the shared outbound TLS context
-(:mod:`app.tls`) before doing anything else, so an unloadable
-``ADRIANO_EXTRA_CA_CERTS`` entry stops them with exit code 2 (``serve``
-before migrating). ``migrate``
-makes no outbound HTTPS calls and does not load it: a broken CA mount
-must not block the schema migration (the server container still
-refuses to start). Every command logs to stderr at INFO, which
-includes the list of extra CA certificates.
+Every command logs to stderr at INFO.
 
 This package only parses arguments, dispatches and phrases results;
 the work is done by :mod:`app.services`. Exit codes live in
@@ -34,19 +22,9 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from app.cli import (
-    check_config,
-    migrate,
-    poll,
-    runner,
-    serve,
-)
-from app.cli.common import EXIT_OK, EXIT_USAGE, load_outbound_tls
+from app.cli import migrate, serve
+from app.cli.common import EXIT_USAGE
 from app.config import Settings, get_settings
-
-#: Commands that can make outbound HTTPS calls (sign-in, network
-#: sources); they load the outbound TLS context first.
-OUTBOUND_COMMANDS = frozenset({"check-config", "poll", "runner", "serve"})
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -59,9 +37,6 @@ def _parser() -> argparse.ArgumentParser:
         prog="adriano", description="adriano ADR catalog administration"
     )
     commands = parser.add_subparsers(dest="command")
-    check_config.add_parser(commands)
-    poll.add_parser(commands)
-    runner.add_parser(commands)
     migrate.add_parser(commands)
     serve.add_parser(commands)
     return parser
@@ -91,10 +66,6 @@ def main(
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
-    if args.command in OUTBOUND_COMMANDS:
-        code = load_outbound_tls(settings)
-        if code != EXIT_OK:
-            return code
     return _dispatch(args, settings, stream)
 
 
@@ -109,12 +80,6 @@ def _dispatch(args: argparse.Namespace, settings: Settings, out: TextIO) -> int:
     :raises ValueError: If ``command`` names no known subcommand.
     """
     match args.command:
-        case "check-config":
-            return check_config.check_config(settings, out, args.space)
-        case "poll":
-            return poll.poll(settings, args.space, args.source, out)
-        case "runner":
-            return runner.runner(settings, args.space)
         case "migrate":
             return migrate.migrate(settings, out)
         case "serve":

@@ -33,16 +33,12 @@ class DecisionFacts:
     :param adr_uuid: UUID of the decided ADR.
     :param digest: Digest of the decided content.
     :param action: Accepted or rejected.
-    :param policy_id: Applied policy id.
-    :param policy_version: Applied policy version.
     """
 
     space: str
     adr_uuid: uuid.UUID
     digest: str
     action: DecisionAction
-    policy_id: str
-    policy_version: int
 
     @property
     def adr_id(self) -> AdrId:

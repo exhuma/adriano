@@ -75,6 +75,7 @@ from app.storage.postgres.approval_sql import (
     approval_join,
 )
 from app.storage.postgres.records import RECORD
+from app.storage.postgres.sources import source_name
 from app.storage.postgres.visibility_sql import rows_visible
 
 _SIMPLE = literal_column("'simple'::regconfig")
@@ -279,7 +280,7 @@ def _order(
 def _needs_approval_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
-    policies: Mapping[str, Policy | None],
+    policies: Mapping[str, Policy],
 ) -> tuple[Select, Select]:
     """
     Build count and page queries filtered to records needing approval.
@@ -306,6 +307,7 @@ def _needs_approval_page(
     )
     page = select(
         *(inner.c[name] for name in _SEARCH_COLUMNS),
+        source_name(inner.c.source_id),
         inner.c.approval_state,
     ).order_by(*_order(_key_columns(inner, lead), lead))
     return count, page
@@ -314,7 +316,7 @@ def _needs_approval_page(
 def _browse_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
-    policies: Mapping[str, Policy | None],
+    policies: Mapping[str, Policy],
     limit: int,
     offset: int,
 ) -> tuple[Select, Select]:
@@ -349,6 +351,7 @@ def _browse_page(
     page = (
         select(
             *(paged.c[name] for name in _SEARCH_COLUMNS),
+            source_name(paged.c.source_id),
             state.label("approval_state"),
         )
         .select_from(source)
@@ -360,7 +363,7 @@ def _browse_page(
 def search(
     session: Session,
     query: SearchQuery,
-    policies: Mapping[str, Policy | None],
+    policies: Mapping[str, Policy],
     visibility: Visibility,
 ) -> SearchPage:
     """
@@ -369,8 +372,7 @@ def search(
     :param session: Unit-of-work session.
     :param query: Text, filters, order (see
         :class:`~app.storage.port.SearchSort`) and page.
-    :param policies: Policy per space (``None`` when missing or
-        invalid; an absent space counts as missing).
+    :param policies: Policy per visible space.
     :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.
