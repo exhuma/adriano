@@ -315,7 +315,8 @@ def record_decision(
         Being full only, it never reads a redacted decision event.
     :returns: The stored event.
     :raises app.errors.NotFoundError: ``record_not_found`` (see
-        :func:`~app.services.record_lookup.require_record`).
+        :func:`~app.services.record_lookup.require_record`), also when
+        the space is deleted meanwhile.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
     :raises ConflictError: ``draft``,
         ``approval_not_required``, ``not_approvable``,

@@ -200,6 +200,8 @@ def find_push_target(session: Session, token_hash: str) -> PushTarget | None:
     """
     Find the source a push token belongs to, and note its use.
 
+    The source cannot be removed before the transaction ends.
+
     :param session: Unit-of-work session.
     :param token_hash: Hash of the token.
     :returns: The source, or ``None``.
@@ -210,6 +212,7 @@ def find_push_target(session: Session, token_hash: str) -> PushTarget | None:
         .join(Space, Space.id == Source.space_id)
         .join(PushTokenRow, PushTokenRow.source_id == Source.id)
         .where(token)
+        .with_for_update(of=Source, read=True, key_share=True)
     ).one_or_none()
     if found is None:
         return None

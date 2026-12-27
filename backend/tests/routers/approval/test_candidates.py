@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app.domain.identity import AdrId
+from app.services import intake
+from app.services.ingest import IncomingDocument, PreparedDocument
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
@@ -274,3 +276,41 @@ def test_delivery_id_is_deduplicated(client: TestClient) -> None:
     assert again.json()["digest"] == first.json()["digest"]
     record = client.get(record_path(first.json()["adr_uuid"]))
     assert record.json()["metadata"]["digest"] == first.json()["digest"]
+
+
+@pytest.mark.parametrize(
+    "field", ["project", "ref", "content", "path", "delivery_id", "author"]
+)
+def test_nul_in_the_body_is_refused(client: TestClient, field: str) -> None:
+    """Ensure a text the database cannot hold answers 422."""
+    refused = push(client, candidate(ADR, **{field: "a\0b.md"}))
+
+    assert (refused.status_code, refused.json()["code"]) == (
+        422,
+        "invalid_request",
+    )
+    assert [error["loc"] for error in refused.json()["errors"]] == [[field]]
+
+
+def test_source_removed_during_a_push(
+    client: TestClient, clean_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure the token is refused when its source is gone meanwhile."""
+    real = intake.prepare_document
+
+    def remove_source(document: IncomingDocument) -> PreparedDocument:
+        with clean_engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM purveyor_source WHERE id = :id"),
+                {"id": document.source_id},
+            )
+        return real(document)
+
+    monkeypatch.setattr(intake, "prepare_document", remove_source)
+
+    refused = push(client, candidate(ADR))
+
+    assert (refused.status_code, refused.json()["code"]) == (
+        401,
+        "invalid_push_token",
+    )

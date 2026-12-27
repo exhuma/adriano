@@ -31,6 +31,8 @@ class ApprovalStore(Protocol):
         :returns: The stored event.
         :raises app.errors.DecisionExistsError: If the ADR (space
             and UUID) already has a decision for the digest.
+        :raises app.errors.UnknownOrHiddenError: If the space has been
+            deleted meanwhile.
         """
         ...
 

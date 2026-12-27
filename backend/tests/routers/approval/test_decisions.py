@@ -147,17 +147,19 @@ def test_unknown_record_is_404(client: TestClient) -> None:
     assert response.json()["code"] == "record_not_found"
 
 
-def test_comment_length_and_extra_fields_are_validated(
+def test_comment_and_extra_fields_are_validated(
     client: TestClient,
 ) -> None:
-    """Ensure overlong comments and unknown fields answer 422."""
+    """Ensure unusable comments and unknown fields answer 422."""
     pushed = _pushed(client)
     as_user(client)
 
     long_comment = decide(client, pushed["adr_uuid"], comment="x" * 2001)
+    nul = decide(client, pushed["adr_uuid"], comment="a\0b")
     extra = decide(client, pushed["adr_uuid"], digest="sha256-v1:00")
 
     assert long_comment.status_code == 422
+    assert nul.status_code == 422
     assert extra.status_code == 422
 
 

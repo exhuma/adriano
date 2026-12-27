@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import yaml
 
 from app.domain.issues import Issue, IssueCode, error
+from app.domain.nul import NUL
 
 _DELIMITER = "---"
 _END_MARKERS = frozenset({"---", "..."})
@@ -27,7 +28,27 @@ type JsonValue = (
 
 
 class _NoDateSafeLoader(yaml.SafeLoader):
-    """Safe YAML loader that keeps implicit timestamps as strings."""
+    """
+    Safe YAML loader that keeps implicit timestamps as strings.
+
+    It refuses a NUL character, which YAML can write as an escape and no
+    stored text can hold.
+    """
+
+    def construct_scalar(self, node: yaml.ScalarNode) -> str:
+        """
+        Read a scalar, unless it holds a NUL.
+
+        :param node: The node.
+        :returns: Its text.
+        :raises yaml.constructor.ConstructorError: For a NUL.
+        """
+        value = super().construct_scalar(node)
+        if NUL in value:
+            raise yaml.constructor.ConstructorError(
+                None, None, "a value has a NUL character", node.start_mark
+            )
+        return value
 
 
 _NoDateSafeLoader.yaml_implicit_resolvers = {

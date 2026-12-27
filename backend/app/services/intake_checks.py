@@ -24,6 +24,7 @@ from pydantic import (
 
 from app.domain.frontmatter import JsonValue
 from app.domain.issues import Issue, IssueCode
+from app.domain.nul import WithoutNul
 from app.errors import (
     AuthenticationError,
     ForbiddenError,
@@ -66,7 +67,9 @@ _BLOCKING = frozenset(
 
 #: Plain alias (not ``type``) so the JSON schema inlines it.
 _Text = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+    WithoutNul,
 ]
 
 
@@ -78,8 +81,10 @@ class CandidateSubmission(BaseModel):
     project: _Text = Field(description="Owning project path.")
     adr_uuid: uuid.UUID = Field(description="UUID of the pushed ADR.")
     ref: _Text = Field(description="Branch/ref the content comes from.")
-    content: str = Field(description="The complete Markdown file.")
-    path: str | None = Field(
+    content: Annotated[str, WithoutNul] = Field(
+        description="The complete Markdown file."
+    )
+    path: Annotated[str, WithoutNul] | None = Field(
         default=None,
         max_length=512,
         description=(
@@ -90,9 +95,9 @@ class CandidateSubmission(BaseModel):
     delivery_id: _Text | None = Field(
         default=None, description="CI event/delivery id for retry dedup."
     )
-    author: Annotated[str, StringConstraints(max_length=320)] | None = Field(
-        default=None, description="Author email (self-approval check)."
-    )
+    author: (
+        Annotated[str, StringConstraints(max_length=320), WithoutNul] | None
+    ) = Field(default=None, description="Author email (self-approval check).")
 
     @field_validator("path")
     @classmethod

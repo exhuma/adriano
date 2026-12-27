@@ -62,6 +62,7 @@ class SourceStore(Protocol):
         Find the source a push token belongs to, and note its use.
 
         Not filtered by visibility: the token is what gives access.
+        The source cannot be removed before the unit of work ends.
 
         :param token_hash: Hash of the token.
         :returns: The source, or ``None`` for an unknown token.

@@ -45,11 +45,12 @@ this order (each failure is answered with a stable ``code`` and a
     alone, so a ``PUT`` for that UUID and ref replaces the same
     candidate.
 
-Checks 10 and 11 run under the lock of the space. Refused pushes that
-concern a document (checks 6, 8, 9 and 10) are written to the not-indexed
-list with origin ``push``; a later successful push for the same location
-clears that entry (see :mod:`app.services.intake_queue`). A refused
-delivery can be retried with the same ``delivery_id``.
+Checks 10 and 11 run under the lock of the space, after the token has
+been checked again: its source may have been removed meanwhile. Refused
+pushes that concern a document (checks 6, 8, 9 and 10) are written to the
+not-indexed list with origin ``push``; a later successful push for the
+same location clears that entry (see :mod:`app.services.intake_queue`). A
+refused delivery can be retried with the same ``delivery_id``.
 """
 
 import logging
@@ -178,8 +179,25 @@ def _earlier(
     )
 
 
+def _authenticate(store: CatalogStore, token: str) -> PushTarget:
+    """
+    Find the source of a push token.
+
+    :param store: Store of the caller's unit of work, during which the
+        source cannot be removed.
+    :param token: The token.
+    :returns: The source.
+    :raises app.errors.AuthenticationError: ``invalid_push_token``.
+    """
+    target = store.find_push_target(hash_token(token))
+    if target is None:
+        raise auth_error("push token not accepted", presented=True)
+    return target
+
+
 def _ingest(
     provider: CatalogStoreProvider,
+    token: str,
     target: PushTarget,
     prepared: PreparedDocument,
     submission: CandidateSubmission,
@@ -189,6 +207,7 @@ def _ingest(
     Store the candidate under the lock of the space.
 
     :param provider: Storage provider.
+    :param token: The push token.
     :param target: The source of the token.
     :param prepared: Parsed, checked document.
     :param submission: The validated body.
@@ -196,9 +215,11 @@ def _ingest(
     :returns: The outcome.
     :raises app.errors.ConflictError: ``duplicate_uuid`` or
         ``candidate_exists``.
+    :raises app.errors.AuthenticationError: If the source is gone.
     """
     with provider.unit_of_work() as store:
         store.lock_space(target.space)
+        _authenticate(store, token)
         earlier = _earlier(store, target, submission.delivery_id)
         if earlier is not None:
             return earlier
@@ -236,6 +257,7 @@ def _ingest(
 
 def _submit(
     provider: CatalogStoreProvider,
+    token: str,
     target: PushTarget,
     submission: CandidateSubmission,
     mode: IntakeMode,
@@ -248,7 +270,7 @@ def _submit(
         return earlier
     prepared = prepare_document(build_document(target, submission))
     check_document(prepared, submission)
-    return _ingest(provider, target, prepared, submission, mode)
+    return _ingest(provider, token, target, prepared, submission, mode)
 
 
 def _queue_refusal(
@@ -297,9 +319,7 @@ def submit_candidate(
     if not token:
         raise auth_error("a push token is required", presented=False)
     with provider.unit_of_work() as store:
-        target = store.find_push_target(hash_token(token))
-    if target is None:
-        raise auth_error("push token not accepted", presented=True)
+        target = _authenticate(store, token)
     if len(body) > MAX_BODY_BYTES:
         raise PayloadTooLargeError(
             f"the request body exceeds {MAX_BODY_BYTES} bytes",
@@ -308,7 +328,7 @@ def submit_candidate(
         )
     submission = validate_submission(decode_body(body))
     try:
-        return _submit(provider, target, submission, mode)
+        return _submit(provider, token, target, submission, mode)
     except AdrianoError as refusal:
         _queue_refusal(provider, target, submission, refusal)
         raise

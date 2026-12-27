@@ -102,6 +102,7 @@ def test_legacy_record_parses_with_expected_warnings() -> None:
 
 def test_deprecates_merges_with_obsoletes_without_duplicates() -> None:
     """Ensure deprecates and obsoletes combine into one de-duplicated list."""
+        (b'---\ntitle: "a\\0b"\n---\n', IssueCode.BAD_YAML),
     raw = doc(
         f"uuid: {UUID_A}\ndecision-date: 2024-12-24\n"
         f"obsoletes: [{UUID_B}, {UUID_C}]\ndeprecates: {UUID_B}\n"
@@ -115,6 +116,7 @@ def test_deprecates_merges_with_obsoletes_without_duplicates() -> None:
     )
 
 
+        "escaped-nul",
 @pytest.mark.parametrize(
     ("raw", "code"),
     [

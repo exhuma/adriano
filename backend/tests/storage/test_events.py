@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.domain.approval import DecisionAction
 from app.domain.identity import AdrId
-from app.errors import DecisionExistsError
+from app.errors import DecisionExistsError, UnknownOrHiddenError
 from app.storage.port import (
     CatalogStore,
     DecisionEvent,
@@ -85,6 +85,19 @@ def test_second_decision_for_digest_is_refused(
         with pytest.raises(DecisionExistsError):
             decide(store, write.digest, DecisionAction.REJECTED)
         assert len(store.list_decisions(I1, visibility=EVERYTHING)) == 1
+
+
+def test_decision_in_a_deleted_space_finds_no_record(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure a space deleted meanwhile is a domain error."""
+    gone = AdrId("gone", U1)
+    with provider.unit_of_work() as store:
+        digest = put_record(store, adr_uuid=U1).digest
+    with pytest.raises(UnknownOrHiddenError) as refused:
+        with provider.unit_of_work() as store:
+            decide(store, digest, adr=gone)
+    assert refused.value.code == "record_not_found"
 
 
 @pytest.mark.parametrize(

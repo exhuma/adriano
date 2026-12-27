@@ -8,10 +8,12 @@ lives here.
 """
 
 import uuid
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.approval import DecisionAction
+from app.domain.nul import WithoutNul
 from app.schemas.records import IssueOut
 
 #: Longest accepted reviewer comment.
@@ -24,7 +26,9 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: DecisionAction
-    comment: str | None = Field(default=None, max_length=MAX_COMMENT_LENGTH)
+    comment: Annotated[str, WithoutNul] | None = Field(
+        default=None, max_length=MAX_COMMENT_LENGTH
+    )
     expected_digest: str | None = Field(
         default=None,
         max_length=200,

@@ -23,6 +23,7 @@ added to ``decision_event`` later is redacted until it is listed there.
 from collections.abc import Collection
 from typing import Any
 
+from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import (
     ColumnElement,
     Select,
@@ -32,11 +33,12 @@ from sqlalchemy import (
     tuple_,
 )
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.errors import DecisionExistsError
+from app.errors import DecisionExistsError, UnknownOrHiddenError
 from app.storage.port import (
     DecisionEvent,
     NewDecision,
@@ -79,6 +81,8 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     :returns: The stored event.
     :raises DecisionExistsError: If (space, UUID, digest) is
         decided.
+    :raises UnknownOrHiddenError: ``record_not_found`` if the space has
+        been deleted meanwhile.
     """
     stmt = (
         insert(DECISION)
@@ -99,7 +103,14 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
         )
         .returning(*DECISION.c)
     )
-    row = session.execute(stmt).mappings().first()
+    try:
+        row = session.execute(stmt).mappings().first()
+    except IntegrityError as exc:
+        if not isinstance(exc.orig, ForeignKeyViolation):
+            raise
+        raise UnknownOrHiddenError(
+            f"record {decision.adr_id} not found", code="record_not_found"
+        ) from exc
     if row is None:
         raise DecisionExistsError(
             f"{decision.adr_id} already has a decision for {decision.digest}"
