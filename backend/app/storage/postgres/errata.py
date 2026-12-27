@@ -7,7 +7,7 @@ The reverse lookup "errata of one decision" filters on the expression
 stores it) and on the decision's namespace: errata stay in their
 namespace. The expression is written with a literal key so it matches
 the partial expression index ``ix_record_links_corrects`` (migration
-``0001_initial``) exactly. A bound key (SQLAlchemy's
+``0001_baseline``) exactly. A bound key (SQLAlchemy's
 ``links["corrects"].astext``) would not match the index in a generic
 plan.
 

@@ -3,8 +3,7 @@ Fixtures for the PostgreSQL storage integration tests.
 
 The schema is built once per test session on the test database
 (``ADRIANO_TEST_DATABASE_URL``) by running the real Alembic migrations
-(``downgrade base`` then ``upgrade head``, which also exercises the
-downgrade path). Every test starts from truncated tables and the
+on an emptied database. Every test starts from truncated tables and the
 registrations ``central`` and ``other`` in namespace ``test``; the
 :func:`second_namespace` fixture adds ``remote`` in namespace
 ``second``.
@@ -100,6 +99,17 @@ def make_engine() -> Engine:
     return create_engine(_make_engine_url(database_url_for_tests()))
 
 
+def empty_database(engine: Engine) -> None:
+    """
+    Drop everything in the test database, whatever version made it.
+
+    :param engine: Engine bound to the test database.
+    """
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+
+
 def alembic_config() -> Config:
     """
     Build an Alembic config bound to the test database.
@@ -119,10 +129,9 @@ def migrated_engine() -> Iterator[Engine]:
 
     :returns: An engine bound to the migrated test database.
     """
-    config = alembic_config()
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
     engine = make_engine()
+    empty_database(engine)
+    command.upgrade(alembic_config(), "head")
     yield engine
     engine.dispose()
 

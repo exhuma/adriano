@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, func, inspect, select, text
 
 from alembic import command
 from app import cli
@@ -32,7 +32,9 @@ from tests.storage.conftest import (
     BACKEND_DIR,
     alembic_config,
     database_url_for_tests,
+    empty_database,
     make_engine,
+    migrated_engine,  # noqa: F401
 )
 from tests.support.jobs import DEADLINE_SECONDS
 
@@ -67,16 +69,18 @@ def _current(engine: Engine) -> str | None:
 
 
 @pytest.fixture
-def base_engine() -> Iterator[Engine]:
+def base_engine(migrated_engine: Engine) -> Iterator[Engine]:  # noqa: F811
     """
     Provide the test database downgraded to base, upgraded afterwards.
 
+    :param migrated_engine: Session-wide migrated engine.
     :returns: An engine bound to the empty test database.
     """
     config = alembic_config()
     command.downgrade(config, "base")
     engine = make_engine()
     yield engine
+    empty_database(engine)
     command.upgrade(config, "head")
     engine.dispose()
 
@@ -111,13 +115,32 @@ def test_schema_at_head_tells_an_empty_database_from_a_migrated_one(
     """Ensure a runner waits until the schema is at head, not before."""
     url = database_url_for_tests()
     before = schema_at_head(url)
-    command.upgrade(alembic_config(), "0001_initial")
-    between = schema_at_head(url)
 
     upgrade_to_head(url)
 
-    assert (before, between) == (False, False)
+    assert before is False
     assert schema_at_head(url) is True
+
+
+def test_migrate_refuses_the_schema_of_an_old_version(
+    test_settings: Settings,
+    base_engine: Engine,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ensure an old database is refused with a reason and left alone."""
+    old = "0002_triggers_and_search"
+    with base_engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO alembic_version VALUES (:old)"), {"old": old}
+        )
+
+    code = cli.main(["migrate"], settings=test_settings, out=io.StringIO())
+
+    message = capsys.readouterr().err
+    assert code == common.EXIT_USAGE
+    assert old in message
+    assert "empty database" in message
+    assert inspect(base_engine).get_table_names() == ["alembic_version"]
 
 
 def _waiting_on_lock(engine: Engine) -> int:

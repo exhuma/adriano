@@ -59,7 +59,7 @@ line-length = 80
 target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "D", "C90", "B", "UP"]
+select = ["E", "F", "I", "D", "C90", "B", "UP", "TID251"]
 # D203/D211 and D212/D213 are mutually exclusive style choices; keep
 # the opening triple-quote alone on its own line, summary on the next
 # line (matches the quartermaster module-fastapi/code-style examples).
@@ -81,7 +81,12 @@ extend-immutable-calls = [
     "fastapi.params.Query",
 ]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"app".msg = "Migrations must keep working while the application changes."
+
 [tool.ruff.lint.per-file-ignores]
+# The ban of ``app`` is for the migrations only.
+"!alembic/versions/*" = ["TID251"]
 "tests/*" = ["D100", "D103"]
 "alembic/*" = ["D100", "D103", "D401"]
 

@@ -10,20 +10,23 @@ Triggers and column comments exist only in the migrations.
 Migrations
 ----------
 
-``0001_initial``
+``0001_baseline``
    All tables, the unique key ``(id, namespace)`` of
    ``source_registration``, the composite foreign keys of ``record``
    and ``not_indexed`` to it, the partial unique index
    ``uq_record_published_uuid``,
    the GIN index on the search vector and the partial expression index
    on ``links ->> 'corrects'``.
-
-``0002_triggers_and_search``
    The search-vector trigger and the append-only triggers on
    ``decision_event`` (``UPDATE``, ``DELETE`` and ``TRUNCATE``) with
    their functions, and ``COMMENT ON`` for the non-obvious objects.
 
 Every migration is hand-written and has a working ``downgrade()``.
+A migration never imports from ``app``: it has to do the same in three
+years as on the day it was written.
+
+``adriano migrate`` refuses a database at a revision that is not in
+``backend/alembic/versions`` before it changes anything.
 
 Tables
 ------

@@ -9,6 +9,9 @@ one first takes the session-level advisory lock
 afterwards. A process that waits for the lock finds the schema already
 at head and upgrades nothing.
 
+A database at a revision these scripts do not know (one of another,
+incompatible version of Adriano) is refused before anything changes.
+
 Ingest runners do not migrate; they wait until :func:`schema_at_head`.
 """
 
@@ -18,7 +21,7 @@ from pathlib import Path
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.pool import NullPool
 
 import app
@@ -82,6 +85,29 @@ def schema_at_head(database_url: str) -> bool:
     return set(current) == set(scripts.get_heads())
 
 
+def _refuse_unknown_revision(engine: Engine, config: Config) -> None:
+    """
+    Refuse a database whose schema comes from an incompatible version.
+
+    :param engine: Engine bound to the database.
+    :param config: Alembic configuration (names the scripts).
+    :raises ConfigurationError: If ``alembic_version`` names a revision
+        that is not among the scripts.
+    """
+    scripts = ScriptDirectory.from_config(config)
+    known = {script.revision for script in scripts.walk_revisions()}
+    with engine.connect() as connection:
+        current = MigrationContext.configure(connection).get_current_heads()
+    unknown = sorted(set(current) - known)
+    if unknown:
+        raise ConfigurationError(
+            f"the database has the schema revision {', '.join(unknown)}, "
+            "which this version of Adriano cannot upgrade; nothing was "
+            "changed. Start with an empty database, or run the version "
+            "that created this one"
+        )
+
+
 def upgrade_to_head(database_url: str) -> None:
     """
     Run ``alembic upgrade head`` while holding the migration lock.
@@ -93,7 +119,8 @@ def upgrade_to_head(database_url: str) -> None:
     :param database_url: Plain ``postgresql://`` DSN.
     :raises sqlalchemy.exc.SQLAlchemyError: If the database is
         unreachable or a migration fails.
-    :raises ConfigurationError: If ``alembic.ini`` cannot be found.
+    :raises ConfigurationError: If ``alembic.ini`` cannot be found, or
+        the database has the schema of an incompatible version.
     """
     config = Config(str(alembic_ini_path()))
     config.attributes["database_url"] = database_url
@@ -110,6 +137,7 @@ def upgrade_to_head(database_url: str) -> None:
                 select(func.pg_advisory_lock(MIGRATION_LOCK_KEY))
             )
             try:
+                _refuse_unknown_revision(engine, config)
                 logger.info("migration lock held: upgrading to head")
                 command.upgrade(config, "head")
             finally:

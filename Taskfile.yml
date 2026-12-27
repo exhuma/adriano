@@ -105,10 +105,10 @@ tasks:
       - task: db:up
 
   migrate:
-    desc: Apply Alembic migrations to the dev database.
+    desc: Apply the database migrations to the dev database.
     dir: backend
     cmds:
-      - uv run alembic upgrade head
+      - uv run adriano migrate
 
   dev:
     desc: >-
