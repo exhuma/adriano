@@ -5,7 +5,7 @@
  * routed view.
  *
  * Who sees what: a signed-in user gets the whole app. A signed-out
- * visitor gets the catalog (search and record pages) when `/me`
+ * visitor gets the catalog (search, record and space pages) when `/me`
  * lists at least one public space, with a Sign in button where
  * the user menu is, and no link to Sources or Not indexed; a signed-in
  * user sees those links only with the permission their routes need; routes
@@ -79,12 +79,15 @@ const needsSession = computed(
 );
 
 /** The pages to link in the app bar: none without a catalog to show,
- *  the catalog alone for a signed-out visitor. */
+ *  only the public ones for a signed-out visitor. */
 const pages = computed(() => {
   if (!showCatalog.value) {
     return [];
   }
-  const links = [{ title: "Catalog", to: "/" }];
+  const links = [
+    { title: "Catalog", to: "/" },
+    { title: "Spaces", to: "/spaces" },
+  ];
   // Both need `read` somewhere: with only public spaces they would
   // answer "No access".
   if (signedIn.value && canAnywhere("read")) {
@@ -236,14 +239,13 @@ async function handleSignOut(): Promise<void> {
           </template>
         </AuthBlockingScreen>
 
-        <SignInScreen v-else-if="!showCatalog" />
-
         <SignInScreen
           v-else-if="needsSession"
           heading="Sign in to see this page"
-          text="This page shows how the sources are doing, which is
-            not part of the public catalog."
+          text="This page is not part of the public catalog."
         />
+
+        <SignInScreen v-else-if="!showCatalog" />
 
         <router-view v-else />
       </v-container>

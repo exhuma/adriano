@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import MainNav from "@/components/MainNav.vue";
 import vuetify from "@/plugins/vuetify";
 
+const empty = { template: "<p />" };
+
 const pages = [
   { title: "Catalog", to: "/" },
   { title: "Sources", to: "/sources" },
@@ -43,7 +45,7 @@ describe("MainNav", () => {
     );
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: pages.map(({ to }) => ({ path: to, component: { template: "<p />" } })),
+      routes: pages.map(({ to }) => ({ path: to, component: empty })),
     });
     await router.push("/sources");
     const wrapper = mount(MainNav, {
@@ -66,5 +68,26 @@ describe("MainNav", () => {
       ["Catalog", "/"],
       ["Not indexed", "/not-indexed"],
     ]);
+  });
+
+  it.each([
+    ["/spaces/docs/people", "Spaces"],
+    ["/spaces/docs/records/1", undefined],
+    ["/sources", "Sources"],
+  ])("marks for %s the page %s as the current one", async (path, current) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ["/", "/sources", "/not-indexed", "/spaces", path].map(
+        (known) => ({ path: known, component: empty }),
+      ),
+    });
+    await router.push(path);
+    const wrapper = mount(MainNav, {
+      props: { pages: [...pages, { title: "Spaces", to: "/spaces" }] },
+      global: { plugins: [router, vuetify] },
+    });
+
+    const marked = wrapper.findAll("nav > .part .v-btn--active");
+    expect(marked.map((link) => link.text())).toEqual(current ? [current] : []);
   });
 });

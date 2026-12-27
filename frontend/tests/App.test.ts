@@ -264,6 +264,14 @@ describe("App", () => {
     });
   });
 
+  it("links the spaces for everybody", async () => {
+    meRef.value = meGranted(["read"], "docs");
+    const { wrapper } = await mountApp();
+    const links = () => wrapper.findAll("nav a").map((link) => link.text());
+
+    expect(links()).toContain("Spaces");
+  });
+
   describe("signed-out visitor on a catalog with a public space", () => {
     const visitor = anonymousMe("docs");
 

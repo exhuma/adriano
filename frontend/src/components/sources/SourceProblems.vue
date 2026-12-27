@@ -20,7 +20,10 @@ const others = computed(() => (props.problems ?? []).length - SHOWN);
 </script>
 
 <template>
-  <span v-if="problems === null" class="text-medium-emphasis">
+  <span
+    v-if="problems === null"
+    class="d-block text-body-medium text-medium-emphasis"
+  >
     The managers of this space can see the details.
   </span>
   <ul v-else class="ma-0 ps-4">

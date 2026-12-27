@@ -44,6 +44,31 @@ const router = createRouter({
       }),
     },
     {
+      path: "/spaces",
+      name: "spaces",
+      component: () => import("@/views/SpacesView.vue"),
+    },
+    {
+      path: "/spaces/:slug",
+      name: "space",
+      component: () => import("@/views/SpaceView.vue"),
+      props: true,
+    },
+    {
+      path: "/spaces/:slug/:section(people|sources|runners)",
+      name: "space-section",
+      component: () => import("@/views/SpaceView.vue"),
+      props: true,
+      meta: { requiresSession: true },
+    },
+    {
+      path: "/spaces/:slug/sources/:sourceId/push-tokens",
+      name: "push-tokens",
+      component: () => import("@/views/PushTokensView.vue"),
+      props: true,
+      meta: { requiresSession: true },
+    },
+    {
       path: "/sources",
       name: "sources",
       component: () => import("@/views/SourcesView.vue"),

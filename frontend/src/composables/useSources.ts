@@ -2,7 +2,7 @@
  * The sources and how they are doing, read again every few seconds
  * while a sync is queued or running, so its result appears by itself.
  */
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 
 import { listSources, syncSource } from "@/api/sources";
 import { withLoading } from "@/composables/useLoading";
@@ -11,16 +11,22 @@ import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 
 const REFRESH_MS = 3000;
 
-export function useSources() {
+/**
+ * :param list: Reads the sources; those of every space by default.
+ */
+export function useSources<T extends SourceOut = SourceOut>(
+  // The default only serves callers that want plain `SourceOut`s.
+  list: () => Promise<T[]> = listSources as () => Promise<T[]>,
+) {
   const state = ref<"loading" | "loaded" | "error">("loading");
   const loadError = ref({ title: "", text: "" });
   const syncError = ref<string | null>(null);
-  const sources = ref<SourceOut[]>([]);
+  const sources = shallowRef<T[]>([]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unmounted = false;
 
   /** Take over a new list; look again soon while a sync is under way. */
-  function show(next: SourceOut[]): void {
+  function show(next: T[]): void {
     if (unmounted) {
       return;
     }
@@ -34,7 +40,7 @@ export function useSources() {
   /** Read the sources again without the loading state. */
   async function refresh(): Promise<void> {
     try {
-      show(await listSources());
+      show(await list());
     } catch {
       // Keep what is shown, and try again.
       show(sources.value);
@@ -44,7 +50,7 @@ export function useSources() {
   async function load(): Promise<void> {
     state.value = "loading";
     try {
-      show(await withLoading(() => listSources()));
+      show(await withLoading(list));
       state.value = "loaded";
     } catch (error) {
       loadError.value = {
@@ -75,5 +81,5 @@ export function useSources() {
     clearTimeout(timer);
   });
 
-  return { state, loadError, syncError, sources, load, sync };
+  return { state, loadError, syncError, sources, load, refresh, sync };
 }
