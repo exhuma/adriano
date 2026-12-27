@@ -307,11 +307,17 @@ Decisions at the published level
    on :func:`~app.storage.postgres.visibility_sql.fully_visible`
    (:mod:`app.storage.postgres.events`), the same way hidden linkers
    are redacted.
-   The decisions of an ADR that is only proposed stay hidden with it
+   Only decisions about published text are visible: on the present text
+   of the published record, or recorded on a published record that has
+   changed since
    (:func:`~app.storage.postgres.visibility_sql.decisions_visible`).
-   The approval state is derived exactly as for readers, because
-   the outcome and the digest are public; the approval block says
-   ``redacted: true``.
+   Those on a proposal stay hidden with it.
+   The approval state follows from the visible decisions, in the search
+   as on the page of a record.
+   It can therefore differ from what a reader sees: when only a proposal
+   was accepted and another text is published, a reader sees "changed
+   since acceptance" and a visitor "pending".
+   The approval block says ``redacted: true``.
    The policy summary names no reviewer.
 
 Revisions

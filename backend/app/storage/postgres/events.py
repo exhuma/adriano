@@ -6,8 +6,8 @@ Decision uniqueness per (space, ADR UUID, digest) is enforced by
 NOTHING`` so a conflict (including a concurrent one) is reported as a
 domain error without aborting the surrounding transaction.
 
-Decisions are read from the spaces the caller sees fully and from
-the published ADRs of those it sees at the published level
+Decisions are read from the spaces the caller sees fully and, for
+published text only, from those it sees at the published level
 (:func:`~app.storage.postgres.visibility_sql.decisions_visible`). At
 the published level the outcome is public, but who decided and why is
 not (ADR 0028): only the columns of :data:`PUBLIC_COLUMNS` are read

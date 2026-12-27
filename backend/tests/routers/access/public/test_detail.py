@@ -182,25 +182,29 @@ def diverged(
     return anonymous
 
 
-@pytest.mark.parametrize(
-    ("who", "rows"),
-    [
-        ("anonymous", []),
-        ("nobody", []),
-        ("manager", [DIVERGED_CANDIDATE]),
-    ],
-)
-def test_divergence_names_no_candidate_row_at_the_published_level(
-    diverged: TestClient, who: str, rows: list[dict[str, str]]
+@pytest.mark.parametrize("who", ["anonymous", "nobody"])
+def test_published_level_learns_nothing_of_an_accepted_proposal(
+    diverged: TestClient, who: str
 ) -> None:
-    """Ensure the divergence stays, but its candidate row is not named."""
+    """Ensure neither the divergence nor the state tells of the proposal."""
     client = _as(diverged, who)
 
     approval = get_detail(client, P_DIVERGED, space=P)["approval"]
 
-    assert approval["divergence"]["kind"] == "published_not_accepted"
-    assert approval["divergence"]["other_rows"] == rows
+    assert (approval["state"], approval["divergence"]) == ("pending", None)
+
+
+def test_a_reader_learns_what_was_accepted_instead(
+    diverged: TestClient,
+) -> None:
+    """Ensure a reader sees the divergence and its candidate row."""
+    client = _as(diverged, "manager")
+
+    approval = get_detail(client, P_DIVERGED, space=P)["approval"]
+
     assert approval["state"] == "changed_since_acceptance"
+    assert approval["divergence"]["kind"] == "published_not_accepted"
+    assert approval["divergence"]["other_rows"] == [DIVERGED_CANDIDATE]
 
 
 @pytest.fixture

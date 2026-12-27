@@ -403,6 +403,6 @@ def test_decisions_are_joined_only_when_a_space_requires_approval(
     policy_name: str, joined: bool
 ) -> None:
     """Ensure the state comes from the row alone without required policy."""
-    source, _state = approval_join(RECORD, POLICIES[policy_name])
+    source, _state = approval_join(RECORD, POLICIES[policy_name], EVERYTHING)
 
     assert (source is not RECORD) is joined

@@ -11,10 +11,14 @@ ADR names in its own frontmatter is published content, not a recorded
 decision, and stays visible at the published level.
 """
 
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.domain.approval import NO_READ_REASON, NOT_SIGNED_IN_REASON
+from app.domain.identity import AdrId
+from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
@@ -26,6 +30,7 @@ from tests.routers.access.public.support import (
 )
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import adr, get_detail, record_path, seed
+from tests.storage.conftest import EVERYTHING, new_decision
 
 #: The members of a history item that say who decided and why.
 REDACTED = (
@@ -186,3 +191,62 @@ def test_search_shows_the_outcome_of_a_public_record(
         (str(P_PUB), "accepted")
     ]
     assert waiting["items"] == []
+
+
+@pytest.mark.parametrize(
+    ("decided", "published", "state"),
+    [
+        (RecordState.CANDIDATE, "Another text", "pending"),
+        (RecordState.CANDIDATE, "Accepted text", "accepted"),
+        (RecordState.PUBLISHED, "Another text", "changed_since_acceptance"),
+    ],
+)
+def test_only_decisions_on_published_text_are_visible(
+    anonymous: TestClient,
+    provider: PostgresStoreProvider,
+    decided: RecordState,
+    published: str,
+    state: str,
+) -> None:
+    """Ensure an accepted proposal does not show in search or history."""
+    changed = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000f0")
+    adr_id = AdrId(P, changed)
+    ref = "local" if decided is RecordState.PUBLISHED else "feature"
+    with provider.unit_of_work() as store:
+        seed(
+            store,
+            source_id="opensrc",
+            path="doc/decisions/changed.md",
+            ref=ref,
+            kind=decided,
+            content=adr(changed, title="Accepted text"),
+        )
+        row = (
+            store.get_published(adr_id, visibility=EVERYTHING)
+            if decided is RecordState.PUBLISHED
+            else store.get_candidate(adr_id, ref, visibility=EVERYTHING)
+        )
+        assert row is not None
+        store.append_decision(
+            new_decision(
+                adr_id,
+                row.digest,
+                provenance={"kind": decided.value},
+            )
+        )
+        seed(
+            store,
+            source_id="opensrc",
+            path="doc/decisions/changed.md",
+            content=adr(changed, title=published),
+        )
+
+    approval = get_detail(anonymous, changed, space=P)["approval"]
+    items = anonymous.get("/api/v1/records").json()["items"]
+
+    history = [event["digest"] for event in approval["history"]]
+    assert history == ([row.digest] if state != "pending" else [])
+    assert approval["state"] == state
+    assert {i["adr_uuid"]: i["approval_state"] for i in items}[
+        str(changed)
+    ] == state

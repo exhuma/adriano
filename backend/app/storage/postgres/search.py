@@ -281,6 +281,7 @@ def _needs_approval_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
     policies: Mapping[str, Policy],
+    visibility: Visibility,
 ) -> tuple[Select, Select]:
     """
     Build count and page queries filtered to records needing approval.
@@ -291,9 +292,10 @@ def _needs_approval_page(
     :param lead: Leading sort key from :func:`_lead_key`, if any.
     :param policies: Policy per space (see
         :func:`~app.storage.postgres.approval_sql.approval_join`).
+    :param visibility: What the caller may see.
     :returns: ``(count query, unpaginated ordered page query)``.
     """
-    source, state = approval_join(RECORD, policies)
+    source, state = approval_join(RECORD, policies, visibility)
     needed = state.in_([code.value for code in NEEDS_APPROVAL_STATES])
     where = [*conditions, needed]
     count = select(func.count()).select_from(source).where(*where)
@@ -317,6 +319,7 @@ def _browse_page(
     conditions: list[ColumnElement[bool]],
     lead: Label | None,
     policies: Mapping[str, Policy],
+    visibility: Visibility,
     limit: int,
     offset: int,
 ) -> tuple[Select, Select]:
@@ -330,6 +333,7 @@ def _browse_page(
     :param lead: Leading sort key from :func:`_lead_key`, if any.
     :param policies: Policy per space (see
         :func:`~app.storage.postgres.approval_sql.approval_join`).
+    :param visibility: What the caller may see.
     :param limit: Page size.
     :param offset: Rows to skip.
     :returns: ``(count query, paginated ordered page query)``.
@@ -347,7 +351,7 @@ def _browse_page(
         .offset(offset)
         .subquery("paged")
     )
-    source, state = approval_join(paged, policies)
+    source, state = approval_join(paged, policies, visibility)
     page = (
         select(
             *(paged.c[name] for name in _SEARCH_COLUMNS),
@@ -384,11 +388,13 @@ def search(
     lead = _lead_key(tsquery, query.sort)
     offset = (page - 1) * page_size
     if query.filters.needs_approval:
-        count, stmt = _needs_approval_page(conditions, lead, policies)
+        count, stmt = _needs_approval_page(
+            conditions, lead, policies, visibility
+        )
         stmt = stmt.limit(page_size).offset(offset)
     else:
         count, stmt = _browse_page(
-            conditions, lead, policies, page_size, offset
+            conditions, lead, policies, visibility, page_size, offset
         )
     total = session.execute(count).scalar_one()
     rows = session.execute(stmt).mappings()

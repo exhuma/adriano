@@ -10,8 +10,8 @@ loading:
   when it is a published row of a space in
   :attr:`~app.domain.visibility.Visibility.published`.
 - :func:`decisions_visible` for decisions: those of the spaces in
-  ``full``, and those of the published ADRs of the spaces in
-  ``published``. Only ``full`` shows who decided and why; the reads
+  ``full``, and those about published text of the published ADRs of the
+  spaces in ``published``. Only ``full`` shows who decided and why; the reads
   redact the rest in SQL with a ``CASE`` on :func:`fully_visible`
   (:mod:`app.storage.postgres.events`).
 - :func:`fully_visible` for Not indexed entries and sources,
@@ -94,21 +94,27 @@ def decisions_visible(
     """
     Match the decision events the caller may see.
 
-    At the published level only the decisions of ADRs with a published
-    row are visible: an ADR that is only proposed stays hidden, its
-    decisions with it.
+    At the published level only decisions about published text are
+    visible: those on the text that is published now, and those recorded
+    on a published row that has changed since. An ADR that is only
+    proposed stays hidden, and so does a decision on a proposed change:
+    it would tell that the proposal exists.
 
-    :param table: ``decision_event`` (``space`` and ``adr_uuid``
-        columns).
+    :param table: ``decision_event`` or an alias of it.
     :param visibility: What the caller may see.
     :returns: The condition; always false for an empty visibility.
     """
     conditions = [fully_visible(table.c.space, visibility)]
     if visibility.published:
+        published = RecordState.PUBLISHED.value
         published_adr = exists().where(
             _RECORD.c.space == table.c.space,
             _RECORD.c.adr_uuid == table.c.adr_uuid,
-            _RECORD.c.kind == RecordState.PUBLISHED.value,
+            _RECORD.c.kind == published,
+            or_(
+                _RECORD.c.digest == table.c.digest,
+                table.c.provenance["kind"].astext == published,
+            ),
         )
         conditions.append(
             and_(

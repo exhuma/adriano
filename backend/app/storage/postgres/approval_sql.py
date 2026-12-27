@@ -21,6 +21,11 @@ policy. Rule 1 depends only on that policy, so it is resolved in Python
 and becomes a ``CASE`` on the row's space: spaces that need no approval
 get ``not_required``, all others rules 2 to 5. When no space requires
 approval, ``decision_event`` is not joined at all.
+Rule 4 only counts the accepted events the caller may see
+(:func:`~app.storage.postgres.visibility_sql.decisions_visible`), as the
+detail page does: "changed since acceptance" must not tell a visitor
+that a proposed text was accepted. The event of rules 2/3 is about the
+text of the row itself, so whoever sees the row sees it.
 A parity test compares this expression with the domain function on a
 fixture set, with two spaces under different policies.
 
@@ -59,7 +64,9 @@ from sqlalchemy import (
 )
 
 from app.domain.approval import ApprovalStateCode, DecisionAction, Policy
+from app.domain.visibility import Visibility
 from app.storage.postgres.models import DecisionEventRow
+from app.storage.postgres.visibility_sql import decisions_visible
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
 
@@ -75,7 +82,7 @@ NEEDS_APPROVAL_STATES: frozenset[ApprovalStateCode] = frozenset(
 
 
 def approval_join(
-    base: FromClause, policies: Mapping[str, Policy]
+    base: FromClause, policies: Mapping[str, Policy], visibility: Visibility
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
     Join record rows to the evidence their approval state depends on.
@@ -83,24 +90,26 @@ def approval_join(
     :param base: ``record`` or a subquery of it exposing ``space``,
         ``adr_uuid``, ``digest`` and ``draft``.
     :param policies: The policy of each space with rows in *base*.
+    :param visibility: What the caller may see.
     :returns: The relation to select from (*base* itself when no
         space requires approval) and the state expression yielding
         an :class:`~app.domain.approval.ApprovalStateCode` value per
         row.
     """
-    source, state = _policy_state(base, policies)
+    source, state = _policy_state(base, policies, visibility)
     draft = ApprovalStateCode.DRAFT.value
     return source, case((base.c.draft, draft), else_=state)
 
 
 def _policy_state(
-    base: FromClause, policies: Mapping[str, Policy]
+    base: FromClause, policies: Mapping[str, Policy], visibility: Visibility
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
     Apply rule 1 per space, and rules 2 to 5 where approval is required.
 
     :param base: See :func:`approval_join`.
     :param policies: See :func:`approval_join`.
+    :param visibility: See :func:`approval_join`.
     :returns: See :func:`approval_join` (without the draft rule).
     """
     not_required = literal(ApprovalStateCode.NOT_REQUIRED.value)
@@ -109,19 +118,20 @@ def _policy_state(
     )
     if len(exempt) == len(policies):
         return base, not_required
-    source, decided = _decided_state(base)
+    source, decided = _decided_state(base, visibility)
     if not exempt:
         return source, decided
     return source, case((base.c.space.in_(exempt), not_required), else_=decided)
 
 
 def _decided_state(
-    base: FromClause,
+    base: FromClause, visibility: Visibility
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
     Apply rules 2 to 5 of the module docstring (approval required).
 
     :param base: See :func:`approval_join`.
+    :param visibility: See :func:`approval_join`.
     :returns: *base* joined to the decision for its current digest, and
         the state expression.
     """
@@ -131,6 +141,7 @@ def _decided_state(
         accepted.c.space == base.c.space,
         accepted.c.adr_uuid == base.c.adr_uuid,
         accepted.c.action == DecisionAction.ACCEPTED.value,
+        decisions_visible(accepted, visibility),
     )
     joined = base.outerjoin(
         current,
