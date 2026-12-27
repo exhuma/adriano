@@ -35,10 +35,8 @@ The container exits right after start (or restarts in a loop)
       The web needs every setting the message names
       (:doc:`configuration`).
    ``ADRIANO_ENCRYPTION_KEY: ...``
-      The value is not a Fernet key.
-      Generate one with
-      ``python -c "from cryptography.fernet import Fernet;
-      print(Fernet.generate_key().decode())"``.
+      The value is not a valid key.
+      Generate one with ``openssl rand -base64 32 | tr '+/' '-_'``.
    ``ADRIANO_RUNNER_CONFIG: ...``
       The configuration file of the built-in runner is missing or has
       a mistake, which the message names (:doc:`sources`).
@@ -126,7 +124,7 @@ Requests answer 503 ``unavailable``
    :envvar:`ADRIANO_OIDC_ISSUER`; for an internal certificate
    authority, :envvar:`ADRIANO_EXTRA_CA_CERTS`.
 
-Signed in, but every page says "permission required" (403)
+Signed in, but the Sources page says "No access" (403)
    *Cause:* the user can read no space: they are a member of none,
    none is linked to one of their roles, and none is open to everybody
    who is signed in.
@@ -149,7 +147,7 @@ A space has no manager any more
    gave the permission is gone.
 
    *Check:* a holder of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` appoints
-   one (:doc:`authentication`).
+   one on the page **Admin** (:doc:`/user/admin-page`).
 
 Sign-in fails with a "redirect URI mismatch" at the provider
    *Cause:* Adriano builds the redirect address from the request's
@@ -244,12 +242,13 @@ A sync fails with ``folder_unreadable``
    may not read it.
 
 A source shows "Problems"
-   *Cause:* one of several projects could not be read, or a file could
-   not be processed.
-   The records of the others are up to date.
+   *Cause:* a file could not be indexed, or one of several projects
+   could not be read.
+   The other records are up to date.
 
    *Check:* the problems of the source; each names its project or
    file.
+   The author has to correct a file (:doc:`not-indexed`).
 
 Record pages say the content may be out of date
    *Cause:* the last sync of the source failed, or there was none for a
@@ -292,9 +291,9 @@ Approval
 --------
 
 A reviewer cannot decide
-   *Cause:* they lack the permission ``review`` in the space; or the record's
-   file is not valid UTF-8; or they are the recorded author and
-   self-approval is off.
+   *Cause:* they lack the permission ``review`` in the space; or the
+   record's file is not valid UTF-8; or they are the recorded author
+   and self-approval is off.
 
    *Check:* the members and roles of the space, and whether it lets
    authors approve their own work.

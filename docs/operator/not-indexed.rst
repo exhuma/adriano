@@ -78,8 +78,8 @@ Read it from a script
 
 ``GET /api/v1/not-indexed`` returns one page of entries, newest first,
 and takes the optional filters ``space`` (repeatable),
-``source_id`` (the id of a source), ``project``, ``reason`` (a code from the list above)
-and ``origin`` (``sync`` or ``push``).
+``source_id`` (the id of a source), ``project``, ``reason`` (a code
+from the list above) and ``origin`` (``sync`` or ``push``).
 Each entry carries its ``space``.
 ``GET /api/v1/not-indexed/entry`` returns one entry with its rejected
 content; pass ``source_id``, ``project``, ``path`` and ``ref`` as

@@ -146,7 +146,7 @@ on Kubernetes):
    ADRIANO_OIDC_ISSUER=https://idp.example.com/realms/adr
    ADRIANO_OIDC_CLIENT_ID=adriano
    ADRIANO_OIDC_CLIENT_SECRET=<client secret>
-   ADRIANO_ENCRYPTION_KEY=<Fernet key>
+   ADRIANO_ENCRYPTION_KEY=<encryption key>
    ADRIANO_OIDC_AUDIENCE=adr_viewer
    ADRIANO_OIDC_ROLES_CLAIM=realm_access.roles
 
@@ -154,7 +154,7 @@ Generate the encryption key once and keep it secret:
 
 .. code-block:: sh
 
-   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   openssl rand -base64 32 | tr '+/' '-_'
 
 All settings are described in :doc:`configuration`.
 
@@ -212,7 +212,8 @@ each public space, and nothing about the others.
 Who may do what
 ---------------
 
-People manage access in Adriano, for each space on its own.
+People manage access in the web UI, for each space on its own
+(:doc:`/user/spaces`, :doc:`/user/people`).
 Everybody who is signed in may create a space, unless
 :envvar:`ADRIANO_SPACE_CREATOR_ROLES` limits it.
 Who creates a space holds every permission in it.
@@ -256,8 +257,8 @@ Administrators
 ^^^^^^^^^^^^^^
 
 The holders of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` manage the shared
-runners and can appoint a manager for a space.
-They need the short name of the space and the user's id.
+runners and can appoint a manager for a space, both on the page
+**Admin** (:doc:`/user/admin-page`).
 They don't read a space unless it gives them a permission, too.
 Every manager sees an appointed manager in the list of members.
 

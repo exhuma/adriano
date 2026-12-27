@@ -76,6 +76,11 @@ At least one record source
    token, or a folder of decision records you can mount into the
    container (:doc:`/operator/sources`).
 
+Decide as well who runs the instance: the holders of the roles in
+:envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
+Everybody who can sign in may create spaces, unless you list roles in
+:envvar:`ADRIANO_SPACE_CREATOR_ROLES`.
+
 Registering the client at your identity provider
 ------------------------------------------------
 
@@ -150,7 +155,7 @@ without Compose or Kubernetes:
      -e ADRIANO_OIDC_AUDIENCE=adr_viewer \
      -e ADRIANO_OIDC_CLIENT_ID=adriano \
      -e ADRIANO_OIDC_CLIENT_SECRET=<client secret> \
-     -e ADRIANO_ENCRYPTION_KEY=<Fernet key> \
+     -e ADRIANO_ENCRYPTION_KEY=<encryption key> \
      ghcr.io/exhuma/adriano:<version>
 
 Then open http://localhost:8000 and check
@@ -186,10 +191,11 @@ The first space
 ---------------
 
 A new deployment is empty.
-Sign in and create a space, add its sources and let the others in
-(:doc:`/operator/authentication`, :doc:`/operator/sources`).
+Sign in and create a space (:doc:`/user/spaces`), let the others in
+(:doc:`/user/people`) and add its sources (:doc:`/user/space-sources`).
 You need no setting for any of this, unless the sources are folders or
-need access tokens that must not be stored in Adriano.
+need access tokens that must not be stored in Adriano
+(:doc:`/operator/sources`).
 
 Local demo (optional)
 ---------------------

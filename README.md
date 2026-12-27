@@ -9,14 +9,15 @@
 
 Adriano is a governance catalog for architecture decision records
 (ADRs). It reads ADRs from git repositories, GitLab groups and folders
-into spaces, one per team or topic, tells published decisions from candidates, enforces a
-reviewer approval workflow, and tracks errata. The backend is FastAPI
-on PostgreSQL; the frontend is Vue 3 and Vuetify.
+into spaces, one per team or topic, tells published decisions from
+candidates, enforces a reviewer approval workflow, and tracks errata.
+The backend is FastAPI on PostgreSQL; the frontend is Vue 3 and
+Vuetify.
 
 **Documentation: <https://exhuma.github.io/adriano/>**
 
 - [User guide](https://exhuma.github.io/adriano/user/):
-  search, read and review decisions.
+  search, read and review decisions, and manage the spaces they are in.
 - [Operator guide](https://exhuma.github.io/adriano/operator/):
   install, configure and run a deployment.
 - [Developer guide](https://exhuma.github.io/adriano/developer/):
@@ -32,7 +33,7 @@ Development setup with the sample ADRs:
 
 ```sh
 cp .env.example .env
-task dev                 # database, test users, backend, frontend, demo spaces
+task dev     # database, test users, backend, frontend, demo spaces
 ```
 
 Open <http://localhost:5173> and sign in as `reviewer@example.com` with
@@ -68,9 +69,12 @@ docker run --rm -p 8000:8000 \
   -e ADRIANO_OIDC_AUDIENCE=adr_viewer \
   -e ADRIANO_OIDC_CLIENT_ID=adriano \
   -e ADRIANO_OIDC_CLIENT_SECRET=<client secret> \
-  -e ADRIANO_ENCRYPTION_KEY=<Fernet key> \
+  -e ADRIANO_ENCRYPTION_KEY=<encryption key> \
   ghcr.io/exhuma/adriano:<version>
 ```
+
+Generate the encryption key with
+`openssl rand -base64 32 | tr '+/' '-_'` and keep it.
 
 Create the first space in the web UI after signing in.
 

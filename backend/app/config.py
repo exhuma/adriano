@@ -46,9 +46,8 @@ class Settings(BaseSettings):
         the first access token expires.
     :cvar encryption_key: Key encrypting the secrets in the database:
         the tokens of the browser sessions and the access tokens of
-        sources (:mod:`app.keys`). Generate
-        one with ``python -c "from cryptography.fernet import Fernet;
-        print(Fernet.generate_key().decode())"``.
+        sources (:mod:`app.keys`). Generate one with
+        ``openssl rand -base64 32 | tr '+/' '-_'``.
     :cvar session_idle_minutes: A session ends after this many minutes
         without a request.
     :cvar session_max_hours: A session ends this many hours after

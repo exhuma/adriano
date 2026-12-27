@@ -66,8 +66,7 @@ They need these keys:
 - Keep ``sslmode=require`` (or ``verify-full``) in the database
   address when the database is outside the cluster.
 - ``ADRIANO_OIDC_CLIENT_SECRET`` is the confidential client's secret.
-  ``ADRIANO_ENCRYPTION_KEY`` is a Fernet key encrypting the secrets
-  in the database
+  ``ADRIANO_ENCRYPTION_KEY`` encrypts the secrets in the database
   (:doc:`../authentication` shows how to generate one).
   Every replica must have the same key.
 - Add one key for every access token that the configuration of the
@@ -228,8 +227,8 @@ Bring-up
 
    If the pods stay in ``Init``, read the migration log:
    ``kubectl logs deployment/adriano -c migrate``.
-#. Sign in and create the first space with its sources
-   (:doc:`../sources`).
+#. Sign in and create the first space (:doc:`/user/spaces`) with its
+   sources (:doc:`/user/space-sources`).
 #. If CI should push candidates, create the push tokens
    (:doc:`../ci-push`).
 

@@ -92,8 +92,8 @@ spec:
             #   mountPath: /etc/adriano-ca
             #   readOnly: true
           # Memory grows with ADRIANO_WORKERS: budget roughly 200 MiB
-          # per worker (each has a runner process) plus a base. Raise the limit together
-          # with the worker count.
+          # per worker (each has a runner process) plus a base. Raise
+          # the limit together with the worker count.
           resources:
             requests:
               cpu: 100m

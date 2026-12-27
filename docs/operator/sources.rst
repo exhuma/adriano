@@ -4,7 +4,7 @@ Sources and runners
 A *source* is a place that holds decision records: a git repository,
 groups and projects of a GitLab server, or a folder.
 Every source belongs to one space, and the managers of that space add
-it, change it and remove it.
+it, change it and remove it (:doc:`/user/space-sources`).
 A *runner* reads the sources and hands their files to Adriano.
 Adriano only reads from sources; it never writes to them.
 
@@ -97,13 +97,13 @@ It connects to Adriano; Adriano never connects to it.
 
 #. Create the runner in Adriano and copy its token, which is shown
    once.
-   A manager creates a runner of a space, an administrator
-   (:envvar:`ADRIANO_OIDC_ADMIN_ROLES`) a shared one.
-#. Start it with the address ``https://<your Adriano
-   address>/api/runner`` and the token, as the `documentation of the
-   runner
+   A manager creates a runner of a space on its **Runners** tab, an
+   administrator (:envvar:`ADRIANO_OIDC_ADMIN_ROLES`) a shared one on
+   the page **Admin**.
+#. Start it with the command that Adriano shows.
+   The `documentation of the runner
    <https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__
-   describes.
+   describes its settings, and how to run it without Docker.
 #. Set :envvar:`ADRIANO_BUILT_IN_RUNNER` to ``false`` if the built-in
    one should not read any more.
 

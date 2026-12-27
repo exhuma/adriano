@@ -32,7 +32,8 @@ It can only submit candidates to that source, and gives no read
 access.
 The managers of a space create and delete the tokens of its sources.
 
-#. Create a token for the source, with a name that says who uses it.
+#. Open the **Sources** tab of the space, select **Push tokens** on the
+   source, then **New push token** (:doc:`/user/push-tokens`).
    Adriano shows the token once and stores only its fingerprint.
 #. Store it as a masked, protected CI variable in the projects (or the
    group) that push, for example ``ADRIANO_PUSH_TOKEN``.
@@ -74,8 +75,8 @@ JSON body:
    a second submission.
 ``author`` : optional
    The author's email address.
-   Send it unless the space lets authors approve their own work: it is the
-   only way Adriano can tell that a reviewer is the author.
+   Send it unless the space lets authors approve their own work: it is
+   the only way Adriano can tell that a reviewer is the author.
 
 ``PUT`` creates the candidate or replaces the previous content for
 the same ``adr_uuid`` and ref.
@@ -85,8 +86,10 @@ the same ``adr_uuid`` and ref.
 Example script
 ~~~~~~~~~~~~~~
 
-The source tree ships ``samples/push-candidate.sh``, which builds the
-JSON body correctly (including escaping) and sends it:
+The page **Push tokens** of a source shows a script for this source,
+which needs curl, git and jq.
+The source tree ships ``samples/push-candidate.sh``, which needs Python
+instead of jq:
 
 .. code-block:: sh
 

@@ -75,9 +75,10 @@ Application settings
 
    Number of worker processes in each container; at least ``1``.
    Raise it for more concurrent users.
-   Each worker holds its own database connections and roughly 200 MiB
-   of memory, with the built-in runner it starts, so check your database connection limit and the
-   container's memory limit.
+   Each worker holds its own database connections and, with the
+   built-in runner it starts, roughly 200 MiB of memory.
+   Check the connection limit of your database and the memory limit of
+   the container.
 
 .. envvar:: ADRIANO_SERVE_PORT
 
@@ -263,13 +264,13 @@ start without them, and names the missing ones.
 
    :Required: yes
    :Default: none
-   :Example: output of
-      ``python -c "from cryptography.fernet import Fernet;
-      print(Fernet.generate_key().decode())"``
+   :Example: output of ``openssl rand -base64 32 | tr '+/' '-_'``
 
-   Fernet key that encrypts the secrets in the database: the provider
-   tokens of the sessions and the access tokens of sources.
-   It is a secret.
+   Encrypts the secrets in the database: the provider tokens of the
+   sessions and the access tokens of sources.
+   It is 32 random bytes in URL-safe Base64 (a Fernet key).
+   It is a secret; keep a copy of it apart from the database
+   (:ref:`operator/backup-restore:The encryption key`).
    Every replica must use the same key.
    Changing it signs every user out, and managers have to enter the
    access tokens of their sources again.

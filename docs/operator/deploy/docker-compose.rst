@@ -65,8 +65,8 @@ A minimal production ``.env``:
    ADRIANO_OIDC_CLIENT_ID=adriano
    ADRIANO_OIDC_CLIENT_SECRET=<client secret>
    # Encrypts the secrets in the database. Generate once with:
-   # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-   ADRIANO_ENCRYPTION_KEY=<Fernet key>
+   # openssl rand -base64 32 | tr '+/' '-_'
+   ADRIANO_ENCRYPTION_KEY=<encryption key>
    ADRIANO_OIDC_AUDIENCE=adr_viewer
    ADRIANO_OIDC_ROLES_CLAIM=realm_access.roles
    # Roles whose holders run the instance
@@ -75,6 +75,8 @@ A minimal production ``.env``:
 The bundled database address uses the default credentials.
 When you change :envvar:`ADRIANO_DB_PASSWORD`, change the password in
 :envvar:`ADRIANO_DATABASE_URL` as well.
+Choose the password before the first start: PostgreSQL takes it only
+when it creates the database.
 
 Folders and access tokens
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -126,8 +128,8 @@ Bring-up
    :envvar:`ADRIANO_FORWARDED_ALLOW_IPS`: set it to your proxy's
    address, or to ``*`` if only the proxy can reach the published
    port.
-#. Sign in and create the first space with its sources
-   (:doc:`../sources`).
+#. Sign in and create the first space (:doc:`/user/spaces`) with its
+   sources (:doc:`/user/space-sources`).
 #. If CI should push candidates, create the push tokens
    (:doc:`../ci-push`).
 

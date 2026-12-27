@@ -1,11 +1,19 @@
 Backup, restore and retention
 =============================
 
-Everything Adriano knows is in its PostgreSQL database: the spaces
-with their members, settings and sources, the approval history, the
-content of every reviewed revision, and the candidates pushed by CI.
-Only the published records can be read again from the sources.
-Back the database up.
+Adriano has two things that you can't get back from anywhere else:
+
+The PostgreSQL database
+   It holds the spaces with their members, settings and sources, the
+   approval history, the content of every reviewed revision, and the
+   candidates pushed by CI.
+   Only the published records can be read again from the sources.
+The encryption key
+   :envvar:`ADRIANO_ENCRYPTION_KEY` protects the secrets in the
+   database.
+
+Back up both, in different places: together they reveal the access
+tokens of the sources.
 
 Backup
 ------
@@ -27,10 +35,21 @@ For a managed PostgreSQL, use your provider's backups or run the same
 Keep backups away from the Docker host, and test a restore now and
 then.
 
-The settings (``.env``) and the configuration file of the runner are
-not in the database; keep them in your configuration management.
-Without the same :envvar:`ADRIANO_ENCRYPTION_KEY`, the access tokens
-of sources in a backup are lost.
+The other settings (``.env``) and the configuration file of the runner
+are not in the database; keep them in your configuration management.
+
+The encryption key
+------------------
+
+Without the key, a restored database lacks:
+
+- the access tokens that managers stored in Adriano: the syncs of these
+  sources fail until a manager enters the token again;
+- the sessions: everybody signs in again.
+
+Everything else stays readable, and runners, agent tokens and push
+tokens keep working.
+Set a new key and start Adriano; there is nothing else to repair.
 
 Restore
 -------
