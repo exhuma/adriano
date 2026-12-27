@@ -88,7 +88,7 @@ Run the check after every change, before restarting:
 It needs no database.
 It prints every namespace with its approval policy and grants, the
 approval policies, every registration with its namespace and state,
-the sign-in mode and every problem found,
+and every problem found,
 then exits with 0 when there is no error (warnings are allowed)
 and 1 otherwise.
 See :doc:`cli` for the full output.

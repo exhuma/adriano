@@ -31,7 +31,8 @@ The container command: applies pending database migrations (unless
 :envvar:`ADRIANO_MIGRATE_ON_START` is ``false``), then serves the web
 UI and the API on port 8000 with :envvar:`ADRIANO_WORKERS` worker
 processes.
-If the migration fails, the command exits with code ``2`` and serves
+If the sign-in settings are missing or not usable (:doc:`configuration`)
+or the migration fails, the command exits with code ``2`` and serves
 nothing.
 You rarely run it by hand.
 
@@ -79,7 +80,6 @@ Needs no database, so it works before the first start.
      warning: sources[0] (gitlab-platform): push token env var ADRIANO_PUSH_TOKEN_PLATFORM is not set
      warning: sources[0] (gitlab-platform): push intake is enabled but no push token is set; every push is refused
      error: sources[1] (central): disabled: root: Field required
-   Authentication: oidc
 
 Each problem is an ``error`` (something is disabled or blocked) or a
 ``warning`` (works, but probably not as intended, such as an unset

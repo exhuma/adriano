@@ -72,7 +72,8 @@ They need these keys:
 - Keep ``sslmode=require`` (or ``verify-full``) in the database
   address when the database is outside the cluster.
 - ``ADRIANO_OIDC_CLIENT_SECRET`` is the confidential client's secret.
-  ``ADRIANO_SESSION_KEY`` is a Fernet key encrypting the sessions
+  ``ADRIANO_ENCRYPTION_KEY`` is a Fernet key encrypting the secrets
+  in the database
   (:doc:`../authentication` shows how to generate one).
   Every replica must have the same key; changing it signs every user
   out.
@@ -98,9 +99,8 @@ proxy addresses) and the catalog file
 (``adriano-catalog``).
 Set your identity provider values and replace the catalog with your
 own (:doc:`../catalog-file`).
-Never give the migration or a runner the ConfigMap ``adriano-web``: a
-process that has the identity provider settings also needs the client
-secret and the session key, and refuses to start without them.
+Never give the migration or a runner the ConfigMap ``adriano-web``:
+they need none of these settings.
 
 .. literalinclude:: ../../../deploy/kubernetes/configmap.yaml
    :language: yaml
@@ -159,7 +159,7 @@ Then uncomment the optional parts in the manifests:
 
 See :envvar:`ADRIANO_EXTRA_CA_CERTS`.
 Do not turn off verification with :envvar:`ADRIANO_TLS_VERIFY` in
-production.
+production; it has no effect on sign-in.
 
 Deployment
 ~~~~~~~~~~

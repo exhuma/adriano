@@ -1,7 +1,8 @@
 0021: One TLS context for outbound HTTPS, with additive extra CAs
 ==================================================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0030-shared-sign-in`:
+   ``ADRIANO_TLS_VERIFY`` no longer applies to sign-in.
 :Date: 2026-10-22
 
 Context

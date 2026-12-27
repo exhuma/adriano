@@ -35,13 +35,12 @@ these images predate namespaces and no longer match the UI.
   no page uses the image.
 - No kept image shows the **Not indexed** list; one captured now shows
   the namespace before each entry's source and a **Namespace** filter.
-- The dev sign-in dialog (listed under "Missing screens") has a new
-  roles hint that mentions ``access`` and ``namespaces[].access``.
 - The app bar of every kept image predates public namespaces: a
   signed-out visitor sees a **Sign in** button where signed-in users
   see the user menu.
-  ``signin-dev-signin.png`` matches the screen shown when no
-  namespace is public.
+- ``signin-dev-signin.png`` shows a "Dev sign-in" button.
+  The UI has a **Sign in** button there, and no "DEV LOGIN" chip in
+  the app bar of any page.
 
 Every other kept image matches the current frontend (checked against
 the app bar, decision dialogs and the sign-in screen in
@@ -54,8 +53,7 @@ signin-dev-signin.png
    Shows the signed-out screen "Sign in to browse the decision
    catalog" with the single "Dev sign-in" button.
    Light theme, 1920x1080, no user signed in.
-   Suits: user guide (getting started); operator guide (dev
-   sign-in note).
+   Suits: user guide (getting started).
    Alt: The adriano sign-in screen with a shield icon, the heading
    "Sign in to browse the decision catalog" and a Dev sign-in button.
 
@@ -379,7 +377,6 @@ Missing screens
 
 No screenshot exists for these; recapture them if a guide needs them:
 
-- Dev sign-in dialog (the preset buttons Reader, Reviewer, Operator).
 - Real OIDC sign-in and the sign-out confirmation.
 - The user menu opened on desktop (theme choice on a wide screen).
 - A record with a decision-history table of several decisions on

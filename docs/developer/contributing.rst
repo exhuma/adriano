@@ -77,8 +77,8 @@ Screenshots
   working list for authors and not a page of the site.
 - Every image has meaningful ``:alt:`` text that says what the reader
   should see, not just "screenshot".
-- Capture with a dev sign-in on the demo data (``task demo`` and
-  ``task demo:ui``) so that no real identities or data appear.
+- Capture with a test user on the demo data (``task demo``) so
+  that no real identities or data appear.
 - Prefer a crop to the relevant region.
 - Keep the screenshot and the caption consistent with the text, and
   retake it when the UI changes.

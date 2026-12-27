@@ -2,7 +2,7 @@
 HTTP route for source registration status.
 
 The route is session-only: an anonymous caller gets 401
-``not_authenticated`` before anything else
+``unauthorized`` before anything else
 (:func:`~app.auth.deps.require_session`), and the published level of a
 public namespace shows none of its registrations.
 

@@ -1,7 +1,9 @@
 0007: Approval history lives in the database, append-only
 =========================================================
 
-:Status: Accepted
+:Status: Accepted; amended by :doc:`0030-shared-sign-in`:
+   an event names its actor by one user id instead of
+   ``issuer|subject``.
 :Date: 2026-10-19
 
 Context

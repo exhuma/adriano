@@ -65,6 +65,9 @@ Visitors, readers and reviewers
    through the backend, which keeps the tokens and gives the browser a
    session cookie.
 
+Agents
+   Read with a token that belongs to a user, with that user's roles.
+
 Operators
    Deploy Adriano, write ``catalog.yaml``,
    run one ``adriano runner --namespace <id>`` for each namespace
@@ -83,9 +86,8 @@ GitLab and the filesystem
    which runs in the ingest runner of the namespace, never in the web.
 
 OIDC provider
-   Issues RS256 access tokens.
-   The backend is a resource server: it validates tokens against the
-   provider's JWKS and never takes part in the login flow.
+   Signs people in and issues their access tokens.
+   The backend is its confidential client.
 
 PostgreSQL
    Holds everything Adriano knows: registrations, record rows,
@@ -110,7 +112,7 @@ and calls flow only downward:
    flowchart TD
      ui["frontend/<br/>Vue 3 + Vuetify SPA"]
      routers["app.routers<br/>HTTP boundary, schemas"]
-     auth["app.auth<br/>OIDC, dev bypass, push tokens, access"]
+     auth["app.auth<br/>sign-in, push tokens, access"]
      services["app.services<br/>ingest, polling, runner, intake,<br/>search, decisions"]
      domain["app.domain<br/>pure parsing, hashing,<br/>links, approval"]
      sources["app.sources<br/>adapter port, filesystem, gitlab"]
@@ -168,17 +170,15 @@ and calls flow only downward:
    flat ``{detail, code}`` body.
 
 :mod:`app.auth`
-   Session-cookie authentication, with anonymous callers for safe
-   requests without a cookie (:mod:`app.auth.deps`,
-   :mod:`app.auth.cookies`, :mod:`app.auth.csrf`), the OIDC client and
-   token validation (:mod:`app.auth.idp`, :mod:`app.auth.oidc`),
-   the configured-mechanism check (:mod:`app.auth.status`), claim
-   mapping and push-token checks, and the per-namespace access
+   Who sends a request: a person with a session cookie, an agent with a
+   token, or an anonymous visitor (:mod:`app.auth.deps`).
+   The library ``turnstile`` runs the sign-in and stores the sessions in
+   PostgreSQL (:mod:`app.auth.sign_in`,
+   :doc:`decisions/0030-shared-sign-in`).
+   Also here: the check of push tokens (:mod:`app.auth.push`)
+   and the per-namespace access
    (:mod:`app.auth.access`: what a caller's roles grant, and the
    :class:`~app.domain.visibility.Visibility` derived from it).
-   The session and sign-in services are in
-   :mod:`app.services.auth_sessions` and :mod:`app.services.oidc_login`;
-   the sessions are stored in PostgreSQL.
 
 :mod:`app.composition`
    The composition root.
@@ -437,7 +437,7 @@ Stateless replicas
 ~~~~~~~~~~~~~~~~~~
 
 The backend process holds no state between requests:
-identity comes from the session row in PostgreSQL,
+identity comes from the session or token row in PostgreSQL,
 catalog data from PostgreSQL,
 and configuration from ``catalog.yaml`` and the environment at startup.
 Any number of replicas and Uvicorn workers can run against one database
@@ -487,8 +487,7 @@ Routes
    candidate of it),
    ``/sources`` (registration status), ``/not-indexed`` and
    ``/not-indexed/entry`` (documents that cannot be indexed; these two
-   need a session),
-   ``/auth/callback`` (OIDC redirect target) and a not-found route.
+   need a session) and a not-found route.
 
 State
    No global store.
@@ -510,14 +509,11 @@ Authentication
    (``GET /api/v1/me`` answers anonymous callers),
    and navigates to ``/auth/login`` to sign in; the backend is the OIDC
    client (see :doc:`security` and
-   :doc:`decisions/0022-backend-for-frontend-session`).
+   :doc:`decisions/0030-shared-sign-in`).
 
 Runtime configuration
-   The API process renders ``/config.js`` from its settings (whether
-   OIDC is enabled; the API is always on the same origin) and adds the
-   Content-Security-Policy to every response.
-   The dev-login switch is a build-time literal and is never part of
-   runtime configuration.
+   The API process renders ``/config.js`` (the API is always on the same
+   origin) and adds the Content-Security-Policy to every response.
 
 Rendered Markdown
    The API returns HTML that was sanitized with nh3 at ingest;

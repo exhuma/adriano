@@ -83,21 +83,18 @@ A minimal production ``.env``:
    ADRIANO_CATALOG_FILE_HOST=./catalog.yaml
 
    # OIDC: Adriano is a confidential client of your provider
-   ADRIANO_OIDC_AUTHORITY=https://idp.example.com/realms/adr
+   ADRIANO_OIDC_ISSUER=https://idp.example.com/realms/adr
    ADRIANO_OIDC_CLIENT_ID=adriano
    ADRIANO_OIDC_CLIENT_SECRET=<client secret>
-   # Encrypts the sessions at rest. Generate once with:
+   # Encrypts the secrets in the database. Generate once with:
    # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-   ADRIANO_SESSION_KEY=<Fernet key>
+   ADRIANO_ENCRYPTION_KEY=<Fernet key>
    ADRIANO_OIDC_AUDIENCE=adr_viewer
    ADRIANO_OIDC_ROLES_CLAIM=realm_access.roles
 
    # Push tokens that catalog.yaml refers to by name. Source access
    # tokens do not belong here: they go to the runner's own file.
    ADRIANO_PUSH_TOKEN_PLATFORM=<long random token>
-
-   # Never set the dev-only sign-in settings here:
-   # ADRIANO_DEV_AUTH_ENABLED, ADRIANO_DEV_SHARED_SECRET
 
 .. warning::
 
@@ -151,7 +148,7 @@ optional file, ``.env.runner-<namespace>`` (or the path in
    ADRIANO_POLL_INTERVAL_MINUTES=15
 
 Keep the web's ``.env`` out of the runners: a runner needs no OIDC
-setting or session key, and it holds only its own namespace's
+setting or encryption key, and it holds only its own namespace's
 secrets.
 Check what a runner needs, for a namespace ``platform``:
 
@@ -231,18 +228,14 @@ Verification
 
       {"status": "ok", "database": "ok", "config": "ok",
        "namespaces": 2, "policies": "ok", "registrations": "synced",
-       "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
+       "runners": "ok", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
    ``runners`` must be ``ok``: every namespace with a pollable source
    has a runner that checked in.
-   ``auth`` must be ``oidc``.
-   Any value containing ``dev`` means the development sign-in
-   bypass is active: stop and fix it (see :doc:`../authentication`).
    Every field is explained in :doc:`../health-and-logging`.
 #. Open the web UI through your ingress and sign in with a user whose
    role has ``read`` on a namespace.
-   The sign-in page must not offer a "Dev sign-in" button.
 #. Sign in as an operator and open the Sources page.
    Every registration should show the status OK.
 
@@ -287,7 +280,7 @@ certificate:
 A wrong path or a file without a certificate stops Adriano at start,
 and the message names the file.
 Do not turn off verification with :envvar:`ADRIANO_TLS_VERIFY` in
-production.
+production; it has no effect on sign-in.
 
 Upgrade and rollback
 --------------------

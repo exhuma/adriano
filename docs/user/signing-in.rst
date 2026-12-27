@@ -21,9 +21,8 @@ to change the look of the application.
 .. note::
 
    Some screenshots in this guide show a "DEV LOGIN" label in the
-   top bar.
-   It only appears on test installations and does not appear on
-   yours.
+   top bar or a "Dev sign-in" button.
+   Your installation has neither, only the **Sign in** button.
 
 Browsing without signing in
 ---------------------------

@@ -16,37 +16,40 @@ Base path
 Authentication
    Routes come in three classes (:doc:`security`):
 
-   * *Anonymous read* routes answer a ``GET`` or ``HEAD`` without a
-     session cookie at the published level of the public namespaces:
+   * *Anonymous read* routes answer a ``GET`` or ``HEAD`` without
+     credentials at the published level of the public namespaces:
      search, facets, a record, a candidate and the diff (which refuses
      with 401 or 403, see below).
-   * *Session only* routes need the ``__Host-adriano-session``
-     cookie, set by the sign-in flow below: the sources list, poll
-     jobs and runners, Not indexed, and ``POST .../decisions``.
-     A request without a session answers 401 before anything else.
+   * *Session only* routes need a signed-in caller: the sources
+     list, poll jobs and runners, Not indexed, and
+     ``POST .../decisions``.
+     A person has the ``__Host-adriano-session`` cookie, set by the
+     sign-in flow below; an agent sends ``Authorization: Bearer
+     <token>``.
+     A request without either answers 401 before anything else.
+     Starting a poll and recording a decision need a person: an agent
+     gets 403 ``forbidden``.
    * *Push* routes take a push token (see below).
 
    ``GET /api/v1/me`` has none of these guards: it answers 200 with
-   or without a session, whatever the caller sees.
+   or without credentials, whatever the caller sees.
 
    Requests with an unsafe method and a cookie also need the header
-   ``X-Adriano-CSRF: 1``; an ``Origin`` header, if present, must match
-   the request's own origin (403 ``csrf_failed`` otherwise).
+   ``X-CSRF-Protection: 1``; an ``Origin`` header, if present, must match
+   the request's own origin (403 ``cross_site`` otherwise).
    This check comes before the session lookup.
-   An ``Authorization`` header is ignored on user routes.
-   An unsafe request without a cookie, and any request with an unknown
-   or ended session, answers 401.
+   An unknown or ended session and an invalid token answer 401
+   ``unauthorized`` on every route.
    When an anonymous caller or a signed-in caller without a grant
    sees no namespace, the anonymous read routes answer 401 or 403
    ``permission_required``, while ``/api/v1/me`` answers 200.
    See :mod:`app.auth.deps`.
-   Without any configured sign-in mechanism (:mod:`app.auth.status`),
-   every ``/api/v1`` route answers 503.
 
 Caching
    Every response under ``/api/`` and ``/auth/``, errors included,
-   carries ``Cache-Control: no-store`` and ``Vary: Cookie``, because
-   an answer depends on the cookie (:mod:`app.http_headers`).
+   carries ``Cache-Control: no-store`` and
+   ``Vary: Cookie, Authorization``, because an answer depends on the
+   caller (:mod:`app.http_headers`).
 
 Parameters
    A NUL character in a path or a query parameter answers 422
@@ -143,35 +146,35 @@ Interactive docs
    Both are public and contain no catalog data.
 
 Sign-in routes
-   The backend, as OIDC client, serves these outside ``/api``
-   (:mod:`app.routers.auth`); they win over the SPA fallback.
+   The library ``turnstile`` serves these outside ``/api``; they win
+   over the SPA fallback.
+   Their errors have the same form as those of ``/api``.
 
    ``GET /auth/login?return_to=<path>``
-      Redirects to the provider (code, PKCE S256, state, nonce).
-      ``return_to`` must be a relative path; anything else becomes
+      Redirects to the provider.
+      ``return_to`` must be a path of Adriano; anything else becomes
       ``/``.
-      404 when OIDC is not configured.
    ``GET /auth/callback``
-      Exchanges the code, validates the tokens, creates the session
-      and sets the cookie.
-      It answers a landing page that loads ``/auth/landing.js``, which
-      navigates to the target (a ``SameSite=Strict`` cookie is not sent
-      on the redirect chain from the provider).
-      Failures answer a small HTML page with status 400.
+      Creates the session, sets the cookie and answers a landing page
+      that navigates to the target (a ``SameSite=Strict`` cookie is not
+      sent on the redirect chain from the provider).
+      Failures answer a small HTML page.
    ``GET /auth/session``
-      Always 200: ``{"authenticated": true, "expires_at": ...}`` or
-      ``{"authenticated": false}``.
-      It never refreshes tokens and needs no CSRF header.
+      Always 200: ``signed_in``, and for a signed-in user ``id``,
+      ``name``, ``is_admin`` and ``expires_at``.
+      It never refreshes tokens.
    ``POST /auth/logout``
       Needs the CSRF header.
-      Deletes the session, clears the cookie, revokes the refresh
-      token (best effort) and returns ``{"end_session_url": ...}``.
-
-The dev-only routes (``POST /auth/dev/login`` and
-``GET /auth/dev/roles``) are mounted only when dev auth is enabled and
-are therefore not part of the reference below.
-``POST /auth/dev/login`` needs the CSRF header, takes the identity
-fields of ``DevIdentity`` and answers 204 with a dev session cookie.
+      Ends the session, revokes the refresh token (best effort) and
+      returns ``{"sign_out_url": ...}``, the provider's page to sign
+      out there, or ``null`` if it has none.
+   ``GET``, ``POST /auth/tokens`` and ``DELETE /auth/tokens/{token_id}``
+      List, create and delete the caller's agent tokens.
+      They need a person.
+      ``POST`` takes ``{"name": "laptop"}``; only its answer contains
+      the token.
+      An administrator lists those of all users with
+      ``?everyone=true`` and can delete them.
 
 Endpoints
 ---------

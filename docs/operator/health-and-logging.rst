@@ -13,7 +13,7 @@ container's port 8000.
 
    {"status": "ok", "database": "ok", "config": "ok",
     "namespaces": 2, "policies": "ok", "registrations": "synced",
-    "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
+    "runners": "ok", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
 **503** when it is not.
@@ -75,13 +75,6 @@ bring the database back.
    its last heartbeat, its next poll and its newest jobs.
    Alert on ``runners`` other than ``ok``, and on ``null`` for longer
    than a restart takes.
-``auth``
-   Which sign-in methods the API accepts:
-   ``oidc`` (production), ``unconfigured`` (nobody can sign in),
-   or ``dev`` / ``oidc+dev``, which mean the development sign-in is
-   active and **must never be seen in production**
-   (see :doc:`authentication`).
-
 ``version``
    The release the container runs (``dev`` for a local build).
    Use it to confirm that a rollout reached every replica.
@@ -127,11 +120,15 @@ messages name the environment variable instead.
 
 Log lines worth alerting on:
 
-``authentication is not configured``
-   Nobody can sign in; set :envvar:`ADRIANO_OIDC_AUTHORITY`.
-``DEV AUTH ENABLED`` or ``dev auth is active``
-   The development sign-in is on.
-   Never acceptable in production.
+``Identity provider refused the client``
+   The client ID or secret is wrong.
+   Nobody can sign in.
+``Identity provider has another issuer than configured``
+   :envvar:`ADRIANO_OIDC_ISSUER` differs from the address the provider
+   gives itself.
+   Nobody can sign in.
+``Identity provider request failed``
+   The provider did not answer or answered with an error.
 ``catalog config <location>: <message>``
    A problem in the catalog file, logged at start-up (as an error
    when something is disabled, else as a warning).

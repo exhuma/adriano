@@ -30,11 +30,12 @@ application:
    and the approval workflow.
 
 ``tests/auth``
-   Claim mapping, the OIDC validator, cookies, CSRF and the command
-   line.
+   The per-namespace access rules and the sign-in settings.
 
-``tests/routers/oidc``
-   The sign-in, refresh and sign-out flows against a fake provider.
+``tests/routers/test_sign_in.py``
+   That the sign-in library is wired correctly: a sign-in at a fake
+   provider, the CSRF check, agent tokens and invalid credentials.
+   The library tests the flow itself.
 
 Test doubles
 ^^^^^^^^^^^^
@@ -51,13 +52,17 @@ Nothing in the suite talks to the network or to a real provider.
    failures.
 
 ``tests/auth_helpers.py``
-   A throwaway dev secret and session key, ``FakeIdp`` (a local RSA
-   key pair posing as an OIDC provider), and the client helpers.
+   Throwaway sign-in settings and the client helpers.
    ``https_client(app)`` builds a test client for an ``https://``
    base URL, so ``Secure`` cookies are kept, and adds the
-   ``X-Adriano-CSRF`` header to unsafe requests.
-   ``sign_in(client, sub=..., roles=...)`` signs it in through
-   ``POST /auth/dev/login`` and returns the session cookie.
+   ``X-CSRF-Protection`` header to unsafe requests.
+   ``sign_in(client, sub=..., roles=...)`` makes it a
+   signed-in user: it stores a real session, so requests go through the
+   library's cookie and CSRF checks.
+
+``tests/fake_provider.py``
+   ``FakeProvider``, an OIDC provider with a local key pair, for the few
+   tests that sign in through the callback.
 
 Test database
 ^^^^^^^^^^^^^
@@ -109,9 +114,6 @@ lacks.
    npm run test                      # whole suite, once
    npx vitest run tests/utils/diff.test.ts
    npx vitest run -t "pattern"       # by test name
-
-``task test`` unsets ``VITE_DEV_AUTH`` so that a developer's ``.env``
-cannot change the outcome.
 
 Some tests guard conventions rather than behaviour:
 

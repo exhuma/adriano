@@ -21,6 +21,7 @@ Who acts
    namespaces at the published level (``GET`` and ``HEAD`` only),
    readers and reviewers (browser, session cookie),
    operators (session with ``operate``),
+   agents (bearer token of a user, read only),
    CI pipelines (push token),
    and anyone on the network who can reach the frontend.
    An anonymous caller is an ordinary actor with no principal:
@@ -44,101 +45,71 @@ Authentication paths
      pub{"/healthz, /openapi.json<br/>or /api/docs?"}
      intake{"/api/v1/candidates?"}
      push["push-token check<br/>app.auth.push"]
+     bearer{"Authorization<br/>header?"}
+     agent["agent<br/>acts for its owner"]
      cookie{"session cookie?"}
-     anon{"GET or HEAD?"}
      anonymous["anonymous caller<br/>public namespaces only"]
      csrf{"unsafe method:<br/>CSRF header, Origin"}
      sess["server-side session<br/>refresh if expiring"]
-     deny["401"]
-     forbid["403 csrf_failed"]
-     principal["Principal<br/>issuer, subject, email, roles"]
-     guard["route guard<br/>require_visible, require_session<br/>or require_any"]
+     deny["401 unauthorized"]
+     forbid["403 cross_site"]
+     person["person"]
+     guard["route guard<br/>require_visible, require_session,<br/>require_person or require_any"]
 
      req --> pub
      pub -- "yes" --> pubok["public, no record data"]
      pub -- "no" --> intake
      intake -- "yes" --> push
-     intake -- "no" --> cookie
-     cookie -- "none" --> anon
-     anon -- "yes" --> anonymous
-     anon -- "no" --> deny
+     intake -- "no" --> bearer
+     bearer -- "valid token" --> agent
+     bearer -- "invalid" --> deny
+     bearer -- "none" --> cookie
+     cookie -- "none" --> anonymous
      cookie -- "yes" --> csrf
      csrf -- "fails" --> forbid
      csrf -- "ok" --> sess
-     sess -- "valid" --> principal
+     sess -- "valid" --> person
      sess -- "unknown, ended or refused by IdP" --> deny
      anonymous --> guard
-     principal --> guard
+     agent --> guard
+     person --> guard
 
-Sessions (people)
-   The backend is a confidential OIDC client
-   (:doc:`decisions/0022-backend-for-frontend-session`).
-   :mod:`app.services.oidc_login` runs the code flow with PKCE, state
-   and nonce.
-   It validates the ID token (``iss``, ``aud``, ``nonce``, ``exp``) and
-   the access token with :mod:`app.auth.oidc` (signature, ``exp``,
-   ``nbf``, ``aud`` and ``iss`` with PyJWT; no custom crypto).
-   :mod:`app.services.auth_sessions` stores the result as a session
-   row.
-   A cookie that does not lead to a session is 401 on any method, so
-   the web UI can sign in again; so is a request without a cookie
-   that is not a ``GET`` or ``HEAD``.
-   The CSRF check comes before the session lookup, so an unsafe
-   request with an unknown cookie and no header is 403.
-   An unreachable IdP or no configured mechanism is 503, for
-   anonymous callers too.
-   Token values are never logged or echoed.
+People and agents
+   The library `turnstile <https://github.com/exhuma/turnstile>`_ runs
+   the whole sign-in (:doc:`decisions/0030-shared-sign-in`): the OIDC
+   flow with PKCE as a confidential client, token validation, sessions,
+   cookies, the CSRF check and agent tokens.
+   Its `documentation
+   <https://github.com/exhuma/turnstile/blob/v0.1.0/docs/sign-in.md>`_
+   describes how.
+   Adriano hands it the settings (:mod:`app.auth.sign_in`), asks it who
+   sends a request and decides what they may do (:mod:`app.auth.deps`,
+   :mod:`app.auth.access`).
+   The web does not start with an incomplete configuration.
 
-Token storage
-   Claims and the IdP tokens are encrypted with a Fernet key
-   (``ADRIANO_SESSION_KEY``) in the ``auth_session`` table.
-   The browser never receives a token.
-   A session has an idle and an absolute expiry; every sign-in
-   deletes expired rows.
+   What a change in Adriano must keep:
+
+   * A cookie or token that is not valid is 401 on any route, never an
+     anonymous visit, so the web UI can sign in again.
+   * Every route that decides or changes something uses
+     :func:`~app.auth.deps.require_person`, which refuses agents.
+     :attr:`Caller.decider <app.auth.deps.Caller>` is empty for an
+     agent, so no answer offers it a decision.
+   * Every unsafe request with a cookie needs the header
+     ``X-CSRF-Protection: 1`` and, if it has an ``Origin``, that of the
+     request itself.
+     This check comes before the session lookup.
+     Never allow the header in a CORS configuration.
+   * The user is identified by the id that the library made up, not by
+     an email address or the id at the provider.
+
+What is stored
+   The tables ``turnstile_*``: accounts (issuer and subject to user
+   id), sessions with their claims and provider tokens, encrypted
+   with ``ADRIANO_ENCRYPTION_KEY``, and hashes of the agent tokens.
+   The browser holds only an opaque ``__Host-`` cookie.
    Changing the key makes every stored session unreadable, which ends
    them.
-
-Cookies
-   ``__Host-adriano-session``: an opaque random identifier with
-   ``Secure; HttpOnly; SameSite=Strict; Path=/``, no ``Domain`` and no
-   ``Max-Age``.
-   Server-side expiry is authoritative.
-   ``__Host-adriano-login`` (``SameSite=Lax``, ten minutes) binds a
-   pending sign-in to its browser; its ``auth_login`` row is single
-   use.
-   The callback answers a landing page whose script
-   (``/auth/landing.js``, so no inline script) navigates onwards,
-   because a ``SameSite=Strict`` cookie is not sent on the redirect
-   chain that started at the IdP.
-
-CSRF
-   Cookie-authenticated requests with an unsafe method, and
-   ``/auth/logout`` and ``/auth/dev/login``, need the header
-   ``X-Adriano-CSRF: 1``; a present ``Origin`` header must equal the
-   request's own origin (scheme and ``Host``).
-   Failures are 403 ``csrf_failed``.
-   ``SameSite=Strict`` is the first line of defence; the header and
-   origin check add a second (:mod:`app.auth.csrf`).
-   ``X-Forwarded-Host`` is deliberately ignored.
-
-Refresh
-   An access token that is about to expire is refreshed inline, once
-   at a time per session (row lock), and the rotated refresh token is
-   stored.
-   ``invalid_grant`` deletes the session.
-
-Logout
-   ``POST /auth/logout`` deletes the session, revokes the refresh
-   token at the IdP when it offers a revocation endpoint (best
-   effort) and returns the IdP's end-session URL (with
-   ``id_token_hint``) for RP-initiated logout.
-
-Claims to principal
-   :py:obj:`app.auth.claims.principal_from_claims` maps ``iss`` and ``sub`` to
-   the identity, ``name`` or ``preferred_username`` to the display name,
-   ``email`` (dropped when ``email_verified`` is false) and the roles
-   at ``ADRIANO_OIDC_ROLES_CLAIM``.
-   No user is stored; the claims live in the session.
 
 Push tokens (CI)
    Per-registration shared secrets, resolved at startup from the env
@@ -147,8 +118,8 @@ Push tokens (CI)
    ``hmac.compare_digest``, checking every configured token without an
    early exit, so neither content nor length leaks through timing.
    A push token authorizes writing candidates to its own registration
-   and nothing else; intake refuses sessions, and read routes refuse
-   push tokens.
+   and nothing else; intake refuses sessions, and every other route
+   answers 401 to a push token.
    Push requests carry no cookie and are exempt from the CSRF check.
    Intake authenticates *before* it parses the body, so an
    unauthenticated caller learns nothing about registrations or the
@@ -422,10 +393,10 @@ The backend adds these headers to every response
 The browser never contacts the identity provider from JavaScript, so
 the policy does not name it.
 
-What the API answers depends on the session cookie, so
+What the API answers depends on the session cookie or token, so
 :class:`~app.http_headers.CacheHeadersMiddleware` also puts
-``Cache-Control: no-store`` and ``Vary: Cookie`` on every response
-under ``/api/`` and ``/auth/``, errors included.
+``Cache-Control: no-store`` and ``Vary: Cookie, Authorization`` on
+every response under ``/api/`` and ``/auth/``, errors included.
 ``/healthz``, ``/openapi.json``, the SPA and its assets keep their own
 headers.
 :class:`~app.nul_bytes.NulBytesMiddleware` sits inside it and answers
@@ -433,41 +404,15 @@ headers.
 parameter, since PostgreSQL text cannot hold one; the answer carries
 the cache headers.
 
-The development bypass
-----------------------
+Test users
+----------
 
-Dev login lets a developer sign in as any identity,
-so it is guarded at three independent points
-(:doc:`decisions/0011-dev-auth-bypass`):
-
-Backend sessions
-   Dev sessions (claims only, no IdP tokens) are accepted only while
-   dev auth is active, i.e. ``ADRIANO_DEV_SHARED_SECRET`` is set and
-   the flag is true.
-   They are refused as soon as it is switched off.
-   The secret has no default and dev auth needs
-   ``ADRIANO_SESSION_KEY``.
-
-Backend router
-   ``/auth/dev/login`` and ``/auth/dev/roles`` are imported and mounted
-   only when ``ADRIANO_DEV_AUTH_ENABLED`` is true and the secret is set,
-   with a loud warning in the log.
-   Otherwise they are a plain 404.
-   The login route needs the CSRF header like any other.
-
-Frontend build
-   The dev-login UI is reachable only when the build-time literal
-   ``import.meta.env.DEV && VITE_DEV_AUTH === "true"`` is true,
-   which is never the case in a production build, and is never part
-   of runtime configuration.
-   ``frontend/scripts/check-no-dev-auth.sh`` runs after every
-   ``npm run build`` and fails if dev-login markers
-   (``/auth/dev/login``, ``/auth/dev/roles``, ``DevLoginDialog``)
-   appear in ``dist/``.
-
-With a real issuer configured, a dev session can impersonate any
-``issuer|subject``, including a reviewer.
-That is why the secret must never be set in production.
+There is no way to sign in without an identity provider, in development
+neither.
+``task dev`` and ``task demo`` start one with test users, from
+``deploy/demo``.
+Its client secret, its passwords and the demo's encryption key are
+public, so nothing in that folder may ever serve real data.
 
 Secrets
 -------
@@ -514,12 +459,9 @@ Known gaps
   ones, writes an ``intake_run`` row.
 * A repeated ``delivery_id`` returns the earlier result without
   comparing the body; it is retry protection, not a content check.
-* ``OIDC_AUTHORITY`` with a bracketed IPv6 host is refused at
-  container start.
-* The sign-in flow has not been exercised against a real provider; it
-  is tested against a fake IdP (``FakeIdp``).
 * Sessions are not listed or revocable per user from the UI; deleting
-  rows of ``auth_session`` is the only lever.
+  rows of ``turnstile_browser_session`` is the only lever.
+* The routes for agent tokens have no page in the web UI.
 * Roles are fixed at sign-in and when the access token is refreshed;
   a role change at the IdP applies at the next refresh or sign-in.
 * Self-approval cannot be detected for polled records, which have no

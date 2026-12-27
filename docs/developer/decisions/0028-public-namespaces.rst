@@ -2,7 +2,8 @@
 ============================================================
 
 :Status: Accepted; amends :doc:`0022-backend-for-frontend-session` and
-   :doc:`0027-namespaces`.
+   :doc:`0027-namespaces`; amended by :doc:`0030-shared-sign-in`:
+   agents, and other error codes.
 :Date: 2026-12-13
 
 Context

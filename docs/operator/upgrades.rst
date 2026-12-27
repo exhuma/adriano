@@ -31,39 +31,6 @@ Upgrade steps
    to 1 (``docker compose start``, or ``kubectl scale
    deployment/adriano-runner-default --replicas=1``).
 
-Upgrading to the BFF session
-----------------------------
-
-The release that introduced server-side sessions (ADR 0022) changes
-how people sign in.
-It is a breaking change; do these steps before rolling it out:
-
-#. Generate a session key and keep it secret:
-
-   .. code-block:: sh
-
-      python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-
-#. At your identity provider, switch the Adriano client to
-   **confidential** (client authentication on) and note its secret.
-   Make sure refresh tokens rotate and ``offline_access`` is allowed
-   (:doc:`authentication`).
-#. Set :envvar:`ADRIANO_SESSION_KEY` and
-   :envvar:`ADRIANO_OIDC_CLIENT_SECRET`.
-   Remove ``ADRIANO_OIDC_REDIRECT_URI`` and
-   ``ADRIANO_OIDC_POST_LOGOUT_REDIRECT_URI``; the addresses derive from
-   the request.
-#. Check that your proxy passes ``Host`` unchanged and that
-   :envvar:`ADRIANO_FORWARDED_ALLOW_IPS` trusts it.
-#. Roll out as usual.
-   The schema update adds the session tables.
-
-Every user signs in once after the upgrade.
-Scripts that called the user API with a bearer token stop working;
-CI push tokens are unaffected.
-The ``adriano mint-dev-token`` command and the ``/auth/dev/token``
-endpoint no longer exist.
-
 How the schema update runs
 --------------------------
 
@@ -159,3 +126,63 @@ poll, and the source stays enabled.
 A namespace you remove from the catalog file keeps its rows, hidden.
 A database created by a development build from before this release
 has to be recreated, because the initial schema changed.
+
+Upgrading to the shared sign-in
+-------------------------------
+
+The release that moved sign-in to a shared library (ADR 0030) needs a
+**new, empty database** and renamed settings.
+It refuses to start on a database of an earlier release.
+Decisions recorded in the old database are not carried over.
+
+#. Stop the web and all runners, and keep a backup of the old
+   database (:doc:`backup-restore`).
+#. Create an empty database and point :envvar:`ADRIANO_DATABASE_URL`
+   of the web, the migration and every runner at it.
+   With the bundled ``db`` service, ``docker compose down -v`` deletes
+   the old one.
+#. Change the settings of the web:
+
+   .. list-table::
+      :header-rows: 1
+
+      * - Old
+        - New
+      * - ``ADRIANO_OIDC_AUTHORITY``
+        - :envvar:`ADRIANO_OIDC_ISSUER`, exactly as the provider names
+          itself
+      * - ``ADRIANO_SESSION_KEY``
+        - :envvar:`ADRIANO_ENCRYPTION_KEY`; the old key is fine
+      * - ``ADRIANO_OIDC_AUDIENCE`` (optional)
+        - :envvar:`ADRIANO_OIDC_AUDIENCE` is required; the old default
+          was ``adr_viewer``
+      * - ``ADRIANO_DEV_AUTH_ENABLED``, ``ADRIANO_DEV_SHARED_SECRET``
+        - remove
+
+   :envvar:`ADRIANO_OIDC_ADMIN_ROLES` is new and optional.
+#. If :envvar:`ADRIANO_TLS_VERIFY` is ``false`` because of your
+   identity provider, set :envvar:`ADRIANO_EXTRA_CA_CERTS` instead:
+   sign-in always verifies certificates.
+#. In the catalog file, replace ``reviewers.users`` of every approval
+   policy by a role in ``reviewers.roles``, and give that role to the
+   reviewers at the provider.
+#. Roll out as usual.
+   The runners fill the catalog again with their first poll; CI jobs
+   have to push their candidates again.
+
+The client at the identity provider stays as it is, with the same
+redirect URI.
+
+Clients of the API have to follow these changes:
+
+- The header of state-changing requests is ``X-CSRF-Protection: 1``
+  instead of ``X-Adriano-CSRF: 1``.
+- The error codes ``not_authenticated`` (except for pushes),
+  ``session_expired`` and ``invalid_token`` are now ``unauthorized``,
+  ``csrf_failed`` is ``cross_site`` and ``auth_unavailable`` is
+  ``unavailable``.
+- ``GET /api/v1/me`` and recorded decisions identify a user by one
+  ``id`` or ``actor_id`` instead of ``issuer`` and ``subject``.
+- ``/healthz`` has no ``auth`` field.
+- User routes no longer ignore the ``Authorization`` header: they
+  accept the tokens of agents and answer 401 to anything else.

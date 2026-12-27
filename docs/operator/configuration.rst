@@ -200,7 +200,8 @@ Application settings
    discovery document and signing keys, and network sources such as
    GitLab.
    This is the way to trust an internal certificate authority;
-   prefer it over :envvar:`ADRIANO_TLS_VERIFY`.
+   Sign-in has no other: it always verifies certificates.
+   For sources, prefer it over :envvar:`ADRIANO_TLS_VERIFY`.
    If :envvar:`SSL_CERT_FILE` (or ``SSL_CERT_DIR``) is set, it
    replaces the standard set and these certificates are added to it.
 
@@ -222,63 +223,68 @@ Application settings
    :Default: ``true``
    :Example: ``false`` (a non-production instance only)
 
-   Whether Adriano verifies the server certificate when it calls the
-   identity provider (discovery document and signing keys) and
+   Whether Adriano verifies the server certificate when it calls
    network sources (such as GitLab).
-   ``false`` turns all certificate checks off: anyone who can
-   intercept that traffic can then impersonate the identity provider
-   and get any token accepted, or feed false content into the catalog.
+   ``false`` turns these checks off: anyone who can intercept that
+   traffic can then feed false content into the catalog and read the
+   source's access token.
    Use it only as a stop-gap on a test or staging instance, never in
    production; trust your certificate authority with
    :envvar:`ADRIANO_EXTRA_CA_CERTS` instead.
    While it is ``false``, :envvar:`ADRIANO_EXTRA_CA_CERTS` is ignored
-   and Adriano logs a warning.
-   It also logs a warning at start-up and when it first contacts the
-   identity provider.
+   for sources and Adriano logs a warning.
+   Sign-in always verifies the certificate of the identity provider.
 
 Sign-in settings
 ----------------
 
 Adriano signs users in as a confidential OIDC client.
-:envvar:`ADRIANO_OIDC_AUTHORITY`, :envvar:`ADRIANO_OIDC_CLIENT_ID`,
-:envvar:`ADRIANO_OIDC_CLIENT_SECRET` and :envvar:`ADRIANO_SESSION_KEY`
-are required together:
-Adriano refuses to start with only some of them.
+:envvar:`ADRIANO_OIDC_ISSUER`, :envvar:`ADRIANO_OIDC_AUDIENCE`,
+:envvar:`ADRIANO_OIDC_CLIENT_ID`, :envvar:`ADRIANO_OIDC_CLIENT_SECRET`
+and :envvar:`ADRIANO_ENCRYPTION_KEY` are required: the web refuses to
+start without them, and names the missing ones.
+``adriano migrate``, ``adriano runner`` and ``adriano poll`` need none
+of the settings in this section.
 
-.. envvar:: ADRIANO_OIDC_AUTHORITY
+.. envvar:: ADRIANO_OIDC_ISSUER
 
-   :Required: yes, for production sign-in
-   :Default: none (OIDC sign-in is off)
+   :Required: yes
+   :Default: none
    :Example: ``https://idp.example.com/realms/adr``
 
-   Base URL of your OIDC identity provider; Adriano appends
-   ``/.well-known/openid-configuration`` to find it.
-   Setting it turns on OIDC sign-in.
-   It must be a plain ``http(s)://host[:port][/path]`` URL
-   without query, fragment, user name or password;
-   otherwise the container refuses to start.
-   If the provider is unreachable, the application keeps running,
-   and requests that need a signed-in user answer HTTP 503 until it is
-   reachable again.
-   Without this setting (and without the development secret), nobody
-   can sign in and ``/healthz`` reports ``auth: unconfigured``.
+   Address of your OIDC identity provider, exactly as it names itself
+   in its tokens (the ``iss`` claim), including a trailing slash if it
+   has one.
+   Adriano appends ``/.well-known/openid-configuration`` to find the
+   provider's description, and refuses tokens of another issuer.
+   Use an ``https://`` address in production.
+   If the provider is unreachable, Adriano still starts and keeps
+   serving (:doc:`authentication`).
+
+.. envvar:: ADRIANO_OIDC_AUDIENCE
+
+   :Required: yes
+   :Default: none
+   :Example: ``adr_viewer``
+
+   Audience that access tokens must carry.
+   Configure your identity provider to put this value into the
+   audience of the access tokens it issues to the client of Adriano;
+   tokens without it are refused.
 
 .. envvar:: ADRIANO_OIDC_CLIENT_ID
 
-   :Required: yes, for production sign-in
+   :Required: yes
    :Default: none
    :Example: ``adriano``
 
    Client ID of Adriano at your identity provider.
    Register it as a confidential client using the authorization code
    flow with PKCE (:doc:`deploy/index`).
-   Must be set together with :envvar:`ADRIANO_OIDC_AUTHORITY`,
-   :envvar:`ADRIANO_OIDC_CLIENT_SECRET` and
-   :envvar:`ADRIANO_SESSION_KEY`.
 
 .. envvar:: ADRIANO_OIDC_CLIENT_SECRET
 
-   :Required: yes, for production sign-in
+   :Required: yes
    :Default: none
    :Example: ``<secret from the provider>``
 
@@ -287,16 +293,16 @@ Adriano refuses to start with only some of them.
    tokens.
    It is a secret: keep it out of version control and out of logs.
 
-.. envvar:: ADRIANO_SESSION_KEY
+.. envvar:: ADRIANO_ENCRYPTION_KEY
 
-   :Required: yes, with OIDC or with the development sign-in
+   :Required: yes
    :Default: none
    :Example: output of
       ``python -c "from cryptography.fernet import Fernet;
       print(Fernet.generate_key().decode())"``
 
-   Fernet key that encrypts the sessions (claims and provider tokens)
-   in the database.
+   Fernet key that encrypts the secrets in the database, such as the
+   provider tokens of the sessions.
    It is a secret.
    Every replica must use the same key.
    Changing it signs every user out.
@@ -333,28 +339,6 @@ Adriano refuses to start with only some of them.
    Keep ``offline_access``: without it the provider issues no refresh
    token, and sessions end when the first access token expires.
 
-.. envvar:: ADRIANO_OIDC_ISSUER
-
-   :Required: no
-   :Default: the issuer announced by the provider
-   :Example: ``https://idp.example.com/realms/adr``
-
-   Issuer that access tokens must name.
-   Leave it empty unless your provider announces a different issuer
-   than the one it writes into its tokens.
-   An empty value counts as unset.
-
-.. envvar:: ADRIANO_OIDC_AUDIENCE
-
-   :Required: no
-   :Default: ``adr_viewer``
-   :Example: ``adriano``
-
-   Audience that access tokens must carry.
-   Configure your identity provider to put this value into the
-   audience of the access tokens it issues to the web UI client;
-   tokens without it are refused (HTTP 401).
-
 .. envvar:: ADRIANO_OIDC_ROLES_CLAIM
 
    :Required: no
@@ -369,32 +353,18 @@ Adriano refuses to start with only some of them.
    namespaces and those that grant ``adriano:signed-in``
    (:ref:`catalog-public`, :ref:`catalog-signed-in`).
 
-.. envvar:: ADRIANO_DEV_AUTH_ENABLED
+.. envvar:: ADRIANO_OIDC_ADMIN_ROLES
 
-   :Required: no; **must be unset or false in production**
-   :Default: ``false``
-
-   Development only.
-   When true *and* :envvar:`ADRIANO_DEV_SHARED_SECRET` is set,
-   the API offers an endpoint that signs in as any user with any
-   roles, without a password (``POST /auth/dev/login``).
-   It also needs :envvar:`ADRIANO_SESSION_KEY`.
-   When true without the secret, Adriano logs an error and the
-   endpoint stays off.
-   See :doc:`authentication`.
-
-.. envvar:: ADRIANO_DEV_SHARED_SECRET
-
-   :Required: no; **must be unset in production**
+   :Required: no
    :Default: none
+   :Example: ``adr-admin``
 
-   Development only.
-   When set, the API also accepts development sessions,
-   so anyone who knows it can act as any user, including any
-   reviewer.
-   Adriano logs a warning at start-up and ``/healthz`` reports
-   ``auth: dev`` or ``auth: oidc+dev``.
-   An empty value counts as unset.
+   Roles whose holders are administrators of the instance, separated
+   by commas.
+   An administrator can list and delete the agent tokens of every user
+   (:ref:`agents`).
+   It grants nothing in a namespace; that is what the catalog file does
+   (:ref:`catalog-access`).
 
 Docker Compose settings
 -----------------------

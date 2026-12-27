@@ -18,9 +18,8 @@ Everything that is not part of a package below lives here.
 Authentication
 --------------
 
-The Backend-for-Frontend sign-in (confidential OIDC client, session
-cookies, CSRF), token validation, the dev login, push tokens and the
-per-namespace access rules.
+The settings of the sign-in library, who calls and what they may do per
+namespace, and push tokens.
 
 .. toctree::
    :maxdepth: 1

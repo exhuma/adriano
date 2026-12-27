@@ -34,9 +34,7 @@ Set up the environment
 
 .. code-block:: sh
 
-   # Dev-only settings; both secrets must stay unset in production.
    cp .env.example .env
-   openssl rand -hex 32          # use the output as the dev secret
 
    # A configured catalog to poll: the bundled demo catalog.
    cp catalog.demo.yaml catalog.yaml
@@ -44,28 +42,6 @@ Set up the environment
    # Backend dependencies.
    cd backend && uv sync && cd ..
 
-Edit ``.env`` and set:
-
-.. code-block:: sh
-
-   ADRIANO_DEV_AUTH_ENABLED=true
-   ADRIANO_DEV_SHARED_SECRET=<output of openssl rand -hex 32>
-   ADRIANO_SESSION_KEY=<output of the command below>
-   VITE_DEV_AUTH=true
-
-Generate the session key with:
-
-.. code-block:: sh
-
-   cd backend && uv run python -c \
-     "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-
-The first two switch on the backend's dev-only session path and
-the ``/auth/dev`` routes; dev sessions are encrypted with the third.
-``VITE_DEV_AUTH`` shows the "Dev sign-in" dialog in the Vite dev
-server.
-Production builds never contain that dialog, whatever the variable
-says (see :doc:`frontend`).
 ``.env.example`` documents every ``ADRIANO_`` setting; the defaults
 already point at the ephemeral database on port 55432.
 ``catalog.yaml`` is gitignored, as is ``.env``.
@@ -77,17 +53,20 @@ Run the application
 
    task dev
 
-starts the ephemeral Postgres container, applies the Alembic
-migrations and runs the backend on port 8100 and the Vite dev server
-on port 5173.
-Ctrl-C stops both servers; the database keeps running until
-``task db:down``.
+starts the ephemeral Postgres container and an identity provider with
+test users, applies the database migrations and runs the
+backend on port 8100 and the Vite dev server on port 5173.
+Ctrl-C stops both servers; the containers keep running until
+``task db:down`` and ``task dev:idp:down``.
+Open http://localhost:5173 and sign in as one of the
+:ref:`test users <test-users>`.
 
 To run the steps separately, use one terminal each:
 
 .. code-block:: sh
 
    task db:up          # ephemeral database (no-op if running)
+   task dev:idp        # identity provider (no-op if running)
    task migrate        # apply migrations
    task dev:backend    # backend with reload, port 8100
    task dev:frontend   # frontend, port 5173
@@ -214,31 +193,50 @@ Candidate pushes
    goes through ``payments``, the others through ``central``; see
    :doc:`/operator/ci-push`.
 
-Dev sign-in
-^^^^^^^^^^^
+.. _test-users:
 
-The "Dev sign-in" chip offers preset identities: Reader, Reviewer and
-Operator.
-The presets are derived from the roles in the loaded
-``catalog.yaml``, so a preset the catalog cannot satisfy is hidden.
-Roles can always be typed by hand.
-The dialog uses the backend's ``POST /auth/dev/login`` and
-``GET /auth/dev/roles`` routes.
-Login creates a server-side dev session and sets the session cookie,
-so a reload keeps you signed in.
+Test users
+^^^^^^^^^^
 
-To call the API from the command line, sign in with a cookie jar
-(the cookie is ``Secure``, which ``curl`` honours for
-``localhost``):
+``task dev`` and ``task demo`` run `Dex <https://dexidp.io>`_, a small
+identity provider, with four users.
+Everybody's password is ``password``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Email
+     - May
+   * - ``reader@example.com``
+     - read the ``platform`` namespace
+   * - ``reviewer@example.com``
+     - read both namespaces and decide
+   * - ``operator@example.com``
+     - read both namespaces and poll the sources
+   * - ``admin@example.com``
+     - the same as the operator, and is an administrator
+
+The users and their roles are in
+``deploy/demo/identity-provider.yaml``, the settings that connect
+Adriano to it in ``deploy/demo/sign-in.env``.
+Never use either in production.
+To use your own provider, set ``ADRIANO_OIDC_ISSUER`` and the other
+sign-in settings in ``.env``; ``task dev:backend`` then ignores the test
+users.
+
+Dex answers on http://localhost:5556, for ``task dev`` as well as for
+``task demo``, so run one of the two at a time.
+It accepts only the redirect URIs in its configuration: add yours when
+you change a port.
+
+To call the API from the command line, let a script sign in and print
+the session cookie:
 
 .. code-block:: sh
 
-   curl -c jar -H 'X-Adriano-CSRF: 1' -H 'Content-Type: application/json' \
-     -d '{"sub": "alice", "roles": ["admin"]}' \
-     localhost:8100/auth/dev/login
-   curl -b jar localhost:8100/api/v1/me
-
-The backend logs a warning at startup whenever the dev path is active.
+   cookie=$(scripts/demo_sign_in.py http://localhost:8100 admin)
+   curl -b "__Host-adriano-session=$cookie" \
+     http://localhost:8100/api/v1/me
 
 Demo stack
 ----------
@@ -247,15 +245,15 @@ Demo stack
 the ``adriano`` image with the production web UI and one ingest runner
 per demo namespace), waits for it to become healthy and for the
 runners to poll the sample ADRs, and prints how to sign in.
-It generates a gitignored ``.env.demo`` with dev auth enabled and a
-push token for each registration, and an empty env file for each
+It generates a gitignored ``.env.demo`` with a push token for each
+registration, and an empty env file for each
 runner (``.env.runner-platform`` and ``.env.runner-payments``); never
 reuse those values outside a throwaway local demo.
 
 The stack publishes Adriano on http://localhost:8180.
-Because that web UI is a production build, it has no dev sign-in.
-Run ``task demo:ui`` in another terminal for a Vite dev server on
-port 5180 with dev sign-in that proxies to the demo backend.
+Sign in as one of the :ref:`test users <test-users>`.
+``deploy/demo/docker-compose.yml`` adds their identity provider to the
+stack.
 ``task demo:poll`` smoke-tests poll jobs against the running stack
 (it stops and restarts the payments runner) and ``task demo:down``
 discards the stack and its volumes.
@@ -291,8 +289,15 @@ Pass extra arguments to the underlying command after ``--``.
    Apply the Alembic migrations to the dev database.
 
 ``task dev``
-   Start the database, migrate, then run backend and frontend dev
-   servers in parallel.
+   Start the database and the identity provider, migrate, then run
+   backend and frontend dev servers in parallel.
+
+``task dev:idp``
+   Start the identity provider with the test users as the container
+   ``adriano-idp`` on port 5556.
+
+``task dev:idp:down``
+   Stop it.
 
 ``task dev:backend``
    Run the FastAPI dev server with reload on port 8100.
@@ -317,8 +322,8 @@ Pass extra arguments to the underlying command after ``--``.
    Override with ``-- --records N --projects M``.
 
 ``task bench``
-   Seed the default corpus, start a four-worker backend with a
-   throwaway dev secret and run the latency benchmark
+   Seed the default corpus, start a four-worker backend, sign
+   in as the test user ``reader`` and run the latency benchmark
    ``backend/bench/bench.py`` at concurrency 1 and 8.
    Writes ``bench-results.json``.
 
@@ -330,8 +335,7 @@ Pass extra arguments to the underlying command after ``--``.
    Run the backend pytest suite and the frontend Vitest suite.
 
 ``task build``
-   Build the production frontend bundle and verify that it contains
-   no dev-login code.
+   Build the production frontend bundle.
 
 ``task docs``
    Build this documentation into ``docs/_build/html``.
@@ -350,5 +354,3 @@ Pass extra arguments to the underlying command after ``--``.
 ``task demo:down``
    Stop and discard the demo stack.
 
-``task demo:ui``
-   Run the Vite dev server with dev sign-in against the demo backend.

@@ -4,7 +4,7 @@ Running several replicas
 Adriano keeps no state of its own between requests;
 everything lives in the database, including the sign-in sessions,
 so a user stays signed in whichever replica answers.
-All replicas need the same :envvar:`ADRIANO_SESSION_KEY`.
+All replicas need the same :envvar:`ADRIANO_ENCRYPTION_KEY`.
 You can run as many replicas of the one image as you need behind a
 load balancer.
 
@@ -24,7 +24,7 @@ Concurrent decisions
    the first decision is recorded and the second reviewer gets an
    "already decided" answer (HTTP 409); nothing is overwritten.
 Sign-in
-   Sessions live in the browser, so no sticky sessions are needed.
+   Sessions live in the database, so no sticky sessions are needed.
 
 What you must take care of
 --------------------------

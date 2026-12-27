@@ -1,7 +1,7 @@
 /**
  * Ensure the dev server passes the browser's Host header to the
  * backend. The backend compares it with the Origin and refuses the
- * dev sign-in and every other write when the two differ.
+ * every write when the two differ.
  */
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";

@@ -31,13 +31,14 @@ The container exits right after start (or restarts in a loop)
       ``docker-compose.yml``.
    ``database_url  URL scheme should be 'postgres', 'postgresql', ...``
       The address does not start with ``postgresql://``.
-   ``ADRIANO_OIDC_AUTHORITY must look like https://host[:port][/path]``
-      The authority has a query, fragment, user name, password,
-      quotes or spaces.
-      Use the plain base URL of the identity provider.
-   ``ADRIANO_OIDC_AUTHORITY and ADRIANO_OIDC_CLIENT_ID must be set together``
-      Set the missing one, or unset both.
-      Without both, the web UI cannot sign anyone in.
+   ``sign-in is not configured; set ADRIANO_...``
+      The web needs every setting the message names
+      (:doc:`configuration`).
+   ``ADRIANO_ENCRYPTION_KEY: ...``
+      The value is not a Fernet key.
+      Generate one with
+      ``python -c "from cryptography.fernet import Fernet;
+      print(Fernet.generate_key().decode())"``.
    ``ADRIANO_STATIC_DIR=... has no index.html``
       :envvar:`ADRIANO_STATIC_DIR` points at a folder that is not the
       web UI.
@@ -135,44 +136,35 @@ A namespace does not show up for signed-out visitors
    If a proxy or CDN sits in front, check it does not cache ``/api/``
    (:doc:`authentication`).
 
-Nobody can sign in; the UI says no identity provider is configured
-   *Cause:* ``/healthz`` reports ``auth: unconfigured``.
+Nobody can sign in; the browser shows an error page of Adriano
+   *Cause:* the provider cannot be reached, refuses the client, or
+   names itself differently.
 
-   *Check:* set :envvar:`ADRIANO_OIDC_AUTHORITY` (and
-   :envvar:`ADRIANO_OIDC_CLIENT_ID` for the web UI), then recreate
-   the container.
+   *Check:* the container log (:doc:`health-and-logging`):
+   ``Identity provider refused the client`` points at
+   :envvar:`ADRIANO_OIDC_CLIENT_ID` and
+   :envvar:`ADRIANO_OIDC_CLIENT_SECRET`,
+   ``Identity provider has another issuer than configured`` at
+   :envvar:`ADRIANO_OIDC_ISSUER`.
 
-The sign-in page offers no way to sign in
-   *Cause:* :envvar:`ADRIANO_OIDC_CLIENT_ID` is not set.
+Sign-in at the provider works, but Adriano then refuses it
+   *Cause:* Adriano does not accept the access token: its audience or
+   issuer does not match, or it is not a JWT signed with RS256 or
+   ES256.
 
-   *Check:* set it and recreate the container.
+   *Check:* the container log says ``Token refused`` or
+   ``Sign-in failed``.
+   Decode an access token and compare ``aud`` with
+   :envvar:`ADRIANO_OIDC_AUDIENCE` and ``iss`` with
+   :envvar:`ADRIANO_OIDC_ISSUER`.
 
-Sign-in at the provider works, but the UI then fails or loops
-   *Cause:* the redirect URI is not registered at the provider, or the
-   browser blocks the provider's endpoints.
-
-   *Check:* the provider registers
-   ``https://<your Adriano address>/auth/callback`` exactly;
-   the provider's token and key endpoints share the origin of
-   :envvar:`ADRIANO_OIDC_AUTHORITY`;
-   the browser console for blocked requests.
-
-Every request answers 401 ``invalid_token``
-   *Cause:* the token's audience or issuer does not match, or it is
-   not signed with RS256.
-
-   *Check:* decode an access token and compare ``aud`` with
-   :envvar:`ADRIANO_OIDC_AUDIENCE` and ``iss`` with the provider's
-   issuer (or :envvar:`ADRIANO_OIDC_ISSUER`).
-
-Requests answer 503 ``auth_unavailable``
+Requests answer 503 ``unavailable``
    *Cause:* Adriano cannot reach the identity provider's
    discovery document or signing keys.
 
    *Check:* network access from the Adriano container to
-   :envvar:`ADRIANO_OIDC_AUTHORITY`; for an internal certificate
-   authority, :envvar:`ADRIANO_EXTRA_CA_CERTS` (or, on a
-   non-production instance only, :envvar:`ADRIANO_TLS_VERIFY`).
+   :envvar:`ADRIANO_OIDC_ISSUER`; for an internal certificate
+   authority, :envvar:`ADRIANO_EXTRA_CA_CERTS`.
 
 Signed in, but every page says "permission required" (403)
    *Cause:* none of the user's roles grants ``read`` on any
@@ -214,41 +206,26 @@ Sign-in loops back to the sign-in screen
    the browser accepts cookies for it; the proxy does not strip
    ``Set-Cookie`` headers.
 
-A change in the web UI fails with 403 ``csrf_failed``
-   *Cause:* the request lacked the ``X-Adriano-CSRF`` header, or its
+A change in the web UI fails with 403 ``cross_site``
+   *Cause:* the request lacked the ``X-CSRF-Protection`` header, or its
    ``Origin`` header differs from the address Adriano sees.
    A proxy that rewrites ``Host`` or hides the original scheme causes
    the second case.
 
    *Check:* the same proxy settings as for the redirect URI.
-   Scripts that call the API must sign in through the browser flow
-   and send the header; the API accepts no bearer tokens for users.
+   Scripts cannot change anything; for reading, give them a token
+   (:ref:`agents`).
 
-Users are asked to sign in again (401 ``session_expired``)
+Users are asked to sign in again (401 ``unauthorized``)
    *Cause:* the session ended: idle for
    :envvar:`ADRIANO_SESSION_IDLE_MINUTES`, older than
    :envvar:`ADRIANO_SESSION_MAX_HOURS`, signed out elsewhere, the
    provider refused to renew the access token, or
-   :envvar:`ADRIANO_SESSION_KEY` changed.
+   :envvar:`ADRIANO_ENCRYPTION_KEY` changed.
 
    *Check:* this is normal at the limits.
    If it happens sooner, check the provider's session and refresh
    token lifetimes (rotation, ``offline_access``).
-
-The container exits at start-up naming ``ADRIANO_SESSION_KEY``
-   *Cause:* OIDC or the development sign-in is enabled and the key is
-   missing, or it is not a Fernet key.
-   :envvar:`ADRIANO_OIDC_CLIENT_SECRET` is required with OIDC too.
-
-   *Check:* generate a key with
-   ``python -c "from cryptography.fernet import Fernet;
-   print(Fernet.generate_key().decode())"`` and set it.
-
-``/healthz`` shows ``auth: dev`` or ``auth: oidc+dev``
-   *Cause:* :envvar:`ADRIANO_DEV_SHARED_SECRET` is set.
-
-   *Check:* remove it at once; see
-   :ref:`verify-dev-auth-off`.
 
 Sources and polls
 -----------------
@@ -402,12 +379,12 @@ A registration is disabled with "its namespace changed"
    new ``id`` to register the project in the new namespace.
 
 A reviewer cannot decide
-   *Cause:* they hold no role in ``reviewers.roles``; or the record's file is not valid UTF-8; or they
-   are the recorded author and self-approval is off.
+   *Cause:* they hold no role in ``reviewers.roles``; or the record's
+   file is not valid UTF-8; or they are the recorded author and
+   self-approval is off.
 
-   *Check:* their roles against the policy of
-   the record's namespace, and that they have ``read`` on that
-   namespace: deciding needs it.
+   *Check:* their roles against the policy of the record's namespace,
+   and that they have ``read`` on that namespace: deciding needs it.
 
 CI pushes
 ---------

@@ -105,10 +105,11 @@ Access token audience and roles
    :envvar:`ADRIANO_OIDC_AUDIENCE` and a list of role names at
    :envvar:`ADRIANO_OIDC_ROLES_CLAIM`.
 
-Then set :envvar:`ADRIANO_OIDC_AUTHORITY`,
-:envvar:`ADRIANO_OIDC_CLIENT_ID`, :envvar:`ADRIANO_OIDC_CLIENT_SECRET`
-and :envvar:`ADRIANO_SESSION_KEY`.
-All four are required together.
+Then set :envvar:`ADRIANO_OIDC_ISSUER`,
+:envvar:`ADRIANO_OIDC_AUDIENCE`, :envvar:`ADRIANO_OIDC_CLIENT_ID`,
+:envvar:`ADRIANO_OIDC_CLIENT_SECRET` and
+:envvar:`ADRIANO_ENCRYPTION_KEY`.
+Adriano does not start without all five.
 :doc:`/operator/authentication` describes the full contract.
 
 Image tags and channels
@@ -156,10 +157,11 @@ without Compose or Kubernetes:
 
    docker run --rm -p 8000:8000 \
      -e ADRIANO_DATABASE_URL=postgresql://adriano:<password>@pg.example.com:5432/adriano \
-     -e ADRIANO_OIDC_AUTHORITY=https://idp.example.com/realms/adr \
+     -e ADRIANO_OIDC_ISSUER=https://idp.example.com/realms/adr \
+     -e ADRIANO_OIDC_AUDIENCE=adr_viewer \
      -e ADRIANO_OIDC_CLIENT_ID=adriano \
      -e ADRIANO_OIDC_CLIENT_SECRET=<client secret> \
-     -e ADRIANO_SESSION_KEY=<Fernet key> \
+     -e ADRIANO_ENCRYPTION_KEY=<Fernet key> \
      -e ADRIANO_CONFIG_FILE=/etc/adriano/catalog.yaml \
      -v "$PWD/catalog.yaml:/etc/adriano/catalog.yaml:ro" \
      ghcr.io/exhuma/adriano:<version>
@@ -184,11 +186,10 @@ The container refuses to start, and logs why, when:
 
 - :envvar:`ADRIANO_DATABASE_URL` is missing or not a ``postgresql://``
   address;
-- :envvar:`ADRIANO_OIDC_AUTHORITY` is malformed, or only one of it and
-  :envvar:`ADRIANO_OIDC_CLIENT_ID` is set;
-- OIDC or the development sign-in is enabled and
-  :envvar:`ADRIANO_SESSION_KEY` is missing or not a valid key, or OIDC
-  is enabled without :envvar:`ADRIANO_OIDC_CLIENT_SECRET`.
+- one of the required sign-in settings above is missing, or
+  :envvar:`ADRIANO_ENCRYPTION_KEY` is not a valid key;
+- the database was created by a release that needs a fresh one
+  (:doc:`/operator/upgrades`).
 
 :doc:`/operator/troubleshooting` lists the exact messages.
 
@@ -197,7 +198,7 @@ Local demo (optional)
 
 To look at Adriano before you deploy it, a source checkout with the
 ``task`` command offers a throwaway demo with sample records and the
-development sign-in turned on:
+an identity provider with test users:
 
 .. code-block:: sh
 
@@ -205,6 +206,6 @@ development sign-in turned on:
    task demo:down   # stop and delete the demo stack and its data
 
 The demo is never a starting point for production:
-it enables the development sign-in on purpose.
+everybody knows the passwords of its users.
 It runs under its own Compose project name, so ``task demo:down``
 never touches a real deployment's data.

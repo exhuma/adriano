@@ -151,8 +151,8 @@ export default createVuetify({
     // restated here (not merged from the global `VCardTitle` default
     // above) because this is a separate nested-defaults bucket, not
     // an extension of it. `px-6` on all three aligns the title,
-    // subtitle, and body at the same 24px horizontal inset (the
-    // Dev sign-in subtitle included); `text-wrap` stops a long
+    // subtitle, and body at the same 24px horizontal inset;
+    // `text-wrap` stops a long
     // decision title from being clipped at the dialog's `max-width`.
     VDialog: {
       VCardTitle: { class: "ma-0 px-6 text-wrap" },

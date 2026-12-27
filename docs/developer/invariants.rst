@@ -348,12 +348,10 @@ Every API route is classified in the access matrix
    (``test_every_operation_is_classified`` fails for a route without a
    class, ``test_every_classified_route_exists``,
    ``test_each_route_has_one_row``, ``test_classes_fix_the_refusals``,
-   ``test_status`` pins what each route answers every caller),
-   ``routers/sessions/test_cookie_auth.py``
-   (``test_healthz_and_docs_stay_public``).
+   ``test_status`` pins what each route answers every caller).
 
 An anonymous caller sees only the published level of public namespaces
-   A ``GET`` or ``HEAD`` without a session cookie reads the
+   A ``GET`` or ``HEAD`` without a cookie or token reads the
    namespaces that are public, at the published level: published
    rows, their links and their approval outcomes.
    Candidates, Not indexed entries, registrations, source state and
@@ -362,15 +360,13 @@ An anonymous caller sees only the published level of public namespaces
    When nothing is visible, the answer is 401 for an anonymous caller
    and 403 for a signed-in one.
 
-   *Enforced in:* :func:`app.auth.deps.get_principal` (anonymous
+   *Enforced in:* :func:`app.auth.deps.get_caller` (anonymous
    caller), :func:`app.auth.access.caller_access` (the ``published``
    set), :func:`app.storage.postgres.visibility_sql.rows_visible` (in
    SQL), :func:`app.auth.deps.require_visible`.
 
    *Tests:* ``routers/access/public/test_public.py``
-   (``test_anonymous_sees_nothing_private``,
-   ``test_caller_without_grant_sees_nothing_private``,
-   ``test_published_level_shows_the_published_record``),
+   (``test_published_level_shows_the_published_record``),
    ``routers/test_access_matrix.py``
    (``test_no_canary_reaches_the_caller``,
    ``test_caller_who_sees_nothing``),
@@ -387,22 +383,37 @@ Session-only routes refuse anonymous callers first
    before anything else, whatever the namespace in the path, and a
    caller with no grant on a public namespace cannot decide there.
    A request with an unknown cookie and without the CSRF header is
-   403 ``csrf_failed``: the CSRF check comes before the session lookup.
+   403 ``cross_site``: the CSRF check comes before the session lookup.
 
-   *Enforced in:* :func:`app.auth.deps.require_session` and
-   :func:`~app.auth.deps.require_any` (``require_any`` calls
-   ``require_session`` first), :func:`app.auth.deps.get_principal`
-   (CSRF check, then session).
+   *Enforced in:* :func:`app.auth.deps.require_session`,
+   :func:`~app.auth.deps.require_person` and
+   :func:`~app.auth.deps.require_any`, which calls one of the two
+   first.
 
    *Tests:* ``routers/access/public/test_public.py``
-   (``test_session_only_routes_refuse_anonymous``,
-   ``test_session_only_reads_refuse_caller_without_grant``,
-   ``test_caller_without_grant_cannot_decide_a_public_record``,
+   (``test_caller_without_grant_cannot_decide_a_public_record``,
    ``test_reader_elsewhere_cannot_decide_a_public_record``),
    ``routers/test_access_matrix.py``
    (``test_bare_requests_need_a_session``),
-   ``routers/sessions/test_csrf.py``
-   (``test_unsafe_api_requests_without_csrf_header_are_403``).
+   ``routers/test_sign_in.py``
+   (``test_a_write_without_the_csrf_header_is_refused``).
+
+Agents never decide or change anything
+   An agent reads what its owner may read.
+   Recording a decision and starting a poll answer it 403
+   ``forbidden``, and no answer tells it that it can decide.
+
+   *Enforced in:* :func:`app.auth.deps.require_person`,
+   :func:`app.auth.deps.get_caller` (``decider``).
+
+   *Tests:* ``routers/test_sign_in.py``
+   (``test_an_agent_reads_but_never_decides_or_polls``).
+
+An invalid cookie or token is not an anonymous visit
+   It answers 401 on every route, so the web UI can sign in again.
+
+   *Tests:* ``routers/test_sign_in.py``
+   (``test_invalid_credentials_are_not_an_anonymous_visit``).
 
 Decision actors and comments never leave SQL at the published level
    At the published level the decision events of a public namespace
@@ -431,8 +442,9 @@ Decision actors and comments never leave SQL at the published level
 
 API responses are never cached
    Every response under ``/api/`` and ``/auth/``, errors included,
-   carries ``Cache-Control: no-store`` and ``Vary: Cookie``, because
-   one address answers by cookie.
+   carries ``Cache-Control: no-store`` and
+   ``Vary: Cookie, Authorization``, because one address answers by
+   caller.
    A NUL character in a path or query parameter is refused with 422
    ``invalid_parameter`` inside that middleware, so even that answer
    carries them.
@@ -573,29 +585,23 @@ Operate does not imply read
    ``test_reader_sees_sources_without_errors``).
 
 Push tokens only write candidates
-   A push token grants nothing beyond an anonymous caller: user routes
-   ignore the ``Authorization`` header.
+   Every other route answers 401 to a push token.
    Intake accepts nothing but a push token, never a session.
 
    *Tests:* ``routers/approval/test_candidates.py``
-   (``test_push_token_cannot_read``,
-   ``test_push_token_signs_nobody_in``,
-   ``test_session_cookie_is_refused_as_push_token``,
+   (``test_session_cookie_is_refused_as_push_token``,
    ``test_session_alone_cannot_push``),
    ``routers/access/public/test_public.py``
-   (``test_push_token_grants_nothing_beyond_anonymous``).
+   (``test_push_token_reads_nothing``).
 
-The dev bypass needs both gates, and never reaches production builds
-   See :doc:`security`.
+The web does not start without an identity provider
+   It names the settings that are missing; ``adriano serve`` checks
+   them before it migrates the database.
 
-   *Tests:* ``routers/sessions/test_cookie_auth.py``
-   (``test_bearer_token_is_ignored_on_user_routes``,
-   ``test_dev_session_is_refused_once_dev_auth_is_off``,
-   ``test_dev_router_is_absent_when_disabled``,
-   ``test_dev_router_needs_the_secret``),
-   ``routers/test_dev_roles.py``,
-   ``frontend/scripts/check-no-dev-auth.sh`` (run by the frontend
-   ``build`` script).
+   *Enforced in:* :func:`app.auth.sign_in.build_sign_in`.
+
+   *Tests:* ``auth/test_sign_in_settings.py``
+   (``test_a_missing_setting_is_named``).
 
 Rendered Markdown is sanitized before storage
    :py:obj:`app.services.ingest.render_markdown` passes every body through
