@@ -22,8 +22,11 @@
 import StatusChip from "@/components/StatusChip.vue";
 import type { RecordKind } from "@/types/records";
 import type { StatusLabel } from "@/utils/labels";
+import { spacePath } from "@/utils/spacePaths";
 
 defineProps<{
+  /** Short name of the record's space, whose page the chip opens. */
+  space: string;
   /** Title of the record's space (its id when the caller's
    *  identity does not name it), shown as a chip. */
   spaceName: string;
@@ -74,6 +77,7 @@ defineProps<{
         size="small"
         variant="outlined"
         label
+        :to="spacePath(space)"
         :aria-label="`Space: ${spaceName}`"
       >
         {{ spaceName }}

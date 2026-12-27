@@ -32,6 +32,7 @@ export async function mountView() {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
+      { path: "/spaces/:any(.*)", component: { template: "<div />" } },
       { path: "/not-indexed", component: { template: "<div />" } },
     ],
   });

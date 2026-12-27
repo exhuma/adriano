@@ -241,6 +241,7 @@ async function onDigestChanged(): Promise<void> {
 
     <template v-else-if="detail">
       <RecordHeader
+        :space="detail.metadata.space"
         :space-name="spaceName(detail.metadata.space)"
         :title="pageTitle"
         :subtitle="pageSubtitle"

@@ -78,7 +78,10 @@ describe("SourcesView", () => {
       "Never",
     ]);
     expect(cells[4]).toContain("2026");
-    expect(wrapper.find("tbody a").attributes("href")).toContain(baseSource.id);
+    const links = wrapper.findAll("tbody a").map((a) => a.attributes("href"));
+    expect(links).toHaveLength(2);
+    expect(links[0]).toBe("/spaces/platform/sources");
+    expect(links[1]).toContain(baseSource.id);
   });
 
   it("moves space and kind below the name on a narrow screen", async () => {

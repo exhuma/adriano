@@ -12,10 +12,12 @@ import { describe, expect, it } from "vitest";
 
 import vuetify from "@/plugins/vuetify";
 import RecordHeader from "@/components/record/RecordHeader.vue";
+import router from "@/router";
 
 function mountHeader(overrides: Partial<Record<string, unknown>> = {}) {
   return mount(RecordHeader, {
     props: {
+      space: "platform",
       spaceName: "Platform engineering",
       title: "Use PostgreSQL",
       subtitle: null,
@@ -27,7 +29,7 @@ function mountHeader(overrides: Partial<Record<string, unknown>> = {}) {
       showAcceptedCandidateNote: false,
       ...overrides,
     },
-    global: { plugins: [vuetify] },
+    global: { plugins: [vuetify, router] },
   });
 }
 
@@ -106,11 +108,12 @@ describe("RecordHeader", () => {
     expect(link.text()).toBe("View errata");
   });
 
-  it("shows the record's space as a chip", () => {
-    const wrapper = mountHeader({ spaceName: "Payments" });
+  it("shows the record's space as a chip that leads to it", () => {
+    const wrapper = mountHeader({ space: "payments", spaceName: "Payments" });
 
     const chip = wrapper.find("[aria-label='Space: Payments']");
     expect(chip.exists()).toBe(true);
     expect(chip.text()).toBe("Payments");
+    expect(chip.attributes("href")).toBe("/spaces/payments");
   });
 });

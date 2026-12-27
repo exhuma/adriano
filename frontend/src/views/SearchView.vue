@@ -24,6 +24,7 @@ import { useRoute } from "vue-router";
 
 import { searchRecords } from "@/api/records";
 import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
+import { spacePath } from "@/utils/spacePaths";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
@@ -245,6 +246,12 @@ async function fetchResults(): Promise<void> {
 
 watch(committedParams, fetchResults, { immediate: true });
 
+/** The space, when the list is limited to one. */
+const onlySpace = computed(() => {
+  const chosen = committedParams.value.space ?? [];
+  return chosen.length === 1 ? chosen[0] : undefined;
+});
+
 const pageCount = computed(() =>
   results.value ? Math.max(1, Math.ceil(results.value.total / results.value.page_size)) : 1,
 );
@@ -377,7 +384,13 @@ const clearActionLabel = computed(() =>
         title="No indexed records yet"
         text="This catalog has not indexed any decision records yet. Once a
           source was synced, records will appear here."
-      />
+      >
+        <template #actions>
+          <v-btn color="primary" variant="tonal" to="/spaces">
+            Go to the spaces
+          </v-btn>
+        </template>
+      </EmptyState>
       <EmptyState
         v-else-if="results.total === 0"
         class="mt-6"
@@ -399,12 +412,21 @@ const clearActionLabel = computed(() =>
       </EmptyState>
 
       <template v-else>
-        <p
-          class="text-body-medium text-medium-emphasis mt-4"
-          aria-hidden="true"
-        >
-          {{ resultSummary }}
-        </p>
+        <div class="d-flex flex-wrap align-center ga-3 mt-4">
+          <p
+            class="text-body-medium text-medium-emphasis my-0"
+            aria-hidden="true"
+          >
+            {{ resultSummary }}
+          </p>
+          <router-link
+            v-if="onlySpace"
+            :to="spacePath(onlySpace)"
+            class="text-body-medium text-primary"
+          >
+            About {{ spaceName(onlySpace) }}
+          </router-link>
+        </div>
 
         <ul class="results-list ma-0 mt-2 pa-0">
           <SearchResultRow

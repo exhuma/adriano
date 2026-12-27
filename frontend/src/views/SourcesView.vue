@@ -4,7 +4,8 @@
  *
  * Managers of a space also see what is wrong, and start a sync. A sync
  * is done by a runner, so the button only asks for one; the page then
- * follows it (`useSources`).
+ * follows it (`useSources`). To add or change a source, they follow the
+ * link to the space.
  */
 import { computed } from "vue";
 import { useDisplay } from "vuetify";
@@ -23,6 +24,7 @@ import {
   sourceActivityText,
   sourceStatusLabel,
 } from "@/utils/labels";
+import { spacePath } from "@/utils/spacePaths";
 
 const { can, canAnywhere, spaceName } = useAuth();
 const { state, loadError, syncError, sources, load, sync } = useSources();
@@ -79,7 +81,13 @@ const rows = computed(() =>
       title="No sources yet"
       text="The managers of a space add the repositories and folders that
         hold its ADRs."
-    />
+    >
+      <template #actions>
+        <v-btn color="primary" variant="tonal" to="/spaces">
+          Go to the spaces
+        </v-btn>
+      </template>
+    </EmptyState>
 
     <v-table v-else>
       <thead>
@@ -110,11 +118,24 @@ const rows = computed(() =>
             <th scope="row">
               {{ row.source.name }}
               <div v-if="smAndDown" class="text-body-small text-medium-emphasis">
-                {{ row.space }} · {{ row.kind }}
+                <router-link
+                  :to="spacePath(row.source.space, 'sources')"
+                  class="d-inline-block py-1 text-primary"
+                >
+                  {{ row.space }}
+                </router-link>
+                · {{ row.kind }}
               </div>
             </th>
             <template v-if="!smAndDown">
-              <td>{{ row.space }}</td>
+              <td>
+                <router-link
+                  :to="spacePath(row.source.space, 'sources')"
+                  class="d-inline-block py-1 text-primary"
+                >
+                  {{ row.space }}
+                </router-link>
+              </td>
               <td>{{ row.kind }}</td>
             </template>
             <td>
