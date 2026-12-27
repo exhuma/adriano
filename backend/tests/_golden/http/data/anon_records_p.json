@@ -11,12 +11,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "open",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "opensrc",
+        "space": "open",
         "title": "Open decision"
       }
     ],

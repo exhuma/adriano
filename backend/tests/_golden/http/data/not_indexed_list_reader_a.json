@@ -6,7 +6,6 @@
         "has_content": false,
         "holder_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "test",
         "origin": "poll",
         "path": "doc/a-dup.md",
         "project": "platform",
@@ -19,7 +18,8 @@
         ],
         "ref": "local",
         "source_id": "central",
-        "source_url": null
+        "source_url": null,
+        "space": "test"
       }
     ],
     "page": 1,

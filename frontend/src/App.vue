@@ -6,11 +6,11 @@
  *
  * Who sees what: a signed-in user gets the whole app. A signed-out
  * visitor gets the catalog (search and record pages) when `/me`
- * lists at least one public namespace, with a Sign in button where
+ * lists at least one public space, with a Sign in button where
  * the user menu is, and no link to Sources or Not indexed; a signed-in
  * user sees those links only with the permission their routes need; routes
  * marked `meta.requiresSession` show a sign-in prompt instead. When
- * no namespace is public, the sign-in screen is all there is.
+ * no space is public, the sign-in screen is all there is.
  *
  * On load the session is restored from the backend cookie
  * (`useAuth().initAuth()`); until that check finishes a neutral
@@ -68,9 +68,9 @@ initAuth();
 const route = useRoute();
 
 /** A signed-out visitor can browse when `/me` lists a public
- *  namespace; a signed-in user always gets the app. */
+ *  space; a signed-in user always gets the app. */
 const showCatalog = computed(
-  () => signedIn.value || (me.value?.namespaces.length ?? 0) > 0,
+  () => signedIn.value || (me.value?.spaces.length ?? 0) > 0,
 );
 
 /** The page asked for needs a session and the visitor has none. */
@@ -78,8 +78,8 @@ const needsSession = computed(
   () => route.meta.requiresSession === true && !signedIn.value,
 );
 
-/** Sources needs `read` or `operate` on some namespace; a signed-in
- *  caller with only public namespaces would land on "No access". */
+/** Sources needs `read` or `operate` on some space; a signed-in
+ *  caller with only public spaces would land on "No access". */
 const showSources = computed(
   () => canAnywhere("read") || canAnywhere("operate"),
 );
@@ -94,7 +94,7 @@ const pages = computed(() => {
   if (signedIn.value && showSources.value) {
     links.push({ title: "Sources", to: "/sources" });
   }
-  // Not indexed needs `read` on some namespace.
+  // Not indexed needs `read` on some space.
   if (signedIn.value && canAnywhere("read")) {
     links.push({ title: "Not indexed", to: "/not-indexed" });
   }

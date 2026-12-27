@@ -1,10 +1,10 @@
 """
 Find the record row a reader or reviewer addresses.
 
-A record is addressed by its ADR (namespace and UUID), optionally with
+A record is addressed by its ADR (space and UUID), optionally with
 a ref: the ref picks a candidate, no ref picks the published row. An
 ADR that is only proposed (candidates, no published row) is shown
-through its most recently updated candidate. An unknown namespace, and
+through its most recently updated candidate. An unknown space, and
 a row the caller may not see, find nothing, exactly like an unknown
 UUID. :func:`require_record` turns "nothing" into the one 404 every
 route that addresses a record answers.
@@ -23,7 +23,7 @@ class RecordAddress:
     """
     The address of one record row.
 
-    :param adr: The ADR (namespace and UUID).
+    :param adr: The ADR (space and UUID).
     :param ref: A candidate's ref; ``None`` for the published row.
     """
 
@@ -65,7 +65,7 @@ def require_record(
     """
     Find the row of an ADR to show, diff or decide, or answer 404.
 
-    An unknown UUID, an unknown namespace and a row the caller may not
+    An unknown UUID, an unknown space and a row the caller may not
     see get the same code and message form, so the answer never tells
     them apart.
 

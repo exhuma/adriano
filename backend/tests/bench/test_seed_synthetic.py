@@ -31,14 +31,14 @@ from tests.storage.conftest import EVERYTHING
 
 _SEED_CATALOG = """
 approval_policies: [{id: bench, version: 1, reviewers: {roles: [r]}}]
-namespaces:
+spaces:
   - id: test
     title: Test
     approval_policy: bench
 
 sources:
   - id: central
-    namespace: test
+    space: test
     type: filesystem
     root: ./does-not-exist
     published_ref: bench
@@ -46,12 +46,12 @@ access: {read: [admin], operate: [admin]}
 """
 
 _TODAY = datetime.date(2026, 10, 19)
-_NAMESPACE = "test"
+_SPACE = "test"
 
 
 def _parse(doc: GeneratedPublished) -> ParsedRecord:
     """
-    Parse a generated document in the test namespace.
+    Parse a generated document in the test space.
 
     :param doc: The generated document.
     :returns: The parsed record.
@@ -59,7 +59,7 @@ def _parse(doc: GeneratedPublished) -> ParsedRecord:
     return parse_record(
         doc.content,
         filename=doc.path.rsplit("/", 1)[-1],
-        namespace=_NAMESPACE,
+        space=_SPACE,
     )
 
 
@@ -67,8 +67,8 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
     """
     Build a small, valid catalog configuration for the tests.
 
-    Namespace ``test`` (the source's) is decided under policy ``bench``
-    v2, namespace ``elsewhere`` under policy ``other`` v7.
+    Space ``test`` (the source's) is decided under policy ``bench``
+    v2, space ``elsewhere`` under policy ``other`` v7.
 
     :param source_id: Registration id of the single filesystem source.
     :returns: The parsed configuration (``root`` never needs to exist).
@@ -87,7 +87,7 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
                 "reviewers": {"roles": ["adr-reviewer"]},
             },
         ],
-        "namespaces": [
+        "spaces": [
             {
                 "id": "elsewhere",
                 "title": "Elsewhere",
@@ -98,7 +98,7 @@ def _catalog(source_id: str = "central") -> CatalogConfig:
         "sources": [
             {
                 "id": source_id,
-                "namespace": "test",
+                "space": "test",
                 "type": "filesystem",
                 "root": "./does-not-exist",
                 "path": "doc/decisions",
@@ -180,7 +180,7 @@ def test_link_targets_exist_among_earlier_records() -> None:
         record = _parse(doc)
         for target in record.links.updates + record.links.obsoletes:
             assert target.uuid in seen, "link target must be an earlier record"
-            assert target.namespace == _NAMESPACE
+            assert target.space == _SPACE
         if record.links.corrects is not None:
             assert record.links.corrects.uuid in seen
         if doc.adr_uuid is not None:
@@ -279,10 +279,10 @@ def test_seed_catalog_ingests_through_the_shared_path(
     assert summary_again.decisions == 0  # already recorded
 
 
-def test_seeded_decisions_record_the_policy_of_the_namespace(
+def test_seeded_decisions_record_the_policy_of_the_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure decisions carry the source namespace's policy id/version."""
+    """Ensure decisions carry the source space's policy id/version."""
     config = _catalog("central")
     seed_config = SeedConfig(
         records=6,
@@ -310,7 +310,7 @@ def test_seeded_decisions_record_the_policy_of_the_namespace(
             {row.id for row in rows}, visibility=EVERYTHING
         )
     assert events
-    assert {(e.namespace, e.policy_id, e.policy_version) for e in events} == {
+    assert {(e.space, e.policy_id, e.policy_version) for e in events} == {
         ("test", "bench", 2)
     }
 

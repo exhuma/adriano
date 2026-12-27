@@ -22,16 +22,16 @@ Everything below is under ``frontend/src``.
 
    ``/``
       Search.
-   ``/ns/:ns/records/:uuid``
-      A record or erratum page; ``:ns`` is the namespace id.
-   ``/ns/:ns/records/:uuid/candidates/:ref``
+   ``/spaces/:ns/records/:uuid``
+      A record or erratum page; ``:ns`` is the space id.
+   ``/spaces/:ns/records/:uuid/candidates/:ref``
       A candidate of that record; ``:ref`` may contain slashes.
    ``/sources``
       Registration status.
    ``/not-indexed`` and ``/not-indexed/entry``
       Documents that cannot be indexed.
 
-   An ADR is addressed by its namespace and UUID everywhere, in links,
+   An ADR is addressed by its space and UUID everywhere, in links,
    in the URL and in the API calls; ``utils/recordPaths.ts`` builds the
    paths.
 
@@ -100,28 +100,28 @@ Commit the snapshot and the generated types together.
 The hand-written modules in ``types/`` re-export or narrow the
 generated types.
 
-Namespaces and permissions
+Spaces and permissions
 --------------------------
 
 ``useMe`` holds the caller's ``GET /api/v1/me`` answer: the
-namespaces the caller has a grant on and the public ones, with
+spaces the caller has a grant on and the public ones, with
 the caller's permissions and reviewer eligibility there.
-A public namespace without a grant has ``public: true`` and no
+A public space without a grant has ``public: true`` and no
 permissions; a signed-out visitor gets only those (``signed_in`` is
 false and the identity fields are ``null``).
-Components ask ``can(permission, namespace)`` for an object of one
-namespace (for example the "Poll now" button of a registration) and
+Components ask ``can(permission, space)`` for an object of one
+space (for example the "Poll now" button of a registration) and
 ``canAnywhere(permission)`` for page-level controls (for example
 "Poll all").
-Two lists answer "which namespaces":
-``visibleNamespaces()`` holds the namespaces the caller can read and
-the public ones, and feeds the search filter; ``readableNamespaces()``
+Two lists answer "which spaces":
+``visibleSpaces()`` holds the spaces the caller can read and
+the public ones, and feeds the search filter; ``readableSpaces()``
 holds only those the caller can read in full, and feeds the Not
 indexed filter, whose entries are never public.
-``namespaceTitle(id)`` names every namespace.
+``spaceTitle(id)`` names every space.
 Each page shows its filter when its list holds more than one
-namespace.
-The search filter marks a public namespace the caller cannot read
+space.
+The search filter marks a public space the caller cannot read
 with the subtitle "Public" in its options (the ``props.subtitle`` of
 the option), since only its published records can match.
 The search filter adds the facet count to the options the facets list;
@@ -129,22 +129,22 @@ the facets never decide which options or titles appear.
 These checks only decide what to show; the backend enforces access
 (:doc:`security`).
 
-Links into a namespace the caller cannot read arrive as
+Links into a space the caller cannot read arrive as
 ``restricted`` placeholders without a title.
 An outbound placeholder carries the UUID the visible document already
 names; an inbound one has no UUID.
-The record page shows them as a lock icon and the namespace id, never
+The record page shows them as a lock icon and the space id, never
 as a link; where the API withholds the id (the caller sees the
-record's namespace only at the published level), the text says
-"another namespace".
+record's space only at the published level), the text says
+"another space".
 The Sources page shows problem details only for registrations of
-namespaces the caller operates, and otherwise the text "Problem
-details are shown to operators of this namespace."
+spaces the caller operates, and otherwise the text "Problem
+details are shown to operators of this space."
 
 "Poll now" and "Poll all" request poll jobs (``usePollJobs``): the
 request answers 202 and the page follows the job, with a growing delay
 between reads, until it is ``done`` or ``failed``.
-``GET /api/v1/sources/runners`` feeds one chip per namespace with a
+``GET /api/v1/sources/runners`` feeds one chip per space with a
 pollable source (``RunnerStatus``) and the warning that a pending
 poll waits for a runner that is not checked in.
 
@@ -169,7 +169,7 @@ client's 401 handler.
 Signed-out visitors
    After the session check, a visitor without a session loads
    ``GET /api/v1/me`` anonymously.
-   When it lists at least one namespace (the public ones), the app
+   When it lists at least one space (the public ones), the app
    shows the catalog, the search and record pages, with a Sign in
    button (``SignInButton``) in the app bar where the user menu is
    for signed-in users; below ``md`` the collapsed menu holds the
@@ -177,7 +177,7 @@ Signed-out visitors
    The navigation lists only Catalog: there is no link to Sources or
    Not indexed, and no configuration-problem chip, since that links to
    Sources.
-   When ``/me`` lists no namespace, ``SignInScreen`` is shown.
+   When ``/me`` lists no space, ``SignInScreen`` is shown.
    A record page at the published level shows "Sign in to compare
    revisions" instead of the diff, and a Sign in button next to the
    note that reviewer names and comments are only shown to readers.

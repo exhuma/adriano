@@ -4,9 +4,9 @@ Configuration reference
 Adriano is configured in two places:
 
 - **Environment settings**, listed on this page.
-- **The catalog file**, which lists the namespaces, the sources, the
+- **The catalog file**, which lists the spaces, the sources, the
   approval policies, the roles that may read and operate each
-  namespace, and which namespaces are public (:doc:`catalog-file`).
+  space, and which spaces are public (:doc:`catalog-file`).
 
 Settings take effect when the container starts.
 Change a value, then recreate the container
@@ -26,7 +26,7 @@ Docker Compose
    ``deploy/compose.defaults.env`` (the bundled database address and
    the catalog path inside the container).
    The push tokens of :ref:`catalog-secrets` belong in the same file.
-   Each runner has its own file, ``.env.runner-<namespace>``, with
+   Each runner has its own file, ``.env.runner-<space>``, with
    its database address, its source access tokens and its poll
    interval.
 Kubernetes
@@ -160,11 +160,11 @@ Application settings
    :Default: ``15``
    :Example: ``30``
 
-   Minutes between two scheduled polls of a namespace, counted from
-   the end of the last poll of the whole namespace.
+   Minutes between two scheduled polls of a space, counted from
+   the end of the last poll of the whole space.
    ``0`` polls on request only ("Poll now"), plus the poll when the
    runner starts.
-   Each runner reads its own value, so namespaces can poll at
+   Each runner reads its own value, so spaces can poll at
    different rates (:doc:`polling`).
 
 .. envvar:: SSL_CERT_FILE
@@ -347,10 +347,10 @@ of the settings in this section.
 
    Where in the access token the user's role names are, as a dotted
    path to a list of strings.
-   The catalog file maps these role names to grants per namespace.
+   The catalog file maps these role names to grants per space.
    If the path is missing from a token, that user has no roles and
    therefore no grant of their own; they still see the public
-   namespaces and those that grant ``adriano:signed-in``
+   spaces and those that grant ``adriano:signed-in``
    (:ref:`catalog-public`, :ref:`catalog-signed-in`).
 
 .. envvar:: ADRIANO_OIDC_ADMIN_ROLES
@@ -363,7 +363,7 @@ of the settings in this section.
    by commas.
    An administrator can list and delete the agent tokens of every user
    (:ref:`agents`).
-   It grants nothing in a namespace; that is what the catalog file does
+   It grants nothing in a space; that is what the catalog file does
    (:ref:`catalog-access`).
 
 Docker Compose settings
@@ -459,7 +459,7 @@ It names environment variables instead,
 for source access tokens (``token_env``, used by the ``gitlab``
 type) and CI push tokens (``push_tokens_env``).
 A source access token belongs to the runner of the source's
-namespace, a push token to the web.
+space, a push token to the web.
 You choose those names; by convention they start with
 ``ADRIANO_GITLAB_TOKEN_`` and ``ADRIANO_PUSH_TOKEN_``.
 
@@ -471,8 +471,8 @@ You choose those names; by convention they start with
    ADRIANO_PUSH_TOKEN_PLATFORM=<long random token>
 
 - Define each named variable in the environment of the process that
-  reads it: a source access token in the runner of the namespace
-  (its ``.env.runner-<namespace>`` file with Compose, its Secret on
+  reads it: a source access token in the runner of the space
+  (its ``.env.runner-<space>`` file with Compose, its Secret on
   Kubernetes), a push token in the web's.
   Adding a source needs a change to the deployment files only for a
   new variable.
@@ -486,8 +486,8 @@ You choose those names; by convention they start with
 - A missing source token (``token_env``) fails the polls of that
   source with the problem ``token_env_missing`` and leaves it enabled;
   a missing push token makes that source refuse every push.
-  ``adriano check-config --namespace <id>`` names the missing
-  variables of one namespace.
+  ``adriano check-config --space <id>`` names the missing
+  variables of one space.
 - Secret values are never logged or shown; messages only name the
   variable.
 

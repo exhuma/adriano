@@ -14,7 +14,7 @@ incomplete sign-in configuration or an unloadable
 
 Authentication: every ``/api/v1`` route needs a signed-in caller
 (:mod:`app.auth`), except the read routes, which answer visitors at the
-published level of the public namespaces (ADR 0028,
+published level of the public spaces (ADR 0028,
 :mod:`app.auth.deps`), and candidate
 intake (``/api/v1/candidates``), which accepts only per-registration CI
 push tokens (:mod:`app.auth.push`); ``/healthz`` and the OpenAPI

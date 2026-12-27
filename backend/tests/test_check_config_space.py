@@ -1,4 +1,4 @@
-"""Tests for ``adriano check-config --namespace``."""
+"""Tests for ``adriano check-config --space``."""
 
 from pathlib import Path
 
@@ -10,12 +10,12 @@ from app.config import Settings
 SECRET_VALUE = "glpat-super-secret-value"
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [admin]}}]
-namespaces:
+spaces:
   - {id: alpha, title: Alpha, approval_policy: global}
   - {id: beta, title: Beta, approval_policy: global}
 sources:
   - id: gl-alpha
-    namespace: alpha
+    space: alpha
     type: gitlab
     base_url: https://gitlab.example.com
     token_env: TOKEN_ALPHA
@@ -24,7 +24,7 @@ sources:
     intake: [poll, push]
     push_tokens_env: [PUSH_ALPHA]
   - id: gl-beta
-    namespace: beta
+    space: beta
     type: gitlab
     base_url: https://gitlab.example.com
     token_env: TOKEN_BETA
@@ -53,7 +53,7 @@ def with_catalog(tmp_path: Path, settings: Settings, text: str) -> Settings:
 @pytest.fixture
 def configured(tmp_path: Path, test_settings: Settings) -> Settings:
     """
-    Point the settings at a two-namespace catalog.
+    Point the settings at a two-space catalog.
 
     :param tmp_path: Temporary directory.
     :param test_settings: Test settings.
@@ -63,39 +63,38 @@ def configured(tmp_path: Path, test_settings: Settings) -> Settings:
 
 
 def run(
-    settings: Settings, capsys: pytest.CaptureFixture[str], namespace: str
+    settings: Settings, capsys: pytest.CaptureFixture[str], space: str
 ) -> tuple[int, str, str]:
     """
-    Run ``check-config --namespace`` and capture both streams.
+    Run ``check-config --space`` and capture both streams.
 
     :param settings: Settings.
     :param capsys: Capture fixture.
-    :param namespace: Namespace to check.
+    :param space: Space to check.
     :returns: Exit code, stdout and stderr.
     """
-    code = main(["check-config", "--namespace", namespace], settings=settings)
+    code = main(["check-config", "--space", space], settings=settings)
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 
 
-def test_unknown_namespace_exits_1(
+def test_unknown_space_exits_1(
     configured: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure an unconfigured namespace is an error naming the others."""
+    """Ensure an unconfigured space is an error naming the others."""
     code, out, err = run(configured, capsys, "nope")
 
     assert code == 1
     assert out == ""
     assert (
-        "error: namespace 'nope' is not configured (configured: alpha, beta)"
-        in err
+        "error: space 'nope' is not configured (configured: alpha, beta)" in err
     )
 
 
 def test_catalog_that_did_not_load_exits_1(
     tmp_path: Path, test_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure a missing file is reported as such, not as a namespace."""
+    """Ensure a missing file is reported as such, not as a space."""
     missing = str(tmp_path / "missing.yaml")
     settings = test_settings.model_copy(update={"config_file": missing})
 
@@ -119,8 +118,8 @@ def test_missing_secret_exits_1_and_names_only_the_variable(
     code, out, _ = run(configured, capsys, "alpha")
 
     assert code == 1
-    assert "Namespace: alpha (Alpha)" in out
-    assert "gl-alpha [gitlab] (namespace: alpha) enabled" in out
+    assert "Space: alpha (Alpha)" in out
+    assert "gl-alpha [gitlab] (space: alpha) enabled" in out
     assert "secrets: TOKEN_ALPHA (NOT SET)" in out
 
 
@@ -129,7 +128,7 @@ def test_every_secret_set_exits_0_without_values_or_push_warnings(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ensure a complete namespace passes and leaks nothing it should not."""
+    """Ensure a complete space passes and leaks nothing it should not."""
     monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
 
     code, out, err = run(configured, capsys, "alpha")
@@ -144,7 +143,7 @@ def test_every_secret_set_exits_0_without_values_or_push_warnings(
     assert "Problems (0):" in out
 
 
-def test_error_in_another_namespace_does_not_fail_this_one(
+def test_error_in_another_space_does_not_fail_this_one(
     tmp_path: Path,
     test_settings: Settings,
     capsys: pytest.CaptureFixture[str],
@@ -168,7 +167,7 @@ def test_error_in_another_namespace_does_not_fail_this_one(
     assert "error: sources[1] (gl-beta): disabled" in other_out
 
 
-def test_namespace_problem_is_shown_to_its_namespace_only(
+def test_space_problem_is_shown_to_its_space_only(
     tmp_path: Path,
     test_settings: Settings,
     capsys: pytest.CaptureFixture[str],
@@ -193,16 +192,16 @@ def test_namespace_problem_is_shown_to_its_namespace_only(
     assert "Problems (0):" in out
     assert beta_code == 1
     assert "Problems (1):" in beta_out
-    assert "error: namespaces[1] (beta): " in beta_out
+    assert "error: spaces[1] (beta): " in beta_out
 
 
-def test_file_problem_fails_every_namespace(
+def test_file_problem_fails_every_space(
     tmp_path: Path,
     test_settings: Settings,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ensure an error of the file as a whole fails each namespace."""
+    """Ensure an error of the file as a whole fails each space."""
     monkeypatch.setenv("TOKEN_ALPHA", SECRET_VALUE)
     monkeypatch.setenv("TOKEN_BETA", SECRET_VALUE)
     settings = with_catalog(

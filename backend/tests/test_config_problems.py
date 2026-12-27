@@ -11,7 +11,7 @@ from tests.config_helpers import load
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [admin]}}]
-namespaces:
+spaces:
   - {id: alpha, title: Alpha, approval_policy: global}
   - {id: beta, title: Beta, approval_policy: missing}
   - id: gamma
@@ -20,17 +20,17 @@ namespaces:
     access: {operate: ['adriano:signed-in']}
 sources:
   - id: one
-    namespace: alpha
+    space: alpha
     type: filesystem
     root: ./root
     published_ref: local
     intake: [poll, push]
     push_tokens_env: [PUSH_UNSET]
   - id: two
-    namespace: beta
+    space: beta
     type: filesystem
     published_ref: local
-  - {id: lost, namespace: nowhere, type: filesystem}
+  - {id: lost, space: nowhere, type: filesystem}
 access: {read: [admin], operate: [admin]}
 unknown: {}
 """
@@ -47,37 +47,37 @@ def config(tmp_path: Path) -> CatalogConfig:
     return load(tmp_path, CATALOG)
 
 
-def test_problems_name_the_namespace_and_registration_they_concern(
+def test_problems_name_the_space_and_registration_they_concern(
     config: CatalogConfig,
 ) -> None:
     """Ensure each finding carries its owner, file-level ones none."""
-    found = {p.location: (p.namespace, p.source_id) for p in config.problems}
+    found = {p.location: (p.space, p.source_id) for p in config.problems}
 
     assert found == {
         "unknown": (None, None),
-        "namespaces[1] (beta)": ("beta", None),
+        "spaces[1] (beta)": ("beta", None),
         "sources[0] (one)": ("alpha", "one"),
         "sources[1] (two)": ("beta", "two"),
         "sources[2]": (None, None),
-        "namespaces[2] (gamma)": ("gamma", None),
-        "namespaces[2] (gamma).access": ("gamma", None),
+        "spaces[2] (gamma)": ("gamma", None),
+        "spaces[2] (gamma).access": ("gamma", None),
     }
 
 
-def test_ingest_problems_keep_the_file_and_the_namespace(
+def test_ingest_problems_keep_the_file_and_the_space(
     config: CatalogConfig,
 ) -> None:
-    """Ensure a namespace sees the file's findings and its own only."""
+    """Ensure a space sees the file's findings and its own only."""
     alpha = config.ingest_problems("alpha")
     beta = config.ingest_problems("beta")
 
-    assert [(p.location, p.namespace) for p in alpha] == [
+    assert [(p.location, p.space) for p in alpha] == [
         ("unknown", None),
         ("sources[2]", None),
     ]
     assert [p.location for p in beta] == [
         "unknown",
-        "namespaces[1] (beta)",
+        "spaces[1] (beta)",
         "sources[1] (two)",
         "sources[2]",
     ]
@@ -95,10 +95,10 @@ def test_ingest_problems_leave_out_push_token_warnings(
     assert not set(one.warnings) & set(messages)
 
 
-def test_log_problems_of_one_namespace(
+def test_log_problems_of_one_space(
     config: CatalogConfig, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Ensure a namespace's process logs only its ingest findings."""
+    """Ensure a space's process logs only its ingest findings."""
     with caplog.at_level(logging.WARNING):
         log_problems(config, "alpha")
 

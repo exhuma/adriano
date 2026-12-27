@@ -1,20 +1,20 @@
 """
 The ``adriano poll`` command.
 
-``adriano poll --namespace ID [--source ID]`` runs one poll of the
-namespace now, on the ingest runner's code path
-(:func:`app.services.ingest_jobs.poll_once`): it takes the namespace's
-runner lease, syncs the namespace's registrations, requests a ``cli``
-job and runs it. Nothing outside the namespace is synced, polled or
+``adriano poll --space ID [--source ID]`` runs one poll of the
+space now, on the ingest runner's code path
+(:func:`app.services.ingest_jobs.poll_once`): it takes the space's
+runner lease, syncs the space's registrations, requests a ``cli``
+job and runs it. Nothing outside the space is synced, polled or
 cleared. While an ``adriano runner`` holds the lease, ``poll`` refuses
 and names the ways to ask the runner instead.
 
 Exit code 0 when every polled registration is ``ok``; 1 when any is
 ``partial`` or ``failed``, when the registration cannot be polled,
 when the job failed, or when the lease was lost while polling; 2 for
-usage errors (a catalog file that did not load, a namespace that is not
+usage errors (a catalog file that did not load, a space that is not
 configured, a ``--source`` that is not a registration of the
-namespace), when a runner holds the namespace's lease, or when the
+space), when a runner holds the space's lease, or when the
 database cannot be used.
 
 This module only phrases results; the work is done by
@@ -34,7 +34,7 @@ from app.cli.common import (
     EXIT_PROBLEMS,
     EXIT_USAGE,
     print_database_error,
-    resolve_namespace,
+    resolve_space,
 )
 from app.composition import build_store_provider, log_problems
 from app.config import Settings
@@ -58,10 +58,10 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     :param commands: Subparsers action of the main parser.
     """
     parser = commands.add_parser(
-        "poll", help="poll one namespace's source registrations now"
+        "poll", help="poll one space's source registrations now"
     )
     parser.add_argument(
-        "--namespace", metavar="ID", required=True, help="the namespace"
+        "--space", metavar="ID", required=True, help="the space"
     )
     parser.add_argument(
         "--source", metavar="ID", help="poll only this registration"
@@ -89,16 +89,16 @@ def _print_outcome(outcome: PollOutcome, out: TextIO) -> None:
         print(f"  {problem.code}{suffix}: {problem.message}", file=out)
 
 
-def _print_lease_held(namespace: str) -> None:
+def _print_lease_held(space: str) -> None:
     """
-    Explain on stderr that a runner holds the namespace's lease.
+    Explain on stderr that a runner holds the space's lease.
 
-    :param namespace: The namespace.
+    :param space: The space.
     """
     print(
-        f"error: the ingest runner of namespace {namespace!r} is running "
+        f"error: the ingest runner of space {space!r} is running "
         f"and holds its lease; ask it to poll instead: Poll now on the "
-        f"Sources page, or POST /api/v1/ns/{namespace}/sources/jobs",
+        f"Sources page, or POST /api/v1/spaces/{space}/sources/jobs",
         file=sys.stderr,
     )
 
@@ -106,26 +106,26 @@ def _print_lease_held(namespace: str) -> None:
 def _run(
     settings: Settings,
     config: CatalogConfig,
-    namespace: str,
+    space: str,
     lease: Lease,
     source_id: str | None,
 ) -> JobResult:
     """
-    Sync the namespace and run one ``cli`` job; the lease is held.
+    Sync the space and run one ``cli`` job; the lease is held.
 
     :param settings: Application settings.
     :param config: Loaded configuration (with adapter openers).
-    :param namespace: A configured namespace.
+    :param space: A configured space.
     :param lease: Its lease, held; the job's writes check it.
-    :param source_id: Only this registration, or all of the namespace.
+    :param source_id: Only this registration, or all of the space.
     :returns: The finished job and its outcomes.
     :raises NotFoundError: If *source_id* is not a registration of the
-        namespace.
+        space.
     :raises ConflictError: If the registration cannot be polled.
     :raises LeaseLostError: If the lease was lost while polling.
     """
     provider = build_store_provider(settings)
-    context = job_context(provider, config, namespace, new_instance_id())
+    context = job_context(provider, config, space, new_instance_id())
     context = replace(context, check_lease=lease.check)
     return poll_once(context, source_id)
 
@@ -145,7 +145,7 @@ def _report(result: JobResult, source_id: str | None, out: TextIO) -> int:
         return EXIT_PROBLEMS
     if source_id is not None and job.source_id is None:
         print(
-            "a pending poll of the whole namespace covered the request",
+            "a pending poll of the whole space covered the request",
             file=out,
         )
     if not result.outcomes:
@@ -161,27 +161,27 @@ def _report(result: JobResult, source_id: str | None, out: TextIO) -> int:
 
 
 def poll(
-    settings: Settings, namespace: str, source_id: str | None, out: TextIO
+    settings: Settings, space: str, source_id: str | None, out: TextIO
 ) -> int:
     """
     Run ``poll``.
 
     :param settings: Application settings.
-    :param namespace: The namespace to poll.
-    :param source_id: Only this registration, or all of the namespace.
+    :param space: The space to poll.
+    :param source_id: Only this registration, or all of the space.
     :param out: Output stream.
     :returns: Exit code.
     """
-    config = load_runner_catalog(settings, namespace)
-    if resolve_namespace(config, namespace) is None:
+    config = load_runner_catalog(settings, space)
+    if resolve_space(config, space) is None:
         return EXIT_USAGE
-    log_problems(config, namespace)
+    log_problems(config, space)
     try:
-        with open_lease(settings, namespace) as lease:
+        with open_lease(settings, space) as lease:
             if not lease.try_acquire():
-                _print_lease_held(namespace)
+                _print_lease_held(space)
                 return EXIT_USAGE
-            result = _run(settings, config, namespace, lease, source_id)
+            result = _run(settings, config, space, lease, source_id)
     except NotFoundError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_USAGE

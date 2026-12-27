@@ -64,7 +64,7 @@ function clearLocalSession(): void {
 
 /**
  * Ask the backend whether the browser has a session and load `/me`:
- * the caller's identity with a session, the public namespaces
+ * the caller's identity with a session, the public spaces
  * without one (a signed-out visitor may browse those). Never throws:
  * a failed check leaves the user signed out, which shows the sign-in
  * screen.
@@ -128,7 +128,7 @@ export function signIn(): void {
  * Sign out: end the server-side session, drop the cached identity,
  * and follow the IdP's sign-out URL if the backend returned one.
  * Otherwise the signed-out catalog (or the sign-in screen when no
- * namespace is public) appears.
+ * space is public) appears.
  *
  * The local state is cleared even if the request fails (the server
  * ends the session by expiry regardless), so the UI never claims a
@@ -161,7 +161,7 @@ export function useAuth() {
     meError: meState.error,
     can: meState.can,
     canAnywhere: meState.canAnywhere,
-    namespaceTitle: meState.namespaceTitle,
+    spaceTitle: meState.spaceTitle,
     authError: readonly(authError),
     sessionChecked: readonly(sessionChecked),
     initAuth,

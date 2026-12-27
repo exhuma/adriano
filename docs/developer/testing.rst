@@ -30,7 +30,7 @@ application:
    and the approval workflow.
 
 ``tests/auth``
-   The per-namespace access rules and the sign-in settings.
+   The per-space access rules and the sign-in settings.
 
 ``tests/routers/test_sign_in.py``
    That the sign-in library is wired correctly: a sign-in at a fake

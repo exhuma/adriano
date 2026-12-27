@@ -59,7 +59,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# A minimal catalog: a policy, one namespace using it and granting
+# A minimal catalog: a policy, one space using it and granting
 # read to two roles, no sources.
 write_catalog() {
   cat >"$workdir/catalog.yaml" <<'YAML'
@@ -70,7 +70,7 @@ approval_policies:
     reviewers:
       roles: [reviewer]
     allow_self_approval: false
-namespaces:
+spaces:
   - id: smoke
     title: Smoke test
     approval_policy: smoke

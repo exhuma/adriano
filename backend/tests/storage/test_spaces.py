@@ -1,11 +1,11 @@
 """
-Integration tests: the same UUID in two namespaces is two ADRs.
+Integration tests: the same UUID in two spaces is two ADRs.
 
-Registration ``central`` is in namespace ``test``, ``remote`` (the
-``second_namespace`` fixture) in ``second``. Rows written with the same
+Registration ``central`` is in space ``test``, ``remote`` (the
+``second_space`` fixture) in ``second``. Rows written with the same
 UUID, ref and content in both must never meet: published rows,
 candidates, decisions, errata, links, search, facets, the not-indexed
-list and the published-rows lock are all per namespace.
+list and the published-rows lock are all per space.
 """
 
 import dataclasses
@@ -33,30 +33,30 @@ U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
 HERE, THERE = AdrId("test", U1), AdrId("second", U1)
 
-pytestmark = pytest.mark.usefixtures("second_namespace")
+pytestmark = pytest.mark.usefixtures("second_space")
 
 
-def _not_indexed(source_id: str, namespace: str) -> NotIndexedWrite:
+def _not_indexed(source_id: str, space: str) -> NotIndexedWrite:
     """
     Build a duplicate entry at one registration.
 
     :param source_id: Registration id.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :returns: The entry.
     """
     return NotIndexedWrite(
         key=NotIndexedKey(source_id, "platform", "dup.md", "main"),
-        namespace=namespace,
+        space=space,
         origin=IntakeKind.POLL,
         reasons=(error(IssueCode.DUPLICATE_UUID, "held"),),
         holder_uuid=U1,
     )
 
 
-def test_same_uuid_publishes_once_per_namespace(
+def test_same_uuid_publishes_once_per_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure each namespace keeps its own published row, no move."""
+    """Ensure each space keeps its own published row, no move."""
     with provider.unit_of_work() as store:
         here = store.upsert_published(put_record(store, adr_uuid=U1))
         there = store.upsert_published(
@@ -85,40 +85,38 @@ def test_same_uuid_and_ref_are_two_candidates(
         )
         rows = store.list_records(THERE, visibility=EVERYTHING)
     assert there.created
-    assert [(row.namespace, row.ref) for row in rows] == [("second", "f")]
+    assert [(row.space, row.ref) for row in rows] == [("second", "f")]
 
 
-def test_same_digest_is_decided_once_per_namespace(
+def test_same_digest_is_decided_once_per_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure one content can be decided in each namespace separately."""
+    """Ensure one content can be decided in each space separately."""
     with provider.unit_of_work() as store:
         here = put_record(store, adr_uuid=U1)
-        there = dataclasses.replace(
-            here, source_id="remote", namespace="second"
-        )
+        there = dataclasses.replace(here, source_id="remote", space="second")
         store.append_decision(accepted_decision(here))
         store.append_decision(accepted_decision(there))
         events = store.list_decisions(THERE, visibility=EVERYTHING)
         both = store.list_decisions_for([HERE, THERE], visibility=EVERYTHING)
     assert here.digest == there.digest
-    assert [event.namespace for event in events] == ["second"]
-    assert sorted(event.namespace for event in both) == ["second", "test"]
+    assert [event.space for event in events] == ["second"]
+    assert sorted(event.space for event in both) == ["second", "test"]
 
 
-def test_record_must_match_its_registration_namespace(
+def test_record_must_match_its_registration_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure the composite key refuses a row in a foreign namespace."""
+    """Ensure the composite key refuses a row in a foreign space."""
     with pytest.raises(IntegrityError), provider.unit_of_work() as store:
         write = put_record(store, adr_uuid=U1)
-        store.upsert_published(dataclasses.replace(write, namespace="second"))
+        store.upsert_published(dataclasses.replace(write, space="second"))
 
 
-def test_errata_and_links_resolve_in_their_namespace(
+def test_errata_and_links_resolve_in_their_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure an erratum or link of one namespace never reaches another."""
+    """Ensure an erratum or link of one space never reaches another."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1, title="Here"))
         store.upsert_published(
@@ -148,10 +146,10 @@ def test_errata_and_links_resolve_in_their_namespace(
     assert titles == {HERE: "Here", THERE: "There"}
 
 
-def test_search_lists_each_namespace_and_filters(
+def test_search_lists_each_space_and_filters(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure search keeps one hit per ADR and filters by namespace."""
+    """Ensure search keeps one hit per ADR and filters by space."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
         store.upsert_published(
@@ -170,7 +168,7 @@ def test_search_lists_each_namespace_and_filters(
         second = store.search(
             SearchQuery(
                 text=None,
-                filters=SearchFilters(namespaces=frozenset({"second"})),
+                filters=SearchFilters(spaces=frozenset({"second"})),
                 page=1,
                 page_size=MAX_PAGE_SIZE,
             ),
@@ -180,7 +178,7 @@ def test_search_lists_each_namespace_and_filters(
         none = store.search(
             SearchQuery(
                 text=None,
-                filters=SearchFilters(namespaces=frozenset()),
+                filters=SearchFilters(spaces=frozenset()),
                 page=1,
                 page_size=MAX_PAGE_SIZE,
             ),
@@ -192,29 +190,29 @@ def test_search_lists_each_namespace_and_filters(
     assert none.total == 0
 
 
-def test_facets_carry_the_namespace(provider: PostgresStoreProvider) -> None:
-    """Ensure facet entries are grouped per namespace."""
+def test_facets_carry_the_space(provider: PostgresStoreProvider) -> None:
+    """Ensure facet entries are grouped per space."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
         store.upsert_published(
             put_record(store, adr_uuid=U1, source_id="remote")
         )
         entries = store.list_facets(visibility=EVERYTHING)
-    assert [(e.namespace, e.source_id, e.count) for e in entries] == [
+    assert [(e.space, e.source_id, e.count) for e in entries] == [
         ("second", "remote", 1),
         ("test", "central", 1),
     ]
 
 
-def test_not_indexed_entries_carry_and_filter_namespace(
+def test_not_indexed_entries_carry_and_filter_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure entries keep their namespace and the filter selects it."""
+    """Ensure entries keep their space and the filter selects it."""
     with provider.unit_of_work() as store:
         store.put_not_indexed(_not_indexed("central", "test"))
         store.put_not_indexed(_not_indexed("remote", "second"))
         page = store.page_not_indexed(
-            NotIndexedFilters(namespaces=frozenset({"second"})),
+            NotIndexedFilters(spaces=frozenset({"second"})),
             1,
             10,
             visibility=EVERYTHING,
@@ -222,24 +220,22 @@ def test_not_indexed_entries_carry_and_filter_namespace(
         everything = store.page_not_indexed(
             NotIndexedFilters(), 1, 10, visibility=EVERYTHING
         )
-    assert [(e.namespace, e.holder_uuid) for e in page.items] == [
-        ("second", U1)
-    ]
+    assert [(e.space, e.holder_uuid) for e in page.items] == [("second", U1)]
     assert everything.total == 2
 
 
 def test_not_indexed_entry_must_match_its_registration(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure an entry cannot claim another namespace than its source."""
+    """Ensure an entry cannot claim another space than its source."""
     with pytest.raises(IntegrityError), provider.unit_of_work() as store:
         store.put_not_indexed(_not_indexed("central", "second"))
 
 
-def test_published_lock_is_per_namespace(
+def test_published_lock_is_per_space(
     provider: PostgresStoreProvider, impatient: PostgresStoreProvider
 ) -> None:
-    """Ensure the published-rows lock blocks only its own namespace."""
+    """Ensure the published-rows lock blocks only its own space."""
     with provider.unit_of_work() as store:
         store.lock_published("test")
         with impatient.unit_of_work() as other:

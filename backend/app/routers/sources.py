@@ -4,18 +4,18 @@ HTTP route for source registration status.
 The route is session-only: an anonymous caller gets 401
 ``unauthorized`` before anything else
 (:func:`~app.auth.deps.require_session`), and the published level of a
-public namespace shows none of its registrations.
+public space shows none of its registrations.
 
-``GET /api/v1/sources`` (``read`` or ``operate`` on some namespace)
+``GET /api/v1/sources`` (``read`` or ``operate`` on some space)
 reports the configuration, freshness and Not indexed count of the
-registrations of every namespace the caller can read or operate
+registrations of every space the caller can read or operate
 (:attr:`app.auth.access.CallerAccess.sources_visibility`); error
-details only for the namespaces the caller operates (see
+details only for the spaces the caller operates (see
 :func:`app.services.sources_view.list_sources`). The ``stale`` flag
 uses ``ADRIANO_STALE_AFTER_MINUTES`` (see
 :func:`app.services.sources_view.is_stale`).
 
-The web never polls: "Poll now" asks the namespace's ingest runner
+The web never polls: "Poll now" asks the space's ingest runner
 through a poll job (:mod:`app.routers.poll_jobs`).
 """
 

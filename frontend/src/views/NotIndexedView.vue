@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * "Not indexed" page: the documents intake could not index, newest
- * first, page by page, with filters for namespace, source, project, reason and
+ * first, page by page, with filters for space, source, project, reason and
  * origin. Readable by every signed-in user. The list is read-only:
  * an entry clears on its own once the file is fixed or removed, so
  * there is deliberately no dismiss action, and the page says so.
@@ -38,9 +38,9 @@ const PAGE_SIZE = 20;
 type LoadState = "loading" | "loaded" | "error";
 
 const route = useRoute();
-const { namespaces, source, project, reason, origin, page, clearFilters } =
+const { spaces, source, project, reason, origin, page, clearFilters } =
   useNotIndexedQuery();
-const { readableNamespaces, namespaceTitle } = useMe();
+const { readableSpaces, spaceTitle } = useMe();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
@@ -61,16 +61,16 @@ onMounted(async () => {
 const sourceOptions = computed(() =>
   sourceIds.value.map((id) => ({ title: id, value: id })),
 );
-// The entries are only visible to readers of their namespace, so those
-// are the namespaces on offer.
-const namespaceOptions = computed(() =>
-  readableNamespaces().map(({ id, title }) => ({ title, value: id })),
+// The entries are only visible to readers of their space, so those
+// are the spaces on offer.
+const spaceOptions = computed(() =>
+  readableSpaces().map(({ id, title }) => ({ title, value: id })),
 );
 const reasonOptions = notIndexedReasonOptions();
 
 /** The filters as committed to the URL (never the half-typed ones). */
 const committedParams = computed<NotIndexedParams>(() => ({
-  namespace: readOptionalList(route.query.namespace),
+  space: readOptionalList(route.query.space),
   source_id: readString(route.query.source) || undefined,
   project: readString(route.query.project) || undefined,
   reason: readString(route.query.reason) || undefined,
@@ -80,8 +80,8 @@ const committedParams = computed<NotIndexedParams>(() => ({
 }));
 
 const hasActiveFilters = computed(() => {
-  const { namespace, source_id, project, reason, origin } = committedParams.value;
-  return Boolean(namespace?.length || source_id || project || reason || origin);
+  const { space, source_id, project, reason, origin } = committedParams.value;
+  return Boolean(space?.length || source_id || project || reason || origin);
 });
 
 /** Requests are numbered so a slow, stale response never overwrites
@@ -143,12 +143,12 @@ const resultSummary = computed(() => {
     </p>
 
     <NotIndexedFilterBar
-      v-model:namespaces="namespaces"
+      v-model:spaces="spaces"
       v-model:source="source"
       v-model:project="project"
       v-model:reason="reason"
       v-model:origin="origin"
-      :namespace-options="namespaceOptions"
+      :space-options="spaceOptions"
       :source-options="sourceOptions"
       :reason-options="reasonOptions"
     />
@@ -207,7 +207,7 @@ const resultSummary = computed(() => {
           v-for="item in results.items"
           :key="`${item.source_id}|${item.project}|${item.path}|${item.ref}`"
           :item="item"
-          :namespace-title="namespaceTitle(item.namespace)"
+          :space-title="spaceTitle(item.space)"
         />
 
         <v-pagination

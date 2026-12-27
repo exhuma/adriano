@@ -4,16 +4,16 @@ Reviewing decisions
 If you are a reviewer, this page shows how to find decisions that
 need your verdict, accept or reject them, and check corrections.
 You need the reviewer role; see :doc:`signing-in`.
-Each namespace has its own approval policy and so its own reviewers:
-you review a decision only in a namespace whose policy names you, and
-only if you may also read that namespace.
+Each space has its own approval policy and so its own reviewers:
+you review a decision only in a space whose policy names you, and
+only if you may also read that space.
 
 Find work to review
 -------------------
 
 #. Open **Catalog**.
 #. Turn on **Needs approval**.
-#. Use **Namespace**, **Source**, **Project** and the
+#. Use **Space**, **Source**, **Project** and the
    **Published/Candidate** toggle to narrow the list.
 
 The list shows every decision that is pending, rejected or changed
@@ -127,9 +127,9 @@ When you cannot decide
 Instead of the buttons you see a short reason:
 
 Only reviewers can approve this.
-   The approval policy of this decision's namespace does not name you
+   The approval policy of this decision's space does not name you
    or your role.
-   You may be a reviewer in another namespace.
+   You may be a reviewer in another space.
 
 You wrote this content, so you can't decide it yourself.
    Authors cannot approve their own work, if the catalog knows who
@@ -144,11 +144,11 @@ This content can't be decided until its problems are fixed.
    See :doc:`reading-a-record`.
 
 No approval policy is configured, so nothing can be decided yet.
-   The namespace of this decision has no valid approval policy.
+   The space of this decision has no valid approval policy.
    Tell an operator; this is a setup problem.
 
 This content does not require approval.
-   Your administrators turned approval off for this namespace.
+   Your administrators turned approval off for this space.
 
 Sign in as a reviewer to decide this.
    You are not signed in.

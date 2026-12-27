@@ -1,9 +1,9 @@
 """
-Run poll jobs within one namespace's ingest scope.
+Run poll jobs within one space's ingest scope.
 
 The ingest runner (:mod:`app.services.ingest_runner`) and the one-shot
 ``adriano poll`` share this code path: claim a job, check it against
-the process's own configuration, poll through the namespace's
+the process's own configuration, poll through the space's
 :class:`~app.services.polling.PollingService`, finish the job.
 
 A claimed job is checked again before it runs (:func:`request_problem`,
@@ -11,17 +11,17 @@ the one check of a poll request): whoever enqueued it validated it
 against their configuration, which may differ from the runner's. A
 registration the runner's scope does not have fails the job with
 ``source_not_found``, one it cannot poll with ``not_pollable``. A
-whole-namespace job always runs (it may poll nothing). A job that ran is
+whole-space job always runs (it may poll nothing). A job that ran is
 ``done``, whatever the poll statuses of its registrations; an unexpected
 error fails it with ``internal_error``.
 
-Everyone who reads the namespace reads its jobs, so what a job stores
+Everyone who reads the space reads its jobs, so what a job stores
 is fit for all of them: its outcome holds only statuses, and its error a
 code with a fixed message. Neither carries a registration's
-configuration error, which only the namespace's operators see.
+configuration error, which only the space's operators see.
 
-The caller holds the namespace's runner lease, so it is the only
-process claiming the namespace's jobs. Its lease can still drop while a
+The caller holds the space's runner lease, so it is the only
+process claiming the space's jobs. Its lease can still drop while a
 job runs, and a new leader then fails the job as lost and polls again.
 So every unit of work that writes for a job is fenced
 (:data:`~app.services.polling.Fence`): it first checks the lease
@@ -73,14 +73,14 @@ def _no_lease() -> None:
 @dataclass(frozen=True, slots=True)
 class JobContext:
     """
-    What running a namespace's jobs needs.
+    What running a space's jobs needs.
 
     :param provider: Storage provider.
-    :param scope: The namespace's registrations, as synced.
-    :param polling: The namespace's polling service.
+    :param scope: The space's registrations, as synced.
+    :param polling: The space's polling service.
     :param runner_id: Instance id of the claiming process.
     :param check_lease: Raises :class:`~app.errors.LeaseLostError` when
-        the process no longer holds the namespace's lease
+        the process no longer holds the space's lease
         (:meth:`app.services.ingest_runner.Lease.check`).
     """
 
@@ -111,13 +111,13 @@ def request_problem(
     """
     Check a poll request against a scope.
 
-    The message names the registration and the namespace only, never
+    The message names the registration and the space only, never
     why the registration cannot be polled: it is stored in the job,
-    which every reader of the namespace sees, while a configuration
-    error is for the namespace's operators (the Sources page shows it
+    which every reader of the space sees, while a configuration
+    error is for the space's operators (the Sources page shows it
     to them).
 
-    :param scope: The namespace's registrations.
+    :param scope: The space's registrations.
     :param source_id: The registration asked for, ``None`` for all.
     :returns: Why it cannot run, or ``None``.
     """
@@ -127,8 +127,7 @@ def request_problem(
     if source is None:
         return JobError(
             SOURCE_NOT_FOUND,
-            f"no source registration {source_id!r} in namespace "
-            f"{scope.namespace!r}",
+            f"no source registration {source_id!r} in space {scope.space!r}",
         )
     if not source.pollable:
         return JobError(
@@ -146,7 +145,7 @@ def request_error(problem: JobError) -> NotFoundError | ConflictError:
     :param problem: What :func:`request_problem` found.
     :returns: A 404 :class:`~app.errors.UnknownOrHiddenError` for
         ``source_not_found`` (also for a registration of another
-        namespace), else a 409 :class:`~app.errors.ConflictError`.
+        space), else a 409 :class:`~app.errors.ConflictError`.
     """
     if problem.code == SOURCE_NOT_FOUND:
         return UnknownOrHiddenError(problem.message, code=problem.code)
@@ -155,22 +154,20 @@ def request_error(problem: JobError) -> NotFoundError | ConflictError:
 
 def claim_next(context: JobContext) -> PollJob | None:
     """
-    Claim the oldest pending job of the namespace.
+    Claim the oldest pending job of the space.
 
-    :param context: The namespace's job context.
+    :param context: The space's job context.
     :returns: The running job, or ``None``.
     """
     with context.provider.unit_of_work() as store:
-        return store.claim_next_poll_job(
-            context.scope.namespace, context.runner_id
-        )
+        return store.claim_next_poll_job(context.scope.space, context.runner_id)
 
 
 def job_fence(context: JobContext, job: PollJob) -> Fence:
     """
     Build the fence of a job's writes.
 
-    :param context: The namespace's job context.
+    :param context: The space's job context.
     :param job: The job, claimed by this process.
     :returns: The fence: checks the lease, then holds the job.
     """
@@ -198,7 +195,7 @@ async def _poll(
     """
     Poll what a job asks for.
 
-    :param polling: The namespace's polling service.
+    :param polling: The space's polling service.
     :param job: The running job.
     :param fence: The job's fence (:func:`job_fence`).
     :returns: One outcome per polled registration.
@@ -218,7 +215,7 @@ def run_job(context: JobContext, job: PollJob) -> JobResult:
     Blocking: starts an event loop of its own for the poll. Every write
     is fenced (:func:`job_fence`).
 
-    :param context: The namespace's job context.
+    :param context: The space's job context.
     :param job: The job, claimed by this process.
     :returns: The finished job and the poll outcomes.
     :raises LeaseLostError: If the process lost the lease or the job;
@@ -250,11 +247,11 @@ def poll_once(context: JobContext, source_id: str | None) -> JobResult:
     Request a ``cli`` job and run it now (``adriano poll``).
 
     The request is checked first, so a bad one leaves no job behind. A
-    pending job that covers it (the same scope, or the whole namespace)
+    pending job that covers it (the same scope, or the whole space)
     is run instead of a new one.
 
-    :param context: The namespace's job context; the caller holds the
-        namespace's lease.
+    :param context: The space's job context; the caller holds the
+        space's lease.
     :param source_id: The registration to poll, ``None`` for all.
     :returns: The finished job and the poll outcomes.
     :raises NotFoundError: If the scope has no such registration.
@@ -266,7 +263,7 @@ def poll_once(context: JobContext, source_id: str | None) -> JobResult:
     if problem is not None:
         raise request_error(problem)
     request = PollJobRequest(
-        namespace=context.scope.namespace,
+        space=context.scope.space,
         source_id=source_id,
         trigger=PollTrigger.CLI,
     )

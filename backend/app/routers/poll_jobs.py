@@ -1,32 +1,32 @@
 """
-HTTP routes of the poll jobs and the namespaces' ingest runners.
+HTTP routes of the poll jobs and the spaces' ingest runners.
 
-"Poll now" asks a namespace's ingest runner to poll: the web itself
+"Poll now" asks a space's ingest runner to poll: the web itself
 never polls. An anonymous caller gets 401 on every route here before
 anything else; asking for a poll also needs a person, not an agent.
 
-``POST /api/v1/ns/{namespace}/sources/jobs`` (body ``{"source_id":
-...}``, CSRF header) enqueues a poll job of the namespace, or of one of
-its registrations, and wakes the namespace's runner. It answers
+``POST /api/v1/spaces/{space}/sources/jobs`` (body ``{"source_id":
+...}``, CSRF header) enqueues a poll job of the space, or of one of
+its registrations, and wakes the space's runner. It answers
 **202** with the job and a ``Location`` header naming the job; a
 pending job that covers the request is answered the same way. The
 checks, in order: the catalog file is not loaded: 503
 ``config_unavailable``; the caller can neither read nor operate the
-namespace, or it is not configured: 404 ``namespace_not_found`` (one
+space, or it is not configured: 404 ``space_not_found`` (one
 answer for both); the caller only reads it: 403
 ``permission_required``; ``source_id`` is not a registration of the
-namespace: 404 ``source_not_found``; it, or the whole namespace, has
+space: 404 ``source_not_found``; it, or the whole space, has
 nothing to poll: 409 ``not_pollable``. The request is checked against
 the web's effective configuration; it needs no synced state, and the
 runner checks the job again (:mod:`app.services.poll_jobs`).
 
-``GET /api/v1/ns/{namespace}/sources/jobs/{job_id}`` (``read`` or
-``operate`` somewhere) reads a job of a namespace the caller can read
-or operate. A hidden or unknown namespace, an unknown job and a job of
-another namespace all answer the same 404 ``job_not_found``.
+``GET /api/v1/spaces/{space}/sources/jobs/{job_id}`` (``read`` or
+``operate`` somewhere) reads a job of a space the caller can read
+or operate. A hidden or unknown space, an unknown job and a job of
+another space all answer the same 404 ``job_not_found``.
 
 ``GET /api/v1/sources/runners`` (``read`` or ``operate`` somewhere)
-describes the runner and the newest jobs of each namespace the caller
+describes the runner and the newest jobs of each space the caller
 can read or operate.
 """
 
@@ -45,7 +45,7 @@ from app.composition import (
     get_store_provider,
 )
 from app.routers.request_params import error_responses, read_or_operate
-from app.schemas.poll_jobs import NamespaceRunnerOut, PollJobIn, PollJobOut
+from app.schemas.poll_jobs import PollJobIn, PollJobOut, SpaceRunnerOut
 from app.services import poll_jobs
 from app.storage.port import CatalogStoreProvider
 
@@ -55,7 +55,7 @@ _POST_RESPONSES = error_responses(403, 404, 409, 503)
 _JOB_RESPONSES = error_responses(403, 404)
 _RUNNERS_RESPONSES = error_responses(403)
 
-_NamespacePath = Annotated[str, Path(description="The namespace.")]
+_SpacePath = Annotated[str, Path(description="The space.")]
 _JobIdPath = Annotated[uuid.UUID, Path(description="The job id.")]
 
 
@@ -92,31 +92,31 @@ def _location(job: poll_jobs.PollJobView) -> str:
     Build the address of a job.
 
     :param job: The job.
-    :returns: ``/api/v1/ns/{namespace}/sources/jobs/{id}``.
+    :returns: ``/api/v1/spaces/{space}/sources/jobs/{id}``.
     """
-    return f"/api/v1/ns/{quote(job.namespace, safe='')}/sources/jobs/{job.id}"
+    return f"/api/v1/spaces/{quote(job.space, safe='')}/sources/jobs/{job.id}"
 
 
 @router.post(
-    "/ns/{namespace}/sources/jobs",
+    "/spaces/{space}/sources/jobs",
     response_model=PollJobOut,
     status_code=202,
     responses=_POST_RESPONSES,
 )
 def request_poll(
-    namespace: _NamespacePath,
+    space: _SpacePath,
     body: PollJobIn,
     response: Response,
     caller: SignedInCaller = Depends(require_person),
     jobs: _Jobs = Depends(_jobs),
 ) -> PollJobOut:
     """
-    Ask the namespace's runner to poll it, or one of its registrations.
+    Ask the space's runner to poll it, or one of its registrations.
 
     Not guarded by :func:`~app.auth.deps.require_any`: a caller without
-    any grant on the namespace gets the same 404 as for an unknown one.
+    any grant on the space gets the same 404 as for an unknown one.
 
-    :param namespace: The namespace.
+    :param space: The space.
     :param body: The registration to poll, if only one.
     :param response: The response (``Location`` header).
     :param caller: The signed-in caller; their display name is stored
@@ -125,7 +125,7 @@ def request_poll(
     :returns: The pending job (HTTP 202).
     """
     request = poll_jobs.PollRequest(
-        namespace, body.source_id, caller.principal.display_name
+        space, body.source_id, caller.principal.display_name
     )
     job = poll_jobs.request_poll(
         jobs.provider, jobs.config, caller.access, request
@@ -135,12 +135,12 @@ def request_poll(
 
 
 @router.get(
-    "/ns/{namespace}/sources/jobs/{job_id}",
+    "/spaces/{space}/sources/jobs/{job_id}",
     response_model=PollJobOut,
     responses=_JOB_RESPONSES,
 )
 def get_poll_job(
-    namespace: _NamespacePath,
+    space: _SpacePath,
     job_id: _JobIdPath,
     caller: SignedInCaller = Depends(read_or_operate),
     jobs: _Jobs = Depends(_jobs),
@@ -148,35 +148,35 @@ def get_poll_job(
     """
     Read a poll job.
 
-    :param namespace: The job's namespace.
+    :param space: The job's space.
     :param job_id: The job id.
     :param caller: The caller, with ``read`` or ``operate`` somewhere.
     :param jobs: Storage and configuration.
     :returns: The job.
     """
     job = poll_jobs.get_job(
-        jobs.provider, namespace, job_id, caller.access.sources_visibility
+        jobs.provider, space, job_id, caller.access.sources_visibility
     )
     return PollJobOut.model_validate(job)
 
 
 @router.get(
     "/sources/runners",
-    response_model=list[NamespaceRunnerOut],
+    response_model=list[SpaceRunnerOut],
     responses=_RUNNERS_RESPONSES,
 )
 def list_runners(
     caller: SignedInCaller = Depends(read_or_operate),
     jobs: _Jobs = Depends(_jobs),
-) -> list[NamespaceRunnerOut]:
+) -> list[SpaceRunnerOut]:
     """
-    Describe the runner and newest jobs of each visible namespace.
+    Describe the runner and newest jobs of each visible space.
 
     :param caller: The caller, with ``read`` or ``operate`` somewhere.
     :param jobs: Storage and configuration.
-    :returns: One entry per namespace the caller can read or operate.
+    :returns: One entry per space the caller can read or operate.
     """
-    views = poll_jobs.namespace_runners(
+    views = poll_jobs.space_runners(
         jobs.provider, jobs.config, caller.access.sources_visibility
     )
-    return [NamespaceRunnerOut.model_validate(view) for view in views]
+    return [SpaceRunnerOut.model_validate(view) for view in views]

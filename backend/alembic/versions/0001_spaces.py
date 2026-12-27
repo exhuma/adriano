@@ -1,14 +1,14 @@
 """
 The whole catalog schema: tables, indexes, triggers and comments.
 
-Hand-written and reviewed. An ADR is identified by its namespace and
-authored UUID (``record.namespace``, ``record.adr_uuid``); source,
+Hand-written and reviewed. An ADR is identified by its space and
+authored UUID (``record.space``, ``record.adr_uuid``); source,
 project, path and ref are attributes. Rows reference their registration
-by ``(id, namespace)``, so a row's namespace is its registration's.
+by ``(id, space)``, so a row's space is its registration's.
 Beyond the tables it creates what autogenerate cannot express:
 
 - the partial unique index ``uq_record_published_uuid`` (one published
-  row per namespace and UUID, next to the primary key ``(namespace,
+  row per space and UUID, next to the primary key ``(space,
   adr_uuid, kind, ref)``), the GIN index of ``record.search`` and the
   partial expression index on ``(links ->> 'corrects')``;
 - the trigger-maintained weighted ``record.search`` tsvector (title A;
@@ -25,9 +25,9 @@ Beyond the tables it creates what autogenerate cannot express:
 - ``COMMENT ON`` for the non-obvious objects (``_COMMENTS``).
 
 The ingest runners' tables ``poll_job`` (the poll requests, deduplicated
-per namespace and source by the partial unique index
-``uq_poll_job_pending``, ``NULLS NOT DISTINCT`` so a whole-namespace
-request counts once) and ``ingest_runner`` (one row per namespace
+per space and source by the partial unique index
+``uq_poll_job_pending``, ``NULLS NOT DISTINCT`` so a whole-space
+request counts once) and ``ingest_runner`` (one row per space
 runner) have no foreign keys, like ``intake_run``.
 
 The tables of the sign-in (``turnstile_*``) belong to the ``turnstile``
@@ -36,7 +36,7 @@ library, which creates them itself.
 shortcut: longer than 500 lines, because a baseline is one listing of
 the schema; a later change of the schema is a migration of its own.
 
-Revision ID: 0001_baseline
+Revision ID: 0001_spaces
 Revises:
 Create Date: 2026-12-27
 """
@@ -48,7 +48,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 
 from alembic import op
 
-revision: str = "0001_baseline"
+revision: str = "0001_spaces"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -112,8 +112,8 @@ _COMMENTS: dict[str, str] = {
         "entries are disabled."
     ),
     "COLUMN source_registration.id": "Stable registration id from config.",
-    "COLUMN source_registration.namespace": (
-        "Namespace of the registration; fixed once stored, a move needs a new "
+    "COLUMN source_registration.space": (
+        "Space of the registration; fixed once stored, a move needs a new "
         "registration id."
     ),
     "COLUMN source_registration.type": "Source type: filesystem or gitlab.",
@@ -137,14 +137,14 @@ _COMMENTS: dict[str, str] = {
         "Versioned canonical content digest, e.g. sha256-v1:<hex>."
     ),
     "TABLE record": (
-        "Indexed ADRs: one published row per namespace and UUID, candidates per"
-        " namespace, UUID and ref."
+        "Indexed ADRs: one published row per space and UUID, candidates per"
+        " space, UUID and ref."
     ),
-    "COLUMN record.namespace": (
-        "Namespace of the ADR, always its registration's; part of the identity."
+    "COLUMN record.space": (
+        "Space of the ADR, always its registration's; part of the identity."
     ),
     "COLUMN record.adr_uuid": (
-        "Authored UUID; with the namespace the identity of the ADR."
+        "Authored UUID; with the space the identity of the ADR."
     ),
     "COLUMN record.kind": "Lifecycle state: published or candidate.",
     "COLUMN record.ref": (
@@ -169,7 +169,7 @@ _COMMENTS: dict[str, str] = {
     "COLUMN record.record_kind": "ADR kind: decision or erratum.",
     "COLUMN record.draft": "True for a draft: it cannot be decided yet.",
     "COLUMN record.links": (
-        "Validated outbound links as JSON; targets as namespace:uuid."
+        "Validated outbound links as JSON; targets as space:uuid."
     ),
     "COLUMN record.rendered_html": "Body rendered and sanitized at ingest.",
     "COLUMN record.erratum": (
@@ -196,7 +196,7 @@ _COMMENTS: dict[str, str] = {
     "TABLE decision_event": (
         "Append-only formal decisions, one per ADR and digest."
     ),
-    "COLUMN decision_event.namespace": "Namespace of the decided ADR.",
+    "COLUMN decision_event.space": "Space of the decided ADR.",
     "COLUMN decision_event.digest": "Digest of the decided content.",
     "COLUMN decision_event.action": "Decision: accepted or rejected.",
     "COLUMN decision_event.actor_id": (
@@ -220,10 +220,10 @@ _COMMENTS: dict[str, str] = {
     "COLUMN not_indexed.digest": (
         "Digest of the content as found; NULL when it could not be read."
     ),
-    "COLUMN not_indexed.namespace": "Namespace of the registration.",
+    "COLUMN not_indexed.space": "Space of the registration.",
     "COLUMN not_indexed.holder_uuid": (
         "For a losing duplicate: the UUID it claims, held by another file of "
-        "the same namespace."
+        "the same space."
     ),
     "COLUMN not_indexed.change_token": (
         "Source change token used to skip unchanged files; NULL forces a re-"
@@ -242,12 +242,12 @@ _COMMENTS: dict[str, str] = {
     "COLUMN intake_run.status": "running, ok, partial or failed.",
     "COLUMN intake_run.counts": "Outcome counters of the run.",
     "TABLE poll_job": (
-        "Poll requests for a namespace's ingest runner; finished jobs are "
+        "Poll requests for a space's ingest runner; finished jobs are "
         "pruned after 7 days."
     ),
-    "COLUMN poll_job.namespace": "Namespace whose runner runs the job.",
+    "COLUMN poll_job.space": "Space whose runner runs the job.",
     "COLUMN poll_job.source_id": (
-        "Registration to poll; NULL polls the whole namespace. Not a foreign "
+        "Registration to poll; NULL polls the whole space. Not a foreign "
         "key, like intake_run.source_id."
     ),
     "COLUMN poll_job.trigger": "Who asked: api, cli or schedule.",
@@ -263,12 +263,12 @@ _COMMENTS: dict[str, str] = {
         "Why the job failed as a whole: code and message; NULL otherwise."
     ),
     "INDEX uq_poll_job_pending": (
-        "One pending job per namespace and registration (NULL included); "
+        "One pending job per space and registration (NULL included); "
         "the enqueue's ON CONFLICT arbiter."
     ),
-    "INDEX ix_poll_job_claim": "Oldest pending job of a namespace first.",
+    "INDEX ix_poll_job_claim": "Oldest pending job of a space first.",
     "TABLE ingest_runner": (
-        "The ingest runner of each namespace, as it last reported itself."
+        "The ingest runner of each space, as it last reported itself."
     ),
     "COLUMN ingest_runner.instance_id": (
         "Process of the runner: host, process id and a random suffix."
@@ -334,14 +334,14 @@ def _fk(table: str, column: str, target: str) -> sa.ForeignKeyConstraint:
 
 def _registration_fk(table: str) -> sa.ForeignKeyConstraint:
     """
-    Build the foreign key ``(source_id, namespace)`` to a registration.
+    Build the foreign key ``(source_id, space)`` to a registration.
 
     :param table: Local table (for the constraint name).
     :returns: The constraint ``fk_<table>_registration``.
     """
     return sa.ForeignKeyConstraint(
-        ["source_id", "namespace"],
-        ["source_registration.id", "source_registration.namespace"],
+        ["source_id", "space"],
+        ["source_registration.id", "source_registration.space"],
         name=f"fk_{table}_registration",
     )
 
@@ -350,7 +350,7 @@ def _create_source_registration() -> None:
     op.create_table(
         "source_registration",
         sa.Column("id", sa.Text),
-        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("space", sa.Text, nullable=False),
         sa.Column("type", sa.Text, nullable=False),
         sa.Column("config", JSONB, nullable=False),
         sa.Column("enabled", sa.Boolean, nullable=False),
@@ -367,7 +367,7 @@ def _create_source_registration() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name="pk_source_registration"),
         sa.UniqueConstraint(
-            "id", "namespace", name="uq_source_registration_id_namespace"
+            "id", "space", name="uq_source_registration_id_space"
         ),
     )
 
@@ -385,7 +385,7 @@ def _create_revision() -> None:
 def _create_record() -> None:
     op.create_table(
         "record",
-        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("space", sa.Text, nullable=False),
         sa.Column("adr_uuid", UUID(as_uuid=True), nullable=False),
         sa.Column("kind", sa.Text, nullable=False),
         sa.Column("ref", sa.Text, nullable=False),
@@ -413,7 +413,7 @@ def _create_record() -> None:
         _now("updated_at"),
         _now("last_seen_at"),
         sa.PrimaryKeyConstraint(
-            "namespace", "adr_uuid", "kind", "ref", name="pk_record"
+            "space", "adr_uuid", "kind", "ref", name="pk_record"
         ),
         _registration_fk("record"),
         _fk("record", "digest", "revision.digest"),
@@ -437,7 +437,7 @@ def _create_record_indexes() -> None:
     op.create_index(
         "uq_record_published_uuid",
         "record",
-        ["namespace", "adr_uuid"],
+        ["space", "adr_uuid"],
         unique=True,
         postgresql_where=sa.text("kind = 'published'"),
     )
@@ -457,7 +457,7 @@ def _create_decision_event() -> None:
     op.create_table(
         "decision_event",
         sa.Column("id", UUID(as_uuid=True), server_default=_UUID_DEFAULT),
-        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("space", sa.Text, nullable=False),
         sa.Column("adr_uuid", UUID(as_uuid=True), nullable=False),
         sa.Column("digest", sa.Text, nullable=False),
         sa.Column("action", sa.Text, nullable=False),
@@ -472,10 +472,10 @@ def _create_decision_event() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_decision_event"),
         _fk("decision_event", "digest", "revision.digest"),
         sa.UniqueConstraint(
-            "namespace",
+            "space",
             "adr_uuid",
             "digest",
-            name="uq_decision_event_ns_uuid_digest",
+            name="uq_decision_event_space_uuid_digest",
         ),
         sa.CheckConstraint(
             "action IN ('accepted', 'rejected')",
@@ -488,7 +488,7 @@ def _create_not_indexed() -> None:
     op.create_table(
         "not_indexed",
         sa.Column("source_id", sa.Text, nullable=False),
-        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("space", sa.Text, nullable=False),
         sa.Column("project", sa.Text, nullable=False),
         sa.Column("path", sa.Text, nullable=False),
         sa.Column("ref", sa.Text, nullable=False),
@@ -546,7 +546,7 @@ def _create_poll_job() -> None:
     op.create_table(
         "poll_job",
         sa.Column("id", UUID(as_uuid=True), server_default=_UUID_DEFAULT),
-        sa.Column("namespace", sa.Text, nullable=False),
+        sa.Column("space", sa.Text, nullable=False),
         sa.Column("source_id", sa.Text),
         sa.Column("trigger", sa.Text, nullable=False),
         sa.Column("requested_by", JSONB),
@@ -578,7 +578,7 @@ def _create_poll_job() -> None:
     op.create_index(
         "uq_poll_job_pending",
         "poll_job",
-        ["namespace", "source_id"],
+        ["space", "source_id"],
         unique=True,
         postgresql_nulls_not_distinct=True,
         postgresql_where=sa.text("state = 'pending'"),
@@ -586,19 +586,19 @@ def _create_poll_job() -> None:
     op.create_index(
         "ix_poll_job_claim",
         "poll_job",
-        ["namespace", "requested_at"],
+        ["space", "requested_at"],
         postgresql_where=sa.text("state = 'pending'"),
     )
     op.execute(
-        "CREATE INDEX ix_poll_job_namespace_requested ON poll_job "
-        "(namespace, requested_at DESC)"
+        "CREATE INDEX ix_poll_job_space_requested ON poll_job "
+        "(space, requested_at DESC)"
     )
 
 
 def _create_ingest_runner() -> None:
     op.create_table(
         "ingest_runner",
-        sa.Column("namespace", sa.Text),
+        sa.Column("space", sa.Text),
         sa.Column("instance_id", sa.Text, nullable=False),
         sa.Column("version", sa.Text, nullable=False),
         sa.Column("poll_interval_minutes", sa.Integer, nullable=False),
@@ -608,7 +608,7 @@ def _create_ingest_runner() -> None:
         sa.Column("activity", sa.Text, nullable=False),
         sa.Column("current_job_id", UUID(as_uuid=True)),
         _ts("next_poll_at", nullable=True),
-        sa.PrimaryKeyConstraint("namespace", name="pk_ingest_runner"),
+        sa.PrimaryKeyConstraint("space", name="pk_ingest_runner"),
         sa.CheckConstraint(
             "activity IN ('idle', 'polling')",
             name="ck_ingest_runner_activity",

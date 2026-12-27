@@ -25,8 +25,8 @@ import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import { shortDigest } from "@/utils/digest";
 
 const props = defineProps<{
-  /** The ADR's namespace id. */
-  namespace: string;
+  /** The ADR's space id. */
+  space: string;
   /** The ADR's UUID. */
   adrUuid: string;
   /** The candidate's ref; `null` when the published row is shown. */
@@ -120,7 +120,7 @@ async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    diff.value = await getRecordDiff(props.namespace, props.adrUuid, {
+    diff.value = await getRecordDiff(props.space, props.adrUuid, {
       ref: props.candidateRef ?? undefined,
       from: fromDigest.value,
       to: toDigest.value,

@@ -32,7 +32,7 @@ and runs an approval workflow on top of that copy.
      subgraph adriano["Adriano"]
        spa["Frontend<br/>Vue SPA, served by the API"]:::cat3
        api["Backend API<br/>FastAPI, stateless"]:::cat3
-       poll["Ingest runner<br/>one per namespace"]:::cat3
+       poll["Ingest runner<br/>one per space"]:::cat3
      end
      db[("PostgreSQL")]:::cat4
      gitlab[["GitLab projects"]]:::cat2
@@ -50,17 +50,17 @@ and runs an approval workflow on top of that copy.
      poll -- "writes published rows" --> db
      api -- "reads and writes catalog data" --> db
 
-Namespaces
-   ``catalog.yaml`` divides the catalog into namespaces
+Spaces
+   ``catalog.yaml`` divides the catalog into spaces
    (:doc:`decisions/0027-namespaces`).
    Every source registration belongs to one; an ADR is identified by
-   its namespace and UUID; grants (``read``, ``operate``) and the
-   approval policy are per namespace.
+   its space and UUID; grants (``read``, ``operate``) and the
+   approval policy are per space.
 
 Visitors, readers and reviewers
    Use the single-page app in a browser.
    Visitors without a session read the published level of the public
-   namespaces.
+   spaces.
    Readers and reviewers sign in at the organisation's OIDC provider
    through the backend, which keeps the tokens and gives the browser a
    session cookie.
@@ -70,7 +70,7 @@ Agents
 
 Operators
    Deploy Adriano, write ``catalog.yaml``,
-   run one ``adriano runner --namespace <id>`` for each namespace
+   run one ``adriano runner --space <id>`` for each space
    that has a pollable source
    and can request a poll from the Sources page.
    See :doc:`/operator/index`.
@@ -83,7 +83,7 @@ CI pipelines
 GitLab and the filesystem
    Are the two source types.
    Adriano only ever reads them, and only from the polling code path,
-   which runs in the ingest runner of the namespace, never in the web.
+   which runs in the ingest runner of the space, never in the web.
 
 OIDC provider
    Signs people in and issues their access tokens.
@@ -97,7 +97,7 @@ In the bundled ``docker-compose.yml`` stack the ``adriano`` container
 is the only published entry point.
 It serves the SPA and the API from one process and applies the
 migrations when it starts.
-One ``runner-<namespace>`` container per namespace runs the ingest
+One ``runner-<space>`` container per space runs the ingest
 runner from the same image and publishes nothing.
 
 Concern map and layering
@@ -165,7 +165,7 @@ and calls flow only downward:
    Each route is an anonymous read, session-only or push route and
    carries the matching guard (:doc:`security`).
    A route addressing an object checks the caller's access to the
-   object's namespace; what the caller cannot read answers 404.
+   object's space; what the caller cannot read answers 404.
    Domain errors from :mod:`app.errors` are mapped to HTTP statuses with a
    flat ``{detail, code}`` body.
 
@@ -176,7 +176,7 @@ and calls flow only downward:
    PostgreSQL (:mod:`app.auth.sign_in`,
    :doc:`decisions/0030-shared-sign-in`).
    Also here: the check of push tokens (:mod:`app.auth.push`)
-   and the per-namespace access
+   and the per-space access
    (:mod:`app.auth.access`: what a caller's roles grant, and the
    :class:`~app.domain.visibility.Visibility` derived from it).
 
@@ -208,7 +208,7 @@ Poll path
 
 Polling reads each registration's configured published ref
 and keeps the published rows in step with it.
-A namespace's ingest runner runs it, for one poll job at a time
+A space's ingest runner runs it, for one poll job at a time
 (`Poll jobs and runners`_).
 
 .. md-mermaid::
@@ -229,14 +229,14 @@ A namespace's ingest runner runs it, for one poll job at a time
      A-->>P: exact bytes, source URL
      P->>P: prepare_document(): parse, validate, hash, render
      P->>S: lock_registration(source_id)
-     P->>S: lock_published(namespace)
+     P->>S: lock_published(space)
      P->>S: apply the UUID holder rule: insert, update or move rows
      P->>S: write or clear not-indexed entries
      P->>S: delete rows missing from a complete listing
      P->>S: finish intake_run, set last_status (own unit of work)
 
 Registrations are polled one after another in configuration order.
-When several new files of one namespace claim one UUID in a run,
+When several new files of one space claim one UUID in a run,
 configuration order, then project, then path decide which one gets it
 (:doc:`domain/records`).
 Each registration runs in three phases:
@@ -247,7 +247,7 @@ Each registration runs in three phases:
    lists and fetches, with bounded concurrency.
    Documents whose change token is unchanged are not fetched at all.
 3. **Apply.** Under the registration's advisory lock and the
-   published-rows lock of its namespace, in one transaction: ingest
+   published-rows lock of its space, in one transaction: ingest
    the fetched documents under the UUID holder rule, list the
    documents that cannot be indexed, rewrite changed tokens and
    reconcile deletions.
@@ -262,20 +262,20 @@ Poll jobs and runners
 ~~~~~~~~~~~~~~~~~~~~~
 
 "Poll now" does not poll in the web.
-``POST /api/v1/ns/{namespace}/sources/jobs`` inserts a ``poll_job``
-row and sends ``pg_notify('adriano_poll_job', <namespace>)`` in the
+``POST /api/v1/spaces/{space}/sources/jobs`` inserts a ``poll_job``
+row and sends ``pg_notify('adriano_poll_job', <space>)`` in the
 same transaction; it answers 202 with the job's address.
-The namespace's ingest runner (:mod:`app.services.ingest_runner`)
+The space's ingest runner (:mod:`app.services.ingest_runner`)
 claims the oldest pending job with ``FOR UPDATE SKIP LOCKED``, runs
 the :class:`~app.services.polling.PollingService` scoped to its
-namespace, and stores the outcome on the job.
+space, and stores the outcome on the job.
 It also enqueues a ``schedule`` job whenever
 ``ADRIANO_POLL_INTERVAL_MINUTES`` have passed since the last poll of
-the whole namespace.
+the whole space.
 
-A runner holds a session advisory lock for its namespace on a
+A runner holds a session advisory lock for its space on a
 dedicated connection, which also ``LISTEN`` s for the notification, so
-there is at most one runner per namespace and a standby takes over
+there is at most one runner per space and a standby takes over
 when it stops.
 Each write of a job first locks the job's row and checks that the job
 is still running and claimed by this runner, so a former leader
@@ -283,7 +283,7 @@ writes nothing once the new one has failed its job as ``runner_lost``.
 Its heartbeat thread writes ``ingest_runner.heartbeat_at`` and
 touches a liveness file while the main loop makes progress;
 ``GET /api/v1/sources/runners`` and ``/healthz`` derive each
-namespace's runner state from the heartbeat
+space's runner state from the heartbeat
 (:doc:`decisions/0029-ingest-runner-per-namespace` is the decision record).
 Secrets are read where they are used: a runner reads a source's
 access token when it opens the adapter, and the web, which opens
@@ -309,7 +309,7 @@ CI submits candidates from branches other than the published ref.
      I->>G: prepare_document(): parse, validate, hash, render
      I->>I: document UUID must equal adr_uuid
      I->>S: lock_registration(source_id)
-     I->>I: UUID unheld in the namespace, or held in the same project, else 409
+     I->>I: UUID unheld in the space, or held in the same project, else 409
      I->>G: ingest_document() as CANDIDATE
      G->>S: put revision, upsert candidate row
      I->>S: record intake_run
@@ -341,7 +341,7 @@ Read path
      S-->>Q: rows
      Q-->>R: page of items
      R-->>B: JSON
-     B->>R: GET /api/v1/ns/{namespace}/records/{uuid}
+     B->>R: GET /api/v1/spaces/{space}/records/{uuid}
      R->>Q: get_record_detail(visibility)
      Q->>S: record, siblings, related rows, errata, decisions
      S-->>Q: rows
@@ -355,7 +355,7 @@ correct).
 A detail request runs a handful of targeted queries whose number is
 bounded by the record's own links and errata, never by catalog size.
 No read ever reaches a source.
-Every query passes the caller's visibility, so a record in a namespace
+Every query passes the caller's visibility, so a record in a space
 the caller cannot read behaves as if it did not exist
 (:doc:`security`).
 See :doc:`performance` for the measured cost.
@@ -371,12 +371,12 @@ Decision path
      participant D as decisions service
      participant S as CatalogStore (PostgreSQL)
 
-     B->>R: POST /api/v1/ns/{namespace}/records/{uuid}/decisions
+     B->>R: POST /api/v1/spaces/{space}/records/{uuid}/decisions
      R->>D: record_decision(action, comment, expected_digest)
-     D->>S: load record and the events of its namespace and UUID
-     D->>D: namespace policy, eligibility, approvable, self-approval, digest
+     D->>S: load record and the events of its space and UUID
+     D->>D: space policy, eligibility, approvable, self-approval, digest
      D->>S: append_decision() with ON CONFLICT DO NOTHING
-     alt no earlier decision for namespace, UUID and digest
+     alt no earlier decision for space, UUID and digest
        S-->>D: event stored
        D-->>R: decision
        R-->>B: 201 with the event
@@ -385,8 +385,8 @@ Decision path
        R-->>B: 409 already_decided
      end
 
-The decision binds to the ADR's namespace and UUID and the digest of
-its current content, and is taken under its namespace's policy.
+The decision binds to the ADR's space and UUID and the digest of
+its current content, and is taken under its space's policy.
 The server sets the event id and timestamp.
 See :doc:`domain/approval` for the rules.
 
@@ -407,27 +407,27 @@ Concurrent writers are made safe by three mechanisms:
 Per-registration advisory lock
    All writes for one registration (the apply phase of a poll, a push)
    run inside ``CatalogStoreProvider.lock_registration``, which takes
-   ``pg_advisory_xact_lock(<lock namespace>, hashtext(source_id))``.
+   ``pg_advisory_xact_lock(<lock space>, hashtext(source_id))``.
    The lock lives exactly as long as the transaction,
    so it is released on commit or rollback and works across processes
    and replicas.
    A poll racing a push, or a poll of the same registration by
    ``adriano poll``, serialize instead of interleaving.
-   The apply phase of a poll also takes a second lock per namespace
+   The apply phase of a poll also takes a second lock per space
    (``CatalogStore.lock_published``), because a UUID is unique across
-   all registrations of a namespace.
+   all registrations of a space.
 
 ``ON CONFLICT`` upserts
    Record rows are upserted against the primary key
-   ``(namespace, adr_uuid, kind, ref)`` and the partial unique index
-   of published rows (one per namespace and UUID, whichever
+   ``(space, adr_uuid, kind, ref)`` and the partial unique index
+   of published rows (one per space and UUID, whichever
    registration or project holds it).
    Revisions are inserted with ``ON CONFLICT DO NOTHING``,
    since a digest names the same content forever.
 
 Unique constraints as the arbiter
-   ``uq_decision_event_ns_uuid_digest`` allows one decision per
-   namespace, UUID and digest.
+   ``uq_decision_event_space_uuid_digest`` allows one decision per
+   space, UUID and digest.
    A losing concurrent decision gets HTTP 409, never a silent
    overwrite.
    ``POST /api/v1/candidates`` and ``delivery_id`` deduplication use
@@ -442,7 +442,7 @@ catalog data from PostgreSQL,
 and configuration from ``catalog.yaml`` and the environment at startup.
 Any number of replicas and Uvicorn workers can run against one database
 (the container default is four workers).
-Polling runs in a separate long-running process per namespace,
+Polling runs in a separate long-running process per space,
 never as a timer inside a web worker,
 so adding replicas never multiplies polls.
 
@@ -482,8 +482,8 @@ using Vuetify 4 for components and theming
 (see :doc:`decisions/0017-vuetify-first`).
 
 Routes
-   ``/`` (search landing page), ``/ns/:ns/records/:uuid`` (record or
-   erratum page), ``/ns/:ns/records/:uuid/candidates/:ref`` (a
+   ``/`` (search landing page), ``/spaces/:ns/records/:uuid`` (record or
+   erratum page), ``/spaces/:ns/records/:uuid/candidates/:ref`` (a
    candidate of it),
    ``/sources`` (registration status), ``/not-indexed`` and
    ``/not-indexed/entry`` (documents that cannot be indexed; these two
@@ -505,7 +505,7 @@ API access
 Authentication
    The SPA holds no tokens.
    It restores the session from ``GET /auth/session`` on load,
-   browses the public namespaces while signed out
+   browses the public spaces while signed out
    (``GET /api/v1/me`` answers anonymous callers),
    and navigates to ``/auth/login`` to sign in; the backend is the OIDC
    client (see :doc:`security` and

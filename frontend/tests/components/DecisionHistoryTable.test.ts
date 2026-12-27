@@ -105,7 +105,7 @@ describe("DecisionHistoryTable", () => {
       "Provenance",
     ]);
     expect(wrapper.text()).toContain("Jane Reviewer");
-    expect(wrapper.text()).not.toContain("readers of the namespace");
+    expect(wrapper.text()).not.toContain("readers of the space");
   });
 
   it("leaves out the redacted columns and tolerates null fields", () => {
@@ -127,7 +127,7 @@ describe("DecisionHistoryTable", () => {
     ]);
     expect(wrapper.text()).toContain("Rejected");
     expect(wrapper.text()).toContain(
-      "Reviewer names and comments are shown to readers of the namespace.",
+      "Reviewer names and comments are shown to readers of the space.",
     );
   });
 

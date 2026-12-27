@@ -37,7 +37,7 @@ export function searchRecords(params: SearchParams): Promise<SearchPage> {
 /**
  * Fetch one ADR's detail page.
  *
- * :param namespace: The ADR's namespace id.
+ * :param space: The ADR's space id.
  * :param adrUuid: The ADR's UUID.
  * :param ref: A candidate's ref (slashes allowed); omitted for the
  *     ADR page, which shows the published row, else the newest
@@ -47,11 +47,11 @@ export function searchRecords(params: SearchParams): Promise<SearchPage> {
  *     candidate at that ref) does not exist.
  */
 export function getRecord(
-  namespace: string,
+  space: string,
   adrUuid: string,
   ref?: string,
 ): Promise<RecordDetail> {
-  const base = `/api/v1${recordBase(namespace, adrUuid)}`;
+  const base = `/api/v1${recordBase(space, adrUuid)}`;
   return api.get<RecordDetail>(
     ref === undefined ? base : `${base}/candidates/${encodeRefPath(ref)}`,
   );
@@ -79,14 +79,14 @@ interface DiffParams {
 /**
  * Diff two stored snapshots of an ADR.
  *
- * :param namespace: The ADR's namespace id.
+ * :param space: The ADR's space id.
  * :param adrUuid: The ADR's UUID.
  * :param params: Optional row ref and base/target digests; only
  *     digests related to the ADR are accepted (404 `unknown_revision` otherwise).
  * :returns: The diff payload.
  */
 export function getRecordDiff(
-  namespace: string,
+  space: string,
   adrUuid: string,
   params: DiffParams = {},
 ): Promise<RecordDiffOut> {
@@ -96,6 +96,6 @@ export function getRecordDiff(
     to: params.to,
   });
   return api.get<RecordDiffOut>(
-    `/api/v1${recordBase(namespace, adrUuid)}/diff${query}`,
+    `/api/v1${recordBase(space, adrUuid)}/diff${query}`,
   );
 }

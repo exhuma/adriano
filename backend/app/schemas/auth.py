@@ -14,8 +14,8 @@ class ReviewerOut(BaseModel):
     reason: str
 
 
-class MeNamespaceOut(BaseModel):
-    """A namespace the caller has a grant on or that is public."""
+class MeSpaceOut(BaseModel):
+    """A space the caller has a grant on or that is public."""
 
     id: str
     title: str
@@ -24,10 +24,10 @@ class MeNamespaceOut(BaseModel):
         "visitors included, see its published records."
     )
     permissions: list[Permission] = Field(
-        description="The caller's permissions on this namespace."
+        description="The caller's permissions on this space."
     )
     reviewer: ReviewerOut = Field(
-        description="Whether the caller may decide in this namespace: "
+        description="Whether the caller may decide in this space: "
         "needs read and eligibility under its approval policy."
     )
 
@@ -37,7 +37,7 @@ class MeOut(BaseModel):
 
     signed_in: bool = Field(
         description="False for an anonymous caller: no "
-        "identity, no roles, and only the public namespaces."
+        "identity, no roles, and only the public spaces."
     )
     id: str | None = Field(
         description="Adriano's own id of the user; null when not signed in."
@@ -47,7 +47,7 @@ class MeOut(BaseModel):
         description="Verified email; null when not signed in or unknown."
     )
     roles: list[str]
-    namespaces: list[MeNamespaceOut] = Field(
-        description="Every namespace the caller has a grant on, and "
+    spaces: list[MeSpaceOut] = Field(
+        description="Every space the caller has a grant on, and "
         "every public one, in configuration order."
     )

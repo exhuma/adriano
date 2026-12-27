@@ -65,9 +65,9 @@ class NotIndexedStore(Protocol):
         """
         List one page of not-indexed entries, newest first.
 
-        A namespace filter naming a hidden namespace matches nothing.
+        A space filter naming a hidden space matches nothing.
 
-        :param filters: Filters, including the namespace filter.
+        :param filters: Filters, including the space filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
         :param visibility: What the caller may see (``full`` only).

@@ -37,7 +37,7 @@ def test_started_runner_is_alive_and_idle(
 def test_restart_replaces_a_stopped_row(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure a new runner takes over the namespace's row."""
+    """Ensure a new runner takes over the space's row."""
     start_runner(provider, instance_id="old")
     with provider.unit_of_work() as store:
         store.stop_runner("test", "old")
@@ -112,10 +112,10 @@ def test_next_poll_is_recorded(provider: PostgresStoreProvider) -> None:
     assert read_runners(provider)["test"].next_poll_at is None
 
 
-def test_list_runners_hides_other_namespaces(
+def test_list_runners_hides_other_spaces(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure only runners of fully visible namespaces are listed."""
+    """Ensure only runners of fully visible spaces are listed."""
     start_runner(provider, "test")
     start_runner(provider, "second", "host:2:bb")
     published_only = Visibility(

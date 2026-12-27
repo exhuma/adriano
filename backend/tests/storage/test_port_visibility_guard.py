@@ -3,7 +3,7 @@ Guard: every read of the storage port takes the caller's visibility.
 
 The storage port is the one access choke point of the catalog (ADR
 0027): a read that does not filter by the caller's
-:class:`~app.domain.visibility.Visibility` would leak hidden namespaces.
+:class:`~app.domain.visibility.Visibility` would leak hidden spaces.
 This module walks every public method of
 :class:`~app.storage.port.CatalogStore` and the protocols it is composed
 of, and requires each one to be either
@@ -71,7 +71,7 @@ EXEMPT_READS: Mapping[str, str] = {
     "reads its own rows to detect changes",
     "find_intake_run": "write side: push intake of one registration "
     "looks up its own earlier delivery",
-    "registration_namespaces": "returns namespace ids only, for the "
+    "registration_spaces": "returns space ids only, for the "
     "registration ids the sync's own configuration lists",
 }
 

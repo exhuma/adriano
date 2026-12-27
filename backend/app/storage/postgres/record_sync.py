@@ -2,12 +2,12 @@
 Ingest-sync queries over the published rows of the PostgreSQL store.
 
 What the poller needs to decide what changed: the published files of a
-registration with their change tokens, where given UUIDs of a namespace
+registration with their change tokens, where given UUIDs of a space
 are published, rewriting a change token in place, and deleting
 published rows that vanished from the source. Every write is guarded
 by the row's expected location, so a row that moved meanwhile is left
 alone. These queries serve the poll of one registration; only
-:func:`list_published_entries` spans a namespace, so it applies the
+:func:`list_published_entries` spans a space, so it applies the
 poller's (internal) visibility.
 """
 
@@ -23,7 +23,7 @@ from app.storage.postgres.records import PUBLISHED, RECORD
 from app.storage.postgres.visibility_sql import rows_visible
 
 _ENTRY_COLUMNS = (
-    RECORD.c.namespace,
+    RECORD.c.space,
     RECORD.c.adr_uuid,
     RECORD.c.source_id,
     RECORD.c.project,
@@ -55,25 +55,25 @@ def list_change_tokens(
 
 def list_published_entries(
     session: Session,
-    namespace: str,
+    space: str,
     uuids: Collection[uuid.UUID],
     visibility: Visibility,
 ) -> list[ChangeTokenEntry]:
     """
-    List where the published rows of some UUIDs of a namespace live.
+    List where the published rows of some UUIDs of a space live.
 
     :param session: Unit-of-work session.
-    :param namespace: The namespace.
+    :param space: The space.
     :param uuids: ADR UUIDs; empty means no query.
     :param visibility: What the caller may see.
     :returns: One entry per UUID with a visible published row in
-        *namespace*.
+        *space*.
     """
-    if not uuids or not visibility.can_read(namespace):
+    if not uuids or not visibility.can_read(space):
         return []
     stmt = select(*_ENTRY_COLUMNS).where(
         PUBLISHED,
-        RECORD.c.namespace == namespace,
+        RECORD.c.space == space,
         RECORD.c.adr_uuid.in_(list(uuids)),
         rows_visible(RECORD, visibility),
     )
@@ -89,7 +89,7 @@ def _at_location(entry: ChangeTokenEntry) -> ColumnElement[bool]:
     """
     return and_(
         PUBLISHED,
-        RECORD.c.namespace == entry.namespace,
+        RECORD.c.space == entry.space,
         RECORD.c.adr_uuid == entry.adr_uuid,
         RECORD.c.source_id == entry.source_id,
         RECORD.c.project == entry.project,
@@ -134,15 +134,14 @@ def delete_published(
     if not entries:
         return 0
     keys = [
-        (e.namespace, e.adr_uuid, e.source_id, e.project, e.path)
-        for e in entries
+        (e.space, e.adr_uuid, e.source_id, e.project, e.path) for e in entries
     ]
     stmt = (
         delete(RECORD)
         .where(
             PUBLISHED,
             tuple_(
-                RECORD.c.namespace,
+                RECORD.c.space,
                 RECORD.c.adr_uuid,
                 RECORD.c.source_id,
                 RECORD.c.project,

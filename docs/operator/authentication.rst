@@ -7,7 +7,7 @@ Adriano itself is the OIDC client: it signs the user in, keeps the
 provider's tokens on the server, and gives the browser only a session
 cookie.
 The user's roles come from the access token.
-Signed-out visitors can read the namespaces you mark public, and
+Signed-out visitors can read the spaces you mark public, and
 nothing else (:ref:`signed-out-visitors`).
 Agents read with a token that belongs to a user (:ref:`agents`).
 CI jobs use separate *push tokens* that can only submit candidates.
@@ -34,7 +34,7 @@ How sign-in works
      API->>API: validate tokens,<br/>store encrypted session
      API-->>UI: session cookie
      UI->>API: requests with the cookie
-     API->>API: map roles to grants per namespace<br/>(catalog file)
+     API->>API: map roles to grants per space<br/>(catalog file)
      API-->>UI: data, or 401 / 403
 
 The browser never sees a token.
@@ -164,9 +164,9 @@ Signed-out visitors
 -------------------
 
 A browser without a session cookie is not turned away, as long as
-one namespace is public (:ref:`catalog-public`).
+one space is public (:ref:`catalog-public`).
 Its ``GET`` and ``HEAD`` requests are *anonymous*: they read the
-public namespaces at the published level, and nothing else.
+public spaces at the published level, and nothing else.
 Every other request without a session answers 401
 ``unauthorized``.
 
@@ -175,7 +175,7 @@ These routes answer anonymous callers, at the published level:
 - the record search and its filters;
 - a record, with its links and approval outcome;
 - ``/api/v1/me``, which says ``signed_in: false`` and lists the public
-  namespaces;
+  spaces;
 - ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in flow
   under ``/auth/``.
 
@@ -186,55 +186,55 @@ before anything else:
 - the Not indexed list and its entries;
 - recording a decision.
 
-Comparing two revisions of a record needs ``read`` on its namespace:
+Comparing two revisions of a record needs ``read`` on its space:
 an anonymous caller gets 401 and a signed-in user without ``read``
-gets 403, so a public namespace shows no diff to its visitors.
+gets 403, so a public space shows no diff to its visitors.
 
 Push intake needs neither: it takes only a push token (see
 :doc:`ci-push`).
 
-When no namespace is public, an anonymous caller sees nothing: the
+When no space is public, an anonymous caller sees nothing: the
 record search, its filters and the record routes answer 401 as for any
-signed-out request, ``/api/v1/me`` lists no namespace, and the web UI
+signed-out request, ``/api/v1/me`` lists no space, and the web UI
 shows the sign-in screen.
-A signed-in user who can see no namespace at all gets 403
+A signed-in user who can see no space at all gets 403
 ``permission_required``.
-A record in a namespace the caller cannot see answers the same 404
+A record in a space the caller cannot see answers the same 404
 as a record that does not exist; for a signed-out visitor the answer
 carries the hint "sign in to see more", whichever the case.
-Neither answer tells a visitor whether a hidden namespace exists.
+Neither answer tells a visitor whether a hidden space exists.
 
 Signed-out visitors can learn the id and title of each public
-namespace, and, through :doc:`health-and-logging`, how many
-namespaces are configured.
+space, and, through :doc:`health-and-logging`, how many
+spaces are configured.
 From that and ``/api/v1/me`` they can tell how many are private, but
 not what they are called.
 
 Who may do what
 ---------------
 
-Roles map to grants per namespace.
-The catalog file names, for every namespace, the roles that hold each
+Roles map to grants per space.
+The catalog file names, for every space, the roles that hold each
 permission there (see :ref:`catalog-access`).
 Three separate grants control access:
 
-``read`` on a namespace
+``read`` on a space
    Browse and search its records, and see its sources.
-   Without ``read`` on a namespace, its records, candidates,
+   Without ``read`` on a space, its records, candidates,
    decisions and Not indexed entries do not exist for the user:
    every address answers 404, as for something that does not exist.
-   The exception is a public namespace, where everybody sees the
+   The exception is a public space, where everybody sees the
    published records (:ref:`signed-out-visitors`).
-``operate`` on a namespace
+``operate`` on a space
    Start polls of its registrations and see their problem details.
 Reviewer
    Approve or reject records.
    Comes from the ``reviewers`` of the approval policy of the
-   namespace, by individual user or by role.
+   space, by individual user or by role.
 
 None of them implies another.
 ``operate`` does not imply ``read``.
-A reviewer needs ``read`` on the namespace to decide there;
+A reviewer needs ``read`` on the space to decide there;
 a reviewer role without ``read`` cannot even open the record.
 A role that the catalog file does not list grants nothing.
 The pseudo-role ``adriano:signed-in`` stands for every signed-in
@@ -276,7 +276,7 @@ Push tokens are shared secrets, one set per source registration.
 A push token:
 
 - lets a CI job submit candidates for that one registration only,
-  which puts them in the registration's namespace;
+  which puts them in the registration's space;
 - grants no read access and works on no other request;
 - is never accepted for sign-in, and a session is never accepted
   for pushes.
@@ -289,7 +289,7 @@ What the API answers
 ``401`` with ``unauthorized``
    Either the request carried no session cookie and no token and asked
    for something a signed-out visitor may not have: anything but a
-   read of a public namespace, or any read when no namespace is public.
+   read of a public space, or any read when no space is public.
    A comparison of revisions carries a detail that says to sign in to
    compare.
    Or its cookie or token is not valid (any more): the session ended,
@@ -305,8 +305,8 @@ What the API answers
    An agent asked for something that only a person may do.
 ``403`` with ``permission_required``
    The user is signed in, but none of their roles grants the needed
-   permission on any namespace (reading counts public namespaces).
-   A record, source or Not indexed entry in a namespace the user
+   permission on any space (reading counts public spaces).
+   A record, source or Not indexed entry in a space the user
    cannot read answers ``404`` instead.
 ``422`` with ``invalid_parameter``
    The path or a query parameter contains a NUL character, which the
@@ -321,7 +321,7 @@ Caching and reverse proxies
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 What the API answers depends on the session cookie or token: one address shows
-a signed-out visitor the public namespaces and a signed-in user
+a signed-out visitor the public spaces and a signed-in user
 everything they may read.
 Adriano therefore sends ``Cache-Control: no-store`` and
 ``Vary: Cookie, Authorization`` on every response under ``/api/`` and

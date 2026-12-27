@@ -3,7 +3,7 @@ Command-line reference
 
 The Adriano image contains the ``adriano`` command.
 ``adriano serve`` (the web UI and the API) and ``adriano runner`` (one
-per namespace) run for as long as the deployment does; the other
+per space) run for as long as the deployment does; the other
 commands are administrative tasks you run as one-off commands.
 ``adriano`` without a command prints the list of commands and exits
 with code ``2``.
@@ -55,27 +55,27 @@ or a migration fails.
 .. program:: adriano check-config
 
 Validates the catalog file and the sign-in settings.
-It prints the namespaces with their sources count, approval policy and
+It prints the spaces with their sources count, approval policy and
 the roles granted each permission (top-level grants included), whether
 each is public, the
-roles granted on every namespace, the approval policies and the
-registrations with their namespace.
+roles granted on every space, the approval policies and the
+registrations with their space.
 Needs no database, so it works before the first start.
 
 .. code-block:: text
 
    Configuration file: /app/catalog.yaml (ok)
-   Namespaces (2):
+   Spaces (2):
      platform: Platform engineering (1 sources; policy: architecture-board v1)
        access: read: adr-admin, adr-reader; operate: adr-admin; public=true
      payments: Payments (1 sources; policy: architecture-board v1)
        access: read: adr-admin, adr-reader; operate: adr-admin; public=false
-   Access on every namespace: read: adr-admin; operate: adr-admin
+   Access on every space: read: adr-admin; operate: adr-admin
    Approval policies (1):
      architecture-board v1, required=true
    Registrations (2):
-     gitlab-platform [gitlab] (namespace: platform) enabled (intake: poll, push; ref: @project-default)
-     central [filesystem] (namespace: payments) DISABLED: root: Field required
+     gitlab-platform [gitlab] (space: platform) enabled (intake: poll, push; ref: @project-default)
+     central [filesystem] (space: payments) DISABLED: root: Field required
    Problems (3):
      warning: sources[0] (gitlab-platform): push token env var ADRIANO_PUSH_TOKEN_PLATFORM is not set
      warning: sources[0] (gitlab-platform): push intake is enabled but no push token is set; every push is refused
@@ -84,36 +84,36 @@ Needs no database, so it works before the first start.
 Each problem is an ``error`` (something is disabled or blocked) or a
 ``warning`` (works, but probably not as intended, such as an unset
 push token).
-Warnings also cover an approval policy that no namespace uses, a
-namespace without sources, a namespace that no role can read,
-``adriano:signed-in`` in an ``operate`` list, and a reviewer role that cannot read a namespace its policy covers.
+Warnings also cover an approval policy that no space uses, a
+space without sources, a space that no role can read,
+``adriano:signed-in`` in an ``operate`` list, and a reviewer role that cannot read a space its policy covers.
 
 Exit codes: ``0`` without errors (warnings allowed), ``1`` with at
 least one error.
 Run it after every change to the catalog file and before every
 upgrade.
 
-.. option:: --namespace <id>
+.. option:: --space <id>
 
-   Check what a runner of this namespace needs.
-   It prints the namespace's registrations and, for each, whether every
+   Check what a runner of this space needs.
+   It prints the space's registrations and, for each, whether every
    environment variable its source reads is set (names only, never
    values).
-   Push-token warnings and the problems of other namespaces are left
+   Push-token warnings and the problems of other spaces are left
    out, because a runner holds no push tokens.
 
    .. code-block:: text
 
       Configuration file: /app/catalog.yaml (ok)
-      Namespace: platform (Platform engineering)
+      Space: platform (Platform engineering)
       Registrations (2):
-        central [filesystem] (namespace: platform) enabled (intake: poll, push; ref: local)
+        central [filesystem] (space: platform) enabled (intake: poll, push; ref: local)
           secrets: none needed
-        gitlab-platform [gitlab] (namespace: platform) enabled (intake: poll, push; ref: @project-default)
+        gitlab-platform [gitlab] (space: platform) enabled (intake: poll, push; ref: @project-default)
           secrets: ADRIANO_GITLAB_TOKEN_PLATFORM (NOT SET)
       Problems (0):
 
-   Exit codes: ``1`` when the catalog file did not load, the namespace
+   Exit codes: ``1`` when the catalog file did not load, the space
    is not configured, a problem it prints has error severity, or an
    enabled registration that can be polled lacks a secret; ``0``
    otherwise.
@@ -123,45 +123,45 @@ upgrade.
    .. code-block:: text
 
       error: the catalog file did not load (missing): configuration file /app/catalog.yaml not found; copy catalog.example.yaml or set ADRIANO_CONFIG_FILE
-      error: namespace 'nope' is not configured (configured: payments, platform)
+      error: space 'nope' is not configured (configured: payments, platform)
 
 ``adriano runner``
 ------------------
 
 .. program:: adriano runner
 
-Runs the ingest runner of one namespace: a long-running process that
-polls that namespace's registrations, and only those, so it needs only
-that namespace's source secrets (``adriano check-config --namespace``
+Runs the ingest runner of one space: a long-running process that
+polls that space's registrations, and only those, so it needs only
+that space's source secrets (``adriano check-config --space``
 lists them).
-Run one for every namespace with a registration that has ``poll`` in
+Run one for every space with a registration that has ``poll`` in
 its ``intake``.
 
 .. code-block:: sh
 
-   adriano runner --namespace platform
+   adriano runner --space platform
 
-.. option:: --namespace <id>
+.. option:: --space <id>
 
-   The namespace to run. Required.
+   The space to run. Required.
 
 On start, the runner waits until the database schema is up to date
 (it never migrates; ``adriano serve`` or ``adriano migrate`` does),
-stores the namespace's registrations from the catalog file, and polls
-the whole namespace once.
-After that it polls the whole namespace every
+stores the space's registrations from the catalog file, and polls
+the whole space once.
+After that it polls the whole space every
 ``ADRIANO_POLL_INTERVAL_MINUTES`` minutes (default ``15``), counted
-from the end of the last poll of the whole namespace, and runs every
+from the end of the last poll of the whole space, and runs every
 poll requested with **Poll now** on the Sources page or through the API
 within a few seconds.
 ``ADRIANO_POLL_INTERVAL_MINUTES=0`` polls on request only, plus the
 poll at start.
 Finished polls are kept for 7 days.
 
-A second runner of the same namespace waits as a standby, tries again
+A second runner of the same space waits as a standby, tries again
 every 30 seconds and takes over when the first one stops.
-Runners of different namespaces do not affect each other.
-A namespace removed from the catalog file has no runner: its records
+Runners of different spaces do not affect each other.
+A space removed from the catalog file has no runner: its records
 stay in the database, hidden.
 
 The runner holds a lock in its database session for as long as it
@@ -185,7 +185,7 @@ stale: restart the runner when the file is older than 90 seconds.
 SIGTERM or SIGINT (Ctrl+C) lets the current poll finish, records the
 stop and exits.
 Give the runner a stop timeout long enough for one poll of its
-namespace.
+space.
 
 Exit codes:
 
@@ -195,38 +195,38 @@ Exit codes:
    The runner lost its database connection, and with it the lock,
    or the database failed. Restart it.
 ``2``
-   ``--namespace`` is missing, the catalog file did not load or the
-   namespace is not configured.
+   ``--space`` is missing, the catalog file did not load or the
+   space is not configured.
 
 ``adriano poll``
 ----------------
 
 .. program:: adriano poll
 
-Polls one namespace now, the same way its runner does: stores the
-namespace's registrations from the catalog file, then polls every
-enabled registration of that namespace that has ``poll`` in its
+Polls one space now, the same way its runner does: stores the
+space's registrations from the catalog file, then polls every
+enabled registration of that space that has ``poll`` in its
 ``intake``, one after another, in the order of the catalog file.
-Other namespaces are left as they are; poll each namespace on its own.
+Other spaces are left as they are; poll each space on its own.
 
 .. code-block:: sh
 
-   adriano poll --namespace platform
+   adriano poll --space platform
 
-It needs the namespace's runner lock, so it runs only where no
-``adriano runner`` runs for the namespace.
+It needs the space's runner lock, so it runs only where no
+``adriano runner`` runs for the space.
 While one does, ``adriano poll`` exits with code ``2`` and polls
 nothing; use **Poll now** on the Sources page or
-``POST /api/v1/ns/<id>/sources/jobs`` to have the runner poll instead.
+``POST /api/v1/spaces/<id>/sources/jobs`` to have the runner poll instead.
 
-.. option:: --namespace <id>
+.. option:: --space <id>
 
-   The namespace to poll. Required.
+   The space to poll. Required.
 
 .. option:: --source <id>
 
-   Poll only this registration of the namespace.
-   If a poll of the whole namespace is already waiting for its runner,
+   Poll only this registration of the space.
+   If a poll of the whole space is already waiting for its runner,
    ``adriano poll`` runs that one instead and says so.
 
 Output: one line per registration with its status and counts
@@ -246,9 +246,9 @@ Exit codes:
    registration cannot be polled (it is disabled or has no ``poll`` in
    its ``intake``), or the poll itself failed.
 ``2``
-   ``--namespace`` is missing, the catalog file did not load, the
-   namespace is not configured, ``--source`` is not a registration of
-   the namespace, a runner of the namespace is running, or the
+   ``--space`` is missing, the catalog file did not load, the
+   space is not configured, ``--source`` is not a registration of
+   the space, a runner of the space is running, or the
    database is unreachable.
 
 See :doc:`polling` for what the statuses mean.

@@ -20,11 +20,11 @@ import { describeLastError, type SourceProblemDisplay } from "@/utils/sourceErro
 /** Pre-resolved view data for one registration row. */
 export interface SourceRow {
   id: string;
-  /** Title of the registration's namespace. */
-  namespace: string;
-  /** Id of the registration's namespace, for the poll routes. */
-  namespaceId: string;
-  /** Whether the caller operates this registration's namespace. */
+  /** Title of the registration's space. */
+  space: string;
+  /** Id of the registration's space, for the poll routes. */
+  spaceId: string;
+  /** Whether the caller operates this registration's space. */
   canOperate: boolean;
   type: string;
   intake: string;
@@ -82,15 +82,15 @@ function nextStep(
  *  the recursive `JsonValue` type of `last_error` itself). */
 function toRow(
   source: SourceOut,
-  { can, namespaceTitle }: Pick<ReturnType<typeof useAuth>, "can" | "namespaceTitle">,
+  { can, spaceTitle }: Pick<ReturnType<typeof useAuth>, "can" | "spaceTitle">,
 ): SourceRow {
-  const canOperate = can("operate", source.namespace);
+  const canOperate = can("operate", source.space);
   const problem = problemDisplay(source);
   const hint = nextStep(source, problem);
   return {
     id: source.id,
-    namespace: namespaceTitle(source.namespace),
-    namespaceId: source.namespace,
+    space: spaceTitle(source.space),
+    spaceId: source.space,
     canOperate,
     type: source.type,
     intake: source.intake.join(", "),
@@ -115,7 +115,7 @@ function toRow(
     problem,
     hint,
     // The backend withholds `config_error` and `last_error` from callers
-    // who do not operate the namespace. The status it still serves
+    // who do not operate the space. The status it still serves
     // (a failed or partial poll, a disabled registration) tells them
     // there is something they cannot see, so say that instead of
     // showing nothing, which would read as "healthy".

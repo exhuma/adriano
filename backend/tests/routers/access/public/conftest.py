@@ -1,7 +1,7 @@
 """
-Fixtures of the public namespace tests.
+Fixtures of the public space tests.
 
-Overrides the access tests' ``catalog_file`` with the public namespace
+Overrides the access tests' ``catalog_file`` with the public space
 P next to A and B, and stores P's rows (see
 :mod:`tests.routers.access.public.support`).
 """
@@ -19,7 +19,7 @@ from tests.routers.approval.support import as_user
 @pytest.fixture
 def catalog_file(tmp_path: Path) -> Path:
     """
-    Write the catalog of A and B plus the public namespace P.
+    Write the catalog of A and B plus the public space P.
 
     :param tmp_path: Pytest temporary directory.
     :returns: The file path.

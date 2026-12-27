@@ -2,7 +2,7 @@
 Tests for accept/reject decisions and the caller's ``can_decide``.
 
 Candidates are pushed through the real intake route, then decided
-through ``POST /api/v1/ns/{namespace}/records/{id}/decisions``
+through ``POST /api/v1/spaces/{space}/records/{id}/decisions``
 (criteria 3, 16, 22).
 """
 

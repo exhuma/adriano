@@ -18,7 +18,7 @@ _ERRATUM_BODY = "## Corrected text\n\nFixed.\n"
 
 def test_record_without_the_field_is_not_a_draft() -> None:
     """Ensure a record without ``draft`` is not a draft."""
-    record = parse_record(doc(_HEADER), filename=NAME, namespace=NS)
+    record = parse_record(doc(_HEADER), filename=NAME, space=NS)
 
     assert record.draft is False
 
@@ -38,7 +38,7 @@ def test_record_without_the_field_is_not_a_draft() -> None:
 def test_yaml_boolean_sets_the_flag(value: str, expected: bool) -> None:
     """Ensure every YAML 1.1 boolean spelling sets the flag."""
     record = parse_record(
-        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, namespace=NS
+        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, space=NS
     )
 
     assert (record.draft, record.issues) == (expected, ())
@@ -51,7 +51,7 @@ def test_yaml_boolean_sets_the_flag(value: str, expected: bool) -> None:
 def test_invalid_value_is_an_error(value: str) -> None:
     """Ensure a value that is not a YAML boolean is a field type error."""
     record = parse_record(
-        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, namespace=NS
+        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, space=NS
     )
 
     (issue,) = record.issues
@@ -66,7 +66,7 @@ def test_invalid_value_is_an_error(value: str) -> None:
 def test_invalid_value_makes_a_draft(value: str) -> None:
     """Ensure an invalid value fails closed: the record is a draft."""
     record = parse_record(
-        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, namespace=NS
+        doc(f"{_HEADER}draft: {value}\n"), filename=NAME, space=NS
     )
 
     assert record.draft is True
@@ -76,7 +76,7 @@ def test_erratum_can_be_a_draft() -> None:
     """Ensure ``draft`` is understood on an erratum too."""
     raw = doc(f"{_ERRATUM_HEADER}draft: true\n", _ERRATUM_BODY)
 
-    record = parse_record(raw, filename=NAME, namespace=NS)
+    record = parse_record(raw, filename=NAME, space=NS)
 
     assert (record.record_kind, record.draft, record.issues) == (
         RecordKind.ERRATUM,

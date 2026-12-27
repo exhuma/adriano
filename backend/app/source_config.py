@@ -57,7 +57,7 @@ class ConfigProblem:
     :param location: Where in the file, e.g. ``sources[1] (central)``
         (see :func:`entry_location`).
     :param message: Readable, secret-free description.
-    :param namespace: The namespace it concerns; ``None`` when it
+    :param space: The space it concerns; ``None`` when it
         concerns the file as a whole.
     :param source_id: The registration it concerns, if any.
     """
@@ -65,7 +65,7 @@ class ConfigProblem:
     severity: Severity
     location: str
     message: str
-    namespace: str | None = None
+    space: str | None = None
     source_id: str | None = None
 
 
@@ -75,7 +75,7 @@ class SourceRegistration:
     One configured source registration.
 
     :param id: Stable registration id.
-    :param namespace: Id of the namespace the registration belongs to.
+    :param space: Id of the space the registration belongs to.
     :param type: Source type name.
     :param position: Index in the configuration (it breaks ties when
         new files claim one UUID in the same poll).
@@ -93,7 +93,7 @@ class SourceRegistration:
     """
 
     id: str
-    namespace: str
+    space: str
     type: str
     position: int
     config: JsonObject
@@ -128,7 +128,7 @@ class SourceRegistration:
         """
         return RegistrationConfig(
             id=self.id,
-            namespace=self.namespace,
+            space=self.space,
             type=self.type,
             config=self.config,
             enabled=self.enabled,
@@ -144,7 +144,7 @@ class _SourceEntry(BaseModel):
     id: Annotated[
         str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
     ]
-    namespace: NonEmptyStr
+    space: NonEmptyStr
     type: NonEmptyStr
     path: str = "doc/decisions"
     published_ref: NonEmptyStr
@@ -197,7 +197,7 @@ class ConfigContext:
         location: str,
         message: str,
         *,
-        namespace: str | None = None,
+        space: str | None = None,
         source_id: str | None = None,
     ) -> None:
         """
@@ -205,13 +205,11 @@ class ConfigContext:
 
         :param location: Where in the file.
         :param message: Description.
-        :param namespace: The namespace it concerns, if any.
+        :param space: The space it concerns, if any.
         :param source_id: The registration it concerns, if any.
         """
         self.problems.append(
-            ConfigProblem(
-                Severity.ERROR, location, message, namespace, source_id
-            )
+            ConfigProblem(Severity.ERROR, location, message, space, source_id)
         )
 
     def warning(
@@ -219,7 +217,7 @@ class ConfigContext:
         location: str,
         message: str,
         *,
-        namespace: str | None = None,
+        space: str | None = None,
         source_id: str | None = None,
     ) -> None:
         """
@@ -227,13 +225,11 @@ class ConfigContext:
 
         :param location: Where in the file.
         :param message: Description.
-        :param namespace: The namespace it concerns, if any.
+        :param space: The space it concerns, if any.
         :param source_id: The registration it concerns, if any.
         """
         self.problems.append(
-            ConfigProblem(
-                Severity.WARNING, location, message, namespace, source_id
-            )
+            ConfigProblem(Severity.WARNING, location, message, space, source_id)
         )
 
 
@@ -291,13 +287,13 @@ def _public_config(item: Mapping[str, object]) -> JsonObject:
     Build the storable, secret-free settings of a registration.
 
     :param item: Raw ``sources`` entry.
-    :returns: All keys except ``id``/``namespace``/``type``; secret-looking keys
+    :returns: All keys except ``id``/``space``/``type``; secret-looking keys
         redacted.
     """
     return {
         str(key): _REDACTED if _is_secret_key(str(key)) else json_safe(value)
         for key, value in item.items()
-        if key not in ("id", "namespace", "type")
+        if key not in ("id", "space", "type")
     }
 
 
@@ -336,7 +332,7 @@ def _disabled(
     """
     Build a disabled registration for an invalid entry.
 
-    :param item: Raw entry (with a usable ``id`` and ``namespace``).
+    :param item: Raw entry (with a usable ``id`` and ``space``).
     :param position: Index in the file.
     :param error: Readable reason.
     :param code: Stable code of *error*.
@@ -348,7 +344,7 @@ def _disabled(
     raw_type = item.get("type")
     return SourceRegistration(
         id=source_id,
-        namespace=str(item["namespace"]),
+        space=str(item["space"]),
         type=raw_type if isinstance(raw_type, str) else "",
         position=position,
         config=_public_config(item),
@@ -396,7 +392,7 @@ def _source(
     )
     return SourceRegistration(
         id=entry.id,
-        namespace=entry.namespace,
+        space=entry.space,
         type=entry.type,
         position=position,
         config=_public_config(item),
@@ -410,29 +406,29 @@ def _source(
     )
 
 
-def _entry_namespace(item: object, namespaces: Collection[str]) -> str | None:
+def _entry_space(item: object, spaces: Collection[str]) -> str | None:
     """
-    Extract the configured namespace of a raw entry.
+    Extract the configured space of a raw entry.
 
     :param item: Raw entry (a mapping; see :func:`entry_id`).
-    :param namespaces: Ids of the configured namespaces.
-    :returns: The namespace id, or ``None`` if missing or not configured.
+    :param spaces: Ids of the configured spaces.
+    :returns: The space id, or ``None`` if missing or not configured.
     """
-    raw = item.get("namespace") if isinstance(item, dict) else None
-    return raw if isinstance(raw, str) and raw in namespaces else None
+    raw = item.get("space") if isinstance(item, dict) else None
+    return raw if isinstance(raw, str) and raw in spaces else None
 
 
 def _rejection(
     item: object,
     result: Sequence[SourceRegistration],
-    namespaces: Collection[str],
+    spaces: Collection[str],
 ) -> str | None:
     """
     Tell why an entry cannot be stored at all.
 
     :param item: Raw entry.
     :param result: Registrations accepted so far.
-    :param namespaces: Ids of the configured namespaces.
+    :param spaces: Ids of the configured spaces.
     :returns: The error message, or ``None`` if the entry may be stored.
     """
     source_id = entry_id(item)
@@ -440,27 +436,27 @@ def _rejection(
         return "entry has no `id`; it is ignored"
     if any(source.id == source_id for source in result):
         return duplicate_id_message(source_id)
-    if _entry_namespace(item, namespaces) is None:
+    if _entry_space(item, spaces) is None:
         return (
-            f"entry {source_id!r}: `namespace` is missing or not a "
-            "configured namespace; it is ignored"
+            f"entry {source_id!r}: `space` is missing or not a "
+            "configured space; it is ignored"
         )
     return None
 
 
 def parse_sources(
-    raw: object, ctx: ConfigContext, namespaces: Collection[str]
+    raw: object, ctx: ConfigContext, spaces: Collection[str]
 ) -> tuple[SourceRegistration, ...]:
     """
     Validate the ``sources`` section.
 
     Entries without a usable or with a duplicate ``id``, or without a
-    configured ``namespace``, are reported and skipped; invalid entries
+    configured ``space``, are reported and skipped; invalid entries
     become disabled registrations.
 
     :param raw: Raw section value.
     :param ctx: Parse context.
-    :param namespaces: Ids of the configured namespaces.
+    :param spaces: Ids of the configured spaces.
     :returns: Registrations in file order.
     """
     if raw is None:
@@ -471,13 +467,13 @@ def parse_sources(
         return ()
     result: list[SourceRegistration] = []
     for position, item in enumerate(raw):
-        reason = _rejection(item, result, namespaces)
+        reason = _rejection(item, result, spaces)
         if reason is not None:
             ctx.error(entry_location("sources", position), reason)
             continue
         source = _source(item, position, ctx)
         location = entry_location("sources", position, source.id)
-        owner = {"namespace": source.namespace, "source_id": source.id}
+        owner = {"space": source.space, "source_id": source.id}
         if source.config_error is not None:
             ctx.error(location, f"disabled: {source.config_error}", **owner)
         for message in source.warnings:

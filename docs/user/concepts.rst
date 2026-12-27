@@ -18,13 +18,13 @@ Adriano reads them from there and shows them in one searchable
 place.
 It never changes the originals.
 
-Decisions are grouped into **namespaces**: for example one per team
+Decisions are grouped into **spaces**: for example one per team
 or department.
-A namespace has its own readers and its own reviewers, and each
+A space has its own readers and its own reviewers, and each
 decision belongs to exactly one.
-Each decision is identified by its namespace and the **UUID** in its
+Each decision is identified by its space and the **UUID** in its
 header, a unique identifier that never changes.
-The same UUID in two namespaces is two different decisions.
+The same UUID in two spaces is two different decisions.
 It also has a **source** (where it was read from) and a **project**
 (the team or system it is about); you can filter by both when you
 search.
@@ -32,26 +32,26 @@ These say where the file lives now, not which decision it is, so a
 decision that moves to another folder or project keeps its address
 and its approvals.
 
-Namespaces
+Spaces
 ----------
 
-You see the decisions of the namespaces your role may read, plus the
-published decisions of public namespaces, and nothing else.
-In a public namespace, signed-out visitors and signed-in users
+You see the decisions of the spaces your role may read, plus the
+published decisions of public spaces, and nothing else.
+In a public space, signed-out visitors and signed-in users
 without a role there see the outcome of each decision, but not who
 decided it or why.
-A decision in any other namespace does not exist for you:
+A decision in any other space does not exist for you:
 it is not in search results, and its address answers "not found",
 exactly like an address that was never used.
 
-A decision may link to one in a namespace you cannot read.
+A decision may link to one in a space you cannot read.
 The page then shows a placeholder, a lock and the words "ADR in
-namespace ... (no access)", that names the namespace and nothing
+space ... (no access)", that names the space and nothing
 else: no title, no status.
 See :doc:`reading-a-record`.
 
-Each namespace has its own approval policy, so its own reviewers.
-A reviewer decides only in namespaces they may read and where the
+Each space has its own approval policy, so its own reviewers.
+A reviewer decides only in spaces they may read and where the
 policy names them.
 See :doc:`reviewing`.
 
@@ -114,7 +114,7 @@ Blocked
    it cannot be decided until the author fixes it.
 
 Approval not required
-   Your administrators turned approval off for this namespace.
+   Your administrators turned approval off for this space.
 
 .. md-mermaid::
 
@@ -159,7 +159,7 @@ In search results the chips are shortened: "Accepted",
 On the decision page you see the full wording.
 
 The filter **Needs approval** shows every decision that is not
-accepted: pending, rejected, changed since acceptance, and, in a namespace
+accepted: pending, rejected, changed since acceptance, and, in a space
 whose approval is not set up yet, all of them.
 Drafts are not in it, because nobody can decide them yet.
 See :doc:`searching`.
@@ -170,7 +170,7 @@ Relationships and lifecycle
 Decisions refer to each other.
 A newer decision can **update** an earlier one, or **obsolete** it
 (replace it entirely).
-The two may be in different namespaces.
+The two may be in different spaces.
 The catalog works out the consequences for you:
 
 Active
@@ -187,7 +187,7 @@ Obsoleted
 A decision you cannot read can still mark one you can read as updated
 or obsoleted, because showing the older one as current would mislead
 you.
-The page then names the other namespace, as a placeholder, instead of
+The page then names the other space, as a placeholder, instead of
 the decision.
 
 The links of a draft have no effect yet.
@@ -242,7 +242,7 @@ It then shows "Draft", and nobody can verify or reject it yet.
 An erratum can also be **Technical** (it changes the meaning) or
 **Editorial** (wording only, such as a typo).
 
-An erratum corrects a decision of its own namespace only.
+An erratum corrects a decision of its own space only.
 Reviewing or rejecting an erratum never changes the approval of the
 decision it corrects.
 See :doc:`errata`.

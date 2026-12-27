@@ -3,7 +3,7 @@ Fixtures for the read-API router tests (real HTTP against real Postgres).
 
 Each test gets a truncated, re-migrated database and a ``client`` whose
 app lifespan has synced two ``filesystem`` registrations
-(``central``, ``other``) in namespace ``test`` plus its configured
+(``central``, ``other``) in space ``test`` plus its configured
 approval policy from a generated ``catalog.yaml``. Tests seed records
 directly through the storage port
 (:func:`app.services.ingest.ingest_document`), exactly like the phase
@@ -35,12 +35,12 @@ from app.storage.port import CatalogStore, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import https_client, sign_in
 from tests.storage.conftest import (  # noqa: F401
-    NAMESPACES,
+    SPACES,
     migrated_engine,
     truncate_all,
 )
 
-#: Two filesystem registrations in namespace ``test``, whose approval
+#: Two filesystem registrations in space ``test``, whose approval
 #: policy is enforced and lists the reviewer role ``adr-reviewer``.
 CATALOG_YAML = """
 approval_policies:
@@ -50,19 +50,19 @@ approval_policies:
     reviewers:
       roles: [adr-reviewer]
 
-namespaces:
+spaces:
   - id: test
     title: Test
     approval_policy: global
 
 sources:
   - id: central
-    namespace: test
+    space: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
   - id: other
-    namespace: test
+    space: test
     type: filesystem
     root: ./does-not-need-to-exist
     published_ref: local
@@ -145,25 +145,25 @@ def provider(clean_engine: Engine) -> PostgresStoreProvider:
 def record_path(
     adr_uuid: uuid.UUID | str,
     ref: str | None = None,
-    namespace: str = "test",
+    space: str = "test",
 ) -> str:
     """
     Build the API path of a record, or of one of its candidates.
 
     :param adr_uuid: The ADR's UUID.
     :param ref: Candidate ref; default: the published record.
-    :param namespace: Namespace of the record.
+    :param space: Space of the record.
     :returns: The path (without the ``/api/v1`` prefix of the app).
     """
     tail = "" if ref is None else f"/candidates/{ref}"
-    return f"/api/v1/ns/{namespace}/records/{adr_uuid}{tail}"
+    return f"/api/v1/spaces/{space}/records/{adr_uuid}{tail}"
 
 
 def get_detail(
     client: TestClient,
     adr_uuid: uuid.UUID | str,
     ref: str | None = None,
-    namespace: str = "test",
+    space: str = "test",
 ) -> Any:
     """
     Read a record's detail page (a candidate when *ref* is given).
@@ -171,10 +171,10 @@ def get_detail(
     :param client: Test client.
     :param adr_uuid: The ADR's UUID.
     :param ref: Candidate ref.
-    :param namespace: Namespace of the record.
+    :param space: Space of the record.
     :returns: The JSON body.
     """
-    response = client.get(record_path(adr_uuid, ref, namespace))
+    response = client.get(record_path(adr_uuid, ref, space))
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -194,7 +194,7 @@ def seed(
 
     :param store: Store in the caller's (locked) unit of work.
     :param source_id: Owning registration id; the document gets its
-        namespace (:data:`tests.storage.conftest.NAMESPACES`).
+        space (:data:`tests.storage.conftest.SPACES`).
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref.
@@ -204,7 +204,7 @@ def seed(
     """
     document = IncomingDocument(
         source_id=source_id,
-        namespace=NAMESPACES[source_id],
+        space=SPACES[source_id],
         project=project,
         path=path,
         ref=ref,

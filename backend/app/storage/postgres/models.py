@@ -53,13 +53,11 @@ class SourceRegistrationRow(Base):
             "last_status IN ('never', 'ok', 'partial', 'failed', 'disabled')",
             name="ck_source_registration_last_status",
         ),
-        UniqueConstraint(
-            "id", "namespace", name="uq_source_registration_id_namespace"
-        ),
+        UniqueConstraint("id", "space", name="uq_source_registration_id_space"),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    namespace: Mapped[str] = mapped_column(Text, nullable=False)
+    space: Mapped[str] = mapped_column(Text, nullable=False)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     config: Mapped[Any] = mapped_column(JSONB, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -92,21 +90,21 @@ def _registration_fk(table: str) -> ForeignKeyConstraint:
     """
     Build the composite foreign key to a row's registration.
 
-    Referencing ``(id, namespace)`` keeps a row's namespace equal to the
-    namespace of its registration.
+    Referencing ``(id, space)`` keeps a row's space equal to the
+    space of its registration.
 
     :param table: The referencing table (``record`` or ``not_indexed``).
     :returns: The constraint ``fk_<table>_registration``.
     """
     return ForeignKeyConstraint(
-        ["source_id", "namespace"],
-        ["source_registration.id", "source_registration.namespace"],
+        ["source_id", "space"],
+        ["source_registration.id", "source_registration.space"],
         name=f"fk_{table}_registration",
     )
 
 
 class RecordRow(Base):
-    """A published or candidate ADR row, keyed by namespace and UUID."""
+    """A published or candidate ADR row, keyed by space and UUID."""
 
     __tablename__ = "record"
     __table_args__ = (
@@ -124,7 +122,7 @@ class RecordRow(Base):
         ),
         Index(
             "uq_record_published_uuid",
-            "namespace",
+            "space",
             "adr_uuid",
             unique=True,
             postgresql_where=text("kind = 'published'"),
@@ -138,7 +136,7 @@ class RecordRow(Base):
         ),
     )
 
-    namespace: Mapped[str] = mapped_column(Text, primary_key=True)
+    space: Mapped[str] = mapped_column(Text, primary_key=True)
     adr_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True
     )
@@ -189,17 +187,17 @@ class DecisionEventRow(Base):
             name="ck_decision_event_action",
         ),
         UniqueConstraint(
-            "namespace",
+            "space",
             "adr_uuid",
             "digest",
-            name="uq_decision_event_ns_uuid_digest",
+            name="uq_decision_event_space_uuid_digest",
         ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
     )
-    namespace: Mapped[str] = mapped_column(Text, nullable=False)
+    space: Mapped[str] = mapped_column(Text, nullable=False)
     adr_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), nullable=False
     )
@@ -229,7 +227,7 @@ class NotIndexedRow(Base):
     )
 
     source_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    namespace: Mapped[str] = mapped_column(Text, nullable=False)
+    space: Mapped[str] = mapped_column(Text, nullable=False)
     project: Mapped[str] = mapped_column(Text, primary_key=True)
     path: Mapped[str] = mapped_column(Text, primary_key=True)
     ref: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -283,7 +281,7 @@ class IntakeRunRow(Base):
 
 
 class PollJobRow(Base):
-    """A poll request for a namespace's ingest runner."""
+    """A poll request for a space's ingest runner."""
 
     __tablename__ = "poll_job"
     __table_args__ = (
@@ -305,7 +303,7 @@ class PollJobRow(Base):
         ),
         Index(
             "uq_poll_job_pending",
-            "namespace",
+            "space",
             "source_id",
             unique=True,
             postgresql_nulls_not_distinct=True,
@@ -313,13 +311,13 @@ class PollJobRow(Base):
         ),
         Index(
             "ix_poll_job_claim",
-            "namespace",
+            "space",
             "requested_at",
             postgresql_where=text("state = 'pending'"),
         ),
         Index(
-            "ix_poll_job_namespace_requested",
-            "namespace",
+            "ix_poll_job_space_requested",
+            "space",
             text("requested_at DESC"),
         ),
     )
@@ -327,7 +325,7 @@ class PollJobRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=_UUID_DEFAULT
     )
-    namespace: Mapped[str] = mapped_column(Text, nullable=False)
+    space: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str | None] = mapped_column(Text)
     trigger: Mapped[str] = mapped_column(Text, nullable=False)
     requested_by: Mapped[Any] = mapped_column(
@@ -351,7 +349,7 @@ class PollJobRow(Base):
 
 
 class IngestRunnerRow(Base):
-    """The ingest runner of one namespace, as it last reported itself."""
+    """The ingest runner of one space, as it last reported itself."""
 
     __tablename__ = "ingest_runner"
     __table_args__ = (
@@ -365,7 +363,7 @@ class IngestRunnerRow(Base):
         ),
     )
 
-    namespace: Mapped[str] = mapped_column(Text, primary_key=True)
+    space: Mapped[str] = mapped_column(Text, primary_key=True)
     instance_id: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[str] = mapped_column(Text, nullable=False)
     poll_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False)

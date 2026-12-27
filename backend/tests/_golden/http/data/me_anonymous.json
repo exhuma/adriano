@@ -3,7 +3,9 @@
     "display": null,
     "email": null,
     "id": null,
-    "namespaces": [
+    "roles": [],
+    "signed_in": false,
+    "spaces": [
       {
         "id": "open",
         "permissions": [],
@@ -14,9 +16,7 @@
         },
         "title": "Open"
       }
-    ],
-    "roles": [],
-    "signed_in": false
+    ]
   },
   "headers": {
     "content-type": "application/json"

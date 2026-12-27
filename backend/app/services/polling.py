@@ -1,9 +1,9 @@
 """
 Poll orchestration: list, skip unchanged, fetch, ingest, reconcile, log.
 
-:class:`PollingService` polls the registrations of one namespace
+:class:`PollingService` polls the registrations of one space
 (:class:`~app.services.registrations.IngestScope`) in configuration
-order; nothing it does reaches another namespace. One poll run (all
+order; nothing it does reaches another space. One poll run (all
 pollable registrations of the scope for :meth:`~PollingService.
 poll_all`, one for :meth:`~PollingService.poll_source`) has three
 phases:
@@ -28,7 +28,7 @@ phases:
    gone and maintains the not-indexed list. Every registration's
    findings are known to every apply of the run
    (:class:`~app.services.poll_apply.PollRun`), so a file that moved
-   between registrations of the namespace keeps its identity.
+   between registrations of the space keeps its identity.
 
 Finally, in a separate unit of work per registration, the run is
 finished and the registration's ``last_attempt_at / last_success_at /
@@ -50,7 +50,7 @@ that keeps its records (not found or unavailable): such an issue only
 ever affects its own project. Every project issue is reported and makes
 the run ``partial``. Candidates are never deleted by polling.
 :meth:`~PollingService.poll_all` also clears the not-indexed entries of
-the namespace's registrations that are no longer configured.
+the space's registrations that are no longer configured.
 
 Statuses: ``failed`` when no project listing could be produced, the
 adapter could not be opened or the write failed (prior content is kept);
@@ -162,10 +162,10 @@ class _Job:
 
 class PollingService:
     """
-    Polls the source registrations of one namespace into the catalog.
+    Polls the source registrations of one space into the catalog.
 
     :param provider: Storage provider.
-    :param scope: The namespace and its registrations, from the
+    :param scope: The space and its registrations, from the
         effective configuration.
     :param concurrency: Bound for concurrent listings and fetches.
     :param clock: Time source for ``last_attempt_at``.
@@ -183,13 +183,13 @@ class PollingService:
         Store the collaborators.
 
         :param provider: Storage provider.
-        :param scope: The namespace and its registrations.
+        :param scope: The space and its registrations.
         :param concurrency: Bound for concurrent listings and fetches.
         :param clock: Time source.
         """
         self._provider = provider
         self._collector = PollCollector(provider, max(1, concurrency))
-        self._namespace = scope.namespace
+        self._space = scope.space
         self._sources = tuple(sorted(scope.sources, key=lambda s: s.position))
         self._clock = clock
 
@@ -207,7 +207,7 @@ class PollingService:
         with self._provider.unit_of_work() as store:
             fence(store)
             clear_removed_sources(
-                store, self._namespace, (s.id for s in self._sources)
+                store, self._space, (s.id for s in self._sources)
             )
         sources = [source for source in self._sources if source.pollable]
         return await self._poll(sources, trigger, fence)

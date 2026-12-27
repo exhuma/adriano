@@ -3,21 +3,21 @@
 ``GET /healthz`` reports whether the application can reach its
 database (``status`` / ``database``; HTTP 503 when unreachable) plus the
 configuration state loaded at startup: ``config`` (file ``ok``,
-``missing`` or ``invalid``), ``namespaces`` (the number of configured
-namespaces), ``policies`` (``problems`` when some namespace has no
+``missing`` or ``invalid``), ``spaces`` (the number of configured
+spaces), ``policies`` (``problems`` when some space has no
 configured approval policy, else ``ok``) and ``registrations`` (sync
 ``synced``, ``skipped`` or ``failed``; a failed startup sync turns
 ``synced`` when a push retries it).
-``runners`` sums up the namespaces' ingest runners
+``runners`` sums up the spaces' ingest runners
 (:func:`app.services.poll_jobs.runners_health`): ``ok`` when every
-namespace with a pollable registration has a live runner (also when
+space with a pollable registration has a live runner (also when
 none needs one), ``none`` when none of them has one, ``stale``
 otherwise, and ``null`` when it cannot be computed (the catalog file
 was not loaded, or the database could not be read).
 ``version`` is the running application version (``ADRIANO_VERSION``).
 Configuration problems and missing runners never make the probe fail:
 restarting the container would not fix them. The route is public and
-reports no secrets, no record data and no namespace or policy ids.
+reports no secrets, no record data and no space or policy ids.
 """
 
 import logging
@@ -49,10 +49,10 @@ type _Health = dict[str, str | int | None]
 
 def _policies_status(config: CatalogConfig) -> str:
     """
-    Summarise the approval policies of the namespaces.
+    Summarise the approval policies of the spaces.
 
     :param config: The loaded configuration.
-    :returns: ``problems`` when some namespace has no configured
+    :returns: ``problems`` when some space has no configured
         policy, else ``ok``.
     """
     missing = any(p is None for p in config.policies().values())
@@ -64,19 +64,19 @@ def _config_status(runtime: CatalogRuntime | None) -> _Health:
     Summarise the startup configuration state.
 
     :param runtime: Startup state, ``None`` if the lifespan did not run.
-    :returns: ``config``, ``namespaces``, ``policies`` and
+    :returns: ``config``, ``spaces``, ``policies`` and
         ``registrations`` keys.
     """
     if runtime is None:
         return {
             "config": _UNKNOWN,
-            "namespaces": _UNKNOWN,
+            "spaces": _UNKNOWN,
             "policies": _UNKNOWN,
             "registrations": _UNKNOWN,
         }
     return {
         "config": runtime.config.file_status.value,
-        "namespaces": len(runtime.config.namespaces),
+        "spaces": len(runtime.config.spaces),
         "policies": _policies_status(runtime.config),
         "registrations": runtime.sync.value,
     }
@@ -86,7 +86,7 @@ def _runners_status(
     runtime: CatalogRuntime | None, provider: CatalogStoreProvider
 ) -> str | None:
     """
-    Sum up the namespaces' ingest runners.
+    Sum up the spaces' ingest runners.
 
     :param runtime: Startup state, ``None`` if the lifespan did not run.
     :param provider: Storage provider.
@@ -132,9 +132,9 @@ def healthz(
 
     Returns HTTP 200 with ``status: ok`` when the database is
     reachable, or HTTP 503 with ``status: degraded`` otherwise. The
-    ``config``, ``namespaces``, ``policies`` and ``registrations`` keys
+    ``config``, ``spaces``, ``policies`` and ``registrations`` keys
     report the configuration loaded at startup; ``runners`` the
-    namespaces' ingest runners, read only while the database is
+    spaces' ingest runners, read only while the database is
     reachable.
 
     :param response: Outgoing response, used to set the status code.
@@ -143,7 +143,7 @@ def healthz(
     :param settings: Application settings (version).
     :param provider: Storage provider (runner rows).
     :returns: A mapping with ``status``, ``database``, ``config``,
-        ``namespaces``, ``policies``, ``registrations``, ``runners``
+        ``spaces``, ``policies``, ``registrations``, ``runners``
         and ``version`` keys.
     """
     reachable = _database_reachable(db)

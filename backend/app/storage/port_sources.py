@@ -9,7 +9,7 @@ The registration reads take the caller's
 :class:`~app.domain.visibility.Visibility`; registrations are visible
 only where it is ``full``. Not filtered: :meth:`SourceStore.find_intake_run`
 (write side, scoped by one registration) and
-:meth:`SourceStore.registration_namespaces` (the namespace of each id the
+:meth:`SourceStore.registration_spaces` (the space of each id the
 caller names, for the registration sync).
 """
 
@@ -34,39 +34,39 @@ class SourceStore(Protocol):
     """Registrations and intake runs of a unit of work."""
 
     def sync_registrations(
-        self, namespace: str, registrations: Sequence[RegistrationConfig]
+        self, space: str, registrations: Sequence[RegistrationConfig]
     ) -> None:
         """
-        Make the stored registrations of one namespace match the config.
+        Make the stored registrations of one space match the config.
 
-        Takes the namespace's sync lock first (held until the unit of
-        work ends), so two syncs of one namespace never interleave.
+        Takes the space's sync lock first (held until the unit of
+        work ends), so two syncs of one space never interleave.
         Listed registrations are inserted or updated; an invalid one gets
         status ``disabled``, and a re-enabled one leaves ``disabled`` for
-        ``never``. Registrations of *namespace* missing from the list are
-        disabled, never deleted; other namespaces are not touched. A
-        stored registration keeps its namespace: a listed id stored in
-        another namespace is left as it is. Callers that must not let the
+        ``never``. Registrations of *space* missing from the list are
+        disabled, never deleted; other spaces are not touched. A
+        stored registration keeps its space: a listed id stored in
+        another space is left as it is. Callers that must not let the
         configuration and the database disagree pass such a registration
-        to the namespace it is stored in, see
-        :func:`app.services.registrations.sync_namespace`.
+        to the space it is stored in, see
+        :func:`app.services.registrations.sync_space`.
 
-        :param namespace: The namespace to sync.
+        :param space: The space to sync.
         :param registrations: Its configured registrations.
-        :raises ValueError: If a registration names another namespace.
+        :raises ValueError: If a registration names another space.
         """
         ...
 
-    def registration_namespaces(self, ids: Collection[str]) -> dict[str, str]:
+    def registration_spaces(self, ids: Collection[str]) -> dict[str, str]:
         """
-        Look up the stored namespace of each given registration id.
+        Look up the stored space of each given registration id.
 
         For the registration sync, which must know where a configured
         id is stored. Not filtered by visibility: it returns only ids
-        the caller named, and their namespace ids.
+        the caller named, and their space ids.
 
         :param ids: Registration ids.
-        :returns: Namespace by id, for the ids that are stored.
+        :returns: Space by id, for the ids that are stored.
         """
         ...
 

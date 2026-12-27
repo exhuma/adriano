@@ -2,8 +2,8 @@
 The holder rule and the not-indexed list for CI push intake.
 
 An ADR's UUID is held by the file already indexed under it (its
-published row) in the namespace of the pushing registration; the same
-UUID in another namespace is another ADR and never conflicts. A push
+published row) in the space of the pushing registration; the same
+UUID in another space is another ADR and never conflicts. A push
 may carry a UUID that nobody holds, or one whose published holder lives
 in the **same registration and project** as the push (the same
 repository, so a branch of the holder's own file). The
@@ -85,7 +85,7 @@ def ensure_not_held_elsewhere(
     Refuse a UUID held in another registration or project.
 
     The holder is the published row of the UUID or, for the pushed ref,
-    its candidate, both in the registration's namespace: a push never
+    its candidate, both in the registration's space: a push never
     replaces another project's candidate.
 
     :param store: Store of the caller's (locked) unit of work.
@@ -94,8 +94,8 @@ def ensure_not_held_elsewhere(
     :raises app.errors.ConflictError: ``duplicate_uuid``.
     """
     here = (source.id, submission.project)
-    adr = AdrId(source.namespace, submission.adr_uuid)
-    visibility = Visibility.internal([source.namespace])
+    adr = AdrId(source.space, submission.adr_uuid)
+    visibility = Visibility.internal([source.space])
     holders = (
         store.get_published(adr, visibility=visibility),
         store.get_candidate(adr, submission.ref, visibility=visibility),
@@ -189,7 +189,7 @@ def queue_rejection(
                 document_path(source, submission),
                 submission.ref,
             ),
-            namespace=source.namespace,
+            space=source.space,
             origin=IntakeKind.PUSH,
             reasons=reasons,
             digest=None,
@@ -211,7 +211,7 @@ def clear_push_entry(
     :param submission: The validated body of the accepted push.
     """
     key = build_document(source, submission).key
-    visibility = Visibility.internal([source.namespace])
+    visibility = Visibility.internal([source.space])
     entry = store.get_not_indexed(key, visibility=visibility)
     if entry is not None and entry.origin is IntakeKind.PUSH:
         store.delete_not_indexed([key])

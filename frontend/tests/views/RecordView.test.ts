@@ -34,7 +34,7 @@ vi.mock("@/composables/useDecision", () => ({
 }));
 
 const noPriorDiff: RecordDiffOut = {
-  namespace: "platform",
+  space: "platform",
   adr_uuid: "11111111-1111-1111-1111-111111111111",
   base: null,
   target: { digest: "sha256-v1:abc", label: "current revision", decided_at: null },
@@ -65,12 +65,12 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer");
   });
 
-  it("names the record's namespace in the header, by id when /me does not name it", async () => {
+  it("names the record's space in the header, by id when /me does not name it", async () => {
     getRecord.mockResolvedValue(baseDetail());
 
     const wrapper = await mountRecordView();
 
-    expect(wrapper.find("[aria-label='Namespace: platform']").exists()).toBe(true);
+    expect(wrapper.find("[aria-label='Space: platform']").exists()).toBe(true);
   });
 
   it("loads the ADR page by UUID, and a candidate by UUID and slashed ref", async () => {
@@ -79,11 +79,11 @@ describe("RecordView approval controls", () => {
     const uuid = "22222222-2222-2222-2222-222222222222";
 
     mount(RecordView, {
-      props: { namespace: "platform", uuid },
+      props: { space: "platform", uuid },
       global: { plugins: [router, vuetify] },
     });
     mount(RecordView, {
-      props: { namespace: "platform", uuid, candidateRef: "feature/x" },
+      props: { space: "platform", uuid, candidateRef: "feature/x" },
       global: { plugins: [router, vuetify] },
     });
     await flushPromises();
@@ -268,7 +268,7 @@ describe("RecordView status banners and layout", () => {
     detail.inbound_links = [
       {
         link_type: "obsoleted_by",
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Use gRPC",
@@ -276,7 +276,7 @@ describe("RecordView status banners and layout", () => {
       },
       {
         link_type: "updated_by",
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "44444444-4444-4444-4444-444444444444",
         source_title: "Use PostgreSQL v2",
@@ -312,7 +312,7 @@ describe("RecordView status banners and layout", () => {
     };
     detail.errata = [
       {
-        namespace: "platform",
+        space: "platform",
         adr_uuid: "44444444-4444-4444-4444-444444444444",
         kind: "published",
         ref: "main",
@@ -476,7 +476,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
   async function mountAttached() {
     const router = await makeRouter();
     const wrapper = mount(RecordView, {
-      props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
+      props: { space: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
       global: { plugins: [router, vuetify] },
       attachTo: document.body,
     });

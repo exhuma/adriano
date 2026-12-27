@@ -18,7 +18,7 @@ Reads never call a source
    ``SourceBinding.open_adapter``, which only :mod:`app.services.polling`
    calls.
    The web loads the catalog without openers, so it cannot open one,
-   and a runner keeps only its own namespace's.
+   and a runner keeps only its own space's.
 
    *Tests:* ``routers/test_no_adapter_calls.py``
    (``test_every_read_route_never_constructs_an_adapter`` patches every
@@ -42,7 +42,7 @@ Push never writes a published row
    ``test_published_uuid_is_unique_across_sources_and_projects``
    (``storage/test_records.py``),
    ``test_same_uuid_and_ref_are_two_candidates``
-   (``storage/test_namespaces.py``).
+   (``storage/test_spaces.py``).
 
 Polling writes only published rows and never deletes candidates
    Polling ingests as ``RecordState.PUBLISHED``.
@@ -118,17 +118,17 @@ One broken file affects only itself
    *Tests:* ``domain/test_records.py``
    (``test_parse_record_never_raises``, property-based).
 
-The namespace and the authored UUID are the only identity
-   A published row is the one row of its namespace and UUID, whatever
+The space and the authored UUID are the only identity
+   A published row is the one row of its space and UUID, whatever
    the source, project or path.
    A file that moves keeps its row and approvals.
    The file already indexed under a UUID keeps it: a second file of
-   the same namespace with the same UUID is not indexed, and a push
-   for a UUID held in another registration or project of the namespace
+   the same space with the same UUID is not indexed, and a push
+   for a UUID held in another registration or project of the space
    is refused with 409 ``duplicate_uuid``.
-   The same UUID in another namespace is another ADR; no check,
-   message or status code compares UUIDs across namespaces, and a poll
-   of one namespace never releases, clears or deletes anything of
+   The same UUID in another space is another ADR; no check,
+   message or status code compares UUIDs across spaces, and a poll
+   of one space never releases, clears or deletes anything of
    another.
 
    *Tests:* ``services/test_poll_identity.py``,
@@ -142,34 +142,34 @@ The namespace and the authored UUID are the only identity
    ``test_move_keeps_first_seen_and_digest_history``),
    ``routers/approval/test_push_queue.py``
    (``test_a_uuid_held_in_another_project_is_refused_and_queued``),
-   ``test_same_uuid_publishes_once_per_namespace``
-   (``storage/test_namespaces.py``),
-   ``test_same_uuid_in_two_namespaces_is_held_twice``,
-   ``test_duplicate_is_queued_only_within_its_namespace``,
-   ``test_poll_of_one_namespace_never_clears_another``,
-   ``test_poll_of_one_namespace_never_releases_another_holder``
-   (``services/test_poll_namespaces.py``),
-   ``test_same_uuid_and_ref_push_into_each_namespace``
-   (``routers/approval/test_namespaces.py``).
+   ``test_same_uuid_publishes_once_per_space``
+   (``storage/test_spaces.py``),
+   ``test_same_uuid_in_two_spaces_is_held_twice``,
+   ``test_duplicate_is_queued_only_within_its_space``,
+   ``test_poll_of_one_space_never_clears_another``,
+   ``test_poll_of_one_space_never_releases_another_holder``
+   (``services/test_poll_spaces.py``),
+   ``test_same_uuid_and_ref_push_into_each_space``
+   (``routers/approval/test_spaces.py``).
 
-A registration stays in its namespace
-   Storage never updates the namespace of a stored registration, and
-   a sync of another namespace never takes it over.
-   If ``catalog.yaml`` moves one, the sync keeps the stored namespace
-   and disables it with ``namespace_changed``, and polls and pushes
+A registration stays in its space
+   Storage never updates the space of a stored registration, and
+   a sync of another space never takes it over.
+   If ``catalog.yaml`` moves one, the sync keeps the stored space
+   and disables it with ``space_changed``, and polls and pushes
    act on that effective configuration.
-   An id that another namespace stores between a sync's read and its
-   upsert is disabled the same way, so the scope a namespace is polled
+   An id that another space stores between a sync's read and its
+   upsert is disabled the same way, so the scope a space is polled
    with holds exactly its stored registrations.
    Until a sync has succeeded nothing applied this rule, so pushes are
    refused and no runner polls (see the next rule).
 
-   *Tests:* ``services/test_registrations_namespace.py``
-   (``test_storage_never_takes_over_a_registration_of_another_namespace``,
-   ``test_moved_registration_is_disabled_with_the_stored_namespace``,
-   ``test_moved_registration_is_not_taken_over_by_the_new_namespace``,
-   ``test_sync_freezes_an_id_another_namespace_stored_meanwhile``),
-   ``test_synced_registration_keeps_its_namespace``
+   *Tests:* ``services/test_registrations_space.py``
+   (``test_storage_never_takes_over_a_registration_of_another_space``,
+   ``test_moved_registration_is_disabled_with_the_stored_space``,
+   ``test_moved_registration_is_not_taken_over_by_the_new_space``,
+   ``test_sync_freezes_an_id_another_space_stored_meanwhile``),
+   ``test_synced_registration_keeps_its_space``
    (``routers/access/test_unsynced.py``).
 
 No poll or push while the registrations are not synced
@@ -187,7 +187,7 @@ No poll or push while the registrations are not synced
    A skipped sync (the catalog file was not loaded) is never retried.
    The web never polls: a poll request only queues a job, which needs
    no sync.
-   The ingest runner and ``adriano poll`` sync their namespace before
+   The ingest runner and ``adriano poll`` sync their space before
    they poll, and poll with the scope that sync returned.
 
    *Tests:* ``routers/access/test_unsynced.py``
@@ -210,7 +210,7 @@ No UUID is ever invented
 The not-indexed list is cleared only by intake
    Entries disappear when a poll indexes the location, when a complete
    listing no longer has it, when the registration is removed from a
-   namespace that is still configured, or, for a push entry, when a
+   space that is still configured, or, for a push entry, when a
    push or a poll indexes the same file location.
    A poll never clears a push entry for not listing it.
    There is no route or action that deletes an entry.
@@ -225,9 +225,9 @@ The not-indexed list is cleared only by intake
 Approval and audit
 ------------------
 
-At most one decision per namespace, UUID and digest
-   ``uq_decision_event_ns_uuid_digest``;
-   the same content decided in two namespaces is two decisions;
+At most one decision per space, UUID and digest
+   ``uq_decision_event_space_uuid_digest``;
+   the same content decided in two spaces is two decisions;
    the insert uses ``ON CONFLICT DO NOTHING`` and a lost race becomes
    ``DecisionExistsError`` and HTTP 409 ``already_decided``.
 
@@ -247,20 +247,20 @@ Decision history is append-only
    ``test_history_survives_a_new_app_and_is_append_only``
    (``routers/approval/test_decisions.py``).
 
-Each namespace is decided under its own policy
-   The policy of a record is the policy of its namespace.
-   Every decision records its namespace, and the policy id and version
+Each space is decided under its own policy
+   The policy of a record is the policy of its space.
+   Every decision records its space, and the policy id and version
    it was taken under.
 
-   *Tests:* ``routers/approval/test_namespace_policies.py``
-   (``test_reviewer_of_one_namespace_cannot_decide_in_another``,
-   ``test_decision_records_the_policy_of_its_namespace``),
-   ``test_decisions_stay_in_their_namespace``
-   (``routers/approval/test_namespaces.py``).
+   *Tests:* ``routers/approval/test_space_policies.py``
+   (``test_reviewer_of_one_space_cannot_decide_in_another``,
+   ``test_decision_records_the_policy_of_its_space``),
+   ``test_decisions_stay_in_their_space``
+   (``routers/approval/test_spaces.py``).
 
 SQL and Python agree on approval state
    ``approval_join`` mirrors :py:obj:`app.domain.approval.evaluate`,
-   with the policy of each namespace.
+   with the policy of each space.
 
    *Tests:* ``storage/test_approval_parity.py`` (every row, every
    policy variant, paged and unpaged).
@@ -270,8 +270,8 @@ A missing policy never means "not required"
 
    *Tests:* ``test_missing_policy_refuses_decisions``
    (``routers/approval/test_decisions.py``),
-   ``test_namespace_without_a_policy_refuses_decisions``
-   (``routers/approval/test_namespace_policies.py``),
+   ``test_space_without_a_policy_refuses_decisions``
+   (``routers/approval/test_space_policies.py``),
    ``test_catalog_config.py``.
 
 Unapprovable content cannot be decided
@@ -336,7 +336,7 @@ Every API route is classified in the access matrix
    with its class and what every caller gets, so a new route cannot
    be added without choosing.
    Without a session only the anonymous read routes answer, to ``GET``
-   and ``HEAD``, and only with the published rows of public namespaces
+   and ``HEAD``, and only with the published rows of public spaces
    (:doc:`decisions/0028-public-namespaces`).
    ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in
    routes under ``/auth`` need no session and expose no record data.
@@ -350,9 +350,9 @@ Every API route is classified in the access matrix
    ``test_each_route_has_one_row``, ``test_classes_fix_the_refusals``,
    ``test_status`` pins what each route answers every caller).
 
-An anonymous caller sees only the published level of public namespaces
+An anonymous caller sees only the published level of public spaces
    A ``GET`` or ``HEAD`` without a cookie or token reads the
-   namespaces that are public, at the published level: published
+   spaces that are public, at the published level: published
    rows, their links and their approval outcomes.
    Candidates, Not indexed entries, registrations, source state and
    the diff stay out of reach, and a signed-in caller without a grant
@@ -380,8 +380,8 @@ An anonymous caller sees only the published level of public namespaces
 Session-only routes refuse anonymous callers first
    The sources list, poll jobs and runners, Not indexed (list and
    entry) and ``POST .../decisions`` answer an anonymous caller 401
-   before anything else, whatever the namespace in the path, and a
-   caller with no grant on a public namespace cannot decide there.
+   before anything else, whatever the space in the path, and a
+   caller with no grant on a public space cannot decide there.
    A request with an unknown cookie and without the CSRF header is
    403 ``cross_site``: the CSRF check comes before the session lookup.
 
@@ -416,7 +416,7 @@ An invalid cookie or token is not an anonymous visit
    (``test_invalid_credentials_are_not_an_anonymous_visit``).
 
 Decision actors and comments never leave SQL at the published level
-   At the published level the decision events of a public namespace
+   At the published level the decision events of a public space
    come back with ``actor_*``, ``comment`` and ``provenance`` as SQL
    ``NULL``, selected through a ``CASE`` on full visibility, not
    blanked in Python.
@@ -432,7 +432,7 @@ Decision actors and comments never leave SQL at the published level
    *Tests:* ``storage/test_decision_redaction.py``
    (``test_published_level_receives_null_reviewer_columns``,
    ``test_published_level_keeps_the_outcome``,
-   ``test_redaction_follows_the_level_of_each_namespace``,
+   ``test_redaction_follows_the_level_of_each_space``,
    ``test_published_level_hides_decisions_of_proposed_adrs``),
    ``routers/access/public/test_approval.py``
    (``test_published_level_gets_the_outcome_without_who``,
@@ -462,14 +462,14 @@ API responses are never cached
    (``test_nul_is_an_invalid_parameter``).
 
 Read never implies review
-   Eligibility comes from the policy of the namespace only; deciding
+   Eligibility comes from the policy of the space only; deciding
    needs ``read`` as well.
 
    *Tests:* ``test_reader_is_not_eligible``
    (``routers/approval/test_decisions.py``).
 
-Nothing is visible without a grant on its namespace
-   Except the published rows of a public namespace.
+Nothing is visible without a grant on its space
+   Except the published rows of a public space.
    Every read of the storage port takes a required ``visibility``
    and filters by it in SQL.
    A guard test checks the signature of every port method; an
@@ -477,18 +477,18 @@ Nothing is visible without a grant on its namespace
 
    *Tests:* ``storage/test_port_visibility_guard.py``
    (``test_port_method_is_guarded``), ``storage/test_visibility.py``
-   (``test_hidden_namespace_reveals_nothing``),
+   (``test_hidden_space_reveals_nothing``),
    ``auth/test_access.py``.
 
 Anything hidden answers 404, like an unknown object
    A record, candidate, diff, decision target, registration or Not
-   indexed entry in a namespace the caller cannot read, and an unknown
-   namespace, answer with the same code and body as one that does not
+   indexed entry in a space the caller cannot read, and an unknown
+   space, answer with the same code and body as one that does not
    exist.
    An anonymous caller's 404 carries the same hint, "sign in to see
    more", for both; a signed-in caller's has none.
    The access matrix requests every route as the reader of one
-   namespace and checks that no answer contains a canary of another
+   space and checks that no answer contains a canary of another
    (``test_every_operation_is_classified`` keeps its table complete).
 
    *Tests:* ``routers/access/test_records.py``
@@ -496,8 +496,8 @@ Anything hidden answers 404, like an unknown object
    ``test_hidden_record_is_an_unknown_record``,
    ``test_hidden_decision_target_is_an_unknown_record``,
    ``test_hidden_not_indexed_entry_is_an_unknown_entry``),
-   ``test_unknown_namespace_answers_like_an_unknown_record``
-   (``routers/approval/test_namespaces.py``),
+   ``test_unknown_space_answers_like_an_unknown_record``
+   (``routers/approval/test_spaces.py``),
    ``routers/test_access_matrix.py``
    (``test_no_canary_reaches_the_caller``,
    ``test_hidden_404_is_an_unknown_404``,
@@ -508,16 +508,16 @@ Anything hidden answers 404, like an unknown object
    ``test_errors.py``
    (``test_hidden_object_tells_anonymous_callers_to_sign_in``).
 
-A hidden linker reveals only its namespace
-   A hidden ADR in a configured namespace that updates or obsoletes a
+A hidden linker reveals only its space
+   A hidden ADR in a configured space that updates or obsoletes a
    visible one still changes the visible one's status, but leaves the
-   database redacted: its namespace, its link type and its draft flag
+   database redacted: its space, its link type and its draft flag
    only.
-   A linker in a namespace that is no longer configured changes
+   A linker in a space that is no longer configured changes
    nothing (see the next rule).
-   Links into an unreadable namespace are placeholders, never
+   Links into an unreadable space are placeholders, never
    resolved and never reported missing.
-   A dormant (draft) link from a hidden namespace is not listed.
+   A dormant (draft) link from a hidden space is not listed.
 
    *Tests:* ``storage/test_visibility.py``
    (``test_hidden_linkers_are_redacted``,
@@ -527,10 +527,10 @@ A hidden linker reveals only its namespace
    (``test_links_with_b_are_placeholders``),
    ``routers/access/test_links.py``
    (``test_dormant_link_from_b``,
-   ``test_missing_target_only_in_readable_namespaces``).
+   ``test_missing_target_only_in_readable_spaces``).
 
-A removed namespace affects no reader
-   Rows of a namespace that is no longer in ``catalog.yaml`` stay in
+A removed space affects no reader
+   Rows of a space that is no longer in ``catalog.yaml`` stay in
    the database but are invisible to everyone, administrators
    included.
    No sync or poll touches them.
@@ -539,44 +539,44 @@ A removed namespace affects no reader
    (:meth:`LinkScope.admits
    <app.domain.relationships.LinkScope.admits>`).
 
-   *Tests:* ``test_hidden_link_from_an_unconfigured_namespace_is_ignored``
+   *Tests:* ``test_hidden_link_from_an_unconfigured_space_is_ignored``
    (``domain/test_relationships.py``),
-   ``test_linker_in_a_removed_namespace_changes_nothing``
+   ``test_linker_in_a_removed_space_changes_nothing``
    (``routers/access/test_links.py``),
-   ``test_removed_namespace_survives_sync_and_poll``
-   (``services/test_poll_namespaces.py``),
-   ``test_removed_namespace_keeps_its_entries``
+   ``test_removed_space_survives_sync_and_poll``
+   (``services/test_poll_spaces.py``),
+   ``test_removed_space_keeps_its_entries``
    (``services/test_poll_not_indexed.py``).
 
-A link never reveals which namespaces exist
-   A link into any namespace the reader cannot read is a placeholder,
-   whether that namespace is configured or not, and the two look
+A link never reveals which spaces exist
+   A link into any space the reader cannot read is a placeholder,
+   whether that space is configured or not, and the two look
    alike.
-   ``unknown_namespace`` is reported only to a reader of every
-   configured namespace, who knows the list anyway
+   ``unknown_space`` is reported only to a reader of every
+   configured space, who knows the list anyway
    (:class:`~app.domain.relationships.LinkScope`); the published
    level does not count as reading.
    At the published level the placeholder of an inbound hidden link
-   carries no namespace, though it keeps its link type and effect;
-   an outbound one keeps the target namespace, which the published
+   carries no space, though it keeps its link type and effect;
+   an outbound one keeps the target space, which the published
    document names itself.
 
    *Tests:* ``domain/test_relationships.py``
-   (``test_link_to_an_unknown_namespace_is_flagged``,
-   ``test_unknown_namespace_looks_hidden_to_a_reader_of_some``),
+   (``test_link_to_an_unknown_space_is_flagged``,
+   ``test_unknown_space_looks_hidden_to_a_reader_of_some``),
    ``routers/access/test_links.py``
-   (``test_unknown_namespace_is_a_read_time_issue``,
-   ``test_reader_of_a_cannot_tell_unknown_from_hidden_namespaces``),
-   ``routers/access/public/test_unknown_namespace.py``
-   (``test_published_level_never_learns_of_an_unknown_namespace``,
-   ``test_full_reader_of_every_namespace_gets_the_issue``),
+   (``test_unknown_space_is_a_read_time_issue``,
+   ``test_reader_of_a_cannot_tell_unknown_from_hidden_spaces``),
+   ``routers/access/public/test_unknown_space.py``
+   (``test_published_level_never_learns_of_an_unknown_space``,
+   ``test_full_reader_of_every_space_gets_the_issue``),
    ``routers/access/public/test_detail.py``
-   (``test_published_level_names_no_linker_namespace``,
-   ``test_reader_of_a_gets_no_namespace_of_b_at_the_published_level``,
-   ``test_outbound_placeholder_keeps_the_target_namespace``).
+   (``test_published_level_names_no_linker_space``,
+   ``test_reader_of_a_gets_no_space_of_b_at_the_published_level``,
+   ``test_outbound_placeholder_keeps_the_target_space``).
 
 Operate does not imply read
-   An operator sees the sources of their namespace and its problem
+   An operator sees the sources of their space and its problem
    details, but no records, and cannot decide.
 
    *Tests:* ``routers/access/test_sources.py``

@@ -3,10 +3,10 @@ The ``adriano`` command line (admin processes run as one-off commands).
 
 Commands, one module each:
 
-- ``adriano check-config [--namespace ID]`` --
+- ``adriano check-config [--space ID]`` --
   :mod:`app.cli.check_config`; needs no database.
-- ``adriano poll --namespace ID [--source ID]`` -- :mod:`app.cli.poll`.
-- ``adriano runner --namespace ID`` -- :mod:`app.cli.runner`.
+- ``adriano poll --space ID [--source ID]`` -- :mod:`app.cli.poll`.
+- ``adriano runner --space ID`` -- :mod:`app.cli.runner`.
 - ``adriano migrate`` -- :mod:`app.cli.migrate`.
 - ``adriano serve`` -- :mod:`app.cli.serve`.
 
@@ -110,11 +110,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings, out: TextIO) -> int:
     """
     match args.command:
         case "check-config":
-            return check_config.check_config(settings, out, args.namespace)
+            return check_config.check_config(settings, out, args.space)
         case "poll":
-            return poll.poll(settings, args.namespace, args.source, out)
+            return poll.poll(settings, args.space, args.source, out)
         case "runner":
-            return runner.runner(settings, args.namespace)
+            return runner.runner(settings, args.space)
         case "migrate":
             return migrate.migrate(settings, out)
         case "serve":

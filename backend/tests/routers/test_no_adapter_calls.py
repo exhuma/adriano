@@ -88,7 +88,7 @@ def _seed_catalog(provider: PostgresStoreProvider) -> uuid.UUID:
         assert stored is not None
         store.append_decision(
             NewDecision(
-                namespace="test",
+                space="test",
                 adr_uuid=U1,
                 digest=stored.digest,
                 action=DecisionAction.ACCEPTED,
@@ -112,7 +112,7 @@ READ_QUERIES = [
     {"needs_approval": "true"},
     {"needs_approval": "true", "state": "candidate", "q": "Candidate"},
     {"page": "2", "page_size": "1"},
-    {"namespace": ["test", "second"]},
+    {"space": ["test", "second"]},
 ]
 
 

@@ -59,8 +59,8 @@ class Settings(BaseSettings):
         ``stale`` (see ``GET /api/v1/sources`` and the record detail
         freshness field).
     :cvar poll_interval_minutes: Minutes between two scheduled polls
-        of a namespace by its ingest runner (``adriano runner``),
-        counted from the end of the last whole-namespace poll. ``0``
+        of a space by its ingest runner (``adriano runner``),
+        counted from the end of the last whole-space poll. ``0``
         polls on request only, plus once when the runner starts.
     :cvar static_dir: Directory holding the built SPA (``index.html``,
         ``assets/``). When set, the API process also serves the SPA and

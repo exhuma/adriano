@@ -5,7 +5,7 @@ Every OpenAPI operation has one row in
 :data:`~tests.routers.access_matrix.routes.ROUTES`, which gives its
 class (anonymous read, session, push, auth/health or who am I; ADR
 0028) and the status each caller gets in P (public), A and B (private)
-and an unknown namespace. It is the only table of routes: a route
+and an unknown space. It is the only table of routes: a route
 added without a row, or a row whose route is gone, fails
 :func:`test_every_operation_is_classified` and
 :func:`test_every_classified_route_exists`. The catalog, the callers
@@ -16,7 +16,7 @@ answers under ``/api/`` and ``/auth/`` (``/healthz`` and the schema keep
 their own, :mod:`app.http_headers`), and that no body or header holds a
 canary the caller may not see; a canary the request's own URL names may
 come back in its 404. Hidden records answer byte for byte like unknown
-ones, the job routes of a hidden namespace like those of an unknown
+ones, the job routes of a hidden space like those of an unknown
 one, and only anonymous callers get the hint to sign in. With P
 private, anonymous callers and callers without a grant see nothing:
 the anonymous read routes refuse them, 401 and 403, while ``/me`` has
@@ -317,12 +317,12 @@ def test_only_anonymous_404s_say_to_sign_in(world: World, case: Case) -> None:
 )
 def test_hidden_404_is_an_unknown_404(world: World, case: Case) -> None:
     """Ensure a hidden record answers byte for byte like an unknown one."""
-    namespace, adr_uuid = (*RECORDS, *DRAFTS)[case.index]
+    space, adr_uuid = (*RECORDS, *DRAFTS)[case.index]
     unknown_url = case.route.urls[A_INDEX].replace(str(A_PUB), str(UNKNOWN))
 
     unknown = world.send(case.caller, Request("GET", unknown_url))
 
-    expected = swapped(unknown, UNKNOWN, f"{namespace}:{adr_uuid}")
+    expected = swapped(unknown, UNKNOWN, f"{space}:{adr_uuid}")
     assert _send(world, case).text == expected
 
 
@@ -331,10 +331,8 @@ def test_hidden_404_is_an_unknown_404(world: World, case: Case) -> None:
     [c for c in NOT_FOUND if c.route.template in (JOBS, JOB)],
     ids=str,
 )
-def test_hidden_namespace_404_is_an_unknown_404(
-    world: World, case: Case
-) -> None:
-    """Ensure jobs of a hidden namespace answer like an unknown one's."""
+def test_hidden_space_404_is_an_unknown_404(world: World, case: Case) -> None:
+    """Ensure jobs of a hidden space answer like an unknown one's."""
     route = case.route
     unknown = Request(route.method, route.urls[NOWHERE_INDEX], route.body)
 
@@ -344,7 +342,7 @@ def test_hidden_namespace_404_is_an_unknown_404(
 
 def _blind_status(case: Case) -> int:
     """
-    Read the status of a caller who sees no namespace.
+    Read the status of a caller who sees no space.
 
     :param case: A case of an anonymous caller or one without a grant.
     :returns: The refusal on the anonymous read routes; on the other
@@ -361,7 +359,7 @@ def _blind_status(case: Case) -> int:
     ids=str,
 )
 def test_caller_who_sees_nothing(world: World, case: Case) -> None:
-    """Ensure the read routes refuse callers who see no namespace."""
+    """Ensure the read routes refuse callers who see no space."""
     response = _send(world, case, Catalog.PRIVATE)
 
     expected = _blind_status(case)
@@ -381,7 +379,7 @@ def _bare(route: Route) -> Request:
 
 #: Routes that answer 401 without a session before anything else: all
 #: but sign-in, health and ``/me``; the anonymous read routes only when
-#: the caller sees no namespace.
+#: the caller sees no space.
 NEED_SESSION = [
     route
     for route in ROUTES
@@ -419,11 +417,11 @@ CONTROLS = (
     ("/api/v1/not-indexed?source_id=opensrc", (P_HIDDEN,)),
     (entry_path(P_ENTRY), (P_HIDDEN,)),
     (
-        record_path(P_PUB, namespace=P),
+        record_path(P_PUB, space=P),
         (P_ACTOR_DISPLAY, P_COMMENT, f"{P_HIDDEN} candidate"),
     ),
     (record_path(A_PUB), A_SECRETS),
-    (record_path(B_PUB, namespace=B), (B_REVIEWER, B_COMMENT)),
+    (record_path(B_PUB, space=B), (B_REVIEWER, B_COMMENT)),
 )
 
 

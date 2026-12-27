@@ -6,7 +6,6 @@
         "has_content": false,
         "holder_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "open",
         "origin": "poll",
         "path": "doc/OPEN-HIDDEN-dup.md",
         "project": "platform",
@@ -19,14 +18,14 @@
         ],
         "ref": "local",
         "source_id": "opensrc",
-        "source_url": null
+        "source_url": null,
+        "space": "open"
       },
       {
         "first_seen_at": "<timestamp>",
         "has_content": false,
         "holder_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "test",
         "origin": "poll",
         "path": "doc/a-dup.md",
         "project": "platform",
@@ -39,14 +38,14 @@
         ],
         "ref": "local",
         "source_id": "central",
-        "source_url": null
+        "source_url": null,
+        "space": "test"
       },
       {
         "first_seen_at": "<timestamp>",
         "has_content": false,
         "holder_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "second",
         "origin": "poll",
         "path": "doc/CANARY-B-dup.md",
         "project": "platform",
@@ -59,7 +58,8 @@
         ],
         "ref": "local",
         "source_id": "remote",
-        "source_url": null
+        "source_url": null,
+        "space": "second"
       }
     ],
     "page": 1,

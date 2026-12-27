@@ -1,15 +1,15 @@
 """
 The ``adriano runner`` command.
 
-``adriano runner --namespace ID`` runs the namespace's ingest runner
-(:mod:`app.services.ingest_runner`): it polls the namespace on its
+``adriano runner --space ID`` runs the space's ingest runner
+(:mod:`app.services.ingest_runner`): it polls the space on its
 schedule (``ADRIANO_POLL_INTERVAL_MINUTES``) and whenever a poll job is
 requested, until it receives SIGTERM or SIGINT. Then it lets the
 current job finish, records that it stopped and exits.
 
 Exit codes: 0 after SIGTERM or SIGINT; 1 when the runner loses its
 lease connection or the database; 2 when the catalog file did not load
-or the namespace is not configured (a namespace removed from the file
+or the space is not configured (a space removed from the file
 keeps its rows, hidden, and has no runner).
 
 The runner needs a direct or session-mode database connection
@@ -31,7 +31,7 @@ from app.cli.common import (
     EXIT_PROBLEMS,
     EXIT_USAGE,
     print_database_error,
-    resolve_namespace,
+    resolve_space,
 )
 from app.composition import log_problems
 from app.config import Settings
@@ -50,10 +50,10 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     :param commands: Subparsers action of the main parser.
     """
     parser = commands.add_parser(
-        "runner", help="run one namespace's ingest runner until stopped"
+        "runner", help="run one space's ingest runner until stopped"
     )
     parser.add_argument(
-        "--namespace", metavar="ID", required=True, help="the namespace"
+        "--space", metavar="ID", required=True, help="the space"
     )
 
 
@@ -77,30 +77,28 @@ def _stopping_on_signals(stop: threading.Event) -> Iterator[None]:
 
 
 def runner(
-    settings: Settings, namespace: str, liveness_path: Path = LIVENESS_PATH
+    settings: Settings, space: str, liveness_path: Path = LIVENESS_PATH
 ) -> int:
     """
     Run ``runner``.
 
     :param settings: Application settings.
-    :param namespace: The namespace to run.
+    :param space: The space to run.
     :param liveness_path: The file the heartbeat touches, which the
         liveness probe checks.
     :returns: Exit code.
     """
-    config = load_runner_catalog(settings, namespace)
-    if resolve_namespace(config, namespace) is None:
+    config = load_runner_catalog(settings, space)
+    if resolve_space(config, space) is None:
         return EXIT_USAGE
-    log_problems(config, namespace)
+    log_problems(config, space)
     stop = threading.Event()
     try:
         with (
             _stopping_on_signals(stop),
-            open_lease(settings, namespace) as lease,
+            open_lease(settings, space) as lease,
         ):
-            ingest = build_runner(
-                settings, config, namespace, lease, liveness_path
-            )
+            ingest = build_runner(settings, config, space, lease, liveness_path)
             ingest.run(stop)
     except LeaseLostError as exc:
         print(f"error: {exc.message}", file=sys.stderr)

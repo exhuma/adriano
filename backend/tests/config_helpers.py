@@ -9,7 +9,7 @@ from tests.fakes import FakeSource, FakeSourceType
 
 SOURCE = """
   - id: s1
-    namespace: {namespace}
+    space: {space}
     type: filesystem
     root: ./root
     published_ref: local

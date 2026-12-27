@@ -1,11 +1,11 @@
 """
 Request and response models of the poll jobs and ingest runners.
 
-- :class:`PollJobIn` -- body of ``POST /api/v1/ns/{namespace}/sources/
+- :class:`PollJobIn` -- body of ``POST /api/v1/spaces/{space}/sources/
   jobs``.
 - :class:`PollJobOut` -- a poll job (that route, and ``GET
-  /api/v1/ns/{namespace}/sources/jobs/{job_id}``).
-- :class:`NamespaceRunnerOut` / :class:`RunnerOut` -- ``GET
+  /api/v1/spaces/{space}/sources/jobs/{job_id}``).
+- :class:`SpaceRunnerOut` / :class:`RunnerOut` -- ``GET
   /api/v1/sources/runners``.
 
 Response field names match the :mod:`app.services.poll_jobs` views and
@@ -29,14 +29,14 @@ from app.storage.port import (
 
 
 class PollJobIn(BaseModel):
-    """Body of ``POST /api/v1/ns/{namespace}/sources/jobs``."""
+    """Body of ``POST /api/v1/spaces/{space}/sources/jobs``."""
 
     model_config = ConfigDict(extra="forbid")
 
     source_id: str | None = Field(
         default=None,
         description="The registration to poll; omitted or null: every "
-        "registration of the namespace.",
+        "registration of the space.",
     )
 
 
@@ -60,14 +60,14 @@ class JobErrorOut(BaseModel):
 
 
 class PollJobOut(BaseModel):
-    """A poll job of a namespace's ingest runner."""
+    """A poll job of a space's ingest runner."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    namespace: str
+    space: str
     source_id: str | None = Field(
-        description="The polled registration; null for the whole namespace."
+        description="The polled registration; null for the whole space."
     )
     trigger: PollTrigger
     state: PollJobState
@@ -78,13 +78,13 @@ class PollJobOut(BaseModel):
     outcome: list[JobOutcomeOut]
     error: JobErrorOut | None
     runner: JobRunnerState = Field(
-        description="Whether a runner will run the namespace's jobs: "
+        description="Whether a runner will run the space's jobs: "
         "`none` when no runner is running."
     )
 
 
 class RunnerOut(BaseModel):
-    """A namespace's ingest runner as it last reported itself."""
+    """A space's ingest runner as it last reported itself."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -98,14 +98,14 @@ class RunnerOut(BaseModel):
     activity: RunnerActivity
 
 
-class NamespaceRunnerOut(BaseModel):
-    """A namespace's ingest runner and its newest poll jobs."""
+class SpaceRunnerOut(BaseModel):
+    """A space's ingest runner and its newest poll jobs."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     expected: bool = Field(
-        description="Whether the namespace has a pollable registration, "
+        description="Whether the space has a pollable registration, "
         "so it needs a runner."
     )
     state: RunnerState

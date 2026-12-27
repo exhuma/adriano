@@ -2,18 +2,18 @@
 Validation of the ``approval_policies`` section of ``catalog.yaml``.
 
 Approval policies are declared once, in a top-level list. Every
-namespace names the policy its ADRs are decided under
-(``namespaces[].approval_policy``, see :mod:`app.config_namespaces`);
-several namespaces may share one. There is no default policy:
+space names the policy its ADRs are decided under
+(``spaces[].approval_policy``, see :mod:`app.config_spaces`);
+several spaces may share one. There is no default policy:
 
 - A missing or empty section is an error. An invalid entry is an error;
-  the namespaces that name it get :attr:`PolicyStatus.INVALID`. A
+  the spaces that name it get :attr:`PolicyStatus.INVALID`. A
   duplicate id is an error and the later entry is ignored.
-- A namespace without ``approval_policy``, or naming a policy that is
+- A space without ``approval_policy``, or naming a policy that is
   not configured, gets :attr:`PolicyStatus.MISSING`. Neither status is
-  ever treated as "approval not required": the namespace's records
+  ever treated as "approval not required": the space's records
   show ``policy_missing`` and decisions are refused.
-- A required policy without reviewers, and a policy no namespace uses,
+- A required policy without reviewers, and a policy no space uses,
   are warnings.
 """
 
@@ -46,7 +46,7 @@ _REFUSED = "every record needs approval and decisions are refused"
 @dataclass(frozen=True, slots=True)
 class PolicyConfig:
     """
-    The approval policy of one namespace, or why there is none.
+    The approval policy of one space, or why there is none.
 
     :param status: Configured, missing or invalid.
     :param policy: The policy when configured.
@@ -75,7 +75,7 @@ class PolicyCatalog:
 
     def resolve(self, reference: str | None) -> PolicyConfig:
         """
-        Resolve a namespace's ``approval_policy`` reference.
+        Resolve a space's ``approval_policy`` reference.
 
         :param reference: The configured policy id, or ``None``.
         :returns: The policy, or a missing/invalid status with a message.
@@ -176,7 +176,7 @@ def _add_entry(
         message = describe_validation_error(exc)
         ctx.error(
             location,
-            f"invalid, decisions are refused in the namespaces that use "
+            f"invalid, decisions are refused in the spaces that use "
             f"it: {message}",
         )
         if policy_id is not None:
@@ -218,13 +218,13 @@ def warn_unused_policies(
     ctx: ConfigContext,
 ) -> None:
     """
-    Warn about valid policies that no namespace uses.
+    Warn about valid policies that no space uses.
 
     :param catalog: The parsed policies.
-    :param used: The resolved policies of every namespace.
+    :param used: The resolved policies of every space.
     :param ctx: Parse context.
     """
     used_ids = {config.policy.id for config in used if config.policy}
     for policy_id, location in catalog.locations.items():
         if policy_id not in used_ids:
-            ctx.warning(location, "no namespace uses this policy")
+            ctx.warning(location, "no space uses this policy")

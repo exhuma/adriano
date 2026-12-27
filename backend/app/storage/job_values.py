@@ -1,14 +1,14 @@
 """
 Value types of poll jobs and ingest runners, crossing the storage port.
 
-A **poll job** asks the ingest runner of one namespace to poll it: the
-whole namespace (``source_id`` ``None``) or one registration. Jobs go
+A **poll job** asks the ingest runner of one space to poll it: the
+whole space (``source_id`` ``None``) or one registration. Jobs go
 ``pending`` -> ``running`` -> ``done`` or ``failed``. A job that ran is
 ``done`` whatever its registrations' poll statuses (those are in its
 :attr:`PollJob.outcome`); ``failed`` means the job as a whole did not
 run to its end (:attr:`PollJob.error`).
 
-An **ingest runner** row describes the runner of one namespace as it
+An **ingest runner** row describes the runner of one space as it
 last reported itself; whether it is alive is computed by the database
 (:attr:`RunnerRecord.alive`).
 
@@ -55,16 +55,16 @@ class PollJobRequest:
     """
     A request for a poll job.
 
-    :param namespace: Namespace whose runner runs the job.
+    :param space: Space whose runner runs the job.
     :param source_id: Registration to poll; ``None`` for the whole
-        namespace.
+        space.
     :param trigger: Who asks.
     :param requested_by_display: Display name of the requester, if any;
         stored as ``{"display": ...}`` (nothing else of the requester is
         stored).
     """
 
-    namespace: str
+    space: str
     source_id: str | None
     trigger: PollTrigger
     requested_by_display: str | None = None
@@ -126,8 +126,8 @@ class PollJob:
     A stored poll job.
 
     :param id: Job id.
-    :param namespace: Namespace whose runner runs it.
-    :param source_id: Registration to poll, ``None`` for the namespace.
+    :param space: Space whose runner runs it.
+    :param source_id: Registration to poll, ``None`` for the space.
     :param trigger: Who asked.
     :param state: Lifecycle state.
     :param requested_at: When it was requested.
@@ -140,7 +140,7 @@ class PollJob:
     """
 
     id: uuid.UUID
-    namespace: str
+    space: str
     source_id: str | None
     trigger: PollTrigger
     state: PollJobState
@@ -158,14 +158,14 @@ class RunnerStart:
     """
     What a runner records about itself when it starts.
 
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process (host, pid and a random suffix).
     :param version: Application version.
     :param poll_interval_minutes: Its schedule; ``0`` polls on request
         only.
     """
 
-    namespace: str
+    space: str
     instance_id: str
     version: str
     poll_interval_minutes: int
@@ -174,9 +174,9 @@ class RunnerStart:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunnerRecord:
     """
-    The stored row of a namespace's runner.
+    The stored row of a space's runner.
 
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     :param version: Application version.
     :param poll_interval_minutes: Its schedule; ``0`` = on request only.
@@ -190,7 +190,7 @@ class RunnerRecord:
         by the database clock.
     """
 
-    namespace: str
+    space: str
     instance_id: str
     version: str
     poll_interval_minutes: int

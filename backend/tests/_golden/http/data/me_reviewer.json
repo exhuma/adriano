@@ -3,7 +3,12 @@
     "display": "Rita",
     "email": "rita@example.com",
     "id": "<uuid-1>",
-    "namespaces": [
+    "roles": [
+      "adr-reviewer",
+      "reader-a"
+    ],
+    "signed_in": true,
+    "spaces": [
       {
         "id": "test",
         "permissions": [
@@ -12,7 +17,7 @@
         "public": false,
         "reviewer": {
           "eligible": true,
-          "reason": "listed as a reviewer by this namespace's approval policy"
+          "reason": "listed as a reviewer by this space's approval policy"
         },
         "title": "Test"
       },
@@ -22,16 +27,11 @@
         "public": true,
         "reviewer": {
           "eligible": false,
-          "reason": "no read access to this namespace; deciding needs read"
+          "reason": "no read access to this space; deciding needs read"
         },
         "title": "Open"
       }
-    ],
-    "roles": [
-      "adr-reviewer",
-      "reader-a"
-    ],
-    "signed_in": true
+    ]
   },
   "headers": {
     "content-type": "application/json"

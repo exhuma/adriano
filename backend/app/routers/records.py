@@ -1,40 +1,40 @@
 """
 HTTP routes for searching and viewing catalog records.
 
-**Addressing.** An ADR is its namespace and authored UUID; the UUID is
-unique only within the namespace. Every route addressing an ADR lives
-under ``/ns/{namespace}/records/{uuid}``:
+**Addressing.** An ADR is its space and authored UUID; the UUID is
+unique only within the space. Every route addressing an ADR lives
+under ``/spaces/{space}/records/{uuid}``:
 
-- ``GET /ns/{namespace}/records/{uuid}``: the ADR's published row, or,
+- ``GET /spaces/{space}/records/{uuid}``: the ADR's published row, or,
   without one, its most recently updated candidate;
-- ``GET /ns/{namespace}/records/{uuid}/candidates/{ref}``: the
+- ``GET /spaces/{space}/records/{uuid}/candidates/{ref}``: the
   candidate read from *ref* (also the published row when it was read
   from that ref). A ref is a git ref and may contain slashes
   (``feature/x``), so it is matched with a ``path`` converter, which
   must be the last segment of the URL; clients percent-encode nothing
   but ``%`` and ``?``/``#``;
-- ``GET /ns/{namespace}/records/{uuid}/diff`` and
-  ``POST /ns/{namespace}/records/{uuid}/decisions`` cannot end in a
+- ``GET /spaces/{space}/records/{uuid}/diff`` and
+  ``POST /spaces/{space}/records/{uuid}/decisions`` cannot end in a
   ref, so they take it as the optional ``ref`` query parameter instead
   (omitted: the same row as the first route).
 
 These routes answer anonymous callers too (ADR 0028), at the published
-level of the public namespaces; a caller who sees no namespace at all
+level of the public spaces; a caller who sees no space at all
 gets 401 when anonymous and 403 when signed in
-(:func:`~app.auth.deps.require_visible`). An unknown namespace, and a
+(:func:`~app.auth.deps.require_visible`). An unknown space, and a
 record the caller may not see, answer like an unknown record (404
 ``record_not_found``, same body; an anonymous caller also gets the hint
 to sign in, :class:`~app.errors.UnknownOrHiddenError`). Comparing
 revisions needs ``read``: the diff route answers 401 to an anonymous
-caller and 403 to a signed-in one who sees the namespace only at the
+caller and 403 to a signed-in one who sees the space only at the
 published level, before looking the record up, so neither answer tells
 whether it exists (:func:`~app.auth.deps.require_comparable`); the
 detail says whether a diff is available (``diff_available``): exactly
-when the caller reads the namespace fully, which is where
+when the caller reads the space fully, which is where
 :meth:`~app.auth.access.CallerAccess.can_read` holds. Search
 (``GET /records``) spans every
-namespace the caller can see unless filtered with the repeatable
-``namespace`` parameter; a hidden namespace in the filter matches
+space the caller can see unless filtered with the repeatable
+``space`` parameter; a hidden space in the filter matches
 nothing. Every read passes the caller's visibility
 (:attr:`app.auth.access.CallerAccess.visibility`) to the services.
 The address and query parameters are declared in
@@ -75,8 +75,8 @@ from app.routers.request_params import (
     SearchParams,
     adr_address,
     candidate_address,
-    namespaces,
     ref_address,
+    spaces,
 )
 from app.schemas.records import RecordDetailOut, RecordDiffOut, SearchPageOut
 from app.services import record_detail, search
@@ -92,18 +92,18 @@ router = APIRouter(
 )
 
 
-def _policy(runtime: CatalogRuntime | None, namespace: str) -> PolicyConfig:
+def _policy(runtime: CatalogRuntime | None, space: str) -> PolicyConfig:
     """
-    Read the approval policy of a namespace from the runtime.
+    Read the approval policy of a space from the runtime.
 
     :param runtime: Startup state; ``None`` only when the application
         lifespan did not run (not possible for a real request).
-    :param namespace: Namespace id.
-    :returns: The namespace's policy, or why it has none.
+    :param space: Space id.
+    :returns: The space's policy, or why it has none.
     """
     if runtime is None:
         return PolicyConfig(PolicyStatus.MISSING)
-    return runtime.config.policy_config_for(namespace)
+    return runtime.config.policy_config_for(space)
 
 
 @router.get("/records", response_model=SearchPageOut)
@@ -117,19 +117,19 @@ def list_records(
     Search the records the caller can see, with the Phase 1 filters.
 
     :param params: Free text (titles, bodies, UUIDs, paths; blank or
-        omitted matches everything), filters (namespaces, registration,
+        omitted matches everything), filters (spaces, registration,
         project, state, needs approval, record type, draft), order and
         page (see :class:`~app.routers.request_params.SearchParams`).
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state (each hit's approval
-        state follows the policy of its namespace).
+        state follows the policy of its space).
     :param access: What the caller may read.
     :returns: The page.
     """
     request = search.SearchRequest(
         query=params.q,
         filters=SearchFilters(
-            namespaces=namespaces(params.namespace),
+            spaces=spaces(params.space),
             source_id=params.source,
             project=params.project,
             kind=params.state,
@@ -169,15 +169,15 @@ def _detail(
         decides, and only a reader compares revisions.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the row does not exist or the
-        caller may not see it (also for an unknown namespace, with the
+        caller may not see it (also for an unknown space, with the
         same code and message form).
     """
-    namespace = address.adr.namespace
+    space = address.adr.space
     context = DetailContext(
-        policy=_policy(runtime, namespace),
+        policy=_policy(runtime, space),
         now=datetime.datetime.now(datetime.UTC),
         stale_after_minutes=settings.stale_after_minutes,
-        namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
+        spaces=runtime.config.space_ids() if runtime else frozenset(),
         reviewer=reviewer_from(caller.decider) if caller.decider else None,
         config_sources=runtime.config.sources if runtime else (),
     )
@@ -189,7 +189,7 @@ def _detail(
 
 
 @router.get(
-    "/ns/{namespace}/records/{adr_uuid}", response_model=RecordDetailOut
+    "/spaces/{space}/records/{adr_uuid}", response_model=RecordDetailOut
 )
 def get_record(
     address: RecordAddress = Depends(adr_address),
@@ -206,7 +206,7 @@ def get_record(
     ``approval.can_decide`` (and the blocked reason) is evaluated for
     the caller.
 
-    :param address: The ADR (namespace and UUID path parameters).
+    :param address: The ADR (space and UUID path parameters).
     :param provider: Storage provider (overridden by tests).
     :param runtime: Startup configuration state.
     :param settings: Application settings (for the stale threshold).
@@ -219,7 +219,7 @@ def get_record(
 
 
 @router.get(
-    "/ns/{namespace}/records/{adr_uuid}/candidates/{ref:path}",
+    "/spaces/{space}/records/{adr_uuid}/candidates/{ref:path}",
     response_model=RecordDetailOut,
 )
 def get_candidate(
@@ -246,7 +246,7 @@ def get_candidate(
 
 
 @router.get(
-    "/ns/{namespace}/records/{adr_uuid}/diff", response_model=RecordDiffOut
+    "/spaces/{space}/records/{adr_uuid}/diff", response_model=RecordDiffOut
 )
 def get_record_diff(
     address: RecordAddress = Depends(ref_address),
@@ -269,7 +269,7 @@ def get_record_diff(
     """
     Diff two stored snapshots of the record's ADR.
 
-    Needs ``read`` on the namespace
+    Needs ``read`` on the space
     (:func:`~app.auth.deps.require_comparable`), and reads with
     :attr:`~app.auth.access.CallerAccess.read_visibility`. Only
     digests related to the record are accepted (404

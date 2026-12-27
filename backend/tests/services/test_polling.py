@@ -23,7 +23,7 @@ def make_config(
     tmp_path: Path,
     worlds: dict[str, FakeSource],
     ids: list[str],
-    namespaces: dict[str, str] | None = None,
+    spaces: dict[str, str] | None = None,
 ) -> CatalogConfig:
     """
     Load a configuration with one fake registration per id.
@@ -33,14 +33,14 @@ def make_config(
     :param tmp_path: Temporary directory.
     :param worlds: Fake sources by registration id.
     :param ids: Registration ids in configuration order.
-    :param namespaces: Namespace by registration id; default ``test``.
+    :param spaces: Space by registration id; default ``test``.
     :returns: The configuration.
     """
-    of = {i: (namespaces or {}).get(i, "test") for i in ids}
+    of = {i: (spaces or {}).get(i, "test") for i in ids}
     names = dict.fromkeys(["test", *of.values()])
     declared = ", ".join(f"{{id: {n}, title: {n.title()}}}" for n in names)
     entries = "".join(
-        f"  - {{id: {i}, namespace: {of[i]}, type: fake, world: {i}, "
+        f"  - {{id: {i}, space: {of[i]}, type: fake, world: {i}, "
         f"published_ref: main}}\n"
         for i in ids
     )
@@ -48,7 +48,7 @@ def make_config(
     registry.register("fake", FakeSourceType(worlds))
     return load(
         tmp_path,
-        f"namespaces: [{declared}]\nsources:\n{entries}",
+        f"spaces: [{declared}]\nsources:\n{entries}",
         reg=registry,
     )
 

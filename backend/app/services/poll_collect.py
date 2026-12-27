@@ -8,7 +8,7 @@ published rows and not-indexed poll entries, by location), lists
 projects and documents with the stored change tokens, fetches only
 changed documents (bounded concurrency) and prepares them with the
 shared ingest path (:func:`app.services.ingest.prepare_document`),
-in the registration's namespace. Applying the plan is
+in the registration's space. Applying the plan is
 :mod:`app.services.poll_apply`.
 """
 
@@ -101,7 +101,7 @@ class PollCollector:
         """
         own: dict[str, dict[str, ChangeTokenEntry]] = {}
         queued: dict[str, dict[str, list[NotIndexedEntry]]] = {}
-        visibility = Visibility.internal([source.namespace])
+        visibility = Visibility.internal([source.space])
         with self._provider.unit_of_work() as store:
             for entry in store.list_change_tokens(source.id):
                 own.setdefault(entry.project, {})[entry.path] = entry
@@ -248,7 +248,7 @@ class PollCollector:
         """
         Fetch and prepare one document.
 
-        :param source: The registration (id and namespace).
+        :param source: The registration (id and space).
         :param adapter: Open adapter.
         :param document: The document.
         :returns: The prepared document, or the problem.
@@ -265,7 +265,7 @@ class PollCollector:
         return prepare_document(
             IncomingDocument(
                 source_id=source.id,
-                namespace=source.namespace,
+                space=source.space,
                 project=document.project.path,
                 path=document.path,
                 ref=document.project.ref,
@@ -285,7 +285,7 @@ def _unreadable(
 
     No change token is kept, so the next poll tries again.
 
-    :param source: The registration (id and namespace).
+    :param source: The registration (id and space).
     :param document: The listed document.
     :param problem: The fetch problem.
     :returns: The entry.
@@ -297,7 +297,7 @@ def _unreadable(
             document.path,
             document.project.ref,
         ),
-        namespace=source.namespace,
+        space=source.space,
         origin=IntakeKind.POLL,
         reasons=(error(IssueCode.FETCH_FAILED, problem.message),),
     )

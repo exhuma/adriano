@@ -9,9 +9,9 @@ export function stubRecordRouter(): Router {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+      { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
+        path: "/spaces/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],

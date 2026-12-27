@@ -16,14 +16,14 @@ export async function makeRouter(): Promise<Router> {
     routes: [
       { path: "/", component: { template: "<div />" } },
       {
-        path: "/ns/:ns/records/:uuid",
+        path: "/spaces/:ns/records/:uuid",
         name: "record",
         component: RecordView,
         props: true,
       },
     ],
   });
-  await router.push("/ns/platform/records/11111111-1111-1111-1111-111111111111");
+  await router.push("/spaces/platform/records/11111111-1111-1111-1111-111111111111");
   await router.isReady();
   return router;
 }
@@ -37,7 +37,7 @@ export async function makeRouter(): Promise<Router> {
 export async function mountRecordView() {
   const router = await makeRouter();
   const wrapper = mount(RecordView, {
-    props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
+    props: { space: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
     global: { plugins: [router, vuetify] },
   });
   await flushPromises();

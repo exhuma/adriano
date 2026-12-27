@@ -1,24 +1,24 @@
 """
 Formal accept/reject decisions.
 
-Served at ``POST /api/v1/ns/{namespace}/records/{adr_uuid}/decisions``.
-A decision binds to the ADR (namespace and UUID) and the digest of the
+Served at ``POST /api/v1/spaces/{space}/records/{adr_uuid}/decisions``.
+A decision binds to the ADR (space and UUID) and the digest of the
 addressed row's **current** content at request time (the row is the published
 one, or a candidate picked by its ref; see
 :func:`app.services.record_lookup.require_record`); the server sets the
 event id and timestamp. The ADR is decided under the approval policy
-of its namespace (``namespaces[].approval_policy`` in ``catalog.yaml``):
+of its space (``spaces[].approval_policy`` in ``catalog.yaml``):
 eligibility, self-approval and the policy id and version recorded with
 the event all come from it. Checks, in this order (the same rules give
 the detail page's ``can_decide`` through :func:`decision_blocker`):
 
-1. the record exists and the caller can read its namespace
+1. the record exists and the caller can read its space
    (:attr:`~app.auth.access.CallerAccess.read_visibility`; deciding
-   needs read) -> else 404 ``record_not_found`` (an unknown namespace
+   needs read) -> else 404 ``record_not_found`` (an unknown space
    answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
-3. the namespace's approval policy is configured -> else 409
+3. the space's approval policy is configured -> else 409
    ``policy_missing``;
 4. that policy requires approval -> else 409 ``approval_not_required``;
 5. the caller holds a reviewer role of that policy -> else 403
@@ -32,7 +32,7 @@ the detail page's ``can_decide`` through :func:`decision_blocker`):
 8. ``expected_digest``, when sent, equals the current digest -> else
    409 ``digest_changed`` (the reviewer never decides content they did
    not see);
-9. no decision exists for (namespace, UUID, digest) -> else 409
+9. no decision exists for (space, UUID, digest) -> else 409
    ``already_decided`` (also on a concurrent race, through the unique
    constraint).
 
@@ -181,16 +181,16 @@ def _policy_blocker(
     if policy_config is None or policy is None:
         return DecisionBlocker(
             code="policy_missing",
-            message="the approval policy of this namespace is not "
+            message="the approval policy of this space is not "
             "configured or invalid; decisions are refused",
             hint="an operator must fix `approval_policies` or the "
-            "namespace's `approval_policy` in catalog.yaml (see "
+            "space's `approval_policy` in catalog.yaml (see "
             "`adriano check-config`) and restart",
         )
     if not policy.required:
         return DecisionBlocker(
             code="approval_not_required",
-            message="the approval policy of this namespace does not "
+            message="the approval policy of this space does not "
             "require approval",
             hint="no decision is needed",
         )
@@ -200,7 +200,7 @@ def _policy_blocker(
             code="not_eligible",
             message=eligibility.reason,
             hint="ask an operator to list one of your roles under "
-            "the `reviewers` of this namespace's approval policy",
+            "the `reviewers` of this space's approval policy",
             forbidden=True,
         )
     return None
@@ -260,7 +260,7 @@ def decision_blocker(
     :param record: The record row.
     :param events: Every decision event of the record's ADR.
     :param policy_config: The approval policy of the record's
-        namespace, or ``None`` when no configuration was loaded.
+        space, or ``None`` when no configuration was loaded.
     :param reviewer: The caller.
     :param expected_digest: Digest the caller saw, if sent.
     :returns: The first failing check (module docstring), or ``None``.
@@ -303,11 +303,11 @@ def _new_decision(
     :param comment: Optional reviewer comment (blank means none).
     :param reviewer: The caller.
     :param policy: The policy the decision is taken under (the one of
-        the record's namespace).
+        the record's space).
     :returns: The event to append.
     """
     return NewDecision(
-        namespace=record.namespace,
+        space=record.space,
         adr_uuid=record.adr_uuid,
         digest=record.digest,
         action=action,
@@ -336,11 +336,11 @@ def record_decision(
     :param request: The record row, action, comment and expected digest.
     :param reviewer: The caller.
     :param policy_config: The approval policy of the addressed
-        namespace (which is the record's), or ``None`` when no
+        space (which is the record's), or ``None`` when no
         configuration was loaded.
     :param visibility: Where the caller may decide: a user's is
         :attr:`~app.auth.access.CallerAccess.read_visibility` (full
-        visibility of the namespaces they read; deciding needs read).
+        visibility of the spaces they read; deciding needs read).
         Being full only, it never reads a redacted decision event.
     :returns: The stored event.
     :raises app.errors.NotFoundError: ``record_not_found`` (see

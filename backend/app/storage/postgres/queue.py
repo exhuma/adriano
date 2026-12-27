@@ -2,11 +2,11 @@
 Not-indexed list queries of the PostgreSQL store.
 
 Entries are keyed by location (``pk_not_indexed``: source, project,
-path, ref) and carry the namespace of their registration, which the
+path, ref) and carry the space of their registration, which the
 list filter uses. An upsert keeps ``first_seen_at`` and moves
 ``last_seen_at``. Deciding when an entry is written or cleared is up
 to intake (:mod:`app.services.poll_apply`). Reads return only entries
-of namespaces the caller sees fully
+of spaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
 """
 
@@ -67,7 +67,7 @@ def list_not_indexed(
     :param visibility: What the caller may see.
     :returns: Entries ordered by key.
     """
-    stmt = select(QUEUE).where(fully_visible(QUEUE.c.namespace, visibility))
+    stmt = select(QUEUE).where(fully_visible(QUEUE.c.space, visibility))
     if source_id is not None:
         stmt = stmt.where(QUEUE.c.source_id == source_id)
     if origin is not None:
@@ -88,9 +88,9 @@ def _where(
     :param visibility: What the caller may see.
     :returns: Conditions to AND together.
     """
-    result = [fully_visible(QUEUE.c.namespace, visibility)]
-    if filters.namespaces is not None:
-        result.append(QUEUE.c.namespace.in_(sorted(filters.namespaces)))
+    result = [fully_visible(QUEUE.c.space, visibility)]
+    if filters.spaces is not None:
+        result.append(QUEUE.c.space.in_(sorted(filters.spaces)))
     if filters.source_id is not None:
         result.append(QUEUE.c.source_id == filters.source_id)
     if filters.project is not None:
@@ -167,7 +167,7 @@ def get_not_indexed(
         QUEUE.c.project == key.project,
         QUEUE.c.path == key.path,
         QUEUE.c.ref == key.ref,
-        fully_visible(QUEUE.c.namespace, visibility),
+        fully_visible(QUEUE.c.space, visibility),
     )
     row = session.execute(stmt).mappings().first()
     return None if row is None else convert.not_indexed(row)
@@ -185,7 +185,7 @@ def count_not_indexed(
     """
     stmt = (
         select(QUEUE.c.source_id, func.count())
-        .where(fully_visible(QUEUE.c.namespace, visibility))
+        .where(fully_visible(QUEUE.c.space, visibility))
         .group_by(QUEUE.c.source_id)
     )
     return {source_id: count for source_id, count in session.execute(stmt)}

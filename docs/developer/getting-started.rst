@@ -72,20 +72,20 @@ To run the steps separately, use one terminal each:
    task dev:frontend   # frontend, port 5173
 
 Index the sample ADRs from ``samples/adr-root`` in another terminal,
-one namespace at a time:
+one space at a time:
 
 .. code-block:: sh
 
-   task poll -- --namespace platform
-   task poll -- --namespace payments
+   task poll -- --space platform
+   task poll -- --space payments
 
 "Poll now" in the dev UI queues a job that only a runner works off.
-Start one per namespace, each in its own terminal:
+Start one per space, each in its own terminal:
 
 .. code-block:: sh
 
-   task runner -- --namespace platform
-   task runner -- --namespace payments
+   task runner -- --space platform
+   task runner -- --space payments
 
 ``task poll`` is the one-shot way to index the samples; ``task dev``
 starts no runner.
@@ -104,7 +104,7 @@ finding, which makes it the quickest way to see how the indexer
 reacts.
 Each entry below names a file under ``samples/adr-root`` unless
 stated otherwise.
-The demo catalog (``catalog.demo.yaml``) has two namespaces:
+The demo catalog (``catalog.demo.yaml``) has two spaces:
 ``platform`` holds the ``platform`` and ``central`` projects
 (registration ``central``) and ``payments`` holds the ``payments``
 project (registration ``payments``).
@@ -114,7 +114,7 @@ Reader shows placeholders for everything linked into ``payments``.
 ``platform`` is public and ``payments`` is private.
 A signed-out visitor therefore sees the published ``platform`` ADRs
 with their outcomes but no reviewer names, and a placeholder
-("ADR in another namespace (no access)") for the ``payments`` ADR that
+("ADR in another space (no access)") for the ``payments`` ADR that
 updates the PostgreSQL decision.
 It sees no ``payments`` record, no candidate, and neither the Sources
 nor the Not indexed page.
@@ -131,7 +131,7 @@ Obsolete ``kind`` line
    ``payments/doc/decisions/2024-09-09-adopt-event-sourcing.md`` is
    current-schema but keeps ``kind: decision`` on purpose, to show
    the ``obsolete_kind_field`` warning.
-   It also carries the one link across namespaces,
+   It also carries the one link across spaces,
    ``updates: [platform:113c10a5-...]``, to the PostgreSQL decision of
    ``platform``.
 
@@ -179,7 +179,7 @@ Not indexed
      the UUID of
      ``central/doc/decisions/2025-07-01-duplicate-uuid-central.md``
      (``duplicate_uuid``).
-     Both projects are in the ``platform`` namespace.
+     Both projects are in the ``platform`` space.
      The central file is indexed first, because projects are applied
      in name order, so it holds the UUID.
      Give the platform file a new UUID and poll again to see its entry
@@ -189,7 +189,7 @@ Candidate pushes
    ``samples/candidates/`` holds push bodies, including an erratum
    candidate for a published decision.
    ``samples/push-candidate.sh`` sends them, through the registration
-   whose namespace holds the ADRs they link to: the erratum candidate
+   whose space holds the ADRs they link to: the erratum candidate
    goes through ``payments``, the others through ``central``; see
    :doc:`/operator/ci-push`.
 
@@ -208,11 +208,11 @@ Everybody's password is ``password``:
    * - Email
      - May
    * - ``reader@example.com``
-     - read the ``platform`` namespace
+     - read the ``platform`` space
    * - ``reviewer@example.com``
-     - read both namespaces and decide
+     - read both spaces and decide
    * - ``operator@example.com``
-     - read both namespaces and poll the sources
+     - read both spaces and poll the sources
    * - ``admin@example.com``
      - the same as the operator, and is an administrator
 
@@ -243,7 +243,7 @@ Demo stack
 
 ``task demo`` builds and starts the containerised stack (the database,
 the ``adriano`` image with the production web UI and one ingest runner
-per demo namespace), waits for it to become healthy and for the
+per demo space), waits for it to become healthy and for the
 runners to poll the sample ADRs, and prints how to sign in.
 It generates a gitignored ``.env.demo`` with a push token for each
 registration, and an empty env file for each
@@ -307,12 +307,12 @@ Pass extra arguments to the underlying command after ``--``.
 ``task dev:frontend``
    Run the Vite dev server on port 5173.
 
-``task poll -- --namespace ID``
-   Poll one namespace's source registrations into the dev database.
-   ``task poll -- --namespace ID --source ID`` polls one registration.
+``task poll -- --space ID``
+   Poll one space's source registrations into the dev database.
+   ``task poll -- --space ID --source ID`` polls one registration.
 
 ``task check-config``
-   Validate ``catalog.yaml`` and print the namespaces, approval
+   Validate ``catalog.yaml`` and print the spaces, approval
    policies, registrations and any problems.
 
 ``task bench:seed``

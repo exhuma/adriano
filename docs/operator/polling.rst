@@ -5,7 +5,7 @@ Adriano does not watch sources by itself.
 A *poll* reads every registration with ``poll`` in its ``intake``,
 picks up new, changed and removed records, and stores the result.
 Polls are run by *ingest runners*, long-running processes that belong
-to a namespace, and users with the ``operate`` permission can ask for
+to a space, and users with the ``operate`` permission can ask for
 one from the web UI at any time.
 
 Only files that changed since the last poll are downloaded again,
@@ -14,51 +14,51 @@ so frequent polls are cheap.
 Ingest runners
 --------------
 
-Run one ingest runner, ``adriano runner --namespace <id>``, for every
-namespace that has a registration with ``poll`` in its ``intake``.
+Run one ingest runner, ``adriano runner --space <id>``, for every
+space that has a registration with ``poll`` in its ``intake``.
 A runner:
 
-- polls the whole namespace when it starts, and then every
+- polls the whole space when it starts, and then every
   :envvar:`ADRIANO_POLL_INTERVAL_MINUTES` minutes (default ``15``),
-  counted from the end of its last poll of the whole namespace;
+  counted from the end of its last poll of the whole space;
 - runs a poll requested with "Poll now" within a few seconds;
-- holds only the secrets of its own namespace's sources (the access
+- holds only the secrets of its own space's sources (the access
   token a source names in ``token_env``).
 
 The web holds no source access token and reads no source.
 It records a request as a *job* in the database and shows the job's
 state; the runner picks the job up.
-Runners of different namespaces do not affect each other.
+Runners of different spaces do not affect each other.
 Set :envvar:`ADRIANO_STALE_AFTER_MINUTES` to a few poll intervals.
 
-Compose runs one runner service per namespace
+Compose runs one runner service per space
 (:doc:`deploy/docker-compose`), and Kubernetes one Deployment per
-namespace (:doc:`deploy/kubernetes`).
-Put a namespace's source access tokens, and its
+space (:doc:`deploy/kubernetes`).
+Put a space's source access tokens, and its
 :envvar:`ADRIANO_POLL_INTERVAL_MINUTES`, in that runner's environment
 only.
-``adriano check-config --namespace <id>`` lists the variables a
+``adriano check-config --space <id>`` lists the variables a
 runner needs and whether they are set (:doc:`cli`).
 
-A namespace whose registrations all take pushes needs no runner.
-A namespace removed from the catalog file has no runner; its records
+A space whose registrations all take pushes needs no runner.
+A space removed from the catalog file has no runner; its records
 stay in the database, hidden, and nothing clears them.
 
 Start, stop and pause
 ~~~~~~~~~~~~~~~~~~~~~
 
 A runner finishes the poll it is running when it receives SIGTERM, so
-give it a stop timeout longer than one poll of its namespace.
+give it a stop timeout longer than one poll of its space.
 A poll still running after the timeout is killed and recorded as
 failed (``runner_lost``) by the next runner.
-To pause a namespace's polling, stop its runner or scale it to 0.
+To pause a space's polling, stop its runner or scale it to 0.
 Jobs requested meanwhile wait and run when a runner starts.
 
 One runner at a time
 ~~~~~~~~~~~~~~~~~~~~
 
-A runner holds a lock in its database session for the namespace.
-A second runner for the same namespace waits as a standby, tries
+A runner holds a lock in its database session for the space.
+A second runner for the same space waits as a standby, tries
 again every 30 seconds and takes over when the first one stops.
 Connect runners to PostgreSQL directly or through a pooler in session
 mode; a pooler in transaction mode (PgBouncer
@@ -82,9 +82,9 @@ a half; the Kubernetes example's liveness probe does so.
 
 The runner's state is visible in three places:
 
-- the Sources page, with a chip per namespace
+- the Sources page, with a chip per space
   (:doc:`/user/sources-page`);
-- ``GET /api/v1/sources/runners``, for the namespaces the caller can
+- ``GET /api/v1/sources/runners``, for the spaces the caller can
   see;
 - the ``runners`` field of ``/healthz``
   (:doc:`health-and-logging`).
@@ -95,12 +95,12 @@ Polling one registration
 .. code-block:: sh
 
    docker compose exec runner-platform \
-      adriano poll --namespace platform --source central
+      adriano poll --space platform --source central
 
 ``adriano poll`` runs one job the way the runner does, for a
-namespace without a running runner: for tests, or to poll once
+space without a running runner: for tests, or to poll once
 without a long-running process.
-While a runner holds the namespace, it exits with ``2`` and tells you
+While a runner holds the space, it exits with ``2`` and tells you
 to use "Poll now" instead.
 
 Exit codes
@@ -112,9 +112,9 @@ Exit codes
    At least one registration was ``partial``, ``failed`` or
    ``disabled``, or the ``--source`` registration cannot be polled.
 ``2``
-   Usage error (``--namespace`` missing or not configured, the catalog
+   Usage error (``--space`` missing or not configured, the catalog
    file did not load, a ``--source`` that is not a registration of
-   the namespace, or a runner holds the namespace) or the database is
+   the space, or a runner holds the space) or the database is
    unreachable.
 
 The output prints one line per registration with its counts and the
@@ -125,20 +125,20 @@ A runner has no exit code per poll; alert on the job state and on
 "Poll now" in the web UI
 ------------------------
 
-Users with the ``operate`` permission on a namespace see "Poll now"
-next to each registration of that namespace, and "Poll all" on the
-Sources page requests one job for every namespace they operate.
-A user who can only ``read`` a namespace sees its registrations
+Users with the ``operate`` permission on a space see "Poll now"
+next to each registration of that space, and "Poll all" on the
+Sources page requests one job for every space they operate.
+A user who can only ``read`` a space sees its registrations
 without the buttons.
 
 A request is a poll job with one of these states:
 
 ``pending``
-   Waiting for the namespace's runner.
+   Waiting for the space's runner.
    Another request for the same registration, or for the whole
-   namespace, is answered with this job instead of creating a second
+   space, is answered with this job instead of creating a second
    one.
-   A request for the whole namespace that is already pending covers
+   A request for the whole space that is already pending covers
    a request for one registration of it.
 ``running``
    A runner is polling.
@@ -160,8 +160,8 @@ Finished jobs are kept for 7 days.
 A poll that meets another poll writing the same registration waits
 for it, so overlapping polls are safe.
 
-The routes are ``POST /api/v1/ns/<namespace>/sources/jobs`` (202 with
-a ``Location`` header) and ``GET /api/v1/ns/<namespace>/sources/jobs/<id>``;
+The routes are ``POST /api/v1/spaces/<space>/sources/jobs`` (202 with
+a ``Location`` header) and ``GET /api/v1/spaces/<space>/sources/jobs/<id>``;
 see :doc:`/developer/http-api`.
 
 .. figure:: /_static/screenshots/sources-operator-ok.png
@@ -199,7 +199,7 @@ A failure in one registration never affects the others.
 A missing access token is the poll problem ``token_env_missing``.
 Its message names the variable, never a value.
 The registration stays enabled and keeps receiving pushes.
-Set the variable in the environment of the namespace's runner,
+Set the variable in the environment of the space's runner,
 restart the runner and poll again.
 
 What users see after a failed or partial poll
@@ -238,12 +238,12 @@ A record belongs to the ``uuid`` in its file, not to the file's
 location.
 When a poll finds a UUID in a new place, because the file was moved,
 renamed or transferred to another project or registration of the
-same namespace, the record
+same space, the record
 moves with it and keeps its page address, its history and its
 approvals.
 
 The file already indexed under a UUID keeps it.
-A second file of the same namespace with the same UUID is not indexed
+A second file of the same space with the same UUID is not indexed
 and appears in the :doc:`not-indexed list <not-indexed>`.
 A file gives up its UUID only when a complete listing no longer has
 the file, or when the file now carries another UUID or none.

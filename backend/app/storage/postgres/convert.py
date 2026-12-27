@@ -45,7 +45,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
     :returns: Column name -> value, JSON columns as plain structures.
     """
     return {
-        "namespace": record.namespace,
+        "space": record.space,
         "kind": kind.value,
         "source_id": record.source_id,
         "project": record.project,
@@ -134,7 +134,7 @@ def stored_record(row: RowMapping) -> StoredRecord:
     :returns: The stored record.
     """
     return StoredRecord(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -171,7 +171,7 @@ def erratum_row(row: RowMapping) -> ErratumRow:
     :returns: The erratum row.
     """
     return ErratumRow(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -196,7 +196,7 @@ def search_item(row: RowMapping) -> SearchItem:
     """
     links = Links.from_dict(row["links"])
     return SearchItem(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
         project=row["project"],
@@ -224,7 +224,7 @@ def registration(row: RowMapping) -> Registration:
     """
     return Registration(
         id=row["id"],
-        namespace=row["namespace"],
+        space=row["space"],
         type=row["type"],
         config=row["config"],
         enabled=row["enabled"],
@@ -261,7 +261,7 @@ def decision_event(row: RowMapping) -> DecisionEvent:
     """
     return DecisionEvent(
         id=row["id"],
-        namespace=row["namespace"],
+        space=row["space"],
         adr_uuid=row["adr_uuid"],
         digest=row["digest"],
         action=DecisionAction(row["action"]),
@@ -306,7 +306,7 @@ def not_indexed_values(entry: NotIndexedWrite) -> dict[str, Any]:
     """
     key = entry.key
     return {
-        "namespace": entry.namespace,
+        "space": entry.space,
         "source_id": key.source_id,
         "project": key.project,
         "path": key.path,
@@ -331,7 +331,7 @@ def not_indexed(row: RowMapping) -> NotIndexedEntry:
         key=NotIndexedKey(
             row["source_id"], row["project"], row["path"], row["ref"]
         ),
-        namespace=row["namespace"],
+        space=row["space"],
         origin=IntakeKind(row["origin"]),
         reasons=_issues(row["reasons"]),
         digest=row["digest"],

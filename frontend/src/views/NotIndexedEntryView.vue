@@ -32,7 +32,7 @@ import { notIndexedListLocation } from "@/utils/notIndexedPaths";
 type LoadState = "loading" | "loaded" | "cleared" | "error";
 
 const route = useRoute();
-const { namespaceTitle } = useMe();
+const { spaceTitle } = useMe();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load this entry");
@@ -107,7 +107,7 @@ watch(location, load, { immediate: true });
         {{ entry.path }}
       </h1>
       <p class="text-body-medium text-medium-emphasis mb-2">
-        {{ namespaceTitle(entry.namespace) }} · {{ entry.source_id }} /
+        {{ spaceTitle(entry.space) }} · {{ entry.source_id }} /
         {{ entry.project }} @ {{ entry.ref }}
       </p>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
@@ -141,7 +141,7 @@ watch(location, load, { immediate: true });
         </v-card-text>
         <v-card-actions>
           <NotIndexedLinks
-            :namespace="entry.namespace"
+            :space="entry.space"
             :source-url="entry.source_url"
             :holder-uuid="entry.holder_uuid"
           />

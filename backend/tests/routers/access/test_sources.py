@@ -90,16 +90,16 @@ def test_operator_cannot_decide(seeded: TestClient) -> None:
     assert operated.text == swapped(unknown, UNKNOWN, f"{A}:{A_PUB}")
 
 
-def poll(client: TestClient, namespace: str, **body: str) -> Response:
+def poll(client: TestClient, space: str, **body: str) -> Response:
     """
     Request a poll job.
 
     :param client: Test client.
-    :param namespace: Namespace of the URL.
+    :param space: Space of the URL.
     :param body: The request body (``source_id``).
     :returns: The response.
     """
-    return client.post(f"/api/v1/ns/{namespace}/sources/jobs", json=body)
+    return client.post(f"/api/v1/spaces/{space}/sources/jobs", json=body)
 
 
 def test_operator_polls_only_operated_sources(seeded: TestClient) -> None:
@@ -113,7 +113,7 @@ def test_operator_polls_only_operated_sources(seeded: TestClient) -> None:
     missing = poll(seeded, A, source_id="nope")
 
     assert every.status_code == 202
-    assert every.json()["namespace"] == A
+    assert every.json()["space"] == A
     assert hidden.status_code == 404
     assert hidden.text == unknown.text
     assert elsewhere.status_code == 404

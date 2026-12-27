@@ -15,18 +15,18 @@ The relationship part comes from
 metadata, provenance, freshness and legacy sign-offs. The row is found with
 :func:`app.services.record_lookup.require_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
-policy of the record's namespace: the other rows of an ADR and its
-errata share its namespace. Every read uses the caller's visibility,
+policy of the record's space: the other rows of an ADR and its
+errata share its space. Every read uses the caller's visibility,
 so the page never shows a row, decision or registration the caller may
 not see.
 
-At the published level of a public namespace (ADR 0028) the reads
+At the published level of a public space (ADR 0028) the reads
 return published rows only, so the siblings and errata are published
 rows, there are no competing candidates and divergence names no
 candidate row; the decisions come redacted, the freshness and the
 provenance's ``source_url`` are ``None`` (source state and location
 are internal) and no diff is available. Whether the caller reads the
-record's namespace fully is asked once
+record's space fully is asked once
 (:meth:`~app.domain.visibility.Visibility.reads_fully`) and drives all
 four.
 """
@@ -86,7 +86,7 @@ class DetailContext:
     """
     What a detail page is evaluated against, besides the visibility.
 
-    :param policy: The approval policy of the addressed namespace (the
+    :param policy: The approval policy of the addressed space (the
         record's), or why it has none.
     :param now: The current time (injected for testability).
     :param stale_after_minutes: Configured staleness threshold.
@@ -95,15 +95,15 @@ class DetailContext:
     :param config_sources: The current configuration's registrations,
         for ``freshness.intake`` (empty for a registration removed from
         ``catalog.yaml``).
-    :param namespaces: Ids of the configured namespaces; a link into
-        any other is reported as ``unknown_namespace`` to a reader of
+    :param spaces: Ids of the configured spaces; a link into
+        any other is reported as ``unknown_space`` to a reader of
         all of them.
     """
 
     policy: PolicyConfig
     now: datetime.datetime
     stale_after_minutes: int
-    namespaces: frozenset[str]
+    spaces: frozenset[str]
     reviewer: Reviewer | None = None
     config_sources: Sequence[SourceRegistration] = ()
 
@@ -113,8 +113,8 @@ class RecordMetadata:
     """
     Identity and authored metadata of one record.
 
-    :param namespace: Namespace of the ADR.
-    :param adr_uuid: Authored UUID: with the namespace, the ADR's
+    :param space: Space of the ADR.
+    :param adr_uuid: Authored UUID: with the space, the ADR's
         identity.
     :param decision_date: Displayed decision date.
     :param decision_date_inferred: Whether the date is only inferred
@@ -128,7 +128,7 @@ class RecordMetadata:
     :param previous_digest: Digest before the latest content change.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -151,7 +151,7 @@ class RecordProvenance:
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
     :param source_url: Link to the content at the source, if any;
-        ``None`` when the caller sees the namespace only at the
+        ``None`` when the caller sees the space only at the
         published level, since it can name a server path or an internal
         host.
     :param updated_at: When this row's content digest last changed
@@ -198,12 +198,12 @@ class RecordDetail:
 
     :param metadata: Identity and authored metadata.
     :param issues: Stored validation issues followed by read-time
-        relationship issues (``missing_target``, ``unknown_namespace``,
+        relationship issues (``missing_target``, ``unknown_space``,
         ``erratum_target_is_erratum``).
     :param rendered_html: Sanitized HTML rendering of the body.
     :param provenance: Where the content came from.
     :param freshness: Freshness of the owning registration; ``None``
-        when the caller sees the namespace only at the published level.
+        when the caller sees the space only at the published level.
     :param outbound_links: Resolved outbound links, authored order;
         placeholders for targets the caller cannot read.
     :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links;
@@ -220,7 +220,7 @@ class RecordDetail:
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
     :param diff_available: Whether the caller may compare revisions:
-        only a caller who reads the namespace fully may (ADR 0028).
+        only a caller who reads the space fully may (ADR 0028).
     """
 
     metadata: RecordMetadata
@@ -244,7 +244,7 @@ class RecordDetail:
 def _metadata(record: StoredRecord) -> RecordMetadata:
     """Build :class:`RecordMetadata` from a stored row."""
     return RecordMetadata(
-        namespace=record.namespace,
+        space=record.space,
         adr_uuid=record.adr_uuid,
         decision_date=record.decision_date,
         decision_date_inferred=record.decision_date_inferred,
@@ -267,7 +267,7 @@ def _provenance(record: StoredRecord, *, full: bool) -> RecordProvenance:
     (ADR 0028).
 
     :param record: The viewed row.
-    :param full: Whether the caller reads the row's namespace fully.
+    :param full: Whether the caller reads the row's space fully.
     :returns: The provenance.
     """
     return RecordProvenance(
@@ -328,16 +328,16 @@ def _record_freshness(
     """
     Describe the freshness of the record's registration.
 
-    Registrations are visible only to readers of their namespace, and
+    Registrations are visible only to readers of their space, and
     source state stays internal at the published level (ADR 0028): a
-    caller who sees the namespace only there gets no freshness, rather
+    caller who sees the space only there gets no freshness, rather
     than one computed from a registration they cannot see.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row.
     :param context: The current time, threshold and configuration.
     :param visibility: What the caller may see.
-    :param full: Whether the caller reads the row's namespace fully.
+    :param full: Whether the caller reads the row's space fully.
     :returns: The freshness; ``None`` at the published level.
     """
     if not full:
@@ -370,19 +370,19 @@ def get_record_detail(
     :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
     :param context: Policy, time, threshold, reviewer, configured
-        registrations and namespaces the page is evaluated against.
+        registrations and spaces the page is evaluated against.
     :param visibility: What the caller may see.
     :returns: The detail.
     :raises app.errors.NotFoundError: ``record_not_found`` for an
-        unknown or hidden record, or an unknown namespace (see
+        unknown or hidden record, or an unknown space (see
         :func:`~app.services.record_lookup.require_record`).
     """
     record = require_record(store, address, visibility=visibility)
-    full = visibility.reads_fully(record.namespace)
+    full = visibility.reads_fully(record.space)
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(
-        store, record, visibility=visibility, namespaces=context.namespaces
+        store, record, visibility=visibility, spaces=context.spaces
     )
     policy = context.policy.policy
     errata = build_errata(

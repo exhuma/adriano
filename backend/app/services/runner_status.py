@@ -10,13 +10,13 @@ the web and the runners never meet.
 
 The pure functions here turn the runner rows into states:
 
-- :func:`runner_state`: the state of one namespace's runner, ``ok``
+- :func:`runner_state`: the state of one space's runner, ``ok``
   (alive), ``stale`` (running, but no heartbeat for
   :data:`STALE_AFTER_SECONDS`), ``stopped`` (stopped cleanly) or
   ``none`` (never started).
-- :func:`job_runner_state`: whether anybody will run a namespace's
+- :func:`job_runner_state`: whether anybody will run a space's
   jobs: ``ok``, ``stale`` or ``none`` (a stopped runner runs nothing).
-- :func:`overall_state`: one state for every namespace that expects a
+- :func:`overall_state`: one state for every space that expects a
   runner (it has a pollable registration): ``ok`` when each of them
   has a live runner, also when none expects one; ``none`` when none of
   them has one; ``stale`` otherwise.
@@ -42,7 +42,7 @@ STALE_AFTER = datetime.timedelta(seconds=STALE_AFTER_SECONDS)
 
 
 class RunnerState(StrEnum):
-    """What the web says about a namespace's runner."""
+    """What the web says about a space's runner."""
 
     OK = "ok"
     STALE = "stale"
@@ -50,7 +50,7 @@ class RunnerState(StrEnum):
     STOPPED = "stopped"
 
 
-#: Whether a runner will run a namespace's jobs: a stopped runner runs
+#: Whether a runner will run a space's jobs: a stopped runner runs
 #: nothing, so it reads ``none``.
 type JobRunnerState = Literal["ok", "stale", "none"]
 
@@ -65,7 +65,7 @@ _JOB_STATES: dict[RunnerState, JobRunnerState] = {
 
 def runner_state(runner: RunnerRecord | None) -> RunnerState:
     """
-    Describe one namespace's runner.
+    Describe one space's runner.
 
     :param runner: Its row, ``None`` if it never started.
     :returns: ``ok``, ``stale``, ``stopped`` or ``none``.
@@ -79,9 +79,9 @@ def runner_state(runner: RunnerRecord | None) -> RunnerState:
 
 def job_runner_state(runner: RunnerRecord | None) -> JobRunnerState:
     """
-    Tell whether a runner will pick up a namespace's jobs.
+    Tell whether a runner will pick up a space's jobs.
 
-    :param runner: The namespace's runner row, if any.
+    :param runner: The space's runner row, if any.
     :returns: ``ok``, ``stale`` or ``none`` (also for a stopped one).
     """
     return _JOB_STATES[runner_state(runner)]
@@ -91,15 +91,15 @@ def overall_state(
     expected: Collection[str], runners: Iterable[RunnerRecord]
 ) -> RunnerState:
     """
-    Sum up the runners of the namespaces that expect one.
+    Sum up the runners of the spaces that expect one.
 
-    :param expected: Namespaces with a pollable registration.
+    :param expected: Spaces with a pollable registration.
     :param runners: Runner rows (others are ignored).
-    :returns: ``ok`` when every expected namespace has a live runner
+    :returns: ``ok`` when every expected space has a live runner
         (also when none is expected), ``none`` when none of them has
         one, ``stale`` otherwise.
     """
-    live = {runner.namespace for runner in runners if runner.alive}
+    live = {runner.space for runner in runners if runner.alive}
     covered = live & set(expected)
     if len(covered) == len(set(expected)):
         return RunnerState.OK

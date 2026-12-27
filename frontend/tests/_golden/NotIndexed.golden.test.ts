@@ -34,7 +34,7 @@ const routes = (view: unknown, path: string) => [
   { path, component: view as object },
   { path: "/not-indexed", component: { template: "<div />" } },
   { path: "/not-indexed/entry", component: { template: "<div />" } },
-  { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+  { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
 ];
 
 async function mountList(path = "/not-indexed") {
@@ -68,7 +68,7 @@ async function mountEntry() {
 }
 
 const item = {
-  namespace: "platform",
+  space: "platform",
   source_id: "central",
   project: "p",
   path: "doc/0001-broken.md",

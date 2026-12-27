@@ -1,8 +1,8 @@
 """
-The leader lease of a namespace's ingest runner.
+The leader lease of a space's ingest runner.
 
-At most one process runs a namespace's poll jobs: the one holding the
-namespace's lease, a session-level advisory lock
+At most one process runs a space's poll jobs: the one holding the
+space's lease, a session-level advisory lock
 (``pg_try_advisory_lock``) on a dedicated connection, in the style of
 the migration lock (:mod:`app.storage.postgres.migrations`): a
 ``NullPool`` engine in ``AUTOCOMMIT`` mode, so the lock lives exactly
@@ -11,9 +11,9 @@ process dies or the connection drops. The same connection listens on
 :data:`~app.storage.postgres.poll_jobs.POLL_JOB_CHANNEL`.
 
 The lock key is single-key (``bigint``): the first eight bytes of the
-SHA-256 of ``adriano-runner``, a NUL byte and the namespace id, read as
+SHA-256 of ``adriano-runner``, a NUL byte and the space id, read as
 a signed big-endian integer (:func:`lease_key`). A hash this wide
-makes a collision between two namespaces, which would keep one runner a
+makes a collision between two spaces, which would keep one runner a
 standby forever, practically impossible; single-key locks never
 conflict with the two-key locks of the store
 (:mod:`app.storage.postgres.store`).
@@ -24,7 +24,7 @@ which breaks both the session lock and ``LISTEN``.
 
 Notifications that arrive while the runner is busy are kept by the
 driver until the next :meth:`RunnerLease.wait`, which returns as soon
-as one carries the lease's namespace and ignores the others. A wait is
+as one carries the lease's space and ignores the others. A wait is
 one bounded receive; the runner cuts its long waits into short ones
 itself, to check its stop event and the lease in between.
 """
@@ -48,37 +48,37 @@ logger = logging.getLogger(__name__)
 _KEY_PREFIX = b"adriano-runner\0"
 
 
-def lease_key(namespace: str) -> int:
+def lease_key(space: str) -> int:
     """
-    Compute the advisory lock key of a namespace's lease.
+    Compute the advisory lock key of a space's lease.
 
-    :param namespace: Namespace id.
+    :param space: Space id.
     :returns: A signed 64-bit key.
     """
-    digest = hashlib.sha256(_KEY_PREFIX + namespace.encode()).digest()
+    digest = hashlib.sha256(_KEY_PREFIX + space.encode()).digest()
     return int.from_bytes(digest[:8], "big", signed=True)
 
 
 class RunnerLease:
     """
-    The lease of one namespace on a connection of its own.
+    The lease of one space on a connection of its own.
 
     Use it as a context manager: entering opens the connection, leaving
     releases the lease and closes it.
 
     :param database_url: Plain ``postgresql://`` DSN.
-    :param namespace: The namespace.
+    :param space: The space.
     """
 
-    def __init__(self, database_url: str, namespace: str) -> None:
+    def __init__(self, database_url: str, space: str) -> None:
         """
         Prepare the lease; nothing is opened before ``__enter__``.
 
         :param database_url: Plain ``postgresql://`` DSN.
-        :param namespace: The namespace.
+        :param space: The space.
         """
-        self.namespace = namespace
-        self.key = lease_key(namespace)
+        self.space = space
+        self.key = lease_key(space)
         self._url = database_url
         self._engine: Engine | None = None
         self._connection: Connection | None = None
@@ -167,10 +167,10 @@ class RunnerLease:
 
     def wait(self, seconds: float) -> bool:
         """
-        Wait for a NOTIFY carrying this lease's namespace.
+        Wait for a NOTIFY carrying this lease's space.
 
         Returns as soon as one arrives; notifications of other
-        namespaces are consumed and ignored. ``0`` only looks at what
+        spaces are consumed and ignored. ``0`` only looks at what
         has arrived.
 
         :param seconds: Longest wait.
@@ -182,7 +182,7 @@ class RunnerLease:
         )
         notifies = driver.notifies(timeout=seconds)
         try:
-            return any(n.payload == self.namespace for n in notifies)
+            return any(n.payload == self.space for n in notifies)
         except psycopg.Error as exc:
             raise self._lost(exc) from exc
         finally:
@@ -197,7 +197,7 @@ class RunnerLease:
         """
         if not self._held:
             raise LeaseLostError(
-                f"the runner lease of namespace {self.namespace!r} is not held"
+                f"the runner lease of space {self.space!r} is not held"
             )
         try:
             self._open().execute(select(1))
@@ -228,6 +228,6 @@ class RunnerLease:
         """
         self._held = False
         return LeaseLostError(
-            f"lost the runner lease of namespace {self.namespace!r}: "
+            f"lost the runner lease of space {self.space!r}: "
             f"{type(exc).__name__}"
         )

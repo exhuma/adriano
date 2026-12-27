@@ -41,7 +41,7 @@ def decide(
     """
     return store.append_decision(
         NewDecision(
-            namespace=adr.namespace,
+            space=adr.space,
             adr_uuid=adr.uuid,
             digest=digest,
             action=action,

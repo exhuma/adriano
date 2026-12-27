@@ -20,7 +20,7 @@ header() {
 }
 
 # json_get FILE KEY... -> the value at that path, "" when absent. A
-# list on the way is searched for the item whose `namespace` is KEY.
+# list on the way is searched for the item whose `space` is KEY.
 json_get() {
   python3 -c '
 import json, sys
@@ -28,7 +28,7 @@ import json, sys
 value = json.load(open(sys.argv[1]))
 for key in sys.argv[2:]:
     if isinstance(value, list):
-        value = next((v for v in value if v.get("namespace") == key), None)
+        value = next((v for v in value if v.get("space") == key), None)
     elif isinstance(value, dict):
         value = value.get(key)
     else:

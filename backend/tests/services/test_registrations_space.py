@@ -1,4 +1,4 @@
-"""A stored registration keeps its namespace (storage and service)."""
+"""A stored registration keeps its space (storage and service)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -11,8 +11,8 @@ from app.domain.issues import Severity
 from app.domain.visibility import Visibility
 from app.services.registrations import (
     IngestScope,
-    sync_namespace,
     sync_registrations,
+    sync_space,
 )
 from app.sources.port import ConfigErrorCode
 from app.sources.registry import default_registry
@@ -24,42 +24,42 @@ from app.storage.postgres.store import (
 from tests.config_helpers import SOURCE, load
 
 CATALOG = """
-namespaces:
+spaces:
   - {id: a, title: A}
   - {id: b, title: B}
 sources:"""
-#: Sees both namespaces of this module.
+#: Sees both spaces of this module.
 BOTH = Visibility.internal(["a", "b"])
 INTAKE = """    intake: [poll, push]
     push_tokens_env: [PUSH]
 """
 
 
-def catalog(tmp_path: Path, namespace: str) -> CatalogConfig:
+def catalog(tmp_path: Path, space: str) -> CatalogConfig:
     """
-    Load the catalog with its one source in *namespace*.
+    Load the catalog with its one source in *space*.
 
     :param tmp_path: Temporary directory.
-    :param namespace: Namespace of the source.
+    :param space: Space of the source.
     :returns: The configuration.
     """
-    text = CATALOG + SOURCE.format(namespace=namespace) + INTAKE
+    text = CATALOG + SOURCE.format(space=space) + INTAKE
     return load(tmp_path, text, {"PUSH": "token"})
 
 
 def race_before_upsert(
     monkeypatch: pytest.MonkeyPatch,
-    namespace: str,
+    space: str,
     competing: Callable[[], None],
 ) -> None:
     """
-    Run a competing sync once, right before the upsert of a namespace.
+    Run a competing sync once, right before the upsert of a space.
 
-    The sync under test has read the stored namespaces by then, so the
+    The sync under test has read the stored spaces by then, so the
     competing sync's rows land between its read and its upsert.
 
     :param monkeypatch: Monkeypatch fixture.
-    :param namespace: The namespace whose upsert the race precedes.
+    :param space: The space whose upsert the race precedes.
     :param competing: The competing sync (its own unit of work).
     """
     original = PostgresCatalogStore.sync_registrations
@@ -70,33 +70,33 @@ def race_before_upsert(
         synced: str,
         registrations: Sequence[RegistrationConfig],
     ) -> None:
-        if pending and synced == namespace:
+        if pending and synced == space:
             pending.pop()()
         original(store, synced, registrations)
 
     monkeypatch.setattr(PostgresCatalogStore, "sync_registrations", racing)
 
 
-def test_storage_never_takes_over_a_registration_of_another_namespace(
+def test_storage_never_takes_over_a_registration_of_another_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure a sync of another namespace leaves a stored registration."""
+    """Ensure a sync of another space leaves a stored registration."""
     with provider.unit_of_work() as store:
         store.sync_registrations(
             "a",
-            [RegistrationConfig(id="x", namespace="a", type="t", config={})],
+            [RegistrationConfig(id="x", space="a", type="t", config={})],
         )
         store.sync_registrations(
             "b",
-            [RegistrationConfig(id="x", namespace="b", type="u", config={})],
+            [RegistrationConfig(id="x", space="b", type="u", config={})],
         )
         stored = store.get_registration("x", visibility=BOTH)
 
     assert stored is not None
-    assert (stored.namespace, stored.type, stored.enabled) == ("a", "t", True)
+    assert (stored.space, stored.type, stored.enabled) == ("a", "t", True)
 
 
-def test_unchanged_namespace_leaves_the_configuration_as_loaded(
+def test_unchanged_space_leaves_the_configuration_as_loaded(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure a first sync and a repeat sync return the same config."""
@@ -109,10 +109,10 @@ def test_unchanged_namespace_leaves_the_configuration_as_loaded(
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert stored.namespace == "a" and stored.enabled
+    assert stored.space == "a" and stored.enabled
 
 
-def test_moved_registration_is_disabled_with_the_stored_namespace(
+def test_moved_registration_is_disabled_with_the_stored_space(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
     """Ensure the effective config and the database agree on a move."""
@@ -122,134 +122,134 @@ def test_moved_registration_is_disabled_with_the_stored_namespace(
 
     assert effective is not None
     (source,) = effective.sources
-    assert source.namespace == "a"
+    assert source.space == "a"
     assert not source.enabled and not source.pollable
     assert source.binding is None
     assert source.push_tokens == ()
-    assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
+    assert source.config_error_code is ConfigErrorCode.SPACE_CHANGED
     message = (
-        "its namespace changed in catalog.yaml; give the registration a "
+        "its space changed in catalog.yaml; give the registration a "
         "new id to move it"
     )
     assert source.config_error == message
     problem = effective.problems[-1]
     assert problem.severity is Severity.ERROR
     assert problem.message == (
-        "disabled: namespace changed from a to b; give the registration a "
+        "disabled: space changed from a to b; give the registration a "
         "new id to move it"
     )
-    assert (problem.namespace, problem.source_id) == ("a", "s1")
+    assert (problem.space, problem.source_id) == ("a", "s1")
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert stored.namespace == "a"
+    assert stored.space == "a"
     assert stored.enabled is False
     assert stored.config_error == message
     assert stored.last_status is PollStatus.DISABLED
 
 
-def test_moved_registration_is_not_taken_over_by_the_new_namespace(
+def test_moved_registration_is_not_taken_over_by_the_new_space(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure the new namespace's own sync leaves a moved registration."""
+    """Ensure the new space's own sync leaves a moved registration."""
     sync_registrations(provider, catalog(tmp_path, "a"))
 
-    scope = sync_namespace(provider, catalog(tmp_path, "b"), "b")
+    scope = sync_space(provider, catalog(tmp_path, "b"), "b")
 
-    assert (scope.namespace, scope.sources) == ("b", ())
+    assert (scope.space, scope.sources) == ("b", ())
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert (stored.namespace, stored.enabled) == ("a", True)
+    assert (stored.space, stored.enabled) == ("a", True)
 
 
 @pytest.mark.parametrize("synced", ["a", "b"])
-def test_namespace_sync_reports_a_moved_registration(
+def test_space_sync_reports_a_moved_registration(
     provider: PostgresStoreProvider, tmp_path: Path, synced: str
 ) -> None:
-    """Ensure both the old and the new namespace's sync report the move."""
+    """Ensure both the old and the new space's sync report the move."""
     sync_registrations(provider, catalog(tmp_path, "a"))
 
-    scope = sync_namespace(provider, catalog(tmp_path, "b"), synced)
+    scope = sync_space(provider, catalog(tmp_path, "b"), synced)
 
     (problem,) = scope.problems
     assert problem.severity is Severity.ERROR
-    assert (problem.namespace, problem.source_id) == ("a", "s1")
-    assert problem.message.startswith("disabled: namespace changed from a ")
+    assert (problem.space, problem.source_id) == ("a", "s1")
+    assert problem.message.startswith("disabled: space changed from a ")
 
 
-def test_namespace_sync_leaves_out_other_namespaces_moves(
+def test_space_sync_leaves_out_other_spaces_moves(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a namespace the move does not concern reports nothing."""
+    """Ensure a space the move does not concern reports nothing."""
     sync_registrations(provider, catalog(tmp_path, "a"))
     three = load(
         tmp_path,
-        "namespaces: [{id: a, title: A}, {id: b, title: B}, "
-        "{id: c, title: C}]\nsources:" + SOURCE.format(namespace="b"),
+        "spaces: [{id: a, title: A}, {id: b, title: B}, "
+        "{id: c, title: C}]\nsources:" + SOURCE.format(space="b"),
     )
 
-    scope = sync_namespace(provider, three, "c")
+    scope = sync_space(provider, three, "c")
 
     assert scope.problems == ()
 
 
-def test_move_out_of_a_removed_namespace_leaves_its_row(
+def test_move_out_of_a_removed_space_leaves_its_row(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a move out of a dropped namespace is caught, its row kept."""
+    """Ensure a move out of a dropped space is caught, its row kept."""
     sync_registrations(provider, catalog(tmp_path, "b"))
-    only_a = "namespaces: [{id: a, title: A}]\nsources:"
+    only_a = "spaces: [{id: a, title: A}]\nsources:"
 
     effective = sync_registrations(
-        provider, load(tmp_path, only_a + SOURCE.format(namespace="a"))
+        provider, load(tmp_path, only_a + SOURCE.format(space="a"))
     )
 
     assert effective is not None
     (source,) = effective.sources
-    assert (source.namespace, source.enabled) == ("b", False)
-    assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
+    assert (source.space, source.enabled) == ("b", False)
+    assert source.config_error_code is ConfigErrorCode.SPACE_CHANGED
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert (stored.namespace, stored.enabled) == ("b", True)
+    assert (stored.space, stored.enabled) == ("b", True)
     assert stored.config_error is None
 
 
-def test_sync_namespace_refuses_a_namespace_that_is_not_configured(
+def test_sync_space_refuses_a_space_that_is_not_configured(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a removed namespace cannot be synced (its rows stay)."""
+    """Ensure a removed space cannot be synced (its rows stay)."""
     config = catalog(tmp_path, "a")
 
     with pytest.raises(ValueError, match="'gone' is not configured"):
-        sync_namespace(provider, config, "gone")
+        sync_space(provider, config, "gone")
 
 
-def test_sync_namespace_refuses_a_file_that_did_not_load(
+def test_sync_space_refuses_a_file_that_did_not_load(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure a configuration that did not load configures no namespace."""
+    """Ensure a configuration that did not load configures no space."""
     config = load_catalog_config(
         tmp_path / "missing.yaml", env={}, registry=default_registry()
     )
 
     with pytest.raises(ValueError, match="'a' is not configured"):
-        sync_namespace(provider, config, "a")
+        sync_space(provider, config, "a")
 
 
-def test_sync_namespace_returns_the_scope_as_stored(
+def test_sync_space_returns_the_scope_as_stored(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure the scope holds the namespace's registrations, enabled."""
-    scope = sync_namespace(provider, catalog(tmp_path, "a"), "a")
+    """Ensure the scope holds the space's registrations, enabled."""
+    scope = sync_space(provider, catalog(tmp_path, "a"), "a")
 
-    assert scope.namespace == "a"
+    assert scope.space == "a"
     assert [(s.id, s.enabled) for s in scope.sources] == [("s1", True)]
     assert scope.problems == ()
 
 
-def test_sync_freezes_an_id_another_namespace_stored_meanwhile(
+def test_sync_freezes_an_id_another_space_stored_meanwhile(
     provider: PostgresStoreProvider,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -258,17 +258,17 @@ def test_sync_freezes_an_id_another_namespace_stored_meanwhile(
     in_a = catalog(tmp_path, "a")
     in_b = catalog(tmp_path, "b")
     race_before_upsert(
-        monkeypatch, "b", lambda: sync_namespace(provider, in_a, "a")
+        monkeypatch, "b", lambda: sync_space(provider, in_a, "a")
     )
 
-    scope = sync_namespace(provider, in_b, "b")
+    scope = sync_space(provider, in_b, "b")
 
-    assert (scope.namespace, scope.sources) == ("b", ())
+    assert (scope.space, scope.sources) == ("b", ())
     assert [p.source_id for p in scope.problems] == ["s1"]
     with provider.unit_of_work() as store:
         stored = store.get_registration("s1", visibility=BOTH)
     assert stored is not None
-    assert (stored.namespace, stored.enabled) == ("a", True)
+    assert (stored.space, stored.enabled) == ("a", True)
 
 
 def test_sync_registrations_reports_an_id_taken_meanwhile(
@@ -276,41 +276,41 @@ def test_sync_registrations_reports_an_id_taken_meanwhile(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ensure the effective config freezes the taken id in its namespace."""
+    """Ensure the effective config freezes the taken id in its space."""
     in_a = catalog(tmp_path, "a")
     only_b = load(
         tmp_path,
-        "namespaces: [{id: a, title: A}, {id: b, title: B}]\nsources:"
-        + SOURCE.format(namespace="b"),
+        "spaces: [{id: a, title: A}, {id: b, title: B}]\nsources:"
+        + SOURCE.format(space="b"),
     )
     race_before_upsert(
-        monkeypatch, "b", lambda: sync_namespace(provider, in_a, "a")
+        monkeypatch, "b", lambda: sync_space(provider, in_a, "a")
     )
 
     effective = sync_registrations(provider, only_b)
 
     assert effective is not None
     (source,) = effective.sources
-    assert (source.namespace, source.enabled) == ("a", False)
-    assert source.config_error_code is ConfigErrorCode.NAMESPACE_CHANGED
+    assert (source.space, source.enabled) == ("a", False)
+    assert source.config_error_code is ConfigErrorCode.SPACE_CHANGED
 
 
-def test_scope_refuses_a_registration_of_another_namespace(
+def test_scope_refuses_a_registration_of_another_space(
     tmp_path: Path,
 ) -> None:
-    """Ensure a scope never holds a registration of another namespace."""
+    """Ensure a scope never holds a registration of another space."""
     (source,) = catalog(tmp_path, "a").sources
 
-    with pytest.raises(ValueError, match=r"\['s1'\] are not in namespace 'b'"):
+    with pytest.raises(ValueError, match=r"\['s1'\] are not in space 'b'"):
         IngestScope("b", (source,))
-    with pytest.raises(ValueError, match="not in namespace 'a'"):
-        IngestScope("a", (source, replace(source, id="s2", namespace="b")))
+    with pytest.raises(ValueError, match="not in space 'a'"):
+        IngestScope("a", (source, replace(source, id="s2", space="b")))
 
 
-def test_scope_of_refuses_a_namespace_that_is_not_configured(
+def test_scope_of_refuses_a_space_that_is_not_configured(
     tmp_path: Path,
 ) -> None:
-    """Ensure no empty scope is built for a removed namespace."""
+    """Ensure no empty scope is built for a removed space."""
     config = catalog(tmp_path, "a")
 
     with pytest.raises(ValueError, match="'gone' is not configured"):
@@ -320,7 +320,7 @@ def test_scope_of_refuses_a_namespace_that_is_not_configured(
 def test_moving_back_reenables_the_registration(
     provider: PostgresStoreProvider, tmp_path: Path
 ) -> None:
-    """Ensure restoring the stored namespace clears the error."""
+    """Ensure restoring the stored space clears the error."""
     sync_registrations(provider, catalog(tmp_path, "a"))
     sync_registrations(provider, catalog(tmp_path, "b"))
 

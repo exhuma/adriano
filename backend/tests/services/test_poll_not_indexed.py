@@ -226,10 +226,10 @@ async def test_removed_registration_clears_its_entries(
     assert entries(provider) == []
 
 
-async def test_removed_namespace_keeps_its_entries(
+async def test_removed_space_keeps_its_entries(
     tmp_path: Path, provider: PostgresStoreProvider, world: FakeSource
 ) -> None:
-    """Ensure entries of a namespace dropped from the config stay."""
+    """Ensure entries of a space dropped from the config stay."""
     gone = make_config(tmp_path, {"two": world}, ["two"], {"two": "second"})
     await service(provider, gone, "second").poll_all()
     before = entries(provider)
@@ -237,7 +237,7 @@ async def test_removed_namespace_keeps_its_entries(
 
     await service(provider, config).poll_all()
 
-    assert [entry.namespace for entry in before] == ["second"]
+    assert [entry.space for entry in before] == ["second"]
     assert entries(provider) == before
 
 
@@ -250,7 +250,7 @@ async def test_removed_registration_clears_its_push_entries(
     ).poll_all()
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
-        namespace="test",
+        space="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )
@@ -270,7 +270,7 @@ async def test_poll_never_clears_push_entries(
     """Ensure poll reconciliation leaves push-origin entries alone."""
     pushed = NotIndexedWrite(
         key=NotIndexedKey("one", "platform", "doc/decisions/x.md", "feature"),
-        namespace="test",
+        space="test",
         origin=IntakeKind.PUSH,
         reasons=(error(IssueCode.BAD_UUID, "bad"),),
     )

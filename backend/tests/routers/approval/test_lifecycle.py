@@ -144,7 +144,7 @@ def test_edited_content_needs_new_approval_and_diffs(
     assert isinstance(divergence, dict)
     assert divergence["kind"] == "published_not_accepted"
     assert divergence["other_rows"] == [
-        {"namespace": "test", "adr_uuid": accepted["adr_uuid"], "ref": REF}
+        {"space": "test", "adr_uuid": accepted["adr_uuid"], "ref": REF}
     ]
     candidate_view = approval_of(client, accepted["adr_uuid"], REF)
     assert candidate_view["state"] == "accepted"

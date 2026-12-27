@@ -20,8 +20,8 @@ adriano ADR catalog administration
 positional arguments:
   {COMMANDS}
     check-config        validate catalog.yaml and print its status
-    poll                poll one namespace's source registrations now
-    runner              run one namespace's ingest runner until stopped
+    poll                poll one space's source registrations now
+    runner              run one space's ingest runner until stopped
     migrate             apply the database migrations (advisory-locked)
     serve               migrate (unless ADRIANO_MIGRATE_ON_START=false), then
                         run the web server
@@ -32,26 +32,26 @@ options:
 
 HELP = {
     "check-config": """\
-usage: adriano check-config [-h] [--namespace ID]
+usage: adriano check-config [-h] [--space ID]
 
 options:
-  -h, --help      show this help message and exit
-  --namespace ID  check what a runner of this namespace needs
+  -h, --help  show this help message and exit
+  --space ID  check what a runner of this space needs
 """,
     "poll": """\
-usage: adriano poll [-h] --namespace ID [--source ID]
+usage: adriano poll [-h] --space ID [--source ID]
 
 options:
-  -h, --help      show this help message and exit
-  --namespace ID  the namespace
-  --source ID     poll only this registration
+  -h, --help   show this help message and exit
+  --space ID   the space
+  --source ID  poll only this registration
 """,
     "runner": """\
-usage: adriano runner [-h] --namespace ID
+usage: adriano runner [-h] --space ID
 
 options:
-  -h, --help      show this help message and exit
-  --namespace ID  the namespace
+  -h, --help  show this help message and exit
+  --space ID  the space
 """,
     "migrate": """\
 usage: adriano migrate [-h]
@@ -147,17 +147,17 @@ def test_unknown_command_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 @pytest.mark.parametrize("command", ["poll", "runner"])
-def test_namespace_is_required(
+def test_space_is_required(
     command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure poll and runner require --namespace."""
+    """Ensure poll and runner require --space."""
     with pytest.raises(SystemExit) as exc:
         main([command])
 
     assert exc.value.code == 2
     assert (
         f"adriano {command}: error: the following arguments are "
-        "required: --namespace" in capsys.readouterr().err
+        "required: --space" in capsys.readouterr().err
     )
 
 
@@ -178,15 +178,15 @@ def test_check_config_good(
         out.getvalue()
         == f"""\
 Configuration file: {path} (ok)
-Namespaces (1):
+Spaces (1):
   ns: NS (2 sources; policy: global v1)
     access: read: admin, r, rev; operate: admin; public=false
-Access on every namespace: read: admin, rev; operate: admin
+Access on every space: read: admin, rev; operate: admin
 Approval policies (1):
   global v1, required=true
 Registrations (2):
-  fs [filesystem] (namespace: ns) enabled (intake: poll; ref: local)
-  gl [gitlab] (namespace: ns) enabled (intake: poll, push; ref: @project-default)
+  fs [filesystem] (space: ns) enabled (intake: poll; ref: local)
+  gl [gitlab] (space: ns) enabled (intake: poll, push; ref: @project-default)
 Problems (2):
   warning: sources[1] (gl): push token env var PT is not set
   warning: sources[1] (gl): push intake is enabled but no push token is set; every push is refused
@@ -208,13 +208,13 @@ def test_check_config_errors_exit_1(
         out.getvalue()
         == f"""\
 Configuration file: {settings.config_file} (ok)
-Namespaces (0):
-Access on every namespace: read: -; operate: -
+Spaces (0):
+Access on every space: read: -; operate: -
 Approval policies (0):
 Registrations (0):
 Problems (3):
   error: approval_policies: no approval policies are configured; every record needs approval and decisions are refused
-  error: namespaces: no namespaces are configured; no source can be registered
+  error: spaces: no spaces are configured; no source can be registered
   warning: sources: no sources are configured
 """
     )
@@ -235,8 +235,8 @@ def test_check_config_missing_file_exits_1(
         out.getvalue()
         == f"""\
 Configuration file: {path} (missing)
-Namespaces (0):
-Access on every namespace: read: -; operate: -
+Spaces (0):
+Access on every space: read: -; operate: -
 Approval policies (0):
 Registrations (0):
 Problems (1):
@@ -245,18 +245,17 @@ Problems (1):
     )
 
 
-def test_check_config_namespace_secrets(
+def test_check_config_space_secrets(
     tmp_path: Path,
     test_settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ensure --namespace reports secrets by name and exits per presence."""
+    """Ensure --space reports secrets by name and exits per presence."""
     settings = with_catalog(tmp_path, test_settings, VALID)
     monkeypatch.delenv("TOK", raising=False)
     out = io.StringIO()
     assert (
-        main(["check-config", "--namespace", "ns"], settings=settings, out=out)
-        == 1
+        main(["check-config", "--space", "ns"], settings=settings, out=out) == 1
     )
     assert "    secrets: TOK (NOT SET)\n" in out.getvalue()
     assert "    secrets: none needed\n" in out.getvalue()
@@ -264,8 +263,7 @@ def test_check_config_namespace_secrets(
     monkeypatch.setenv("TOK", "x")
     out = io.StringIO()
     assert (
-        main(["check-config", "--namespace", "ns"], settings=settings, out=out)
-        == 0
+        main(["check-config", "--space", "ns"], settings=settings, out=out) == 0
     )
     assert "    secrets: TOK (set)\n" in out.getvalue()
-    assert "Namespace: ns (NS)\n" in out.getvalue()
+    assert "Space: ns (NS)\n" in out.getvalue()

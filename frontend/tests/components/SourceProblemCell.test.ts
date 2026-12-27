@@ -136,7 +136,7 @@ describe("SourceProblemCell", () => {
       },
     });
     expect(wrapper.text()).toBe(
-      "Problem details are shown to operators of this namespace.",
+      "Problem details are shown to operators of this space.",
     );
   });
 

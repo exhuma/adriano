@@ -1,9 +1,9 @@
 Signing in
 ==========
 
-Where your administrators made a namespace public, you can browse its
+Where your administrators made a space public, you can browse its
 published decisions without signing in.
-You need to sign in for everything else, and for any namespace that
+You need to sign in for everything else, and for any space that
 is not public.
 This page explains what you can do signed out and signed in, and how
 to change the look of the application.
@@ -27,7 +27,7 @@ to change the look of the application.
 Browsing without signing in
 ---------------------------
 
-If your administrators made a namespace public, the catalog opens
+If your administrators made a space public, the catalog opens
 without a login.
 You can search, open published decisions and corrections, and follow
 the links between them.
@@ -68,31 +68,31 @@ What you are allowed to do
 
 Your role decides what you can do.
 There are three roles, and one person can hold several.
-Without a role, or in a namespace your roles do not cover, you see
-the public namespaces only, as a signed-out visitor does.
+Without a role, or in a space your roles do not cover, you see
+the public spaces only, as a signed-out visitor does.
 
 Reader
    You can search and read every decision and erratum of the
-   namespaces you may read (see :doc:`concepts`).
+   spaces you may read (see :doc:`concepts`).
    You see the status of each one, but you cannot decide.
    Where a reviewer would see **Accept** and **Reject**, you see
    "Only reviewers can approve this."
 
 Reviewer
    You can do everything a reader can, and you can accept or reject
-   decisions and verify or reject errata in the namespaces where
+   decisions and verify or reject errata in the spaces where
    you are a reviewer and may read.
    See :doc:`reviewing`.
 
 Operator
    You can do everything a reader can, and you can ask the catalog
-   to read the sources of your namespaces again.
+   to read the sources of your spaces again.
    See :doc:`sources-page`.
    Being an operator does not make you a reviewer.
 
 Roles are set by your administrators, not in the application.
-They grant a role access per namespace, so a role may read one
-namespace and not another.
+They grant a role access per space, so a role may read one
+space and not another.
 If you cannot do something you expect to, ask them.
 
 Change the theme

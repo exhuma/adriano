@@ -8,15 +8,15 @@ work, plain dataclasses out, no FastAPI, no source adapter).
 The sources view lists the registrations a visibility shows, with
 their Not indexed counts; a user's is
 :attr:`~app.auth.access.CallerAccess.sources_visibility` (the
-namespaces they can read or operate). Error details (``config_error``,
-its code and ``last_error``) are only filled in for the namespaces the
+spaces they can read or operate). Error details (``config_error``,
+its code and ``last_error``) are only filled in for the spaces the
 caller operates, ``None`` otherwise: they can name hosts, paths and
 accounts that only operators need.
 
-The facets list the namespaces (with the configured title) and, per
-namespace, its sources and their projects, so the search UI can offer
-a namespace filter next to the source and project filters. They read
-with the caller's visibility: hidden records and namespaces are left
+The facets list the spaces (with the configured title) and, per
+space, its sources and their projects, so the search UI can offer
+a space filter next to the source and project filters. They read
+with the caller's visibility: hidden records and spaces are left
 out.
 """
 
@@ -38,7 +38,7 @@ from app.storage.port import (
 
 __all__ = [
     "CatalogFacets",
-    "FacetNamespace",
+    "FacetSpace",
     "FacetProject",
     "FacetSource",
     "SourceSummary",
@@ -94,7 +94,7 @@ class SourceSummary:
     One source registration's configuration and freshness.
 
     :param id: Registration id.
-    :param namespace: Namespace the registration is stored in.
+    :param space: Space the registration is stored in.
     :param type: Source type.
     :param enabled: Whether the registration may be polled / pushed to.
     :param config_error: Why the registration is disabled, if invalid.
@@ -115,7 +115,7 @@ class SourceSummary:
     """
 
     id: str
-    namespace: str
+    space: str
     type: str
     enabled: bool
     config_error: str | None
@@ -165,7 +165,7 @@ def _summary(
 
     :param registration: The stored registration.
     :param config: Its current configuration, or ``None`` if removed.
-    :param operated: Whether the caller operates its namespace, which
+    :param operated: Whether the caller operates its space, which
         reveals the error details.
     :param stale: Whether the indexed content may be out of date.
     :param not_indexed_count: Its documents in the Not indexed list.
@@ -173,7 +173,7 @@ def _summary(
     """
     return SourceSummary(
         id=registration.id,
-        namespace=registration.namespace,
+        space=registration.space,
         type=registration.type,
         enabled=registration.enabled,
         config_error=registration.config_error if operated else None,
@@ -226,7 +226,7 @@ def list_sources(
     :param visibility: Which registrations, and whose Not indexed
         counts, the caller sees; a user's is
         :attr:`~app.auth.access.CallerAccess.sources_visibility`.
-    :param operated: Namespaces the caller operates; only their
+    :param operated: Spaces the caller operates; only their
         registrations show error details.
     :returns: One summary per visible stored registration, ordered by
         id.
@@ -237,7 +237,7 @@ def list_sources(
         _summary(
             registration,
             config_by_id.get(registration.id),
-            operated=registration.namespace in operated,
+            operated=registration.space in operated,
             stale=is_stale(
                 registration, context.now, context.stale_after_minutes
             ),
@@ -266,27 +266,27 @@ class FacetSource:
     """
     One source's projects, for the filter select.
 
-    :param namespace: Namespace of the registration.
+    :param space: Space of the registration.
     :param source_id: Registration id.
     :param count: Total rows across the source's projects.
     :param projects: Projects of this source, with their counts.
     """
 
-    namespace: str
+    space: str
     source_id: str
     count: int
     projects: tuple[FacetProject, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class FacetNamespace:
+class FacetSpace:
     """
-    One namespace, for the namespace filter select.
+    One space, for the space filter select.
 
-    :param id: Namespace id.
-    :param title: Configured title; the id for a namespace no longer
+    :param id: Space id.
+    :param title: Configured title; the id for a space no longer
         in the configuration.
-    :param count: Total rows across the namespace's sources.
+    :param count: Total rows across the space's sources.
     """
 
     id: str
@@ -299,11 +299,11 @@ class CatalogFacets:
     """
     Filter options for the search UI.
 
-    :param namespaces: Namespaces with their counts.
-    :param sources: Sources with their namespace, projects and counts.
+    :param spaces: Spaces with their counts.
+    :param sources: Sources with their space, projects and counts.
     """
 
-    namespaces: tuple[FacetNamespace, ...]
+    spaces: tuple[FacetSpace, ...]
     sources: tuple[FacetSource, ...]
 
 
@@ -314,36 +314,36 @@ def get_facets(
     visibility: Visibility,
 ) -> CatalogFacets:
     """
-    Build the namespace/source/project filter options with counts.
+    Build the space/source/project filter options with counts.
 
     :param store: Store of the caller's unit of work.
-    :param config: Catalog configuration (namespace titles), if any.
-    :param visibility: What the caller may see; hidden namespaces get
+    :param config: Catalog configuration (space titles), if any.
+    :param visibility: What the caller may see; hidden spaces get
         no facet.
-    :returns: The facets, namespaces and sources ordered as
+    :returns: The facets, spaces and sources ordered as
         :meth:`~app.storage.port.CatalogStore.list_facets` returns them.
     """
     by_source: dict[tuple[str, str], list[FacetProject]] = defaultdict(list)
     for entry in store.list_facets(visibility=visibility):
-        by_source[entry.namespace, entry.source_id].append(
+        by_source[entry.space, entry.source_id].append(
             FacetProject(project=entry.project, count=entry.count)
         )
     sources = tuple(
         FacetSource(
-            namespace=namespace,
+            space=space,
             source_id=source_id,
             count=sum(project.count for project in projects),
             projects=tuple(projects),
         )
-        for (namespace, source_id), projects in by_source.items()
+        for (space, source_id), projects in by_source.items()
     )
     counts: dict[str, int] = defaultdict(int)
     for source in sources:
-        counts[source.namespace] += source.count
-    title_of = config.namespace_title if config else str
+        counts[source.space] += source.count
+    title_of = config.space_title if config else str
     return CatalogFacets(
-        namespaces=tuple(
-            FacetNamespace(id=ns, title=title_of(ns), count=count)
+        spaces=tuple(
+            FacetSpace(id=ns, title=title_of(ns), count=count)
             for ns, count in counts.items()
         ),
         sources=sources,

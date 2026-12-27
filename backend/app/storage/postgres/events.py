@@ -1,12 +1,12 @@
 """
 Decision-event and intake-run queries of the PostgreSQL store.
 
-Decision uniqueness per (namespace, ADR UUID, digest) is enforced by
-``uq_decision_event_ns_uuid_digest``; inserts use ``ON CONFLICT DO
+Decision uniqueness per (space, ADR UUID, digest) is enforced by
+``uq_decision_event_space_uuid_digest``; inserts use ``ON CONFLICT DO
 NOTHING`` so a conflict (including a concurrent one) is reported as a
 domain error without aborting the surrounding transaction.
 
-Decisions are read from the namespaces the caller sees fully and from
+Decisions are read from the spaces the caller sees fully and from
 the published ADRs of those it sees at the published level
 (:func:`~app.storage.postgres.visibility_sql.decisions_visible`). At
 the published level the outcome is public, but who decided and why is
@@ -14,7 +14,7 @@ not (ADR 0028): only the columns of :data:`PUBLIC_COLUMNS` are read
 as stored, and every other one, the reviewer, the comment and the
 provenance among them, is **redacted in SQL**, like hidden linkers
 (:mod:`app.storage.postgres.record_listings`). A ``CASE`` on the
-namespace being seen fully
+space being seen fully
 (:func:`~app.storage.postgres.visibility_sql.shown_if`) replaces them
 with ``NULL``, so their values never leave the database, and a column
 added to ``decision_event`` later is redacted until it is listed there.
@@ -64,13 +64,13 @@ INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
 #: Columns of a decision that every caller who sees it may read: which
 #: content of which ADR, the outcome, the policy applied and when. The
 #: approval state needs the id, digest, action and time, the grouping
-#: per ADR the namespace and UUID, and the history shows the policy.
+#: per ADR the space and UUID, and the history shows the policy.
 #: Every other column is ``NULL`` unless the caller sees the decision's
-#: namespace fully.
+#: space fully.
 PUBLIC_COLUMNS = frozenset(
     {
         "id",
-        "namespace",
+        "space",
         "adr_uuid",
         "digest",
         "action",
@@ -91,13 +91,13 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     :param session: Unit-of-work session.
     :param decision: The decision.
     :returns: The stored event.
-    :raises DecisionExistsError: If (namespace, UUID, digest) is
+    :raises DecisionExistsError: If (space, UUID, digest) is
         decided.
     """
     stmt = (
         insert(DECISION)
         .values(
-            namespace=decision.namespace,
+            space=decision.space,
             adr_uuid=decision.adr_uuid,
             digest=decision.digest,
             action=decision.action.value,
@@ -110,7 +110,9 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
             provenance=dict(decision.provenance),
             created_at=func.clock_timestamp(),
         )
-        .on_conflict_do_nothing(constraint="uq_decision_event_ns_uuid_digest")
+        .on_conflict_do_nothing(
+            constraint="uq_decision_event_space_uuid_digest"
+        )
         .returning(*DECISION.c)
     )
     row = session.execute(stmt).mappings().first()
@@ -128,10 +130,10 @@ def _decisions(visibility: Visibility) -> Select[tuple[object, ...]]:
     :param visibility: What the caller may see.
     :returns: The statement over every column of ``decision_event``,
         each one not in :data:`PUBLIC_COLUMNS` replaced by ``NULL``
-        outside the namespaces seen fully; ordered oldest first (ties
+        outside the spaces seen fully; ordered oldest first (ties
         by id).
     """
-    full = fully_visible(DECISION.c.namespace, visibility)
+    full = fully_visible(DECISION.c.space, visibility)
     columns: list[ColumnElement[Any]] = [
         column if column.name in PUBLIC_COLUMNS else shown_if(full, column)
         for column in DECISION.c
@@ -156,7 +158,7 @@ def list_decisions(
     :returns: Events, oldest first (ties by id).
     """
     stmt = _decisions(visibility).where(
-        DECISION.c.namespace == adr.namespace,
+        DECISION.c.space == adr.space,
         DECISION.c.adr_uuid == adr.uuid,
     )
     rows = session.execute(stmt).mappings()
@@ -176,11 +178,11 @@ def list_decisions_for(
         means no query.
     :returns: Events of the visible ones, oldest first (ties by id).
     """
-    if not ids or not visibility.namespaces:
+    if not ids or not visibility.spaces:
         return []
-    key = tuple_(DECISION.c.namespace, DECISION.c.adr_uuid)
+    key = tuple_(DECISION.c.space, DECISION.c.adr_uuid)
     stmt = _decisions(visibility).where(
-        key.in_([(adr.namespace, adr.uuid) for adr in ids])
+        key.in_([(adr.space, adr.uuid) for adr in ids])
     )
     rows = session.execute(stmt).mappings()
     return [convert.decision_event(row) for row in rows]

@@ -11,12 +11,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/CANARY-B-dormant.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B dormant"
       },
       {
@@ -29,12 +29,12 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "second",
         "path": "doc/decisions/draft.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B draft"
       },
       {
@@ -47,12 +47,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/CANARY-B-target.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B target"
       },
       {
@@ -65,12 +65,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B title"
       },
       {
@@ -83,12 +83,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/to-open.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B to open"
       },
       {
@@ -101,12 +101,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/CANARY-B-updater.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B updater"
       }
     ],

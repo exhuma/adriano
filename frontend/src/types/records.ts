@@ -16,7 +16,7 @@ export type ApprovalStateCode = components["schemas"]["ApprovalStateCode"];
 /** Formal decision recorded by a reviewer: accepted or rejected. */
 export type DecisionAction = components["schemas"]["DecisionAction"];
 /** Configuration status of the approval policy of the record's
- *  namespace. */
+ *  space. */
 export type PolicyStatus = components["schemas"]["PolicyStatus"];
 /** Display status derived from inbound lifecycle links. */
 export type DisplayStatus = components["schemas"]["DisplayStatus"];
@@ -75,9 +75,9 @@ export interface SearchParams {
   source?: string;
   /** Restrict to one project path. */
   project?: string;
-  /** Restrict to these namespaces (repeatable); omitted: every
-   *  namespace the caller can read. */
-  namespace?: string[];
+  /** Restrict to these spaces (repeatable); omitted: every
+   *  space the caller can read. */
+  space?: string[];
   /** Restrict to `published` or `candidate`. */
   state?: RecordState;
   /** Restrict to records whose current content needs approval. */

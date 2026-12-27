@@ -15,10 +15,10 @@ approval_policies:
     reviewers: {roles: [reviewer]}
 """
 
-#: Namespace ``a`` grants read to ``reader`` and ``reviewer`` and
+#: Space ``a`` grants read to ``reader`` and ``reviewer`` and
 #: operate to ``operator``; ``b`` grants nothing of its own.
-NAMESPACES = """
-namespaces:
+SPACES = """
+spaces:
   - id: a
     title: A
     approval_policy: board
@@ -28,7 +28,7 @@ namespaces:
   - id: b
     title: B
     approval_policy: board
-sources:""" + SOURCE.format(namespace="a")
+sources:""" + SOURCE.format(space="a")
 
 TOP_LEVEL = """
 access:
@@ -39,12 +39,12 @@ access:
 
 def grants(config: CatalogConfig) -> dict[str, Grants]:
     """
-    Collect the grants of every namespace.
+    Collect the grants of every space.
 
     :param config: Loaded configuration.
-    :returns: Namespace id to grants.
+    :returns: Space id to grants.
     """
-    return {namespace.id: namespace.grants for namespace in config.namespaces}
+    return {space.id: space.grants for space in config.spaces}
 
 
 def messages(config: CatalogConfig, severity: Severity) -> list[str]:
@@ -62,9 +62,9 @@ def messages(config: CatalogConfig, severity: Severity) -> list[str]:
     ]
 
 
-def test_top_level_grants_apply_to_every_namespace(tmp_path: Path) -> None:
-    """Ensure each namespace has its own grants plus the top-level ones."""
-    config = load(tmp_path, POLICY + TOP_LEVEL + NAMESPACES)
+def test_top_level_grants_apply_to_every_space(tmp_path: Path) -> None:
+    """Ensure each space has its own grants plus the top-level ones."""
+    config = load(tmp_path, POLICY + TOP_LEVEL + SPACES)
 
     assert config.access == Grants(
         read=frozenset({"admin"}), operate=frozenset({"admin"})
@@ -81,7 +81,7 @@ def test_top_level_grants_apply_to_every_namespace(tmp_path: Path) -> None:
 
 def test_operate_does_not_grant_read(tmp_path: Path) -> None:
     """Ensure a role with operate only is not granted read."""
-    config = load(tmp_path, POLICY + NAMESPACES)
+    config = load(tmp_path, POLICY + SPACES)
 
     granted = grants(config)["a"].permissions_for(["operator"])
 
@@ -90,35 +90,35 @@ def test_operate_does_not_grant_read(tmp_path: Path) -> None:
 
 def test_missing_blocks_grant_nothing(tmp_path: Path) -> None:
     """Ensure no access block means nobody may read or operate."""
-    config = load(tmp_path, POLICY + NAMESPACES)
+    config = load(tmp_path, POLICY + SPACES)
 
     assert config.access == Grants()
     assert grants(config)["b"] == Grants()
     assert grants(config)["b"].permissions_for(["reader", "admin"]) == set()
 
 
-def test_namespace_nobody_can_read_is_a_warning(tmp_path: Path) -> None:
-    """Ensure a namespace without any read grant is reported."""
-    config = load(tmp_path, POLICY + NAMESPACES)
+def test_space_nobody_can_read_is_a_warning(tmp_path: Path) -> None:
+    """Ensure a space without any read grant is reported."""
+    config = load(tmp_path, POLICY + SPACES)
 
     found = messages(config, Severity.WARNING)
 
     assert found == [
-        "namespaces[1] (b).access: no role can read this namespace; its "
+        "spaces[1] (b).access: no role can read this space; its "
         "records are visible to nobody",
-        "namespaces[1] (b).access: role reviewer reviews namespace b but "
+        "spaces[1] (b).access: role reviewer reviews space b but "
         "cannot read it; deciding needs read",
     ]
 
 
 def test_reviewer_without_read_is_a_warning(tmp_path: Path) -> None:
-    """Ensure a reviewer role that cannot read the namespace is reported."""
-    config = load(tmp_path, POLICY + TOP_LEVEL + NAMESPACES)
+    """Ensure a reviewer role that cannot read the space is reported."""
+    config = load(tmp_path, POLICY + TOP_LEVEL + SPACES)
 
     found = messages(config, Severity.WARNING)
 
     assert found == [
-        "namespaces[1] (b).access: role reviewer reviews namespace b but "
+        "spaces[1] (b).access: role reviewer reviews space b but "
         "cannot read it; deciding needs read"
     ]
 
@@ -136,7 +136,7 @@ def test_invalid_top_level_block_grants_nothing(
     tmp_path: Path, block: str
 ) -> None:
     """Ensure an invalid top-level block is an error and grants nothing."""
-    config = load(tmp_path, POLICY + block + "\n" + NAMESPACES)
+    config = load(tmp_path, POLICY + block + "\n" + SPACES)
 
     assert config.access == Grants()
     assert grants(config)["b"] == Grants()
@@ -146,23 +146,23 @@ def test_invalid_top_level_block_grants_nothing(
     )
 
 
-def test_invalid_namespace_block_grants_nothing(tmp_path: Path) -> None:
-    """Ensure an invalid namespace block is an error; the namespace stays."""
-    text = NAMESPACES.replace("operate: [operator]", "operate: operator")
+def test_invalid_space_block_grants_nothing(tmp_path: Path) -> None:
+    """Ensure an invalid space block is an error; the space stays."""
+    text = SPACES.replace("operate: [operator]", "operate: operator")
     config = load(tmp_path, POLICY + TOP_LEVEL + text)
 
     errors = problems(config, Severity.ERROR)
 
     assert grants(config)["a"] == config.access
-    assert [s.namespace for s in config.sources] == ["a"]
-    assert errors["namespaces[0] (a).access"].startswith(
+    assert [s.space for s in config.sources] == ["a"]
+    assert errors["spaces[0] (a).access"].startswith(
         "invalid, it grants nothing: "
     )
 
 
-def test_namespace_block_makes_it_public(tmp_path: Path) -> None:
-    """Ensure public: true in a namespace's block makes it public alone."""
-    text = NAMESPACES.replace("operate: [operator]", "public: true")
+def test_space_block_makes_it_public(tmp_path: Path) -> None:
+    """Ensure public: true in a space's block makes it public alone."""
+    text = SPACES.replace("operate: [operator]", "public: true")
     config = load(tmp_path, POLICY + TOP_LEVEL + text)
 
     assert {ns: g.public for ns, g in grants(config).items()} == {
@@ -175,13 +175,13 @@ def test_namespace_block_makes_it_public(tmp_path: Path) -> None:
 def test_public_in_top_level_block_is_an_error(tmp_path: Path) -> None:
     """Ensure top-level public is an error, ignored, and the rest applies."""
     top_level = TOP_LEVEL + "  public: true\n"
-    config = load(tmp_path, POLICY + top_level + NAMESPACES)
+    config = load(tmp_path, POLICY + top_level + SPACES)
 
     errors = problems(config, Severity.ERROR)
 
     assert errors["access"] == (
-        "`public` is set per namespace, in namespaces[].access, never for "
-        "every namespace; it is ignored here"
+        "`public` is set per space, in spaces[].access, never for "
+        "every space; it is ignored here"
     )
     assert not config.access.public
     assert not any(g.public for g in grants(config).values())
@@ -190,13 +190,13 @@ def test_public_in_top_level_block_is_an_error(tmp_path: Path) -> None:
 
 def test_public_must_be_a_boolean(tmp_path: Path) -> None:
     """Ensure a quoted public flag invalidates the block (fails closed)."""
-    text = NAMESPACES.replace("operate: [operator]", 'public: "true"')
+    text = SPACES.replace("operate: [operator]", 'public: "true"')
     config = load(tmp_path, POLICY + text)
 
     errors = problems(config, Severity.ERROR)
 
     assert grants(config)["a"] == Grants()
-    assert errors["namespaces[0] (a).access"].startswith(
+    assert errors["spaces[0] (a).access"].startswith(
         "invalid, it grants nothing: "
     )
 
@@ -205,14 +205,14 @@ def test_public_must_be_a_boolean(tmp_path: Path) -> None:
     ("text", "location"),
     [
         (
-            NAMESPACES.replace("[operator]", "[operator, adriano:signed-in]"),
-            "namespaces[0] (a).access",
+            SPACES.replace("[operator]", "[operator, adriano:signed-in]"),
+            "spaces[0] (a).access",
         ),
         (
             TOP_LEVEL.replace(
                 "operate: [admin]", "operate: [adriano:signed-in]"
             )
-            + NAMESPACES,
+            + SPACES,
             "access",
         ),
     ],
@@ -233,7 +233,7 @@ def test_signed_in_role_in_operate_is_a_warning(
 
 def test_signed_in_role_reads_for_every_reviewer(tmp_path: Path) -> None:
     """Ensure read for every signed-in user leaves no warning about b."""
-    text = NAMESPACES.replace(
+    text = SPACES.replace(
         "approval_policy: board\nsources:",
         "approval_policy: board\n    access: {read: [adriano:signed-in]}\n"
         "sources:",
@@ -243,14 +243,14 @@ def test_signed_in_role_reads_for_every_reviewer(tmp_path: Path) -> None:
     found = messages(config, Severity.WARNING)
 
     assert grants(config)["b"].read == {"adriano:signed-in"}
-    assert [m for m in found if m.startswith("namespaces[1]")] == []
+    assert [m for m in found if m.startswith("spaces[1]")] == []
 
 
-def test_public_namespace_nobody_can_read_is_a_warning(
+def test_public_space_nobody_can_read_is_a_warning(
     tmp_path: Path,
 ) -> None:
-    """Ensure a public namespace without read says only published shows."""
-    text = NAMESPACES.replace(
+    """Ensure a public space without read says only published shows."""
+    text = SPACES.replace(
         "approval_policy: board\nsources:",
         "approval_policy: board\n    access: {public: true}\nsources:",
     )
@@ -259,6 +259,6 @@ def test_public_namespace_nobody_can_read_is_a_warning(
     found = messages(config, Severity.WARNING)
 
     assert (
-        "namespaces[1] (b).access: no role can read this namespace; only "
+        "spaces[1] (b).access: no role can read this space; only "
         "its published records are visible, to everyone"
     ) in found

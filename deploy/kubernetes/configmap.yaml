@@ -7,7 +7,7 @@
 #   kubectl rollout restart deployment/adriano
 # for the web and
 #   kubectl rollout restart deployment/adriano-runner-default
-# for a runner (one per namespace, see runner-default.yaml).
+# for a runner (one per space, see runner-default.yaml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -70,8 +70,8 @@ metadata:
     app.kubernetes.io/part-of: adriano
 data:
   catalog.yaml: |
-    # Minimal example: one namespace with its review policy and the
-    # roles that may read it, an admin role for every namespace, and
+    # Minimal example: one space with its review policy and the
+    # roles that may read it, an admin role for every space, and
     # one source (a GitLab group). See docs/operator/catalog-file.rst
     # for the reference.
     approval_policies:
@@ -84,7 +84,7 @@ data:
     access:
       read: [admin]
       operate: [admin]
-    namespaces:
+    spaces:
       - id: default
         title: Default
         approval_policy: architecture-board
@@ -92,7 +92,7 @@ data:
           read: [adr-reader, adr-reviewer]
     sources:
       - id: gitlab-platform
-        namespace: default
+        space: default
         type: gitlab
         base_url: https://gitlab.example.com
         token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
@@ -106,7 +106,7 @@ data:
       # token needed; add a volume mount for it to runner-default.yaml
       # only, and the push token to the Secret adriano-web):
       # - id: central
-      #   namespace: default
+      #   space: default
       #   type: filesystem
       #   root: /srv/adr-root
       #   scope:

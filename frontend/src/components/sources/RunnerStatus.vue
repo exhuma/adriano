@@ -1,25 +1,25 @@
 <script setup lang="ts">
 /**
- * The ingest runner of each namespace that needs one: a chip with the
+ * The ingest runner of each space that needs one: a chip with the
  * runner's state (heartbeat and next poll in its tooltip).
  */
 import { computed } from "vue";
 
 import { useAuth } from "@/composables/useAuth";
-import type { NamespaceRunner } from "@/types/sources";
+import type { SpaceRunner } from "@/types/sources";
 import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import StatusChip from "@/components/StatusChip.vue";
 import { runnerStateLabel, type StatusLabel } from "@/utils/labels";
 
 const props = defineProps<{
-  /** `GET /api/v1/sources/runners`, one entry per visible namespace. */
-  runners: NamespaceRunner[];
+  /** `GET /api/v1/sources/runners`, one entry per visible space. */
+  runners: SpaceRunner[];
 }>();
 
-const { namespaceTitle } = useAuth();
+const { spaceTitle } = useAuth();
 
 interface RunnerChip extends StatusLabel {
-  namespace: string;
+  space: string;
   title: string;
   /** Heartbeat and next poll, one line each. */
   details: string[];
@@ -33,7 +33,7 @@ function whenText(prefix: string, value: string | null | undefined): string | nu
   return `${prefix} ${formatRelativeTime(value) ?? ""} (${absolute})`;
 }
 
-function details(entry: NamespaceRunner): string[] {
+function details(entry: SpaceRunner): string[] {
   if (entry.runner === null) {
     return ["No runner has checked in yet."];
   }
@@ -45,13 +45,13 @@ function details(entry: NamespaceRunner): string[] {
   ].filter((line): line is string => line !== null);
 }
 
-// Only namespaces with a pollable registration need a runner.
+// Only spaces with a pollable registration need a runner.
 const chips = computed<RunnerChip[]>(() =>
   props.runners
     .filter((entry) => entry.expected)
     .map((entry) => ({
-      namespace: entry.namespace,
-      title: namespaceTitle(entry.namespace),
+      space: entry.space,
+      title: spaceTitle(entry.space),
       ...runnerStateLabel(entry.state),
       details: details(entry),
     })),
@@ -66,10 +66,10 @@ const chips = computed<RunnerChip[]>(() =>
            focus stop and the tooltip. -->
       <span
         v-for="chip in chips"
-        :key="chip.namespace"
+        :key="chip.space"
         class="tooltip-activator d-inline-block"
         tabindex="0"
-        :data-testid="`runner-${chip.namespace}`"
+        :data-testid="`runner-${chip.space}`"
       >
         <StatusChip
           :icon="chip.icon"

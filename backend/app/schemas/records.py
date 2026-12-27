@@ -47,7 +47,7 @@ class SearchItemOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -78,7 +78,7 @@ class MetadataOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -127,7 +127,7 @@ class OutboundLinkOut(BaseModel):
     One outbound link and how it resolved.
 
     ``restricted`` is true when the caller cannot read the target's
-    namespace: the link is a placeholder with the target's namespace and
+    space: the link is a placeholder with the target's space and
     the authored UUID only; ``target_title`` is null and ``resolved`` is
     false, whether or not the target exists.
     """
@@ -135,7 +135,7 @@ class OutboundLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     link_type: LinkType
-    target_namespace: str
+    target_space: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
@@ -150,17 +150,17 @@ class InboundLinkOut(BaseModel):
     listed but does not change ``status`` yet. ``restricted`` is true
     when the caller cannot read the linking record: the link still
     counts for ``status`` and only names its type and
-    ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+    ``source_space``; ``source_uuid`` and ``source_title`` are null
     and ``draft`` is false (a dormant link the caller cannot read is not
-    listed). ``source_namespace`` is null too when the caller sees the
-    viewed record's namespace only at the published level: it names no
-    namespace the caller cannot read.
+    listed). ``source_space`` is null too when the caller sees the
+    viewed record's space only at the published level: it names no
+    space the caller cannot read.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
-    source_namespace: str | None
+    source_space: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool
@@ -181,7 +181,7 @@ class ErratumOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
@@ -243,7 +243,7 @@ class ErratumForOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
@@ -254,7 +254,7 @@ class SiblingOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
     source_id: str
@@ -270,7 +270,7 @@ class SiblingOut(BaseModel):
 
 
 class PolicySummaryOut(BaseModel):
-    """The approval policy of the record's namespace, or why it has none."""
+    """The approval policy of the record's space, or why it has none."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -299,7 +299,7 @@ class DecisionSummaryOut(BaseModel):
     One append-only decision event of the record's ADR.
 
     ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
-    caller sees the namespace only at the published level
+    caller sees the space only at the published level
     (``ApprovalOut.redacted``).
     """
 
@@ -323,7 +323,7 @@ class RecordRefOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -345,7 +345,7 @@ class CompetingCandidateOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -358,7 +358,7 @@ class ApprovalOut(BaseModel):
     """
     Approval state of a record's current content, for the caller.
 
-    ``redacted`` is true when the caller sees the record's namespace
+    ``redacted`` is true when the caller sees the record's space
     only at the published level: the history names no reviewer and
     holds no comment or provenance, and ``can_decide`` is false.
     """
@@ -385,7 +385,7 @@ class RecordDetailOut(BaseModel):
     """
     Everything the record detail page shows.
 
-    At the published level (the caller sees the namespace only there)
+    At the published level (the caller sees the space only there)
     ``freshness`` and ``provenance.source_url`` are ``null``, since
     source state and location are internal, and ``diff_available`` is
     false, since the diff route refuses them.
@@ -426,7 +426,7 @@ class RecordDiffOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     base: DiffEndpointOut | None
     target: DiffEndpointOut

@@ -15,11 +15,11 @@ export type SourceOut = components["schemas"]["SourceOut"];
 export type FacetsOut = components["schemas"]["FacetsOut"];
 /** Lifecycle state of a poll job. */
 export type PollJobState = components["schemas"]["PollJobState"];
-/** A poll job of a namespace's ingest runner. */
+/** A poll job of a space's ingest runner. */
 export type PollJob = components["schemas"]["PollJobOut"];
 /** Why a poll job failed: a stable code and the server's message. */
 export type JobError = components["schemas"]["JobErrorOut"];
-/** Liveness of a namespace's ingest runner. */
+/** Liveness of a space's ingest runner. */
 export type RunnerState = components["schemas"]["RunnerState"];
-/** A namespace's ingest runner and its newest poll jobs. */
-export type NamespaceRunner = components["schemas"]["NamespaceRunnerOut"];
+/** A space's ingest runner and its newest poll jobs. */
+export type SpaceRunner = components["schemas"]["SpaceRunnerOut"];

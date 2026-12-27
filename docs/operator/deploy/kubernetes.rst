@@ -22,27 +22,27 @@ Prerequisites
 - A TLS certificate for the host name, as a ``kubernetes.io/tls``
   Secret, or cert-manager to create it.
 
-The manifests contain no namespace.
+The manifests contain no space.
 Create one and pass it to every ``kubectl`` command:
 
 .. code-block:: sh
 
-   kubectl create namespace adriano
-   kubectl config set-context --current --namespace adriano
+   kubectl create space adriano
+   kubectl config set-context --current --space adriano
 
 What the manifests create
 -------------------------
 
 ``secret.yaml``, ``configmap.yaml``
    The configuration (`Configuration`_), split by process kind: the
-   web, the migration and one runner per namespace.
+   web, the migration and one runner per space.
 ``deployment.yaml``
    The web UI and API: two replicas and an init container that
    applies database migrations.
 ``runner-default.yaml``
-   The ingest runner of the namespace ``default``, the one namespace
+   The ingest runner of the space ``default``, the one space
    of the example catalog.
-   Every namespace with a pollable source gets its own copy
+   Every space with a pollable source gets its own copy
    (`Ingest runners`_).
 ``service.yaml``, ``ingress.yaml``
    The cluster-internal address and the public TLS entry point.
@@ -63,7 +63,7 @@ external secret manager or with Sealed Secrets, so real values never
 sit in Git.
 There is one Secret per process kind, so that a pod sees only what it
 needs: ``adriano-web``, ``adriano-migrate`` and one
-``adriano-runner-<namespace>`` for every runner.
+``adriano-runner-<space>`` for every runner.
 They need these keys:
 
 .. literalinclude:: ../../../deploy/kubernetes/secret.yaml
@@ -82,7 +82,7 @@ They need these keys:
   it.
   Push tokens (``push_tokens_env``) go to ``adriano-web``.
   The access token of a source (``token_env``) goes only to the
-  Secret of the runner of the source's namespace; the web never holds
+  Secret of the runner of the source's space; the web never holds
   one.
 - The database URL of a runner must reach PostgreSQL directly or
   through a session-mode pooler: a runner holds a session-level
@@ -223,24 +223,24 @@ Ingest runners
 .. literalinclude:: ../../../deploy/kubernetes/runner-default.yaml
    :language: yaml
 
-A runner is a long-running ``adriano runner --namespace <id>``.
-It polls the namespace's sources every
+A runner is a long-running ``adriano runner --space <id>``.
+It polls the space's sources every
 :envvar:`ADRIANO_POLL_INTERVAL_MINUTES` (default 15) and whenever a
-user presses "Poll now", and it is the only pod with that namespace's
+user presses "Poll now", and it is the only pod with that space's
 source access tokens (:doc:`../polling`).
 
-One namespace, one runner:
-   Copy ``runner-default.yaml`` and its Secret for every namespace
+One space, one runner:
+   Copy ``runner-default.yaml`` and its Secret for every space
    that has a pollable source.
-   Replace ``default`` in the command, the ``adriano-namespace``
+   Replace ``default`` in the command, the ``adriano-space``
    label and the Secret name, and list the new file in
    ``kustomization.yaml``.
    Keep the object names short (``adriano-runner-<short>``); only the
-   command and the label need the full namespace id.
-   A namespace whose sources all take pushes needs no runner.
+   command and the label need the full space id.
+   A space whose sources all take pushes needs no runner.
 One replica:
    ``replicas: 1`` with the ``Recreate`` strategy.
-   A second pod for the same namespace waits as a standby and takes
+   A second pod for the same space waits as a standby and takes
    over when the first stops, so scaling up adds nothing.
    Scale a runner to 0 to pause its polling.
 Shutdown:
@@ -296,7 +296,7 @@ Bring-up
    If the pods stay in ``Init``, read the migration log:
    ``kubectl logs deployment/adriano -c migrate``.
 #. Wait for the first poll, so the catalog has content.
-   Each runner polls its namespace when it starts:
+   Each runner polls its space when it starts:
 
    .. code-block:: sh
 
@@ -310,7 +310,7 @@ Bring-up
 Verification
 ------------
 
-#. Pods are ready, the web and one runner per namespace:
+#. Pods are ready, the web and one runner per space:
 
    .. code-block:: sh
 
@@ -327,30 +327,30 @@ Verification
    .. code-block:: json
 
       {"status": "ok", "database": "ok", "config": "ok",
-       "namespaces": 2, "policies": "ok", "registrations": "synced",
+       "spaces": 2, "policies": "ok", "registrations": "synced",
        "runners": "ok", "auth": "oidc", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
-   ``runners`` must be ``ok``: every namespace with a pollable source
+   ``runners`` must be ``ok``: every space with a pollable source
    has a runner that checked in (:doc:`../health-and-logging`).
    ``auth`` must be ``oidc``; a value containing ``dev`` means the
    development sign-in is active and must be fixed
    (:doc:`../authentication`).
 #. Open the web UI and sign in with a user whose role has
-   ``read`` on a namespace.
+   ``read`` on a space.
 #. Check the catalog file inside a running pod:
 
    .. code-block:: sh
 
       kubectl exec deployment/adriano -- adriano check-config
 
-   In a runner pod, also check that its namespace's secrets are set
+   In a runner pod, also check that its space's secrets are set
    (names only, never values):
 
    .. code-block:: sh
 
       kubectl exec deployment/adriano-runner-default -- \
-        adriano check-config --namespace default
+        adriano check-config --space default
 
 Upgrade and rollback
 --------------------

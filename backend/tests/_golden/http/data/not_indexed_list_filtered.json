@@ -6,7 +6,6 @@
         "has_content": false,
         "holder_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "open",
         "origin": "poll",
         "path": "doc/OPEN-HIDDEN-dup.md",
         "project": "platform",
@@ -19,7 +18,8 @@
         ],
         "ref": "local",
         "source_id": "opensrc",
-        "source_url": null
+        "source_url": null,
+        "space": "open"
       }
     ],
     "page": 1,

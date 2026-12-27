@@ -203,21 +203,21 @@ describe("usePollJobs", () => {
     expect(jobs.jobFor("platform", "x")).toBeNull();
   });
 
-  it("sends one whole-namespace request per namespace and reports the first refusal", async () => {
-    requestPoll.mockImplementation((namespace: string) =>
-      namespace === "payments"
+  it("sends one whole-space request per space and reports the first refusal", async () => {
+    requestPoll.mockImplementation((space: string) =>
+      space === "payments"
         ? Promise.reject(
             new ApiError(403, {
               detail: "the 'operate' permission is required",
               code: "permission_required",
             }),
           )
-        : Promise.resolve(job({ namespace })),
+        : Promise.resolve(job({ space })),
     );
     getPollJob.mockResolvedValue(job());
     const { jobs } = setup();
 
-    await jobs.pollNamespaces(["platform", "payments"]);
+    await jobs.pollSpaces(["platform", "payments"]);
 
     expect(requestPoll).toHaveBeenCalledTimes(2);
     expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
@@ -240,11 +240,11 @@ describe("usePollJobs", () => {
 });
 
 describe("pollErrorMessage", () => {
-  it("maps namespace_not_found to a reload hint", () => {
+  it("maps space_not_found to a reload hint", () => {
     const message = pollErrorMessage(
-      new ApiError(404, { detail: "x", code: "namespace_not_found" }),
+      new ApiError(404, { detail: "x", code: "space_not_found" }),
     );
-    expect(message.text).toContain("namespace no longer exists");
+    expect(message.text).toContain("space no longer exists");
   });
 
   it("maps source_not_found to a reload hint", () => {

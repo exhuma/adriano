@@ -33,7 +33,7 @@ export type DivergenceOut = components["schemas"]["DivergenceOut"];
 /** Another candidate of the ADR with different content. */
 export type CompetingCandidateOut =
   components["schemas"]["CompetingCandidateOut"];
-/** Body of `POST /api/v1/ns/{namespace}/records/{uuid}/decisions`. */
+/** Body of `POST /api/v1/spaces/{space}/records/{uuid}/decisions`. */
 export type DecisionIn = components["schemas"]["DecisionIn"];
 /** A unified diff between two stored content snapshots. */
 export type RecordDiffOut = components["schemas"]["RecordDiffOut"];

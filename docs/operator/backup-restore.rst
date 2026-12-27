@@ -71,7 +71,7 @@ A write during the restore can corrupt it or be lost.
 
       docker compose up -d
 
-#. Each runner polls its namespace when it starts, so published
+#. Each runner polls its space when it starts, so published
    records catch up with the sources.
 
 Never restore a backup taken by a *newer* release into an older one.

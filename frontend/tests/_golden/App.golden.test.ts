@@ -29,7 +29,7 @@ vi.mock("@/composables/useAuth", () => ({
     me: meRef,
     signedIn: computed(() => meRef.value?.signed_in === true),
     canAnywhere: (p: string) =>
-      meRef.value?.namespaces.some((ns) => (ns.permissions as string[]).includes(p)) ?? false,
+      meRef.value?.spaces.some((ns) => (ns.permissions as string[]).includes(p)) ?? false,
     meError: ref(null),
     authError: ref(null),
     sessionChecked: sessionCheckedRef,

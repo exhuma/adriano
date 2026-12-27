@@ -1,10 +1,10 @@
 """
 Tests for the ``runners`` field of ``GET /healthz``.
 
-The module's catalog has three namespaces with a pollable registration
+The module's catalog has three spaces with a pollable registration
 (``secret-alpha``, ``secret-beta``, ``secret-gamma``) and
 ``secret-delta``, whose only registration is push-only, so it needs no
-runner. ``/healthz`` is public: no namespace id may appear in it.
+runner. ``/healthz`` is public: no space id may appear in it.
 Runner rows are written through the storage port; a stale heartbeat is
 set back in the database, never waited for.
 """
@@ -28,28 +28,28 @@ from tests.support.jobs import backdate_heartbeat, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
-namespaces:
+spaces:
   - {id: secret-alpha, title: Alpha, approval_policy: global}
   - {id: secret-beta, title: Beta, approval_policy: global}
   - {id: secret-gamma, title: Gamma, approval_policy: global}
   - {id: secret-delta, title: Delta, approval_policy: global}
 sources:
-  - {id: one, namespace: secret-alpha, type: filesystem, root: ./r,
+  - {id: one, space: secret-alpha, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: two, namespace: secret-beta, type: filesystem, root: ./r,
+  - {id: two, space: secret-beta, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: three, namespace: secret-gamma, type: filesystem, root: ./r,
+  - {id: three, space: secret-gamma, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: four, namespace: secret-delta, type: filesystem, root: ./r,
+  - {id: four, space: secret-delta, type: filesystem, root: ./r,
      published_ref: local, intake: [push]}
 access: {read: [admin], operate: [admin]}
 """
 
 PUSH_ONLY = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
-namespaces: [{id: secret-delta, title: Delta, approval_policy: global}]
+spaces: [{id: secret-delta, title: Delta, approval_policy: global}]
 sources:
-  - {id: four, namespace: secret-delta, type: filesystem, root: ./r,
+  - {id: four, space: secret-delta, type: filesystem, root: ./r,
      published_ref: local, intake: [push]}
 """
 
@@ -70,35 +70,35 @@ def catalog_file(tmp_path: Path) -> Path:
     return path
 
 
-def stop(provider: PostgresStoreProvider, namespace: str) -> None:
+def stop(provider: PostgresStoreProvider, space: str) -> None:
     """
-    Record that a namespace's runner stopped.
+    Record that a space's runner stopped.
 
     :param provider: Store provider.
-    :param namespace: The namespace.
+    :param space: The space.
     """
     with provider.unit_of_work() as store:
-        store.stop_runner(namespace, INSTANCE)
+        store.stop_runner(space, INSTANCE)
 
 
-def test_every_expected_namespace_live_is_ok(
+def test_every_expected_space_live_is_ok(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure live runners of every expected namespace read ``ok``."""
-    for namespace in EXPECTED:
-        start_runner(provider, namespace, INSTANCE)
+    """Ensure live runners of every expected space read ``ok``."""
+    for space in EXPECTED:
+        start_runner(provider, space, INSTANCE)
 
     response = client.get("/healthz")
 
     assert (response.status_code, response.json()["runners"]) == (200, "ok")
 
 
-def test_some_expected_namespaces_live_is_stale(
+def test_some_expected_spaces_live_is_stale(
     client: TestClient, provider: PostgresStoreProvider, clean_engine: Engine
 ) -> None:
     """Ensure one live runner beside stale and stopped ones is ``stale``."""
-    for namespace in EXPECTED:
-        start_runner(provider, namespace, INSTANCE)
+    for space in EXPECTED:
+        start_runner(provider, space, INSTANCE)
     backdate_heartbeat(clean_engine, "secret-beta")
     stop(provider, "secret-gamma")
 
@@ -112,12 +112,12 @@ def test_some_expected_namespaces_live_is_stale(
     assert INSTANCE not in response.text
 
 
-def test_no_expected_namespace_live_is_none(
+def test_no_expected_space_live_is_none(
     client: TestClient, provider: PostgresStoreProvider, clean_engine: Engine
 ) -> None:
     """Ensure stale or stopped runners only read ``none``."""
-    for namespace in ("secret-alpha", "secret-beta"):
-        start_runner(provider, namespace, INSTANCE)
+    for space in ("secret-alpha", "secret-beta"):
+        start_runner(provider, space, INSTANCE)
     backdate_heartbeat(clean_engine, "secret-alpha")
     stop(provider, "secret-beta")
 
@@ -144,7 +144,7 @@ def _health(settings: Settings) -> tuple[int, object]:
 
 
 @pytest.mark.usefixtures("clean_engine")
-def test_no_namespace_needing_a_runner_is_ok(
+def test_no_space_needing_a_runner_is_ok(
     test_settings: Settings, tmp_path: Path
 ) -> None:
     """Ensure a catalog of push-only registrations reads ``ok``."""

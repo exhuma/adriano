@@ -13,9 +13,9 @@
       "last_error": null,
       "last_status": "failed",
       "last_success_at": null,
-      "namespace": "second",
       "not_indexed_count": 1,
       "published_ref": "local",
+      "space": "second",
       "stale": true,
       "type": "filesystem"
     }

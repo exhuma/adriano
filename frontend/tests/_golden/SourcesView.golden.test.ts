@@ -10,7 +10,7 @@ import {
   resetSourcesMocks,
   viewState,
 } from "../support/sourcesViewMocks";
-import { namespaceRunner } from "../support/pollJob";
+import { spaceRunner } from "../support/pollJob";
 
 vi.mock("@/api/sources", async () =>
   (await import("../support/sourcesViewMocks")).sourcesApiMock(),
@@ -50,7 +50,7 @@ describe("golden: SourcesView", () => {
     const headers = wrapper.findAll("thead th").map((th) => th.text());
     expect(headers).toEqual([
       "Registration",
-      "Namespace",
+      "Space",
       "Type",
       "Intake",
       "Published ref",
@@ -110,9 +110,9 @@ describe("golden: SourcesView", () => {
     expect(wrapper.text()).toContain("Only operators can trigger polling");
   });
 
-  it("shows the runner chip for a namespace", async () => {
+  it("shows the runner chip for a space", async () => {
     listSources.mockResolvedValue([baseSource]);
-    listRunners.mockResolvedValue([namespaceRunner("none", [], { namespace: "platform" })]);
+    listRunners.mockResolvedValue([spaceRunner("none", [], { space: "platform" })]);
     const wrapper = await mountView();
     expect(wrapper.text()).toContain("Platform engineering: No runner");
   });

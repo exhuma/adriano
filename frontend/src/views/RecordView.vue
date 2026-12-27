@@ -53,12 +53,12 @@ import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordDetail } from "@/types/records";
 
 const props = defineProps<{
-  /** The ADR's namespace id from the route (`/ns/:ns/...`). */
-  namespace: string;
-  /** The ADR's UUID from the route (`/ns/:ns/records/:uuid`). */
+  /** The ADR's space id from the route (`/spaces/:ns/...`). */
+  space: string;
+  /** The ADR's UUID from the route (`/spaces/:ns/records/:uuid`). */
   uuid: string;
   /** The candidate's ref from the route
-   *  (`/ns/:ns/records/:uuid/candidates/:ref`, slashes allowed); absent on
+   *  (`/spaces/:ns/records/:uuid/candidates/:ref`, slashes allowed); absent on
    *  the ADR page, which shows the published row, else the newest
    *  candidate. */
   candidateRef?: string;
@@ -66,7 +66,7 @@ const props = defineProps<{
 
 type LoadState = "loading" | "loaded" | "not-found" | "error";
 
-const { namespaceTitle, signedIn } = useAuth();
+const { spaceTitle, signedIn } = useAuth();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
@@ -137,7 +137,7 @@ async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.space, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
       return; // Superseded by a newer request; discard.
     }
@@ -172,7 +172,7 @@ async function load(): Promise<void> {
 async function refreshInPlace(): Promise<void> {
   const currentRequest = ++requestId.value;
   try {
-    const nextDetail = await withLoading(() => getRecord(props.namespace, props.uuid, props.candidateRef));
+    const nextDetail = await withLoading(() => getRecord(props.space, props.uuid, props.candidateRef));
     if (currentRequest !== requestId.value) {
       return;
     }
@@ -196,7 +196,7 @@ async function focusSidebarHeading(): Promise<void> {
 }
 
 watch(
-  () => [props.namespace, props.uuid, props.candidateRef],
+  () => [props.space, props.uuid, props.candidateRef],
   () => {
     digestChangedBanner.value = false;
     snackbarText.value = null;
@@ -241,7 +241,7 @@ async function onDigestChanged(): Promise<void> {
 
     <template v-else-if="detail">
       <RecordHeader
-        :namespace-title="namespaceTitle(detail.metadata.namespace)"
+        :space-title="spaceTitle(detail.metadata.space)"
         :title="pageTitle"
         :subtitle="pageSubtitle"
         :record-kind="detail.metadata.record_kind"
@@ -299,7 +299,7 @@ async function onDigestChanged(): Promise<void> {
             :approval="detail.approval"
             :kind="detail.metadata.kind"
             :record-kind="detail.metadata.record_kind"
-            :namespace="detail.metadata.namespace"
+            :space="detail.metadata.space"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"
@@ -324,7 +324,7 @@ async function onDigestChanged(): Promise<void> {
 
           <DiffPanel
             v-if="showDiff"
-            :namespace="detail.metadata.namespace"
+            :space="detail.metadata.space"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :current-digest="detail.metadata.digest"
@@ -343,7 +343,7 @@ async function onDigestChanged(): Promise<void> {
           <RecordSidebar
             :record-kind="detail.metadata.record_kind"
             :kind="detail.metadata.kind"
-            :namespace="detail.metadata.namespace"
+            :space="detail.metadata.space"
             :adr-uuid="detail.metadata.adr_uuid"
             :candidate-ref="decidedRef"
             :record-title="pageTitle"

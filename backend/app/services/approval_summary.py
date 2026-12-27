@@ -38,7 +38,7 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PolicySummary:
     """
-    The approval policy of the record's namespace, or why it has none.
+    The approval policy of the record's space, or why it has none.
 
     :param status: Configured, missing or invalid.
     :param id: Policy id, when configured.
@@ -119,13 +119,13 @@ class RecordRef:
     """
     One row of an ADR, as other records point at it.
 
-    :param namespace: The ADR's namespace.
+    :param space: The ADR's space.
     :param adr_uuid: The ADR's UUID.
     :param ref: Branch/ref of the row (the published row's ref for the
         published row).
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -163,8 +163,8 @@ class CompetingCandidate:
     """
     Another candidate of the ADR with different content.
 
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace` and
+    :param space: The ADR's space.
+    :param adr_uuid: The ADR's UUID (with :attr:`space` and
         :attr:`ref`, the candidate's key).
     :param ref: Branch/ref of the candidate.
     :param path: File path.
@@ -173,7 +173,7 @@ class CompetingCandidate:
     :param approvable: Whether its content can be decided at all.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -202,7 +202,7 @@ class ApprovalSummary:
     :param divergence: Published/accepted divergence, if any.
     :param competing_candidates: Other candidates of the ADR with
         different content.
-    :param redacted: Whether the caller sees the record's namespace
+    :param redacted: Whether the caller sees the record's space
         only at the published level: the history names no reviewer and
         holds no comment or provenance, and nobody decides.
     """

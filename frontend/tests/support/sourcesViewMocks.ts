@@ -17,8 +17,8 @@ export const listRunners = vi.fn();
 /** What the mocked `useAuth` lets the caller do. */
 export const viewState = {
   canOperate: true,
-  /** Namespaces the caller reads but does not operate. */
-  readOnlyNamespaces: [] as string[],
+  /** Spaces the caller reads but does not operate. */
+  readOnlySpaces: [] as string[],
 };
 
 /** `useDisplay().smAndDown`, flipped by the narrow-width tests. */
@@ -38,16 +38,16 @@ export function sourcesApiMock() {
 export function authMock() {
   return {
     useAuth: () => ({
-      can: (permission: string, namespace: string) =>
+      can: (permission: string, space: string) =>
         permission === "operate" &&
         viewState.canOperate &&
-        !viewState.readOnlyNamespaces.includes(namespace),
+        !viewState.readOnlySpaces.includes(space),
       canAnywhere: (permission: string) =>
         permission === "operate" && viewState.canOperate,
-      namespaceTitle: (namespace: string) =>
+      spaceTitle: (space: string) =>
         ({ platform: "Platform engineering", payments: "Payments" })[
-          namespace
-        ] ?? namespace,
+          space
+        ] ?? space,
     }),
   };
 }
@@ -65,7 +65,7 @@ export function vuetifyMock(actual: Record<string, unknown>) {
 /** Put every mock and the caller's permissions back to the defaults. */
 export function resetSourcesMocks(): void {
   viewState.canOperate = true;
-  viewState.readOnlyNamespaces = [];
+  viewState.readOnlySpaces = [];
   smAndDownRef.value = false;
   listSources.mockReset();
   requestPoll.mockReset();

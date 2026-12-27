@@ -16,15 +16,15 @@ store delegates each operation to a concern module
 methods come from :class:`~app.storage.postgres.store_jobs.JobStoreMixin`.
 All SQL uses bound parameters.
 
-Registration locks use ``pg_advisory_xact_lock(LOCK_NAMESPACE,
+Registration locks use ``pg_advisory_xact_lock(LOCK_SPACE,
 hashtext(source_id))``: the lock lives exactly as long as the
 transaction, so it is released by commit or rollback and works across
 processes and replicas. :meth:`PostgresCatalogStore.lock_published`
-takes the same kind of lock per namespace,
-``pg_advisory_xact_lock(PUBLISHED_LOCK_NAMESPACE, hashtext(namespace))``,
+takes the same kind of lock per space,
+``pg_advisory_xact_lock(PUBLISHED_LOCK_SPACE, hashtext(space))``,
 and :meth:`PostgresCatalogStore.sync_registrations` one per synced
-namespace, ``pg_advisory_xact_lock(SYNC_LOCK_NAMESPACE,
-hashtext(namespace))``.
+space, ``pg_advisory_xact_lock(SYNC_LOCK_SPACE,
+hashtext(space))``.
 """
 
 import datetime
@@ -80,18 +80,18 @@ from app.storage.postgres.store_jobs import JobStoreMixin
 
 #: First key of the two-key advisory lock; keeps registration locks
 #: apart from any other advisory lock users of the database.
-LOCK_NAMESPACE = 0x4144_5201
+LOCK_SPACE = 0x4144_5201
 
-#: First key of the per-namespace published-rows locks. A key space of
+#: First key of the per-space published-rows locks. A key space of
 #: its own keeps them from colliding with registration locks, which a
-#: poll holds while it takes one of these. Two namespaces whose
+#: poll holds while it takes one of these. Two spaces whose
 #: ``hashtext`` collides only wait for each other, never wrong.
-PUBLISHED_LOCK_NAMESPACE = 0x4144_5202
+PUBLISHED_LOCK_SPACE = 0x4144_5202
 
-#: First key of the per-namespace registration-sync locks, so two
-#: syncs of one namespace never interleave. A ``hashtext`` collision
+#: First key of the per-space registration-sync locks, so two
+#: syncs of one space never interleave. A ``hashtext`` collision
 #: only makes two short syncs wait for each other.
-SYNC_LOCK_NAMESPACE = 0x4144_5203
+SYNC_LOCK_SPACE = 0x4144_5203
 
 
 class PostgresCatalogStore(JobStoreMixin):
@@ -112,7 +112,7 @@ class PostgresCatalogStore(JobStoreMixin):
         """
         Take a transaction-scoped two-key advisory lock.
 
-        :param space: First key, one of the ``*_NAMESPACE`` constants.
+        :param space: First key, one of the ``*_SPACE`` constants.
         :param key: Text hashed into the second key.
         """
         self._session.execute(
@@ -125,20 +125,18 @@ class PostgresCatalogStore(JobStoreMixin):
 
         :param source_id: Registration id.
         """
-        self._xact_lock(LOCK_NAMESPACE, source_id)
+        self._xact_lock(LOCK_SPACE, source_id)
 
     def sync_registrations(
-        self, namespace: str, registrations: Sequence[RegistrationConfig]
+        self, space: str, registrations: Sequence[RegistrationConfig]
     ) -> None:
         """See :meth:`app.storage.port.CatalogStore.sync_registrations`."""
-        self._xact_lock(SYNC_LOCK_NAMESPACE, namespace)
-        registration_sql.sync_registrations(
-            self._session, namespace, registrations
-        )
+        self._xact_lock(SYNC_LOCK_SPACE, space)
+        registration_sql.sync_registrations(self._session, space, registrations)
 
-    def registration_namespaces(self, ids: Collection[str]) -> dict[str, str]:
-        """See :meth:`.CatalogStore.registration_namespaces`."""
-        return registration_sql.registration_namespaces(self._session, ids)
+    def registration_spaces(self, ids: Collection[str]) -> dict[str, str]:
+        """See :meth:`.CatalogStore.registration_spaces`."""
+        return registration_sql.registration_spaces(self._session, ids)
 
     def get_registration(
         self, source_id: str, *, visibility: Visibility
@@ -174,9 +172,9 @@ class PostgresCatalogStore(JobStoreMixin):
         """See :meth:`app.storage.port.CatalogStore.get_revision`."""
         return records.get_revision(self._session, digest)
 
-    def lock_published(self, namespace: str) -> None:
+    def lock_published(self, space: str) -> None:
         """See :meth:`app.storage.port.CatalogStore.lock_published`."""
-        self._xact_lock(PUBLISHED_LOCK_NAMESPACE, namespace)
+        self._xact_lock(PUBLISHED_LOCK_SPACE, space)
 
     def upsert_published(self, record: RecordWrite) -> UpsertResult:
         """See :meth:`app.storage.port.CatalogStore.upsert_published`."""
@@ -224,14 +222,14 @@ class PostgresCatalogStore(JobStoreMixin):
 
     def list_published_entries(
         self,
-        namespace: str,
+        space: str,
         uuids: Collection[uuid.UUID],
         *,
         visibility: Visibility,
     ) -> list[ChangeTokenEntry]:
         """See :meth:`.CatalogStore.list_published_entries`."""
         return record_sync.list_published_entries(
-            self._session, namespace, uuids, visibility
+            self._session, space, uuids, visibility
         )
 
     def set_change_token(

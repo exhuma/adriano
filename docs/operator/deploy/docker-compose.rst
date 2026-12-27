@@ -36,11 +36,11 @@ The stack has these services:
    It is the only service published on the host (port 8180 by
    default).
    It holds no source access token and mounts no source tree.
-``runner-<namespace>``
-   One ingest runner per namespace that has a pollable source, from
+``runner-<space>``
+   One ingest runner per space that has a pollable source, from
    the same image (`Ingest runners`_).
    The file ships with ``runner-platform`` and ``runner-payments``, the
-   namespaces of the demo catalog.
+   spaces of the demo catalog.
 
 Pin the image to one release in ``.env`` (next section) and pull it:
 
@@ -58,14 +58,14 @@ You provide these files next to ``docker-compose.yml``:
    and the push tokens that the catalog file names.
    Every setting is described in :doc:`../configuration`.
    Keep this file out of version control; it holds secrets.
-``.env.runner-<namespace>``
+``.env.runner-<space>``
    One per runner: the database address, and the access tokens of
-   that namespace's sources (`Ingest runners`_).
+   that space's sources (`Ingest runners`_).
    Optional when a runner needs neither.
    Keep these files out of version control too.
 ``catalog.yaml``
-   The namespaces, the sources to index, the approval policies and
-   the roles that may read and operate each namespace.
+   The spaces, the sources to index, the approval policies and
+   the roles that may read and operate each space.
    See :doc:`../catalog-file`.
 
 A minimal production ``.env``:
@@ -122,18 +122,18 @@ Fix every line marked ``error`` before you continue.
 Ingest runners
 --------------
 
-Every namespace with a pollable source needs its own runner service
+Every space with a pollable source needs its own runner service
 (:doc:`../polling`).
 Replace the two example services of ``docker-compose.yml`` with one
-per namespace of your catalog: copy ``runner-payments``, and change
-the service name, the ``--namespace`` value in ``command`` and the env
+per space of your catalog: copy ``runner-payments``, and change
+the service name, the ``--space`` value in ``command`` and the env
 file variable.
 Keep the ``x-runner`` block above ``services``: every runner merges it
 (``<<: *runner``) for its image, volumes, health check and shutdown
 grace period.
 Each service reads ``deploy/compose.defaults.env`` and then its own
-optional file, ``.env.runner-<namespace>`` (or the path in
-``ADRIANO_RUNNER_<NAMESPACE>_ENV_FILE``), next to
+optional file, ``.env.runner-<space>`` (or the path in
+``ADRIANO_RUNNER_<SPACE>_ENV_FILE``), next to
 ``docker-compose.yml``:
 
 .. code-block:: sh
@@ -142,24 +142,24 @@ optional file, ``.env.runner-<namespace>`` (or the path in
    # The bundled db service is the default. Set the database here
    # when you use your own PostgreSQL or changed its password.
    ADRIANO_DATABASE_URL=postgresql://adriano:<same password>@db:5432/adriano
-   # The access token of each gitlab source of this namespace
+   # The access token of each gitlab source of this space
    ADRIANO_GITLAB_TOKEN_PLATFORM=<GitLab access token>
    # Optional: minutes between two scheduled polls (default 15)
    ADRIANO_POLL_INTERVAL_MINUTES=15
 
 Keep the web's ``.env`` out of the runners: a runner needs no OIDC
-setting or encryption key, and it holds only its own namespace's
+setting or encryption key, and it holds only its own space's
 secrets.
-Check what a runner needs, for a namespace ``platform``:
+Check what a runner needs, for a space ``platform``:
 
 .. code-block:: sh
 
    docker compose run --rm --no-deps runner-platform \
-     adriano check-config --namespace platform
+     adriano check-config --space platform
 
 The runner services stop after a grace period of two minutes, enough
 for a poll in flight to finish.
-Raise ``stop_grace_period`` when one poll of a namespace takes
+Raise ``stop_grace_period`` when one poll of a space takes
 longer.
 Compose marks a runner healthy while its heartbeat file is fresh;
 the image's own health check, which asks the web port, is replaced for
@@ -193,9 +193,9 @@ Bring-up
    :envvar:`ADRIANO_FORWARDED_ALLOW_IPS`: set it to your proxy's
    address, or to ``*`` if only the proxy can reach the published
    port.
-#. Wait for the first poll of each namespace, so the catalog has
+#. Wait for the first poll of each space, so the catalog has
    content.
-   Every runner polls its namespace when it starts:
+   Every runner polls its space when it starts:
 
    .. code-block:: sh
 
@@ -227,15 +227,15 @@ Verification
    .. code-block:: json
 
       {"status": "ok", "database": "ok", "config": "ok",
-       "namespaces": 2, "policies": "ok", "registrations": "synced",
+       "spaces": 2, "policies": "ok", "registrations": "synced",
        "runners": "ok", "version": "2026.10.1"}
 
    ``version`` is the release you pinned.
-   ``runners`` must be ``ok``: every namespace with a pollable source
+   ``runners`` must be ``ok``: every space with a pollable source
    has a runner that checked in.
    Every field is explained in :doc:`../health-and-logging`.
 #. Open the web UI through your ingress and sign in with a user whose
-   role has ``read`` on a namespace.
+   role has ``read`` on a space.
 #. Sign in as an operator and open the Sources page.
    Every registration should show the status OK.
 

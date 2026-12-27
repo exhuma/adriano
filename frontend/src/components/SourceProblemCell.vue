@@ -20,7 +20,7 @@
  *
  * Operator-only detail (env-var names, recovery steps) is gated by
  * `canOperate`, the caller's `operate` grant on the registration's
- * namespace: the backend withholds `config_error` and `last_error`
+ * space: the backend withholds `config_error` and `last_error`
  * from everyone else, so a reader sees only the Status/Last-attempt/
  * Last-success columns elsewhere in the row. This cell then shows a
  * neutral note that the details are withheld when the status says
@@ -39,7 +39,7 @@ defineProps<{
    *  this cell's content entirely (decision 3: readers see status
    *  and dates only). */
   canOperate: boolean;
-  /** For a caller who cannot operate the namespace: whether the row's
+  /** For a caller who cannot operate the space: whether the row's
    *  status (failed, partial, disabled) says there is a problem whose
    *  details were withheld. */
   detailsWithheld?: boolean;
@@ -78,7 +78,7 @@ defineProps<{
     </p>
   </template>
   <span v-else-if="!canOperate && detailsWithheld" class="text-medium-emphasis">
-    Problem details are shown to operators of this namespace.
+    Problem details are shown to operators of this space.
   </span>
   <span v-else class="text-medium-emphasis">—</span>
 </template>

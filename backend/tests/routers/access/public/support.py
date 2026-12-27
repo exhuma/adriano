@@ -1,7 +1,7 @@
 """
-Shared data and helpers of the public namespace tests.
+Shared data and helpers of the public space tests.
 
-Namespace ``open`` (P, registration ``opensrc``) is public; ``test``
+Space ``open`` (P, registration ``opensrc``) is public; ``test``
 (A) and ``second`` (B) stay private, with the data of
 :mod:`tests.routers.access.support`. P holds a published record with
 an accepted decision, a candidate of it, a candidate-only draft, a Not
@@ -123,13 +123,13 @@ PRIVATE = (
     *PUBLISHED_LEVEL,
 )
 
-OPEN_NAMESPACE = """  - id: open
+OPEN_SPACE = """  - id: open
     title: Open
     approval_policy: global
     access: {{public: {public}}}
 """
 OPEN_SOURCE = """  - id: opensrc
-    namespace: open
+    space: open
     type: filesystem
     root: {root}
     published_ref: local
@@ -143,21 +143,21 @@ def public_catalog(
     grants: Mapping[str, str] = GRANTS,
 ) -> str:
     """
-    Render the catalog of A and B plus the namespace P.
+    Render the catalog of A and B plus the space P.
 
     :param root: Filesystem root shared by the registrations.
     :param public: Whether P is public; ``False`` keeps every
         registration but makes P visible to nobody but ``admin``.
-    :param grants: The ``access`` block of A and B, by namespace.
+    :param grants: The ``access`` block of A and B, by space.
     :returns: The YAML text.
     """
     return catalog_yaml(
         root,
         access=ACCESS,
-        namespace_access=grants,
+        space_access=grants,
         extra=CatalogExtra(
             second="global",
-            namespaces=OPEN_NAMESPACE.format(public=str(public).lower()),
+            spaces=OPEN_SPACE.format(public=str(public).lower()),
             sources=OPEN_SOURCE.format(root=root),
         ),
     )
@@ -171,7 +171,7 @@ def _publish(store: CatalogStore) -> None:
     """
     document = IncomingDocument(
         source_id="opensrc",
-        namespace=P,
+        space=P,
         project="platform",
         path="doc/decisions/2024-01-01-a.md",
         ref="local",
@@ -247,7 +247,7 @@ def private_leaks(response: Response) -> list[str]:
     """
     Find what a published-level caller must not see in a response.
 
-    A placeholder may name the namespace of an outbound link's target,
+    A placeholder may name the space of an outbound link's target,
     never that of a linker (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 
     :param response: The response.

@@ -7,7 +7,7 @@ over ``decision_event``, so a filter on the state (such as "needs
 approval") is applied before pagination:
 
 0. ``record.draft`` is true -> ``draft``;
-1. the row's namespace has no valid policy -> ``policy_missing``;
+1. the row's space has no valid policy -> ``policy_missing``;
 2. its policy is not required -> ``not_required``;
 3. the event for (ADR, current digest) is accepted -> ``accepted``;
 4. that event is rejected -> ``rejected``;
@@ -16,23 +16,23 @@ approval") is applied before pagination:
    ``changed_since_acceptance``;
 6. otherwise ``pending``.
 
-Rule 0 reads the row alone and wraps every other rule. Each namespace
-is decided under its own policy, passed as a mapping from namespace to
+Rule 0 reads the row alone and wraps every other rule. Each space
+is decided under its own policy, passed as a mapping from space to
 policy. Rules 1 and 2 depend only on that policy, so they are resolved
-in Python and become a ``CASE`` on the row's namespace: namespaces
+in Python and become a ``CASE`` on the row's space: spaces
 whose policy requires approval get rules 3 to 6, those whose policy
-does not get ``not_required``, and every other namespace (no valid
+does not get ``not_required``, and every other space (no valid
 policy, or absent from the mapping) gets ``policy_missing``. When no
-namespace requires approval, ``decision_event`` is not joined at all.
+space requires approval, ``decision_event`` is not joined at all.
 A parity test compares this expression with the domain function on a
-fixture set, with two namespaces under different policies.
+fixture set, with two spaces under different policies.
 
-An ADR is its namespace and UUID: every join and probe below matches
-both, so a decision in one namespace never counts for the same UUID in
+An ADR is its space and UUID: every join and probe below matches
+both, so a decision in one space never counts for the same UUID in
 another.
 
-Rules 3/4 join ``decision_event`` on namespace, UUID and digest
-directly: the unique constraint ``uq_decision_event_ns_uuid_digest``
+Rules 3/4 join ``decision_event`` on space, UUID and digest
+directly: the unique constraint ``uq_decision_event_space_uuid_digest``
 (one formal decision per ADR and content hash, see
 ``docs/developer/decisions/0006-content-digest-approval.rst``)
 guarantees at most one event, so that event *is* the domain's "latest
@@ -40,7 +40,7 @@ event for the current digest" and the join never duplicates a record
 row. Rule 5 is an ``EXISTS`` over the ADR's accepted events, which
 PostgreSQL plans as a hashed subplan (one scan of the accepted events)
 when many rows are evaluated and as per-row probes of
-``uq_decision_event_ns_uuid_digest`` (namespace and UUID prefix) for a
+``uq_decision_event_space_uuid_digest`` (space and UUID prefix) for a
 single page. This replaced two correlated ``ORDER BY ... LIMIT 1`` subqueries
 that ran ~20,000 index probes per statement at 20,000 records and
 whose cost estimate pushed PostgreSQL into ~0.4-0.8 s of JIT
@@ -84,13 +84,13 @@ def approval_join(
     """
     Join record rows to the evidence their approval state depends on.
 
-    :param base: ``record`` or a subquery of it exposing ``namespace``,
+    :param base: ``record`` or a subquery of it exposing ``space``,
         ``adr_uuid``, ``digest`` and ``draft``.
-    :param policies: The policy of each namespace (``None`` when
-        missing or invalid); rows of a namespace not in the mapping are
+    :param policies: The policy of each space (``None`` when
+        missing or invalid); rows of a space not in the mapping are
         ``policy_missing``.
     :returns: The relation to select from (*base* itself when no
-        namespace requires approval) and the state expression yielding
+        space requires approval) and the state expression yielding
         an :class:`~app.domain.approval.ApprovalStateCode` value per
         row.
     """
@@ -103,7 +103,7 @@ def _policy_state(
     base: FromClause, policies: Mapping[str, Policy | None]
 ) -> tuple[FromClause, ColumnElement[str]]:
     """
-    Apply rules 1 and 2 per namespace, and rules 3 to 6 where required.
+    Apply rules 1 and 2 per space, and rules 3 to 6 where required.
 
     :param base: See :func:`approval_join`.
     :param policies: See :func:`approval_join`.
@@ -120,11 +120,11 @@ def _policy_state(
     source = base
     if required:
         source, decided = _decided_state(base)
-        whens.append((base.c.namespace.in_(required), decided))
+        whens.append((base.c.space.in_(required), decided))
     if not_required:
         whens.append(
             (
-                base.c.namespace.in_(not_required),
+                base.c.space.in_(not_required),
                 ApprovalStateCode.NOT_REQUIRED.value,
             )
         )
@@ -146,14 +146,14 @@ def _decided_state(
     current = DECISION.alias("current_decision")
     accepted = DECISION.alias("accepted_decision")
     accepted_any = exists().where(
-        accepted.c.namespace == base.c.namespace,
+        accepted.c.space == base.c.space,
         accepted.c.adr_uuid == base.c.adr_uuid,
         accepted.c.action == DecisionAction.ACCEPTED.value,
     )
     joined = base.outerjoin(
         current,
         and_(
-            current.c.namespace == base.c.namespace,
+            current.c.space == base.c.space,
             current.c.adr_uuid == base.c.adr_uuid,
             current.c.digest == base.c.digest,
         ),

@@ -158,8 +158,8 @@ const CONFIG_ERROR_HEADLINES: Record<ConfigErrorCode, string> = {
   type_unavailable: "This source type isn't available in this build yet",
   invalid_published_ref: "The published ref setting is not valid",
   removed_from_config: "This registration was removed from catalog.yaml",
-  namespace_changed:
-    "This registration was moved to another namespace in catalog.yaml",
+  space_changed:
+    "This registration was moved to another space in catalog.yaml",
   other: "This registration's configuration has a problem",
 };
 
@@ -201,9 +201,9 @@ const CONFIG_ERROR_HINTS: Record<ConfigErrorCode, string> = {
   removed_from_config:
     "This registration is no longer in catalog.yaml. Restore it " +
     "there if it should keep polling; otherwise, no action is needed.",
-  namespace_changed:
+  space_changed:
     "Give the registration a new id in catalog.yaml to move it to the " +
-    "other namespace, or put it back in its original namespace, then " +
+    "other space, or put it back in its original space, then " +
     "restart the backend.",
   other:
     "Check this registration's settings in catalog.yaml, then restart " +
@@ -235,7 +235,7 @@ const POLL_PROBLEM_HINTS: Record<string, string | null> = {
     "exists at that path and ref.",
   not_pollable: null,
   token_env_missing:
-    "Set the access token's environment variable for this namespace's " +
+    "Set the access token's environment variable for this space's " +
     "runner and restart it, then poll again.",
   project_not_found:
     "Fix or remove the project under `projects:` in catalog.yaml; " +
@@ -296,7 +296,7 @@ export function recoveryHint(
 }
 
 /**
- * Describe a namespace's ingest runner for display.
+ * Describe a space's ingest runner for display.
  *
  * :param state: The runner's state.
  * :returns: Icon, label text and colour.
@@ -322,7 +322,7 @@ export function runnerStateLabel(state: RunnerState): StatusLabel {
  * Whether a requested poll can be expected to run: only while a
  * runner is checked in.
  *
- * :param state: The runner state a job or namespace reports.
+ * :param state: The runner state a job or space reports.
  * :returns: `true` unless the runner is missing, stale or stopped.
  */
 export function runnerIsLive(state: RunnerState): boolean {

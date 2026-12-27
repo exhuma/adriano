@@ -15,7 +15,7 @@ discarded requests, at every concurrency in ``--concurrency``:
 - ``free_text``: ``GET /api/v1/records?q=<random vocabulary term>``.
 - ``filtered``: ``GET /api/v1/records?source=&project=&state=``.
 - ``needs_approval``: ``GET /api/v1/records?needs_approval=true``.
-- ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for records
+- ``detail``: ``GET /api/v1/spaces/{space}/records/{uuid}`` for records
   collected from an initial search page.
 - ``sources``: ``GET /api/v1/sources``.
 
@@ -216,7 +216,7 @@ def _fetch_sample_paths(
     :param source_id: Registration id to search.
     :param count: Desired number of paths.
     :returns: Up to *count* paths
-        (``/api/v1/ns/{namespace}/records/{uuid}``); one unknown
+        (``/api/v1/spaces/{space}/records/{uuid}``); one unknown
         record's path when the search finds nothing.
     """
     paths: list[str] = []
@@ -233,13 +233,13 @@ def _fetch_sample_paths(
         response.raise_for_status()
         body = response.json()
         paths.extend(
-            f"/api/v1/ns/{item['namespace']}/records/{item['adr_uuid']}"
+            f"/api/v1/spaces/{item['space']}/records/{item['adr_uuid']}"
             for item in body["items"]
         )
         if page * _DEFAULT_PAGE_SIZE >= body["total"] or not body["items"]:
             break
         page += 1
-    unknown = "/api/v1/ns/none/records/00000000-0000-0000-0000-000000000000"
+    unknown = "/api/v1/spaces/none/records/00000000-0000-0000-0000-000000000000"
     return paths[:count] or [unknown]
 
 

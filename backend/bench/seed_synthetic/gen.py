@@ -18,7 +18,7 @@ Realism, kept deliberately small:
 - bodies are "Context" / "Decision" / "Consequences" sections built
   from sentence templates, stretched or trimmed to 300-3000 characters;
 - a share of records link ``updates``/``obsoletes`` to an earlier
-  record (by bare UUID, so within the seeded registration's namespace,
+  record (by bare UUID, so within the seeded registration's space,
   matching how :mod:`app.services.record_relationships` resolves
   links); a smaller
   share are errata (``erratum-for``), small RFC-style reports against

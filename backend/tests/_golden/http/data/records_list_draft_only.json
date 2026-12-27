@@ -11,12 +11,12 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/CANARY-B-dormant.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B dormant"
       }
     ],

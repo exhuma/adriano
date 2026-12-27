@@ -16,7 +16,7 @@ from tests.storage.conftest import EVERYTHING, put_record
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
-#: Every scenario lives in namespace ``test``.
+#: Every scenario lives in space ``test``.
 POLICIES = {"test": Policy(id="global", version=1)}
 ALL = SearchFilters()
 

@@ -19,7 +19,7 @@ vi.mock("@/api/records", () => ({
 }));
 
 const baseProps = {
-  namespace: "platform",
+  space: "platform",
   adrUuid: "11111111-1111-1111-1111-111111111111",
   candidateRef: null,
   currentDigest: "sha256-v1:current",
@@ -44,7 +44,7 @@ function mountPanel(diff: RecordDiffOut) {
 describe("DiffPanel", () => {
   it("shows the source/project/ref and last-indexed header", async () => {
     const wrapper = mountPanel({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "11111111-1111-1111-1111-111111111111",
       base: null,
       target: { digest: "sha256-v1:current", label: "current revision", decided_at: null },
@@ -62,7 +62,7 @@ describe("DiffPanel", () => {
 
   it("shows 'no prior revision' when there is nothing to compare", async () => {
     const wrapper = mountPanel({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "11111111-1111-1111-1111-111111111111",
       base: null,
       target: { digest: "sha256-v1:current", label: "current revision", decided_at: null },
@@ -79,7 +79,7 @@ describe("DiffPanel", () => {
 
   it("shows the 'identical' message when base and target match", async () => {
     const wrapper = mountPanel({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "11111111-1111-1111-1111-111111111111",
       base: { digest: "sha256-v1:aaa", label: "accepted", decided_at: "2026-01-01T00:00:00Z" },
       target: { digest: "sha256-v1:current", label: "current revision", decided_at: null },
@@ -96,7 +96,7 @@ describe("DiffPanel", () => {
 
   it("renders a normal diff with classified +/- lines, header labels, and the summary", async () => {
     const wrapper = mountPanel({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "11111111-1111-1111-1111-111111111111",
       base: { digest: "sha256-v1:aaa", label: "accepted", decided_at: "2026-01-01T00:00:00Z" },
       target: { digest: "sha256-v1:current", label: "current revision", decided_at: null },

@@ -17,7 +17,7 @@ Concurrent polls
    Polls of different registrations run independently.
 "Poll now"
    Any replica accepts the request and stores it as a job; the
-   namespace's runner runs it, whichever replica received it.
+   space's runner runs it, whichever replica received it.
    A replica that restarts loses no request.
 Concurrent decisions
    If two reviewers decide the same revision at the same moment,
@@ -37,15 +37,15 @@ What you must take care of
 - Every replica reads the catalog file at start-up.
   Give all replicas the same file and the same secrets, and restart
   all of them after a change; otherwise replicas disagree about
-  sources, namespaces and grants.
+  sources, spaces and grants.
 - Each replica runs :envvar:`ADRIANO_WORKERS` worker processes
   (and needs memory for each),
   and each worker keeps its own database connections.
   Keep replicas times workers within your database's connection
   limit.
-- Run one ingest runner per namespace, not one per replica
+- Run one ingest runner per space, not one per replica
   (:doc:`polling`).
-  A second runner of a namespace only waits as a standby.
+  A second runner of a space only waits as a standby.
   Runners are a separate scaling dimension: adding web replicas does
   not add polling capacity, and a runner needs a direct or
   session-mode database connection.

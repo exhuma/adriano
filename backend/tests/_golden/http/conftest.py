@@ -1,7 +1,7 @@
 """
 Fixtures of the HTTP golden tests.
 
-One catalog serves every test: namespaces ``test`` (A), ``second`` (B)
+One catalog serves every test: spaces ``test`` (A), ``second`` (B)
 and the public ``open`` (P) of the access tests, seeded with their
 canonical rows plus the records that link to P's. The router fixtures
 are re-exported here so these tests sit beside, not inside, the router
@@ -37,7 +37,7 @@ from tests.routers.conftest import (  # noqa: F401
 @pytest.fixture
 def catalog_file(tmp_path: Path, root: Path) -> Path:  # noqa: F811
     """
-    Write the catalog of A, B and the public namespace P.
+    Write the catalog of A, B and the public space P.
 
     :param tmp_path: Pytest temporary directory.
     :param root: Filesystem root.

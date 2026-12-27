@@ -200,7 +200,7 @@ class ConfigUnavailableError(AdrianoError):
     """
     Raised when the catalog file was not loaded (HTTP 503).
 
-    Without it no namespace or registration is known, so a request
+    Without it no space or registration is known, so a request
     that acts on them cannot be checked. The file is read at startup
     only: fixing it needs a restart.
     """
@@ -208,7 +208,7 @@ class ConfigUnavailableError(AdrianoError):
 
 class LeaseLostError(AdrianoError):
     """
-    Raised when an ingest runner no longer holds its namespace's lease.
+    Raised when an ingest runner no longer holds its space's lease.
 
     Its lease connection dropped, so the lock may already belong to
     another runner. Never answered over HTTP: ``adriano runner`` exits

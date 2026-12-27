@@ -4,8 +4,8 @@ Fixtures for the PostgreSQL storage integration tests.
 The schema is built once per test session on the test database
 (``ADRIANO_TEST_DATABASE_URL``) by running the real Alembic migrations
 on an emptied database. Every test starts from truncated tables and the
-registrations ``central`` and ``other`` in namespace ``test``; the
-:func:`second_namespace` fixture adds ``remote`` in namespace
+registrations ``central`` and ``other`` in space ``test``; the
+:func:`second_space` fixture adds ``remote`` in space
 ``second``.
 """
 
@@ -46,20 +46,20 @@ TABLES = (
 )
 SOURCES = ("central", "other")
 
-#: Namespace of every test registration (``remote`` exists only with
-#: the :func:`second_namespace` fixture). Records follow their
-#: registration's namespace, as in intake.
-NAMESPACES = {
+#: Space of every test registration (``remote`` exists only with
+#: the :func:`second_space` fixture). Records follow their
+#: registration's space, as in intake.
+SPACES = {
     "central": "test",
     "other": "test",
     "remote": "second",
     "opensrc": "open",
 }
 
-#: Sees every namespace the tests store rows in. Storage tests that are
+#: Sees every space the tests store rows in. Storage tests that are
 #: not about access read with it; the deny paths are in
 #: ``test_visibility.py``.
-EVERYTHING = Visibility.internal(set(NAMESPACES.values()))
+EVERYTHING = Visibility.internal(set(SPACES.values()))
 
 #: The migration's TRUNCATE guard on ``decision_event``.
 _TRUNCATE_GUARD = "decision_event_no_truncate"
@@ -139,28 +139,28 @@ def migrated_engine() -> Iterator[Engine]:
 
 def sync_test_registrations(engine: Engine, ids: tuple[str, ...]) -> None:
     """
-    Sync filesystem registrations in their :data:`NAMESPACES`.
+    Sync filesystem registrations in their :data:`SPACES`.
 
-    One unit of work per namespace of *ids*, like the registration sync.
+    One unit of work per space of *ids*, like the registration sync.
 
     :param engine: Migrated engine.
     :param ids: Registration ids; unlisted stored ones of their
-        namespaces get disabled.
+        spaces get disabled.
     """
     provider = PostgresStoreProvider(engine)
-    for namespace in dict.fromkeys(NAMESPACES[source] for source in ids):
+    for space in dict.fromkeys(SPACES[source] for source in ids):
         with provider.unit_of_work() as store:
             store.sync_registrations(
-                namespace,
+                space,
                 [
                     RegistrationConfig(
                         id=source,
-                        namespace=namespace,
+                        space=space,
                         type="filesystem",
                         config={},
                     )
                     for source in ids
-                    if NAMESPACES[source] == namespace
+                    if SPACES[source] == space
                 ],
             )
 
@@ -180,15 +180,15 @@ def engine(migrated_engine: Engine) -> Engine:
 
 
 @pytest.fixture
-def second_namespace(engine: Engine) -> str:
+def second_space(engine: Engine) -> str:
     """
-    Add the registration ``remote`` in a second namespace.
+    Add the registration ``remote`` in a second space.
 
     :param engine: Clean engine with ``central`` and ``other``.
-    :returns: The second namespace's id (``second``).
+    :returns: The second space's id (``second``).
     """
     sync_test_registrations(engine, (*SOURCES, "remote"))
-    return NAMESPACES["remote"]
+    return SPACES["remote"]
 
 
 @pytest.fixture
@@ -248,8 +248,8 @@ def put_record(
     Store the revision of a test document and build its record write.
 
     :param store: Store in the current unit of work.
-    :param source_id: Registration id; the record gets its namespace
-        (:data:`NAMESPACES`).
+    :param source_id: Registration id; the record gets its space
+        (:data:`SPACES`).
     :param project: Project path.
     :param path: File path.
     :param ref: Ref.
@@ -266,7 +266,7 @@ def put_record(
     store.put_revision(digest, content)
     return RecordWrite(
         source_id=source_id,
-        namespace=NAMESPACES[source_id],
+        space=SPACES[source_id],
         project=project,
         path=path,
         ref=ref,
@@ -319,7 +319,7 @@ def new_decision(
     :returns: The decision.
     """
     decision = NewDecision(
-        namespace=adr.namespace,
+        space=adr.space,
         adr_uuid=adr.uuid,
         digest=digest,
         action=action,
@@ -335,9 +335,9 @@ def new_decision(
 
 def accepted_decision(write: RecordWrite) -> NewDecision:
     """
-    Build an acceptance of a record write's digest in its namespace.
+    Build an acceptance of a record write's digest in its space.
 
     :param write: The record write.
     :returns: The decision.
     """
-    return new_decision(AdrId(write.namespace, write.adr_uuid), write.digest)
+    return new_decision(AdrId(write.space, write.adr_uuid), write.digest)

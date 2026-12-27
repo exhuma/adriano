@@ -14,7 +14,7 @@ from app.domain.frontmatter import JsonValue
 from app.sources.port import ConfigErrorCode
 from app.storage.port import IntakeKind, PollStatus
 
-_OPERATORS_ONLY = "Null unless the caller operates the namespace."
+_OPERATORS_ONLY = "Null unless the caller operates the space."
 
 
 class SourceOut(BaseModel):
@@ -23,7 +23,7 @@ class SourceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    namespace: str
+    space: str
     type: str
     enabled: bool
     config_error: str | None = Field(description=_OPERATORS_ONLY)
@@ -54,14 +54,14 @@ class FacetSourceOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     source_id: str
     count: int
     projects: list[FacetProjectOut]
 
 
-class FacetNamespaceOut(BaseModel):
-    """One namespace with its record count, for the filter select."""
+class FacetSpaceOut(BaseModel):
+    """One space with its record count, for the filter select."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -75,5 +75,5 @@ class FacetsOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespaces: list[FacetNamespaceOut]
+    spaces: list[FacetSpaceOut]
     sources: list[FacetSourceOut]

@@ -82,8 +82,8 @@ class ConfigErrorCode(StrEnum):
       the type.
     - ``removed_from_config`` -- the registration is stored but no
       longer in ``catalog.yaml``.
-    - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
-      registration another namespace; it keeps the stored one and is
+    - ``space_changed`` -- ``catalog.yaml`` gives a stored
+      registration another space; it keeps the stored one and is
       disabled until it gets a new id.
     - ``other`` -- any other configuration error.
     """
@@ -93,7 +93,7 @@ class ConfigErrorCode(StrEnum):
     TYPE_UNAVAILABLE = "type_unavailable"
     INVALID_PUBLISHED_REF = "invalid_published_ref"
     REMOVED_FROM_CONFIG = "removed_from_config"
-    NAMESPACE_CHANGED = "namespace_changed"
+    SPACE_CHANGED = "space_changed"
     OTHER = "other"
 
 

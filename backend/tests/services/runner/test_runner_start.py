@@ -72,25 +72,25 @@ def test_stop_while_waiting_for_the_schema_starts_nothing(
         assert lease.try_acquire() is True
 
 
-def seed_running(provider: PostgresStoreProvider, namespace: str) -> PollJob:
+def seed_running(provider: PostgresStoreProvider, space: str) -> PollJob:
     """
     Leave a running job of a lost runner.
 
     :param provider: Store provider.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :returns: The running job.
     """
-    pending = enqueue(provider, None, namespace)
+    pending = enqueue(provider, None, space)
     with provider.unit_of_work() as store:
         job = store.claim_poll_job(pending.id, "lost-runner")
     assert job is not None
     return job
 
 
-def test_start_fails_running_jobs_of_its_namespace_only(
+def test_start_fails_running_jobs_of_its_space_only(
     build: Build, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure recovery marks the lost jobs, not another namespace's."""
+    """Ensure recovery marks the lost jobs, not another space's."""
     mine = seed_running(provider, "test")
     theirs = seed_running(provider, "second")
 
@@ -129,13 +129,13 @@ def test_start_logs_what_the_sync_froze(
     provider: PostgresStoreProvider,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Ensure a registration stored in another namespace is reported."""
+    """Ensure a registration stored in another space is reported."""
     with provider.unit_of_work() as store:
         store.sync_registrations(
             "second",
             [
                 RegistrationConfig(
-                    id="one", namespace="second", type="fake", config={}
+                    id="one", space="second", type="fake", config={}
                 )
             ],
         )
@@ -145,7 +145,7 @@ def test_start_logs_what_the_sync_froze(
         runner.start()
     startup = runner.step(0)
 
-    assert "sources[0] (one): disabled: namespace changed from second " in (
+    assert "sources[0] (one): disabled: space changed from second " in (
         caplog.text
     )
     assert startup is not None and startup.outcome == ()
@@ -164,7 +164,7 @@ class StoppingService(PollingService):
         Store the stop event.
 
         :param provider: Store provider.
-        :param scope: The namespace's registrations.
+        :param scope: The space's registrations.
         :param stop: The runner's stop event.
         """
         super().__init__(provider, scope)
@@ -190,8 +190,8 @@ def test_stop_event_lets_the_job_finish_and_stops_the_runner(
     """Ensure a stop mid-job finishes it, records the stop, frees the lease."""
     stop = threading.Event()
 
-    def stopping(namespace: str, instance_id: str) -> JobContext:
-        context = job_context(provider, config, namespace, instance_id)
+    def stopping(space: str, instance_id: str) -> JobContext:
+        context = job_context(provider, config, space, instance_id)
         polling = StoppingService(provider, context.scope, stop)
         return replace(context, polling=polling)
 

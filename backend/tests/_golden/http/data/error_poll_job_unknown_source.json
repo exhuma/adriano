@@ -1,7 +1,7 @@
 {
   "body": {
     "code": "source_not_found",
-    "detail": "no source registration 'x' in namespace 'test'"
+    "detail": "no source registration 'x' in space 'test'"
   },
   "headers": {
     "content-type": "application/json"

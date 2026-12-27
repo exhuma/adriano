@@ -23,8 +23,8 @@ const props = defineProps<{
   job: PollJob | null;
   /** Whether the job was requested only a moment ago. */
   fresh: boolean;
-  /** Title of the registration's namespace, for the tooltip. */
-  namespaceTitle: string;
+  /** Title of the registration's space, for the tooltip. */
+  spaceTitle: string;
   /** Whether a poll request is on its way. */
   disabled: boolean;
 }>();
@@ -46,11 +46,11 @@ const queued = computed(
 
 const explanation = computed(() => {
   if (!queued.value) {
-    return `The ${props.namespaceTitle} runner is reading this source.`;
+    return `The ${props.spaceTitle} runner is reading this source.`;
   }
   return runnerIsLive(openJob.value!.runner)
-    ? `Waits for the ${props.namespaceTitle} runner.`
-    : `Waits until a runner for ${props.namespaceTitle} starts.`;
+    ? `Waits for the ${props.spaceTitle} runner.`
+    : `Waits until a runner for ${props.spaceTitle} starts.`;
 });
 
 const blocked = computed(() => props.disabled || openJob.value !== null);

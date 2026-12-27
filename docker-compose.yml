@@ -1,6 +1,6 @@
 # adriano deployment stack: `db` (bundled PostgreSQL), `adriano` (the
-# single image serving API and web UI) and one `runner-<namespace>`
-# service per namespace that has a pollable source. See
+# single image serving API and web UI) and one `runner-<space>`
+# service per space that has a pollable source. See
 # docs/operator/configuration.rst for every setting and README.md /
 # Taskfile.yml (`task demo`) for a one-command local demo. Do not
 # confuse this stack with the ephemeral dev/test database started by
@@ -13,7 +13,7 @@
 # deployment's volume.
 name: adriano
 
-# Shared by every `runner-<namespace>` service below. A service
+# Shared by every `runner-<space>` service below. A service
 # merges it (`<<: *runner`) and sets only its command and env_file
 # (a merge replaces a list, so each service lists its own).
 x-runner: &runner
@@ -106,15 +106,15 @@ services:
       # machine; this stack publishes on 8180 instead.
       - "${ADRIANO_PORT:-8180}:8000"
 
-  # One ingest runner per namespace that has a pollable source: a
-  # long-running `adriano runner --namespace <id>` that polls on a
+  # One ingest runner per space that has a pollable source: a
+  # long-running `adriano runner --space <id>` that polls on a
   # schedule and whenever someone presses "Poll now". It holds only
-  # that namespace's source secrets. The services below match
-  # catalog.demo.yaml (`platform`, `payments`); copy one per namespace
+  # that space's source secrets. The services below match
+  # catalog.demo.yaml (`platform`, `payments`); copy one per space
   # of your own catalog (see docs/operator/polling.rst).
   runner-platform:
     <<: *runner
-    command: ["adriano", "runner", "--namespace", "platform"]
+    command: ["adriano", "runner", "--space", "platform"]
     # The committed defaults first, then this runner's own optional
     # env file: the access tokens its sources name (token_env) and
     # ADRIANO_POLL_INTERVAL_MINUTES. Never the web's env file: a runner
@@ -127,7 +127,7 @@ services:
 
   runner-payments:
     <<: *runner
-    command: ["adriano", "runner", "--namespace", "payments"]
+    command: ["adriano", "runner", "--space", "payments"]
     env_file:
       - path: ./deploy/compose.defaults.env
         required: true

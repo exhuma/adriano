@@ -10,13 +10,13 @@
           "approvable": true,
           "approval_state": "changed_since_acceptance",
           "digest": "sha256-v1:679fd57a7311ccb51ed1f09481e74d5ef8791bfb9b068a0e4a444cf0d13eeb73",
-          "namespace": "open",
           "path": "doc/decisions/2024-01-01-a.md",
-          "ref": "feature"
+          "ref": "feature",
+          "space": "open"
         }
       ],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists none of your roles",
+      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
       "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
       "divergence": null,
       "history": [
@@ -80,7 +80,7 @@
         "draft": false,
         "link_type": "updated_by",
         "restricted": false,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": "CANARY-B to open",
         "source_uuid": "b0b0b0b0-0000-4000-8000-0000000000d1"
       },
@@ -88,7 +88,7 @@
         "draft": false,
         "link_type": "obsoleted_by",
         "restricted": false,
-        "source_namespace": "test",
+        "source_space": "test",
         "source_title": "ALPHA-TO-OPEN",
         "source_uuid": "a0a0a0a0-0000-4000-8000-0000000000d1"
       }
@@ -102,9 +102,9 @@
       "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
       "draft": false,
       "kind": "published",
-      "namespace": "open",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "open",
       "title": "Open decision",
       "title_source": "frontmatter"
     },
@@ -127,11 +127,11 @@
         "decision_date_inferred": false,
         "digest": "sha256-v1:679fd57a7311ccb51ed1f09481e74d5ef8791bfb9b068a0e4a444cf0d13eeb73",
         "kind": "candidate",
-        "namespace": "open",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "ref": "feature",
         "source_id": "opensrc",
+        "space": "open",
         "title": "OPEN-HIDDEN candidate"
       }
     ],

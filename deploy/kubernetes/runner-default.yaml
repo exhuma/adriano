@@ -1,12 +1,12 @@
-# The ingest runner of the namespace `default` (the one namespace of
-# configmap.yaml's catalog). It polls the namespace's registered
+# The ingest runner of the space `default` (the one space of
+# configmap.yaml's catalog). It polls the space's registered
 # sources on a schedule and whenever someone presses "Poll now", and
 # it is the only pod that holds those sources' access tokens.
 #
-# EACH NAMESPACE WITH A POLLABLE SOURCE GETS ITS OWN COPY of this file
+# EACH SPACE WITH A POLLABLE SOURCE GETS ITS OWN COPY of this file
 # and of its Secret in secret.yaml: replace `default` in the command,
 # the labels and the Secret name, and add the file to
-# kustomization.yaml. Keep the object names short (the namespace id
+# kustomization.yaml. Keep the object names short (the space id
 # can be up to 63 characters and only the label and command carry it
 # in full).
 apiVersion: apps/v1
@@ -17,16 +17,16 @@ metadata:
     app.kubernetes.io/name: adriano
     app.kubernetes.io/component: runner
     app.kubernetes.io/part-of: adriano
-    adriano-namespace: default
+    adriano-space: default
 spec:
-  # One runner per namespace. A second replica would only wait as a
+  # One runner per space. A second replica would only wait as a
   # standby, and Recreate stops the old pod before the new one starts.
   replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: adriano
       app.kubernetes.io/component: runner
-      adriano-namespace: default
+      adriano-space: default
   strategy:
     type: Recreate
   template:
@@ -35,7 +35,7 @@ spec:
         app.kubernetes.io/name: adriano
         app.kubernetes.io/component: runner
         app.kubernetes.io/part-of: adriano
-        adriano-namespace: default
+        adriano-space: default
     spec:
       # A runner finishes the poll it is running when it is stopped.
       # A poll that takes longer is killed and recorded as lost by the
@@ -50,8 +50,8 @@ spec:
       containers:
         - name: runner
           image: ghcr.io/exhuma/adriano
-          command: ["adriano", "runner", "--namespace", "default"]
-          # The shared settings and this namespace's Secret. NOT the
+          command: ["adriano", "runner", "--space", "default"]
+          # The shared settings and this space's Secret. NOT the
           # ConfigMap adriano-web: a runner needs no sign-in settings.
           envFrom:
             - configMapRef:

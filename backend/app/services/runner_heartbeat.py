@@ -159,13 +159,13 @@ class HeartbeatTarget:
     """
     Where a runner's heartbeat goes.
 
-    :param namespace: The runner's namespace (its row).
+    :param space: The runner's space (its row).
     :param instance_id: The runner's process.
     :param liveness_path: The file to touch (:data:`LIVENESS_PATH` in
         production).
     """
 
-    namespace: str
+    space: str
     instance_id: str
     liveness_path: Path
 
@@ -224,7 +224,7 @@ class RunnerHeartbeat:
         target = self._target
         own = self._write(
             lambda store: store.heartbeat_runner(
-                target.namespace, target.instance_id, activity, job_id
+                target.space, target.instance_id, activity, job_id
             ),
             "heartbeat not written",
         )

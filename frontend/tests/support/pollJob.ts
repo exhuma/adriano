@@ -1,5 +1,5 @@
-/** Shared factories for poll jobs and the runner view of a namespace. */
-import type { NamespaceRunner, PollJob, RunnerState } from "@/types/sources";
+/** Shared factories for poll jobs and the runner view of a space. */
+import type { SpaceRunner, PollJob, RunnerState } from "@/types/sources";
 
 /**
  * A poll job; override any field.
@@ -10,7 +10,7 @@ import type { NamespaceRunner, PollJob, RunnerState } from "@/types/sources";
 export function pollJob(overrides: Partial<PollJob> = {}): PollJob {
   return {
     id: "job-1",
-    namespace: "platform",
+    space: "platform",
     source_id: null,
     trigger: "api",
     state: "pending",
@@ -26,20 +26,20 @@ export function pollJob(overrides: Partial<PollJob> = {}): PollJob {
 }
 
 /**
- * A namespace's runner entry for the given state.
+ * A space's runner entry for the given state.
  *
  * :param state: The runner's state; `none` has no runner record.
- * :param jobs: The namespace's recent jobs.
+ * :param jobs: The space's recent jobs.
  * :param overrides: Fields to replace on the entry.
  * :returns: The entry.
  */
-export function namespaceRunner(
+export function spaceRunner(
   state: RunnerState,
   jobs: PollJob[] = [],
-  overrides: Partial<NamespaceRunner> = {},
-): NamespaceRunner {
+  overrides: Partial<SpaceRunner> = {},
+): SpaceRunner {
   return {
-    namespace: "payments",
+    space: "payments",
     expected: true,
     state,
     runner:

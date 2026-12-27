@@ -4,15 +4,15 @@
  * freshness, and recovery hints, plus operator-triggered polling.
  *
  * "Poll all" is shown to callers with the `operate` permission on
- * some namespace (`canAnywhere("operate")`); per-row "Poll now" only
- * on rows of a namespace they operate (`can("operate", namespace)`).
+ * some space (`canAnywhere("operate")`); per-row "Poll now" only
+ * on rows of a space they operate (`can("operate", space)`).
  * Everyone else sees a short note, below the table, naming who can
  * poll instead of a disabled, unexplained control (module-ux-principles
  * "Write recovery messages for humans"). The per-row permission also
  * gates the problem/recovery sub-row's content (env-var names,
  * recovery steps -- `SourceProblemCell`'s `canOperate` prop): the
  * backend withholds `config_error` and `last_error` from callers who
- * do not operate the namespace, so they see status and dates only.
+ * do not operate the space, so they see status and dates only.
  */
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
@@ -31,12 +31,12 @@ import { useAuth } from "@/composables/useAuth";
 import { usePollJobs } from "@/composables/usePollJobs";
 import { useSourceRows } from "@/composables/useSourceRows";
 import { withLoading } from "@/composables/useLoading";
-import type { NamespaceRunner, SourceOut } from "@/types/sources";
+import type { SpaceRunner, SourceOut } from "@/types/sources";
 import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 
 type LoadState = "loading" | "loaded" | "error";
 
-const { canAnywhere, namespaceTitle } = useAuth();
+const { canAnywhere, spaceTitle } = useAuth();
 const canOperateAny = computed(() => canAnywhere("operate"));
 
 // Vuetify display breakpoints (step 4 of the "Vuetify first" ladder),
@@ -58,7 +58,7 @@ const errorTitle = ref("Couldn't load source status");
 // `UnwrapRef` mapped type recurses into it and TypeScript gives up
 // with "Type instantiation is excessively deep" (TS2589).
 const sources = shallowRef<SourceOut[]>([]);
-const runners = shallowRef<NamespaceRunner[]>([]);
+const runners = shallowRef<SpaceRunner[]>([]);
 
 async function load(): Promise<void> {
   loadState.value = "loading";
@@ -102,32 +102,32 @@ const {
   requesting,
   jobFor,
   isFresh,
-  pollNamespaces,
+  pollSpaces,
   poll,
 } = usePollJobs({ refresh });
 
-/** What the finished poll read: one registration or a namespace. */
+/** What the finished poll read: one registration or a space. */
 const finishedText = computed(() => {
   const job = finishedJob.value;
-  return job && `${job.source_id ?? namespaceTitle(job.namespace)}: poll finished.`;
+  return job && `${job.source_id ?? spaceTitle(job.space)}: poll finished.`;
 });
 
-// One whole-namespace request per namespace the caller operates and
+// One whole-space request per space the caller operates and
 // that has something to poll.
 async function pollAll(): Promise<void> {
-  const namespaces = new Set(
+  const spaces = new Set(
     rows.value
       .filter((row) => row.canOperate && row.pollable)
-      .map((row) => row.namespaceId),
+      .map((row) => row.spaceId),
   );
-  await pollNamespaces([...namespaces]);
+  await pollSpaces([...spaces]);
 }
 
 const { rows } = useSourceRows(sources);
 
 // Registration, Status, Last attempt, Last success and Not indexed are
 // always their
-// own columns; Namespace/Type/Intake/Published ref fold into Registration below
+// own columns; Space/Type/Intake/Published ref fold into Registration below
 // `sm`; Action is an operator's own column. Used as the
 // problem sub-row's `colspan` so it always spans every visible column
 //.
@@ -179,7 +179,7 @@ const columnCount = computed(
                 scope="col"
                 class="text-label-large text-medium-emphasis"
               >
-                Namespace
+                Space
               </th>
               <th
                 v-if="!smAndDown"
@@ -236,13 +236,13 @@ const columnCount = computed(
                     class="text-body-small text-medium-emphasis"
                   >
                     {{
-                      [row.namespace, row.type, row.intake, row.publishedRef]
+                      [row.space, row.type, row.intake, row.publishedRef]
                         .filter((part) => part)
                         .join(" · ")
                     }}
                   </div>
                 </th>
-                <td v-if="!smAndDown">{{ row.namespace }}</td>
+                <td v-if="!smAndDown">{{ row.space }}</td>
                 <td v-if="!smAndDown">{{ row.type }}</td>
                 <td v-if="!smAndDown">{{ row.intake }}</td>
                 <td v-if="!smAndDown">{{ row.publishedRef }}</td>
@@ -305,11 +305,11 @@ const columnCount = computed(
                 <td v-if="canOperateAny" class="text-no-wrap">
                   <PollNowButton
                     v-if="row.canOperate && row.pollable"
-                    :job="jobFor(row.namespaceId, row.id)"
-                    :fresh="isFresh(jobFor(row.namespaceId, row.id))"
-                    :namespace-title="row.namespace"
+                    :job="jobFor(row.spaceId, row.id)"
+                    :fresh="isFresh(jobFor(row.spaceId, row.id))"
+                    :space-title="row.space"
                     :disabled="requesting"
-                    @poll="poll(row.namespaceId, row.id)"
+                    @poll="poll(row.spaceId, row.id)"
                   />
                   <span v-else class="text-body-small text-medium-emphasis">
                     {{ row.canOperate ? "Not pollable" : "—" }}

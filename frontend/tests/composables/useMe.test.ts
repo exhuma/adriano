@@ -1,7 +1,7 @@
 /**
- * Ensure `useMe` answers permission checks per namespace: a grant on
- * one namespace says nothing about another, `canAnywhere` asks about
- * any namespace, and a namespace's title falls back to its id.
+ * Ensure `useMe` answers permission checks per space: a grant on
+ * one space says nothing about another, `canAnywhere` asks about
+ * any space, and a space's title falls back to its id.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +21,7 @@ const ME: MeOut = {
   display: "Alice",
   email: null,
   roles: ["dev"],
-  namespaces: [
+  spaces: [
     {
       id: "platform",
       title: "Platform engineering",
@@ -52,7 +52,7 @@ describe("useMe permissions", () => {
     expect(canAnywhere("read")).toBe(false);
   });
 
-  it("checks the grant on the namespace asked about", async () => {
+  it("checks the grant on the space asked about", async () => {
     getMe.mockResolvedValue(ME);
     const { load, can } = useMe();
     await load();
@@ -62,7 +62,7 @@ describe("useMe permissions", () => {
     expect(can("read", "payments")).toBe(true);
   });
 
-  it("denies a namespace the caller has no grant on", async () => {
+  it("denies a space the caller has no grant on", async () => {
     getMe.mockResolvedValue(ME);
     const { load, can } = useMe();
     await load();
@@ -70,10 +70,10 @@ describe("useMe permissions", () => {
     expect(can("read", "secret")).toBe(false);
   });
 
-  it("answers canAnywhere from any namespace", async () => {
+  it("answers canAnywhere from any space", async () => {
     getMe.mockResolvedValue({
       ...ME,
-      namespaces: [ME.namespaces[1]],
+      spaces: [ME.spaces[1]],
     });
     const { load, canAnywhere } = useMe();
     await load();
@@ -82,20 +82,20 @@ describe("useMe permissions", () => {
     expect(canAnywhere("operate")).toBe(false);
   });
 
-  it("names a namespace by its title, else by its id", async () => {
+  it("names a space by its title, else by its id", async () => {
     getMe.mockResolvedValue(ME);
-    const { load, namespaceTitle } = useMe();
+    const { load, spaceTitle } = useMe();
     await load();
 
-    expect(namespaceTitle("platform")).toBe("Platform engineering");
-    expect(namespaceTitle("elsewhere")).toBe("elsewhere");
+    expect(spaceTitle("platform")).toBe("Platform engineering");
+    expect(spaceTitle("elsewhere")).toBe("elsewhere");
   });
 
-  it("lists the namespaces the caller can see: read or public", async () => {
+  it("lists the spaces the caller can see: read or public", async () => {
     getMe.mockResolvedValue({
       ...ME,
-      namespaces: [
-        ...ME.namespaces,
+      spaces: [
+        ...ME.spaces,
         {
           id: "docs",
           title: "Docs",
@@ -112,30 +112,30 @@ describe("useMe permissions", () => {
         },
       ],
     });
-    const { load, visibleNamespaces, readableNamespaces } = useMe();
+    const { load, visibleSpaces, readableSpaces } = useMe();
     await load();
 
-    expect(visibleNamespaces()).toEqual([
+    expect(visibleSpaces()).toEqual([
       { id: "platform", title: "Platform engineering", publicOnly: false },
       { id: "payments", title: "Payments", publicOnly: false },
       { id: "docs", title: "Docs", publicOnly: true },
       { id: "wiki", title: "Wiki", publicOnly: false },
     ]);
     // Reading in full is a narrower question than seeing.
-    expect(readableNamespaces().map((ns) => ns.id)).toEqual([
+    expect(readableSpaces().map((ns) => ns.id)).toEqual([
       "platform",
       "payments",
       "wiki",
     ]);
   });
 
-  it("answers an anonymous caller from the public namespaces alone", async () => {
+  it("answers an anonymous caller from the public spaces alone", async () => {
     getMe.mockResolvedValue(anonymousMe("docs"));
-    const { load, signedIn, visibleNamespaces, can, canAnywhere } = useMe();
+    const { load, signedIn, visibleSpaces, can, canAnywhere } = useMe();
     await load();
 
     expect(signedIn.value).toBe(false);
-    expect(visibleNamespaces()).toHaveLength(1);
+    expect(visibleSpaces()).toHaveLength(1);
     expect(can("read", "docs")).toBe(false);
     expect(canAnywhere("operate")).toBe(false);
   });

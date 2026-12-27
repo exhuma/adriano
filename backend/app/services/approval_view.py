@@ -2,8 +2,8 @@
 Approval part of the record detail page (read-only).
 
 Builds :class:`ApprovalSummary` for one record from the other rows of
-its ADR (same namespace and UUID), its decision events and the
-approval policy of its namespace: the state of the current digest
+its ADR (same space and UUID), its decision events and the
+approval policy of its space: the state of the current digest
 (:func:`app.domain.approval.evaluate`), the policy summary, the full
 decision history of the ADR (each event marked ``current_digest``),
 divergence
@@ -12,7 +12,7 @@ candidates, and whether **the caller** may decide now
 (:func:`app.services.decisions.decision_blocker`, the same rules as the
 decision endpoint).
 
-At the published level of a public namespace (ADR 0028) the state is
+At the published level of a public space (ADR 0028) the state is
 derived exactly as for readers, from the digests, actions and times of
 the events, but the history comes redacted from the store (no reviewer,
 comment or provenance), the summary says so (``redacted``) and nobody
@@ -85,7 +85,7 @@ class ApprovalViewer:
 
     :param reviewer: The signed-in person; ``None`` for a visitor or an
         agent (then nobody can decide).
-    :param full: Whether the caller sees the record's namespace fully;
+    :param full: Whether the caller sees the record's space fully;
         ``False`` at the published level, where the block is redacted
         and nobody decides.
     """
@@ -105,7 +105,7 @@ def is_approvable(record: Approvable) -> bool:
 
 
 def _policy_summary(config: PolicyConfig) -> PolicySummary:
-    """Build :class:`PolicySummary` from the namespace's policy."""
+    """Build :class:`PolicySummary` from the space's policy."""
     policy = config.policy
     return PolicySummary(
         status=config.status,
@@ -199,7 +199,7 @@ def _divergence(
             other_digest=accepted.digest,
             other_rows=tuple(
                 sorted(
-                    RecordRef(s.namespace, s.adr_uuid, s.ref)
+                    RecordRef(s.space, s.adr_uuid, s.ref)
                     for s in siblings
                     if s.digest == accepted.digest
                 )
@@ -217,7 +217,7 @@ def _divergence(
         kind=DivergenceKind.PUBLISHED_DIFFERS,
         other_digest=published.digest,
         other_rows=(
-            RecordRef(published.namespace, published.adr_uuid, published.ref),
+            RecordRef(published.space, published.adr_uuid, published.ref),
         ),
         other_accepted=published.digest in accepted_digests,
         message="the published revision of this ADR differs from this "
@@ -249,7 +249,7 @@ def _competing_candidate(
     """Build one :class:`CompetingCandidate` with its state."""
     approvable = is_approvable(sibling)
     return CompetingCandidate(
-        namespace=sibling.namespace,
+        space=sibling.space,
         adr_uuid=sibling.adr_uuid,
         ref=sibling.ref,
         path=sibling.path,
@@ -277,7 +277,7 @@ def _caller_blocker(
 
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
-    :param policy: The policy of its namespace.
+    :param policy: The policy of its space.
     :param viewer: The caller and how much they see.
     :returns: ``(code, reason)``, both ``None`` when the caller can.
     """
@@ -308,7 +308,7 @@ def build_approval(
         may see.
     :param events: Every decision event of its ADR, as the caller may
         see them (redacted at the published level).
-    :param policy: The approval policy of the record's namespace, or
+    :param policy: The approval policy of the record's space, or
         why it has none.
     :param viewer: The caller and how much they see.
     :returns: The summary.

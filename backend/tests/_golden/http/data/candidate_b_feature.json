@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists none of your roles",
+      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
       "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
       "divergence": {
         "kind": "published_differs",
@@ -16,8 +16,8 @@
         "other_rows": [
           {
             "adr_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
-            "namespace": "second",
-            "ref": "local"
+            "ref": "local",
+            "space": "second"
           }
         ]
       },
@@ -88,9 +88,9 @@
       "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",
       "draft": false,
       "kind": "candidate",
-      "namespace": "second",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "second",
       "title": "CANARY-B candidate",
       "title_source": "frontmatter"
     },
@@ -113,11 +113,11 @@
         "decision_date_inferred": false,
         "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "ref": "local",
         "source_id": "remote",
+        "space": "second",
         "title": "CANARY-B title"
       }
     ],

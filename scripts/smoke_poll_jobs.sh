@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Smoke-test poll jobs and the per-namespace ingest runners of the
+# Smoke-test poll jobs and the per-space ingest runners of the
 # running demo stack (`task demo`).
 #
 # Usage: task demo:poll
 #
 # Checks, in order:
-#   1. a poll job of the `platform` namespace is picked up by its
+#   1. a poll job of the `platform` space is picked up by its
 #      runner and ends `done`;
 #   2. the web container holds no GitLab access token variable;
 #   3. with the `payments` runner stopped, a payments job stays
@@ -65,9 +65,9 @@ sign_in() {
     "$base_url" operator)" || fail "could not sign in"
 }
 
-# enqueue NAMESPACE -> sets $job_path (the job's address).
+# enqueue SPACE -> sets $job_path (the job's address).
 enqueue() {
-  api POST "/api/v1/ns/$1/sources/jobs" '{"source_id": null}'
+  api POST "/api/v1/spaces/$1/sources/jobs" '{"source_id": null}'
   [ "$status" = 202 ] ||
     fail "POST jobs of $1 returned $status, want 202: $(cat "$body_file")"
   job_path="$location"

@@ -9,7 +9,7 @@ Reviewers can then accept or reject it before it is published.
 When the identical file later appears on the published ref,
 the next poll recognises it and the earlier decision carries over.
 A candidate belongs to the ADR with the same ``uuid`` in the
-registration's namespace, wherever the file lives.
+registration's space, wherever the file lives.
 
 Push works for every source type, folders included.
 Any job or script that can send an HTTP request can push.
@@ -17,12 +17,12 @@ Any job or script that can send an HTTP request can push.
 Pushes never change published records and never touch the approval
 history.
 A push is accepted for a UUID that no published record of the
-registration's namespace holds, or whose record is in the same
+registration's space holds, or whose record is in the same
 registration and project as the push.
-A UUID held by another project or registration of that namespace is
+A UUID held by another project or registration of that space is
 refused, so one project cannot add candidates to another project's
 ADR.
-The same UUID in another namespace is another ADR and no conflict.
+The same UUID in another space is another ADR and no conflict.
 
 Setting up a registration for pushes
 ------------------------------------
@@ -54,9 +54,9 @@ Setting up a registration for pushes
 
 A push token is valid for its own registration only and gives no
 read access to the catalog.
-Because a registration belongs to one namespace, the candidate lands
-in that registration's namespace: the push body names none.
-Push a candidate through the registration whose namespace holds the
+Because a registration belongs to one space, the candidate lands
+in that registration's space: the push body names none.
+Push a candidate through the registration whose space holds the
 ADRs it links to.
 
 Rotating a token
@@ -87,7 +87,7 @@ JSON body:
 ``adr_uuid`` : required
    The ``uuid`` from the record's frontmatter.
    It must match the content.
-   Together with the registration's namespace it is the identity of
+   Together with the registration's space it is the identity of
    the ADR; ``project`` and ``path`` say where the file lives.
 ``ref`` : required
    The ref the content comes from, for example a branch.
@@ -128,7 +128,7 @@ JSON body correctly (including escaping) and sends it:
      doc/decisions/2026-01-05-use-redis-for-caching.md
 
 In the demo stack, ``central`` is the registration of the ``platform``
-namespace.
+space.
 An erratum for a payments ADR goes through the ``payments``
 registration, with its own token:
 
@@ -193,8 +193,8 @@ Pushing an erratum
 
 An erratum (a correction to a published decision) is pushed the same
 way.
-An erratum corrects an ADR of its own namespace only, so push it
-through a registration of that namespace.
+An erratum corrects an ADR of its own space only, so push it
+through a registration of that space.
 Use the erratum file's own ``uuid`` as ``adr_uuid``, not the uuid of
 the decision it corrects,
 and send its real ``path`` (for example under ``errata/``),
@@ -214,17 +214,17 @@ A successful answer looks like this:
 
 .. code-block:: json
 
-   {"namespace": "platform", "adr_uuid": "0b6c2f4e-...",
+   {"space": "platform", "adr_uuid": "0b6c2f4e-...",
     "ref": "feature/redis-cache",
     "digest": "sha256-v1:a0b7e2...",
     "created": true, "updated": false, "deduplicated": false,
     "issues": [],
     "catalog_path":
-      "/ns/platform/records/0b6c2f4e-.../candidates/feature/redis-cache"}
+      "/spaces/platform/records/0b6c2f4e-.../candidates/feature/redis-cache"}
 
 ``catalog_path`` is the candidate's page in the web UI, as a path
 below the address of Adriano:
-``/ns/{namespace}/records/{adr_uuid}/candidates/{ref}``.
+``/spaces/{space}/records/{adr_uuid}/candidates/{ref}``.
 ``issues`` lists problems in the file that do not block the push,
 such as a broken link; reviewers see them too.
 
@@ -242,7 +242,7 @@ Errors carry a ``code`` and a ``hint``:
 ``409 candidate_exists``
    ``POST`` only: the candidate already exists; use ``PUT``.
 ``409 duplicate_uuid``
-   Another project or registration of the same namespace already
+   Another project or registration of the same space already
    holds the ``adr_uuid``.
    Give the file its own UUID.
    The answer does not say where the UUID is held.

@@ -16,24 +16,6 @@
     "/api/v1/not-indexed/entry": [
       "get"
     ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions": [
-      "post"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/diff": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/sources/jobs": [
-      "post"
-    ],
-    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": [
-      "get"
-    ],
     "/api/v1/records": [
       "get"
     ],
@@ -41,6 +23,24 @@
       "get"
     ],
     "/api/v1/sources/runners": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/candidates/{ref}": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/decisions": [
+      "post"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/diff": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/sources/jobs": [
+      "post"
+    ],
+    "/api/v1/spaces/{space}/sources/jobs/{job_id}": [
       "get"
     ],
     "/auth/callback": [
@@ -88,9 +88,9 @@
     "ErratumForOut",
     "ErratumOut",
     "ErratumType",
-    "FacetNamespaceOut",
     "FacetProjectOut",
     "FacetSourceOut",
+    "FacetSpaceOut",
     "FacetsOut",
     "FreshnessOut",
     "HTTPValidationError",
@@ -105,10 +105,9 @@
     "JobRunnerState",
     "JsonValue",
     "LinkType",
-    "MeNamespaceOut",
     "MeOut",
+    "MeSpaceOut",
     "MetadataOut",
-    "NamespaceRunnerOut",
     "NotIndexedDetailOut",
     "NotIndexedItemOut",
     "NotIndexedPageOut",
@@ -138,6 +137,7 @@
     "Severity",
     "SiblingOut",
     "SourceOut",
+    "SpaceRunnerOut",
     "TitleSource",
     "ValidationError",
     "_Health",

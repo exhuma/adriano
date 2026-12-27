@@ -23,13 +23,13 @@ def test_sync_inserts_updates_and_disables(
             [
                 RegistrationConfig(
                     id="central",
-                    namespace="test",
+                    space="test",
                     type="filesystem",
                     config={"root": "/x"},
                 ),
                 RegistrationConfig(
                     id="broken",
-                    namespace="test",
+                    space="test",
                     type="gitlab",
                     config={},
                     enabled=False,
@@ -63,7 +63,7 @@ def test_reenabled_registration_restarts_at_never(
             [
                 RegistrationConfig(
                     id="other",
-                    namespace="test",
+                    space="test",
                     type="filesystem",
                     config={},
                 )
@@ -76,10 +76,10 @@ def test_reenabled_registration_restarts_at_never(
     assert reg.last_status is PollStatus.NEVER
 
 
-def test_sync_never_disables_another_namespace(
-    provider: PostgresStoreProvider, second_namespace: str
+def test_sync_never_disables_another_space(
+    provider: PostgresStoreProvider, second_space: str
 ) -> None:
-    """Ensure syncing one namespace leaves another's registrations alone."""
+    """Ensure syncing one space leaves another's registrations alone."""
     with provider.unit_of_work() as store:
         store.sync_registrations("test", [])
 
@@ -89,17 +89,17 @@ def test_sync_never_disables_another_namespace(
             for reg in store.list_registrations(visibility=EVERYTHING)
         }
     assert (regs["central"].enabled, regs["other"].enabled) == (False, False)
-    assert regs["remote"].namespace == second_namespace
+    assert regs["remote"].space == second_space
     assert regs["remote"].enabled is True
     assert regs["remote"].config_error is None
 
 
-def test_sync_rejects_a_registration_of_another_namespace(
+def test_sync_rejects_a_registration_of_another_space(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure a sync refuses a registration that names another namespace."""
+    """Ensure a sync refuses a registration that names another space."""
     stray = RegistrationConfig(
-        id="remote", namespace="second", type="filesystem", config={}
+        id="remote", space="second", type="filesystem", config={}
     )
 
     with (
@@ -109,19 +109,19 @@ def test_sync_rejects_a_registration_of_another_namespace(
         store.sync_registrations("test", [stray])
 
 
-def test_sync_lock_excludes_the_same_namespace_only(
+def test_sync_lock_excludes_the_same_space_only(
     provider: PostgresStoreProvider,
     impatient: PostgresStoreProvider,
-    second_namespace: str,
+    second_space: str,
 ) -> None:
-    """Ensure a running sync blocks syncs of its namespace, not others."""
+    """Ensure a running sync blocks syncs of its space, not others."""
     with provider.unit_of_work() as store:
         store.sync_registrations("test", [])
         with pytest.raises(OperationalError, match="lock timeout"):
             with impatient.unit_of_work() as blocked:
                 blocked.sync_registrations("test", [])
         with impatient.unit_of_work() as other:
-            other.sync_registrations(second_namespace, [])
+            other.sync_registrations(second_space, [])
 
 
 def test_poll_status_tracks_success_only_for_ok(

@@ -21,9 +21,9 @@ export interface paths {
          *
          *     Returns HTTP 200 with ``status: ok`` when the database is
          *     reachable, or HTTP 503 with ``status: degraded`` otherwise. The
-         *     ``config``, ``namespaces``, ``policies`` and ``registrations`` keys
+         *     ``config``, ``spaces``, ``policies`` and ``registrations`` keys
          *     report the configuration loaded at startup; ``runners`` the
-         *     namespaces' ingest runners, read only while the database is
+         *     spaces' ingest runners, read only while the database is
          *     reachable.
          *
          *     :param response: Outgoing response, used to set the status code.
@@ -32,7 +32,7 @@ export interface paths {
          *     :param settings: Application settings (version).
          *     :param provider: Storage provider (runner rows).
          *     :returns: A mapping with ``status``, ``database``, ``config``,
-         *         ``namespaces``, ``policies``, ``registrations``, ``runners``
+         *         ``spaces``, ``policies``, ``registrations``, ``runners``
          *         and ``version`` keys.
          */
         get: operations["healthz_healthz_get"];
@@ -200,8 +200,8 @@ export interface paths {
          * @description Describe the caller.
          *
          *     :param caller: The caller, signed in or anonymous, and their access.
-         *     :param runtime: Startup state (namespaces, grants and policies).
-         *     :returns: Identity, and per listed namespace the permissions,
+         *     :param runtime: Startup state (spaces, grants and policies).
+         *     :returns: Identity, and per listed space the permissions,
          *         whether it is public and reviewer eligibility.
          */
         get: operations["get_me_api_v1_me_get"];
@@ -225,12 +225,12 @@ export interface paths {
          * @description Search the records the caller can see, with the Phase 1 filters.
          *
          *     :param params: Free text (titles, bodies, UUIDs, paths; blank or
-         *         omitted matches everything), filters (namespaces, registration,
+         *         omitted matches everything), filters (spaces, registration,
          *         project, state, needs approval, record type, draft), order and
          *         page (see :class:`~app.routers.request_params.SearchParams`).
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state (each hit's approval
-         *         state follows the policy of its namespace).
+         *         state follows the policy of its space).
          *     :param access: What the caller may read.
          *     :returns: The page.
          */
@@ -243,7 +243,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/records/{adr_uuid}": {
+    "/api/v1/spaces/{space}/records/{adr_uuid}": {
         parameters: {
             query?: never;
             header?: never;
@@ -259,7 +259,7 @@ export interface paths {
          *     ``approval.can_decide`` (and the blocked reason) is evaluated for
          *     the caller.
          *
-         *     :param address: The ADR (namespace and UUID path parameters).
+         *     :param address: The ADR (space and UUID path parameters).
          *     :param provider: Storage provider (overridden by tests).
          *     :param runtime: Startup configuration state.
          *     :param settings: Application settings (for the stale threshold).
@@ -268,7 +268,7 @@ export interface paths {
          *     :raises app.errors.NotFoundError: If the record does not exist or
          *         the caller may not see it.
          */
-        get: operations["get_record_api_v1_ns__namespace__records__adr_uuid__get"];
+        get: operations["get_record_api_v1_spaces__space__records__adr_uuid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -277,7 +277,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}": {
+    "/api/v1/spaces/{space}/records/{adr_uuid}/candidates/{ref}": {
         parameters: {
             query?: never;
             header?: never;
@@ -298,7 +298,7 @@ export interface paths {
          *     :raises app.errors.NotFoundError: If there is no row at *ref* the
          *         caller may see.
          */
-        get: operations["get_candidate_api_v1_ns__namespace__records__adr_uuid__candidates__ref__get"];
+        get: operations["get_candidate_api_v1_spaces__space__records__adr_uuid__candidates__ref__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -307,7 +307,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/diff": {
+    "/api/v1/spaces/{space}/records/{adr_uuid}/diff": {
         parameters: {
             query?: never;
             header?: never;
@@ -318,7 +318,7 @@ export interface paths {
          * Get Record Diff
          * @description Diff two stored snapshots of the record's ADR.
          *
-         *     Needs ``read`` on the namespace
+         *     Needs ``read`` on the space
          *     (:func:`~app.auth.deps.require_comparable`), and reads with
          *     :attr:`~app.auth.access.CallerAccess.read_visibility`. Only
          *     digests related to the record are accepted (404
@@ -334,7 +334,7 @@ export interface paths {
          *     :returns: The diff, or ``base: null`` with ``reason:
          *         "no_prior_revision"``.
          */
-        get: operations["get_record_diff_api_v1_ns__namespace__records__adr_uuid__diff_get"];
+        get: operations["get_record_diff_api_v1_spaces__space__records__adr_uuid__diff_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -369,7 +369,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/sources/jobs": {
+    "/api/v1/spaces/{space}/sources/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -380,12 +380,12 @@ export interface paths {
         put?: never;
         /**
          * Request Poll
-         * @description Ask the namespace's runner to poll it, or one of its registrations.
+         * @description Ask the space's runner to poll it, or one of its registrations.
          *
          *     Not guarded by :func:`~app.auth.deps.require_any`: a caller without
-         *     any grant on the namespace gets the same 404 as for an unknown one.
+         *     any grant on the space gets the same 404 as for an unknown one.
          *
-         *     :param namespace: The namespace.
+         *     :param space: The space.
          *     :param body: The registration to poll, if only one.
          *     :param response: The response (``Location`` header).
          *     :param caller: The signed-in caller; their display name is stored
@@ -393,14 +393,14 @@ export interface paths {
          *     :param jobs: Storage and configuration.
          *     :returns: The pending job (HTTP 202).
          */
-        post: operations["request_poll_api_v1_ns__namespace__sources_jobs_post"];
+        post: operations["request_poll_api_v1_spaces__space__sources_jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": {
+    "/api/v1/spaces/{space}/sources/jobs/{job_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -411,13 +411,13 @@ export interface paths {
          * Get Poll Job
          * @description Read a poll job.
          *
-         *     :param namespace: The job's namespace.
+         *     :param space: The job's space.
          *     :param job_id: The job id.
          *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
          *     :param jobs: Storage and configuration.
          *     :returns: The job.
          */
-        get: operations["get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get"];
+        get: operations["get_poll_job_api_v1_spaces__space__sources_jobs__job_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -435,11 +435,11 @@ export interface paths {
         };
         /**
          * List Runners
-         * @description Describe the runner and newest jobs of each visible namespace.
+         * @description Describe the runner and newest jobs of each visible space.
          *
          *     :param caller: The caller, with ``read`` or ``operate`` somewhere.
          *     :param jobs: Storage and configuration.
-         *     :returns: One entry per namespace the caller can read or operate.
+         *     :returns: One entry per space the caller can read or operate.
          */
         get: operations["list_runners_api_v1_sources_runners_get"];
         put?: never;
@@ -459,12 +459,12 @@ export interface paths {
         };
         /**
          * Get Facets
-         * @description List namespaces, sources and their projects with record counts.
+         * @description List spaces, sources and their projects with record counts.
          *
          *     :param provider: Storage provider (overridden by tests).
-         *     :param runtime: Startup configuration state (namespace titles).
+         *     :param runtime: Startup configuration state (space titles).
          *     :param access: What the caller may see.
-         *     :returns: The facets of the namespaces the caller can see.
+         *     :returns: The facets of the spaces the caller can see.
          */
         get: operations["get_facets_api_v1_facets_get"];
         put?: never;
@@ -486,7 +486,7 @@ export interface paths {
          * List Not Indexed
          * @description List the documents intake could not index, newest first.
          *
-         *     :param params: Filters (namespaces, registration, project, reason
+         *     :param params: Filters (spaces, registration, project, reason
          *         code, intake) and page (see
          *         :class:`~app.routers.request_params.NotIndexedParams`).
          *     :param provider: Storage provider (overridden by tests).
@@ -532,7 +532,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions": {
+    "/api/v1/spaces/{space}/records/{adr_uuid}/decisions": {
         parameters: {
             query?: never;
             header?: never;
@@ -555,10 +555,10 @@ export interface paths {
          *     :returns: The stored event. It is never redacted: the record and
          *         its decisions are read with
          *         :attr:`~app.auth.access.CallerAccess.read_visibility`, which
-         *         sees only the namespaces the caller reads fully, so its
+         *         sees only the spaces the caller reads fully, so its
          *         ``actor_*``, ``comment`` and ``provenance`` are always set.
          */
-        post: operations["post_decision_api_v1_ns__namespace__records__adr_uuid__decisions_post"];
+        post: operations["post_decision_api_v1_spaces__space__records__adr_uuid__decisions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -609,7 +609,7 @@ export interface components {
          * ApprovalOut
          * @description Approval state of a record's current content, for the caller.
          *
-         *     ``redacted`` is true when the caller sees the record's namespace
+         *     ``redacted`` is true when the caller sees the record's space
          *     only at the published level: the history names no reviewer and
          *     holds no comment or provenance, and ``can_decide`` is false.
          */
@@ -650,13 +650,13 @@ export interface components {
          * CandidateResultOut
          * @description Outcome of ``PUT``/``POST /api/v1/candidates``.
          *
-         *     ``namespace`` is the namespace of the pushing registration (and so
+         *     ``space`` is the space of the pushing registration (and so
          *     of the ADR); ``catalog_path`` is the candidate's catalog page,
-         *     ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
+         *     ``/spaces/{space}/records/{uuid}/candidates/{ref}``.
          */
         CandidateResultOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -682,8 +682,8 @@ export interface components {
          * @description Another candidate of the ADR with different content.
          */
         CompetingCandidateOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -715,13 +715,13 @@ export interface components {
          *       the type.
          *     - ``removed_from_config`` -- the registration is stored but no
          *       longer in ``catalog.yaml``.
-         *     - ``namespace_changed`` -- ``catalog.yaml`` gives a stored
-         *       registration another namespace; it keeps the stored one and is
+         *     - ``space_changed`` -- ``catalog.yaml`` gives a stored
+         *       registration another space; it keeps the stored one and is
          *       disabled until it gets a new id.
          *     - ``other`` -- any other configuration error.
          * @enum {string}
          */
-        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "removed_from_config" | "namespace_changed" | "other";
+        ConfigErrorCode: "invalid_settings" | "unknown_type" | "type_unavailable" | "invalid_published_ref" | "removed_from_config" | "space_changed" | "other";
         /**
          * DecisionAction
          * @description Formal decision recorded by a reviewer.
@@ -730,7 +730,7 @@ export interface components {
         DecisionAction: "accepted" | "rejected";
         /**
          * DecisionIn
-         * @description Body of ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``.
+         * @description Body of ``POST /api/v1/spaces/{space}/records/{uuid}/decisions``.
          */
         DecisionIn: {
             action: components["schemas"]["DecisionAction"];
@@ -765,7 +765,7 @@ export interface components {
          * @description One append-only decision event of the record's ADR.
          *
          *     ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
-         *     caller sees the namespace only at the published level
+         *     caller sees the space only at the published level
          *     (``ApprovalOut.redacted``).
          */
         DecisionSummaryOut: {
@@ -884,8 +884,8 @@ export interface components {
          * @description The decision an erratum corrects, resolved like outbound links.
          */
         ErratumForOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Uuid
              * Format: uuid
@@ -908,8 +908,8 @@ export interface components {
          *     stored before erratum content was.
          */
         ErratumOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -959,18 +959,6 @@ export interface components {
          */
         ErratumType: "technical" | "editorial";
         /**
-         * FacetNamespaceOut
-         * @description One namespace with its record count, for the filter select.
-         */
-        FacetNamespaceOut: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Count */
-            count: number;
-        };
-        /**
          * FacetProjectOut
          * @description Record count of one project within a source.
          */
@@ -985,8 +973,8 @@ export interface components {
          * @description One source's projects, for the filter select.
          */
         FacetSourceOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /** Source Id */
             source_id: string;
             /** Count */
@@ -995,12 +983,24 @@ export interface components {
             projects: components["schemas"]["FacetProjectOut"][];
         };
         /**
+         * FacetSpaceOut
+         * @description One space with its record count, for the filter select.
+         */
+        FacetSpaceOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * FacetsOut
          * @description Filter options for the search UI.
          */
         FacetsOut: {
-            /** Namespaces */
-            namespaces: components["schemas"]["FacetNamespaceOut"][];
+            /** Spaces */
+            spaces: components["schemas"]["FacetSpaceOut"][];
             /** Sources */
             sources: components["schemas"]["FacetSourceOut"][];
         };
@@ -1032,16 +1032,16 @@ export interface components {
          *     listed but does not change ``status`` yet. ``restricted`` is true
          *     when the caller cannot read the linking record: the link still
          *     counts for ``status`` and only names its type and
-         *     ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+         *     ``source_space``; ``source_uuid`` and ``source_title`` are null
          *     and ``draft`` is false (a dormant link the caller cannot read is not
-         *     listed). ``source_namespace`` is null too when the caller sees the
-         *     viewed record's namespace only at the published level: it names no
-         *     namespace the caller cannot read.
+         *     listed). ``source_space`` is null too when the caller sees the
+         *     viewed record's space only at the published level: it names no
+         *     space the caller cannot read.
          */
         InboundLinkOut: {
             link_type: components["schemas"]["InboundType"];
-            /** Source Namespace */
-            source_namespace: string | null;
+            /** Source Space */
+            source_space: string | null;
             /** Source Uuid */
             source_uuid: string | null;
             /** Source Title */
@@ -1068,7 +1068,7 @@ export interface components {
          * @description Stable machine-readable validation issue codes.
          * @enum {string}
          */
-        IssueCode: "bad_yaml" | "missing_frontmatter" | "missing_uuid" | "bad_uuid" | "bad_date" | "missing_date" | "unknown_field" | "bad_field_type" | "duplicate_uuid" | "fetch_failed" | "uuid_mismatch" | "published_ref_not_allowed" | "content_too_large" | "missing_target" | "unknown_namespace" | "legacy_alias" | "legacy_signoff" | "erratum_without_target" | "bad_encoding" | "bad_erratum_type" | "erratum_missing_corrected_text" | "erratum_unknown_section_heading" | "erratum_duplicate_section" | "erratum_targets_itself" | "erratum_relationship_ignored" | "erratum_target_other_namespace" | "erratum_target_is_erratum" | "legacy_erratum_format" | "obsolete_kind_field";
+        IssueCode: "bad_yaml" | "missing_frontmatter" | "missing_uuid" | "bad_uuid" | "bad_date" | "missing_date" | "unknown_field" | "bad_field_type" | "duplicate_uuid" | "fetch_failed" | "uuid_mismatch" | "published_ref_not_allowed" | "content_too_large" | "missing_target" | "unknown_space" | "legacy_alias" | "legacy_signoff" | "erratum_without_target" | "bad_encoding" | "bad_erratum_type" | "erratum_missing_corrected_text" | "erratum_unknown_section_heading" | "erratum_duplicate_section" | "erratum_targets_itself" | "erratum_relationship_ignored" | "erratum_target_other_space" | "erratum_target_is_erratum" | "legacy_erratum_format" | "obsolete_kind_field";
         /**
          * IssueCountsOut
          * @description Stored-issue counts of one record, by severity.
@@ -1120,35 +1120,13 @@ export interface components {
          */
         LinkType: "updates" | "obsoletes" | "corrects";
         /**
-         * MeNamespaceOut
-         * @description A namespace the caller has a grant on or that is public.
-         */
-        MeNamespaceOut: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /**
-             * Public
-             * @description Whether callers who cannot read it, signed-out visitors included, see its published records.
-             */
-            public: boolean;
-            /**
-             * Permissions
-             * @description The caller's permissions on this namespace.
-             */
-            permissions: components["schemas"]["Permission"][];
-            /** @description Whether the caller may decide in this namespace: needs read and eligibility under its approval policy. */
-            reviewer: components["schemas"]["ReviewerOut"];
-        };
-        /**
          * MeOut
          * @description The caller, signed in or anonymous, and what they may do.
          */
         MeOut: {
             /**
              * Signed In
-             * @description False for an anonymous caller: no identity, no roles, and only the public namespaces.
+             * @description False for an anonymous caller: no identity, no roles, and only the public spaces.
              */
             signed_in: boolean;
             /**
@@ -1169,18 +1147,40 @@ export interface components {
             /** Roles */
             roles: string[];
             /**
-             * Namespaces
-             * @description Every namespace the caller has a grant on, and every public one, in configuration order.
+             * Spaces
+             * @description Every space the caller has a grant on, and every public one, in configuration order.
              */
-            namespaces: components["schemas"]["MeNamespaceOut"][];
+            spaces: components["schemas"]["MeSpaceOut"][];
+        };
+        /**
+         * MeSpaceOut
+         * @description A space the caller has a grant on or that is public.
+         */
+        MeSpaceOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Public
+             * @description Whether callers who cannot read it, signed-out visitors included, see its published records.
+             */
+            public: boolean;
+            /**
+             * Permissions
+             * @description The caller's permissions on this space.
+             */
+            permissions: components["schemas"]["Permission"][];
+            /** @description Whether the caller may decide in this space: needs read and eligibility under its approval policy. */
+            reviewer: components["schemas"]["ReviewerOut"];
         };
         /**
          * MetadataOut
          * @description Identity and authored metadata of one record.
          */
         MetadataOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1203,32 +1203,12 @@ export interface components {
             previous_digest: string | null;
         };
         /**
-         * NamespaceRunnerOut
-         * @description A namespace's ingest runner and its newest poll jobs.
-         */
-        NamespaceRunnerOut: {
-            /** Namespace */
-            namespace: string;
-            /**
-             * Expected
-             * @description Whether the namespace has a pollable registration, so it needs a runner.
-             */
-            expected: boolean;
-            state: components["schemas"]["RunnerState"];
-            runner: components["schemas"]["RunnerOut"] | null;
-            /**
-             * Jobs
-             * @description The newest jobs, newest first.
-             */
-            jobs: components["schemas"]["PollJobOut"][];
-        };
-        /**
          * NotIndexedDetailOut
          * @description A not-indexed entry with the content intake rejected.
          */
         NotIndexedDetailOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /** Source Id */
             source_id: string;
             /** Project */
@@ -1263,13 +1243,13 @@ export interface components {
          * NotIndexedItemOut
          * @description One document intake could not index, addressed by its location.
          *
-         *     ``namespace`` is the namespace of the location's registration.
+         *     ``space`` is the space of the location's registration.
          *     ``holder_uuid`` is set for a duplicate UUID: the ADR of that
-         *     namespace that holds it (``/ns/{namespace}/records/{holder_uuid}``).
+         *     space that holds it (``/spaces/{space}/records/{holder_uuid}``).
          */
         NotIndexedItemOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /** Source Id */
             source_id: string;
             /** Project */
@@ -1317,14 +1297,14 @@ export interface components {
          * @description One outbound link and how it resolved.
          *
          *     ``restricted`` is true when the caller cannot read the target's
-         *     namespace: the link is a placeholder with the target's namespace and
+         *     space: the link is a placeholder with the target's space and
          *     the authored UUID only; ``target_title`` is null and ``resolved`` is
          *     false, whether or not the target exists.
          */
         OutboundLinkOut: {
             link_type: components["schemas"]["LinkType"];
-            /** Target Namespace */
-            target_namespace: string;
+            /** Target Space */
+            target_space: string;
             /**
              * Target Uuid
              * Format: uuid
@@ -1345,13 +1325,13 @@ export interface components {
         Permission: "read" | "operate";
         /**
          * PolicyStatus
-         * @description Configuration status of a namespace's approval policy.
+         * @description Configuration status of a space's approval policy.
          * @enum {string}
          */
         PolicyStatus: "configured" | "missing" | "invalid";
         /**
          * PolicySummaryOut
-         * @description The approval policy of the record's namespace, or why it has none.
+         * @description The approval policy of the record's space, or why it has none.
          */
         PolicySummaryOut: {
             status: components["schemas"]["PolicyStatus"];
@@ -1366,18 +1346,18 @@ export interface components {
         };
         /**
          * PollJobIn
-         * @description Body of ``POST /api/v1/ns/{namespace}/sources/jobs``.
+         * @description Body of ``POST /api/v1/spaces/{space}/sources/jobs``.
          */
         PollJobIn: {
             /**
              * Source Id
-             * @description The registration to poll; omitted or null: every registration of the namespace.
+             * @description The registration to poll; omitted or null: every registration of the space.
              */
             source_id?: string | null;
         };
         /**
          * PollJobOut
-         * @description A poll job of a namespace's ingest runner.
+         * @description A poll job of a space's ingest runner.
          */
         PollJobOut: {
             /**
@@ -1385,11 +1365,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Source Id
-             * @description The polled registration; null for the whole namespace.
+             * @description The polled registration; null for the whole space.
              */
             source_id: string | null;
             trigger: components["schemas"]["PollTrigger"];
@@ -1408,7 +1388,7 @@ export interface components {
             /** Outcome */
             outcome: components["schemas"]["JobOutcomeOut"][];
             error: components["schemas"]["JobErrorOut"] | null;
-            /** @description Whether a runner will run the namespace's jobs: `none` when no runner is running. */
+            /** @description Whether a runner will run the space's jobs: `none` when no runner is running. */
             runner: components["schemas"]["JobRunnerState"];
         };
         /**
@@ -1458,7 +1438,7 @@ export interface components {
          * RecordDetailOut
          * @description Everything the record detail page shows.
          *
-         *     At the published level (the caller sees the namespace only there)
+         *     At the published level (the caller sees the space only there)
          *     ``freshness`` and ``provenance.source_url`` are ``null``, since
          *     source state and location are internal, and ``diff_available`` is
          *     false, since the diff route refuses them.
@@ -1494,8 +1474,8 @@ export interface components {
          * @description A unified diff between two stored snapshots of one ADR.
          */
         RecordDiffOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1525,8 +1505,8 @@ export interface components {
          * @description One row of an ADR: its identity and the ref it was read from.
          */
         RecordRefOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1565,7 +1545,7 @@ export interface components {
         RunnerActivity: "idle" | "polling";
         /**
          * RunnerOut
-         * @description A namespace's ingest runner as it last reported itself.
+         * @description A space's ingest runner as it last reported itself.
          */
         RunnerOut: {
             /**
@@ -1591,7 +1571,7 @@ export interface components {
         };
         /**
          * RunnerState
-         * @description What the web says about a namespace's runner.
+         * @description What the web says about a space's runner.
          * @enum {string}
          */
         RunnerState: "ok" | "stale" | "none" | "stopped";
@@ -1600,8 +1580,8 @@ export interface components {
          * @description One search result row.
          */
         SearchItemOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1645,7 +1625,7 @@ export interface components {
          * @description Result order of :meth:`app.storage.port.CatalogStore.search`.
          *
          *     Every order ends with the lower-cased title and the row key
-         *     (namespace, ADR UUID, state, ref), so pages are stable even when
+         *     (space, ADR UUID, state, ref), so pages are stable even when
          *     the leading key ties.
          *
          *     - ``relevance``: text rank, best first; without a text query it
@@ -1667,8 +1647,8 @@ export interface components {
          * @description One published or candidate row of the same ADR.
          */
         SiblingOut: {
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /**
              * Adr Uuid
              * Format: uuid
@@ -1702,18 +1682,18 @@ export interface components {
         SourceOut: {
             /** Id */
             id: string;
-            /** Namespace */
-            namespace: string;
+            /** Space */
+            space: string;
             /** Type */
             type: string;
             /** Enabled */
             enabled: boolean;
             /**
              * Config Error
-             * @description Null unless the caller operates the namespace.
+             * @description Null unless the caller operates the space.
              */
             config_error: string | null;
-            /** @description Null unless the caller operates the namespace. */
+            /** @description Null unless the caller operates the space. */
             config_error_code: components["schemas"]["ConfigErrorCode"] | null;
             /** Intake */
             intake: components["schemas"]["IntakeKind"][];
@@ -1724,12 +1704,32 @@ export interface components {
             /** Last Success At */
             last_success_at: string | null;
             last_status: components["schemas"]["PollStatus"];
-            /** @description Null unless the caller operates the namespace. */
+            /** @description Null unless the caller operates the space. */
             last_error: components["schemas"]["JsonValue"];
             /** Stale */
             stale: boolean;
             /** Not Indexed Count */
             not_indexed_count: number;
+        };
+        /**
+         * SpaceRunnerOut
+         * @description A space's ingest runner and its newest poll jobs.
+         */
+        SpaceRunnerOut: {
+            /** Space */
+            space: string;
+            /**
+             * Expected
+             * @description Whether the space has a pollable registration, so it needs a runner.
+             */
+            expected: boolean;
+            state: components["schemas"]["RunnerState"];
+            runner: components["schemas"]["RunnerOut"] | null;
+            /**
+             * Jobs
+             * @description The newest jobs, newest first.
+             */
+            jobs: components["schemas"]["PollJobOut"][];
         };
         /**
          * TitleSource
@@ -2061,8 +2061,8 @@ export interface operations {
             query?: {
                 /** @description Free text search. */
                 q?: string | null;
-                /** @description Only these namespaces (repeatable); omitted: every namespace the caller can read. */
-                namespace?: string[] | null;
+                /** @description Only these spaces (repeatable); omitted: every space the caller can read. */
+                space?: string[] | null;
                 /** @description Registration id. */
                 source?: string | null;
                 /** @description Project path. */
@@ -2075,7 +2075,7 @@ export interface operations {
                 record_type?: components["schemas"]["RecordTypeFilter"];
                 /** @description `true`: only drafts; `false`: leave drafts out; omitted: both. Combines with every other filter. */
                 draft?: boolean | null;
-                /** @description Result order: `relevance` (text rank, best first), `title` (A-Z) or `recent` (content last changed, newest first). Default: `relevance` when `q` is set, else `title`; `relevance` without `q` falls back to `title`. Ties are broken by title, then namespace, UUID, state and ref. */
+                /** @description Result order: `relevance` (text rank, best first), `title` (A-Z) or `recent` (content last changed, newest first). Default: `relevance` when `q` is set, else `title`; `relevance` without `q` falls back to `title`. Ties are broken by title, then space, UUID, state and ref. */
                 sort?: components["schemas"]["SearchSort"] | null;
                 page?: number;
                 page_size?: number;
@@ -2106,13 +2106,13 @@ export interface operations {
             };
         };
     };
-    get_record_api_v1_ns__namespace__records__adr_uuid__get: {
+    get_record_api_v1_spaces__space__records__adr_uuid__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Namespace of the ADR. */
-                namespace: string;
+                /** @description Space of the ADR. */
+                space: string;
                 /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };
@@ -2140,13 +2140,13 @@ export interface operations {
             };
         };
     };
-    get_candidate_api_v1_ns__namespace__records__adr_uuid__candidates__ref__get: {
+    get_candidate_api_v1_spaces__space__records__adr_uuid__candidates__ref__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Namespace of the ADR. */
-                namespace: string;
+                /** @description Space of the ADR. */
+                space: string;
                 /** @description The ADR's authored UUID. */
                 adr_uuid: string;
                 /** @description The candidate's git ref; may contain /. */
@@ -2176,7 +2176,7 @@ export interface operations {
             };
         };
     };
-    get_record_diff_api_v1_ns__namespace__records__adr_uuid__diff_get: {
+    get_record_diff_api_v1_spaces__space__records__adr_uuid__diff_get: {
         parameters: {
             query?: {
                 /** @description Base digest; default: last decided snapshot, else the previous revision. */
@@ -2188,8 +2188,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Namespace of the ADR. */
-                namespace: string;
+                /** @description Space of the ADR. */
+                space: string;
                 /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };
@@ -2237,13 +2237,13 @@ export interface operations {
             };
         };
     };
-    request_poll_api_v1_ns__namespace__sources_jobs_post: {
+    request_poll_api_v1_spaces__space__sources_jobs_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The namespace. */
-                namespace: string;
+                /** @description The space. */
+                space: string;
             };
             cookie?: never;
         };
@@ -2301,13 +2301,13 @@ export interface operations {
             };
         };
     };
-    get_poll_job_api_v1_ns__namespace__sources_jobs__job_id__get: {
+    get_poll_job_api_v1_spaces__space__sources_jobs__job_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The namespace. */
-                namespace: string;
+                /** @description The space. */
+                space: string;
                 /** @description The job id. */
                 job_id: string;
             };
@@ -2364,7 +2364,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NamespaceRunnerOut"][];
+                    "application/json": components["schemas"]["SpaceRunnerOut"][];
                 };
             };
             /** @description Error body `{detail, code, hint}`. */
@@ -2399,8 +2399,8 @@ export interface operations {
     list_not_indexed_api_v1_not_indexed_get: {
         parameters: {
             query?: {
-                /** @description Only these namespaces (repeatable); omitted: every namespace the caller can read. */
-                namespace?: string[] | null;
+                /** @description Only these spaces (repeatable); omitted: every space the caller can read. */
+                space?: string[] | null;
                 /** @description Registration. */
                 source_id?: string | null;
                 /** @description Project path. */
@@ -2476,7 +2476,7 @@ export interface operations {
             };
         };
     };
-    post_decision_api_v1_ns__namespace__records__adr_uuid__decisions_post: {
+    post_decision_api_v1_spaces__space__records__adr_uuid__decisions_post: {
         parameters: {
             query?: {
                 /** @description Ref of a candidate; omitted: the published row (or, without one, the newest candidate). */
@@ -2484,8 +2484,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Namespace of the ADR. */
-                namespace: string;
+                /** @description Space of the ADR. */
+                space: string;
                 /** @description The ADR's authored UUID. */
                 adr_uuid: string;
             };

@@ -4,7 +4,7 @@ Full-text search over the record rows.
 Each hit carries its approval state from
 :func:`app.storage.postgres.approval_sql.approval_join`, the SQL mirror
 of :func:`app.domain.approval.evaluate`, under the policy of the hit's
-namespace.
+space.
 
 Without the "needs approval" filter the state does not restrict the
 rows, so the page is selected first and only its rows are joined to
@@ -17,7 +17,7 @@ with every other filter including "needs approval".
 **Order.** :class:`~app.storage.port.SearchSort` picks a descending
 leading key (text rank for ``relevance`` with a query, ``updated_at``
 for ``recent``, none for ``title``) followed by the lower-cased title
-and the row key (namespace, UUID, state, ref), so equal leading keys
+and the row key (space, UUID, state, ref), so equal leading keys
 still give stable pages. Both page
 paths (with and without "needs approval") use the same key list.
 
@@ -26,19 +26,19 @@ configuration (exact tokens: identifiers, UUIDs, paths) OR'ed with the
 ``english`` configuration (stemmed body words), matching how the
 ``record.search`` vector is built by the migration trigger.
 
-**One hit per ADR.** :func:`_target_rows` keeps, per ADR (namespace
+**One hit per ADR.** :func:`_target_rows` keeps, per ADR (space
 and UUID), only the row the catalog shows for it: the published row,
 else the most recently updated candidate (ties broken by ref, the rule
 of :func:`app.services.record_lookup.find_record`). With the ``state``
 filter set, the filter picks the row kind instead: ``published`` is
 already one row per ADR, ``candidate`` keeps the newest candidate of
 each ADR. The text query and the other filters apply to that row.
-The ``namespaces`` filter restricts the rows to the given namespaces.
+The ``spaces`` filter restricts the rows to the given spaces.
 
 **Visibility.** Only rows the caller may see take part
 (:func:`~app.storage.postgres.visibility_sql.rows_visible`, a WHERE
-condition shared by both paths): a namespace filter naming a hidden
-namespace matches nothing, and where only published rows are visible
+condition shared by both paths): a space filter naming a hidden
+space matches nothing, and where only published rows are visible
 an ADR without a published row has no hit.
 """
 
@@ -81,7 +81,7 @@ _SIMPLE = literal_column("'simple'::regconfig")
 _ENGLISH = literal_column("'english'::regconfig")
 
 _SEARCH_COLUMNS = (
-    "namespace",
+    "space",
     "kind",
     "source_id",
     "project",
@@ -105,19 +105,19 @@ _TITLE_KEY = "title_key"
 
 
 #: Row key columns closing every sort order (a row is unique by them).
-_ROW_KEY = ("namespace", "adr_uuid", "kind", "ref")
+_ROW_KEY = ("space", "adr_uuid", "kind", "ref")
 
 
 def _same_adr(left: FromClause, right: FromClause) -> ColumnElement[bool]:
     """
-    Match the ADR (namespace and UUID) of two relations.
+    Match the ADR (space and UUID) of two relations.
 
-    :param left: Relation with ``namespace`` and ``adr_uuid``.
-    :param right: Relation with ``namespace`` and ``adr_uuid``.
+    :param left: Relation with ``space`` and ``adr_uuid``.
+    :param right: Relation with ``space`` and ``adr_uuid``.
     :returns: The equality.
     """
     return and_(
-        left.c.namespace == right.c.namespace,
+        left.c.space == right.c.space,
         left.c.adr_uuid == right.c.adr_uuid,
     )
 
@@ -185,8 +185,8 @@ def _conditions(
         rows_visible(RECORD, visibility),
         _target_rows(filters.kind),
     ]
-    if filters.namespaces is not None:
-        result.append(RECORD.c.namespace.in_(sorted(filters.namespaces)))
+    if filters.spaces is not None:
+        result.append(RECORD.c.space.in_(sorted(filters.spaces)))
     if filters.source_id is not None:
         result.append(RECORD.c.source_id == filters.source_id)
     if filters.project is not None:
@@ -288,7 +288,7 @@ def _needs_approval_page(
 
     :param conditions: State-independent WHERE conditions.
     :param lead: Leading sort key from :func:`_lead_key`, if any.
-    :param policies: Policy per namespace (see
+    :param policies: Policy per space (see
         :func:`~app.storage.postgres.approval_sql.approval_join`).
     :returns: ``(count query, unpaginated ordered page query)``.
     """
@@ -326,7 +326,7 @@ def _browse_page(
 
     :param conditions: State-independent WHERE conditions.
     :param lead: Leading sort key from :func:`_lead_key`, if any.
-    :param policies: Policy per namespace (see
+    :param policies: Policy per space (see
         :func:`~app.storage.postgres.approval_sql.approval_join`).
     :param limit: Page size.
     :param offset: Rows to skip.
@@ -369,8 +369,8 @@ def search(
     :param session: Unit-of-work session.
     :param query: Text, filters, order (see
         :class:`~app.storage.port.SearchSort`) and page.
-    :param policies: Policy per namespace (``None`` when missing or
-        invalid; an absent namespace counts as missing).
+    :param policies: Policy per space (``None`` when missing or
+        invalid; an absent space counts as missing).
     :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.

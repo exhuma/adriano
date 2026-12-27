@@ -7,33 +7,33 @@
           "error": null,
           "finished_at": null,
           "id": "<uuid-1>",
-          "namespace": "test",
           "outcome": [],
           "requested_at": "<timestamp>",
           "requested_by_display": "Test User",
           "runner": "none",
           "source_id": null,
+          "space": "test",
           "started_at": null,
           "state": "pending",
           "trigger": "api"
         }
       ],
-      "namespace": "test",
       "runner": null,
+      "space": "test",
       "state": "none"
     },
     {
       "expected": true,
       "jobs": [],
-      "namespace": "second",
       "runner": null,
+      "space": "second",
       "state": "none"
     },
     {
       "expected": true,
       "jobs": [],
-      "namespace": "open",
       "runner": null,
+      "space": "open",
       "state": "none"
     }
   ],

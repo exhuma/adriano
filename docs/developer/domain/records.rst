@@ -62,23 +62,23 @@ Rendering
 Identity
 --------
 
-An ADR is identified by its namespace and the ``uuid`` authored in
+An ADR is identified by its space and the ``uuid`` authored in
 the frontmatter (:doc:`/developer/decisions/0023-uuid-is-the-only-identity`,
 :doc:`/developer/decisions/0027-namespaces`).
-The namespace is the one of the registration that read the file.
+The space is the one of the registration that read the file.
 The ``uuid`` is unique across all registrations and projects of a
-namespace, written in lower case, and never invented.
-The same UUID in two namespaces is two ADRs, and nothing compares
-UUIDs across namespaces.
+space, written in lower case, and never invented.
+The same UUID in two spaces is two ADRs, and nothing compares
+UUIDs across spaces.
 :class:`app.domain.identity.AdrId` is the identity in code; its
-string form is ``<namespace>:<uuid>``.
+string form is ``<space>:<uuid>``.
 Source, project, path and ref are attributes of a row:
 they say where the content was read from, not which ADR it is.
 
-The primary key of ``record`` is ``(namespace, adr_uuid, kind, ref)``.
-URLs and the API address an ADR as ``/ns/{namespace}/records/{uuid}``
-and a candidate as ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
-Approval evidence is keyed by the namespace, the UUID and a content
+The primary key of ``record`` is ``(space, adr_uuid, kind, ref)``.
+URLs and the API address an ADR as ``/spaces/{space}/records/{uuid}``
+and a candidate as ``/spaces/{space}/records/{uuid}/candidates/{ref}``.
+Approval evidence is keyed by the space, the UUID and a content
 digest (:doc:`approval`).
 
 Because the location is an attribute, a file that moves or is renamed
@@ -93,28 +93,28 @@ The ``kind`` column separates two states:
 
 published
    Written only by polling, from the registration's ``published_ref``.
-   There is at most one published row per namespace and UUID
+   There is at most one published row per space and UUID
    (``uq_record_published_uuid``).
    A complete poll deletes the published row of a file that is gone.
 
 candidate
    Written only by CI push intake, from any other ref.
-   Unique per ``(namespace, adr_uuid, ref)``,
+   Unique per ``(space, adr_uuid, ref)``,
    so several candidates of one ADR can exist on different refs
    ("competing candidates").
    Polling never deletes candidates.
 
-All rows of one namespace and UUID are *siblings*:
+All rows of one space and UUID are *siblings*:
 revisions of one decision, never duplicates of each other.
 The detail page lists them as other revisions.
 
 The holder rule
 ~~~~~~~~~~~~~~~
 
-The file already indexed under a UUID in a namespace, the *holder*,
+The file already indexed under a UUID in a space, the *holder*,
 keeps it.
 :mod:`app.services.poll_apply` applies the rule to every fetched
-document that carries a UUID *U* at a location *L*, in the namespace
+document that carries a UUID *U* at a location *L*, in the space
 of its registration:
 
 * nobody holds *U*: the document becomes the published row of *U*;
@@ -128,25 +128,25 @@ of its registration:
 A holder's file releases its UUID only when it is known not to carry
 it any more: its location is gone from a complete listing
 (also when its project left a complete project listing or its
-registration was removed from the configuration of a namespace that is
+registration was removed from the configuration of a space that is
 still configured),
 or it was read in this poll and carries another UUID or none.
 A holder whose registration was not polled, or whose file could not
 be read, keeps the UUID.
 
-When several new files of one namespace claim one UUID in the same
+When several new files of one space claim one UUID in the same
 poll, they are applied in configuration order of their registration,
 then by project, then by path, so the first one wins.
 Registrations polled in one run are considered together,
 so a file that moves from one registration to another of the same
-namespace in that run is a move, not a delete and an insert.
-Each apply holds the published-rows lock of its namespace
+space in that run is a move, not a delete and an insert.
+Each apply holds the published-rows lock of its space
 (``CatalogStore.lock_published``).
-A file that moves to a registration of another namespace is a new ADR
-there; its row and approvals stay in the old namespace.
+A file that moves to a registration of another space is a new ADR
+there; its row and approvals stay in the old space.
 
 A push follows a narrower rule: it is accepted for a UUID that
-nobody in the registration's namespace holds or whose published
+nobody in the registration's space holds or whose published
 holder is in the same registration and project, and refused with
 ``409 duplicate_uuid`` otherwise
 (see :doc:`/operator/ci-push`).
@@ -159,7 +159,7 @@ Documents that are not indexed
 A document that cannot be indexed is not a record
 (:doc:`/developer/decisions/0024-not-indexed-list`).
 Intake writes it to the ``not_indexed`` table, keyed by
-``(source_id, project, path, ref)`` (its namespace is the
+``(source_id, project, path, ref)`` (its space is the
 registration's), with its origin (``poll`` or
 ``push``), its reasons (error issues), the digest of the rejected
 content when it could be stored, the ``holder_uuid`` for a duplicate,
@@ -172,7 +172,7 @@ The reasons are issue codes:
    The codes explain why.
 
 ``duplicate_uuid``
-   Another file of the same namespace holds the UUID.
+   Another file of the same space holds the UUID.
 
 ``fetch_failed``
    The file could not be read at its source.
@@ -188,7 +188,7 @@ Entries are cleared only by intake:
 * when a poll indexes a document at that location;
 * when a complete listing no longer contains the location;
 * when its registration is removed from the configuration of a
-  namespace that is still configured, whatever the origin of the
+  space that is still configured, whatever the origin of the
   entry;
 * for a push entry, when a successful push or a poll indexes a
   document at the same file location, whatever the ref.
@@ -197,8 +197,8 @@ A poll never clears a push entry for not listing it,
 because a pushed branch is not in the listing.
 There is no manual dismiss.
 ``GET /api/v1/not-indexed`` and ``GET /api/v1/not-indexed/entry``
-read the list; both need ``read`` on the namespace of the entries,
-and an entry of another namespace answers like a missing one.
+read the list; both need ``read`` on the space of the entries,
+and an entry of another space answers like a missing one.
 
 Revisions and change tracking
 -----------------------------
@@ -238,12 +238,12 @@ On each row:
 Relationships
 -------------
 
-Links are authored as a UUID, which targets the ADR's own namespace,
-or as ``<namespace>:<uuid>``.
+Links are authored as a UUID, which targets the ADR's own space,
+or as ``<space>:<uuid>``.
 They are resolved when the file is ingested and stored fully
-qualified (``"<namespace>:<uuid>"``) in ``record.links`` JSON
+qualified (``"<space>:<uuid>"``) in ``record.links`` JSON
 (``app.domain.values.Links``), so a link never matches the same UUID
-in another namespace:
+in another space:
 
 ``updates``
    From the newer decision to the earlier decision it updates.
@@ -256,15 +256,15 @@ in another namespace:
 ``corrects``
    From an erratum to the decision it corrects,
    authored as ``erratum-for``.
-   It always stays in the erratum's own namespace; see :doc:`errata`.
+   It always stays in the erratum's own space; see :doc:`errata`.
 
 ``app.domain.relationships.RelationshipIndex`` resolves a link to
-``(namespace, uuid)`` when an ADR with that identity is indexed.
+``(space, uuid)`` when an ADR with that identity is indexed.
 An ADR is represented by its published row, else by its newest
 candidate.
 An identity names exactly one ADR, so a link either resolves or does
 not; there is nothing to choose between.
-A link into a namespace the reader cannot read is *restricted*: it is
+A link into a space the reader cannot read is *restricted*: it is
 not resolved and not reported missing, and the view reveals nothing
 about the target.
 
@@ -286,7 +286,7 @@ like its links.
 
 A hidden ADR that updates or obsoletes the record still changes its
 display status.
-The store returns that linker redacted in SQL (its namespace, the
+The store returns that linker redacted in SQL (its space, the
 link type and the draft flag only), and the page lists it as a
 placeholder; see :doc:`/developer/security`.
 
@@ -358,15 +358,15 @@ Computed when read
 ~~~~~~~~~~~~~~~~~~
 
 ``missing_target`` : warning
-   A link's namespace and UUID match no record.
-   It is reported only for links into namespaces the reader can read.
+   A link's space and UUID match no record.
+   It is reported only for links into spaces the reader can read.
 
-``unknown_namespace`` : warning
-   A link names a namespace that is not configured.
-   It is reported only to readers of every configured namespace.
+``unknown_space`` : warning
+   A link names a space that is not configured.
+   It is reported only to readers of every configured space.
    For anyone else the link is a placeholder, like a link into a
-   namespace they cannot read, so a link never reveals which
-   namespace ids exist.
+   space they cannot read, so a link never reveals which
+   space ids exist.
 
 ``erratum_target_is_erratum`` : warning
    An erratum's ``erratum-for`` resolves to another erratum.

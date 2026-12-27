@@ -23,11 +23,11 @@ names another erratum needs the target's kind and is checked at read
 time (``erratum_target_is_erratum``).
 
 ``updates``, ``obsoletes`` and ``erratum-for`` name a bare UUID of
-the record's own namespace or ``<namespace>:<uuid>``
+the record's own space or ``<space>:<uuid>``
 (:func:`app.domain.fields.parse_link_target`): :func:`parse_fields`
 turns them into :class:`~app.domain.identity.AdrId` targets. Errata
-stay in their namespace: an ``erratum-for`` naming another namespace
-yields ``erratum_target_other_namespace`` and the file is treated as a
+stay in their space: an ``erratum-for`` naming another space
+yields ``erratum_target_other_space`` and the file is treated as a
 decision, like the retired erratum shape; its erratum fields are then
 ignored without an ``unknown_field`` warning each.
 
@@ -175,17 +175,17 @@ def _date_field(
 
 
 def _obsoletes(
-    data: Mapping[str, object], namespace: str, issues: list[Issue]
+    data: Mapping[str, object], space: str, issues: list[Issue]
 ) -> tuple[AdrId, ...]:
     """
     Merge ``obsoletes`` with the legacy ``deprecates`` alias.
 
     :param data: Frontmatter fields.
-    :param namespace: Namespace of the record.
+    :param space: Space of the record.
     :param issues: Issue list to append to.
     :returns: The combined, de-duplicated targets.
     """
-    obsoletes = fv.parse_link_list_field(data, "obsoletes", namespace, issues)
+    obsoletes = fv.parse_link_list_field(data, "obsoletes", space, issues)
     if "deprecates" not in data:
         return obsoletes
     issues.append(
@@ -194,7 +194,7 @@ def _obsoletes(
             "`deprecates` is a legacy alias; use `obsoletes` instead",
         )
     )
-    legacy = fv.parse_link_list_field(data, "deprecates", namespace, issues)
+    legacy = fv.parse_link_list_field(data, "deprecates", space, issues)
     return obsoletes + tuple(t for t in legacy if t not in obsoletes)
 
 
@@ -242,7 +242,7 @@ def _unknown_fields(
     Legacy erratum fields are reported by
     :func:`app.domain.validation_errata.legacy_erratum`; the erratum
     fields of a file treated as a decision because its ``erratum-for``
-    names another namespace are explained by ``erratum_target_other_namespace``.
+    names another space are explained by ``erratum_target_other_space``.
 
     :param data: Frontmatter fields.
     :param link: The parsed ``erratum-for``.
@@ -268,14 +268,14 @@ def parse_fields(
     data: Mapping[str, object],
     inferred: datetime.date | None,
     *,
-    namespace: str,
+    space: str,
 ) -> FieldValues:
     """
     Validate all known frontmatter fields.
 
     :param data: Frontmatter fields.
     :param inferred: Date from the filename.
-    :param namespace: Namespace of the record; bare link targets
+    :param space: Space of the record; bare link targets
         resolve into it.
     :returns: The validated values and issues.
     """
@@ -283,9 +283,9 @@ def parse_fields(
     adr_uuid = _uuid_field(data, issues)
     title = fv.parse_single(data, "title", fv.parse_text, issues)
     draft = _draft(data, issues)
-    link = ve.read_erratum_for(data, namespace)
+    link = ve.read_erratum_for(data, space)
     if link.foreign is not None:
-        issues.append(ve.other_namespace_issue(link.foreign, namespace))
+        issues.append(ve.other_space_issue(link.foreign, space))
     is_erratum = link.is_erratum
     if is_erratum:
         erratum = ve.erratum_header(data, issues)
@@ -299,8 +299,8 @@ def parse_fields(
         corrects = None
     ve.legacy_erratum(data, issues)
     links = Links(
-        updates=fv.parse_link_list_field(data, "updates", namespace, issues),
-        obsoletes=_obsoletes(data, namespace, issues),
+        updates=fv.parse_link_list_field(data, "updates", space, issues),
+        obsoletes=_obsoletes(data, space, issues),
         corrects=corrects,
     )
     if is_erratum:

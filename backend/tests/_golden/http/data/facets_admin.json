@@ -1,6 +1,41 @@
 {
   "body": {
-    "namespaces": [
+    "sources": [
+      {
+        "count": 2,
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source_id": "opensrc",
+        "space": "open"
+      },
+      {
+        "count": 6,
+        "projects": [
+          {
+            "count": 6,
+            "project": "platform"
+          }
+        ],
+        "source_id": "remote",
+        "space": "second"
+      },
+      {
+        "count": 2,
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source_id": "central",
+        "space": "test"
+      }
+    ],
+    "spaces": [
       {
         "count": 2,
         "id": "open",
@@ -15,41 +50,6 @@
         "count": 2,
         "id": "test",
         "title": "Test"
-      }
-    ],
-    "sources": [
-      {
-        "count": 2,
-        "namespace": "open",
-        "projects": [
-          {
-            "count": 2,
-            "project": "platform"
-          }
-        ],
-        "source_id": "opensrc"
-      },
-      {
-        "count": 6,
-        "namespace": "second",
-        "projects": [
-          {
-            "count": 6,
-            "project": "platform"
-          }
-        ],
-        "source_id": "remote"
-      },
-      {
-        "count": 2,
-        "namespace": "test",
-        "projects": [
-          {
-            "count": 2,
-            "project": "platform"
-          }
-        ],
-        "source_id": "central"
       }
     ]
   },

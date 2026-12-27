@@ -39,9 +39,9 @@ logger = logging.getLogger(__name__)
 #: ASCII bytes of ``adriano!`` read as a big-endian integer. Single-key
 #: and two-key advisory locks never conflict in PostgreSQL, so this is
 #: independent of the registration, published-rows and sync locks
-#: (:data:`app.storage.postgres.store.LOCK_NAMESPACE`,
-#: :data:`app.storage.postgres.store.PUBLISHED_LOCK_NAMESPACE`,
-#: :data:`app.storage.postgres.store.SYNC_LOCK_NAMESPACE`).
+#: (:data:`app.storage.postgres.store.LOCK_SPACE`,
+#: :data:`app.storage.postgres.store.PUBLISHED_LOCK_SPACE`,
+#: :data:`app.storage.postgres.store.SYNC_LOCK_SPACE`).
 MIGRATION_LOCK_KEY = 0x61647269616E6F21
 
 

@@ -3,7 +3,7 @@ Cache headers of the API and sign-in responses.
 
 What ``/api/`` and ``/auth/`` answer depends on who asks, which the
 session cookie or the bearer token of an agent says: one URL shows a
-signed-out visitor the public namespaces and a signed-in user what they
+signed-out visitor the public spaces and a signed-in user what they
 may read (ADR 0028).
 :class:`CacheHeadersMiddleware` therefore sets on every response below
 :data:`PRIVATE_PREFIXES`, errors included:

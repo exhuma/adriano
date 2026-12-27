@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists none of your roles",
+      "decide_blocked_reason": "not a reviewer: this space's approval policy lists none of your roles",
       "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
       "divergence": null,
       "history": [],
@@ -50,7 +50,7 @@
         "draft": false,
         "link_type": "obsoleted_by",
         "restricted": true,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": null,
         "source_uuid": null
       },
@@ -58,7 +58,7 @@
         "draft": false,
         "link_type": "updated_by",
         "restricted": true,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": null,
         "source_uuid": null
       }
@@ -72,9 +72,9 @@
       "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
       "draft": false,
       "kind": "published",
-      "namespace": "test",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "test",
       "title": "Alpha",
       "title_source": "frontmatter"
     },
@@ -83,7 +83,7 @@
         "link_type": "updates",
         "resolved": false,
         "restricted": true,
-        "target_namespace": "second",
+        "target_space": "second",
         "target_title": null,
         "target_uuid": "b0b0b0b0-0000-4000-8000-000000000006"
       }

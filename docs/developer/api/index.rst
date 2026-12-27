@@ -19,7 +19,7 @@ Authentication
 --------------
 
 The settings of the sign-in library, who calls and what they may do per
-namespace, and push tokens.
+space, and push tokens.
 
 .. toctree::
    :maxdepth: 1

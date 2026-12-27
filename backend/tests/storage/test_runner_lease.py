@@ -19,20 +19,20 @@ from tests.storage.conftest import database_url_for_tests
 from tests.support.jobs import AN_HOUR, DEADLINE_SECONDS, enqueue
 
 
-def lease(namespace: str = "test") -> RunnerLease:
+def lease(space: str = "test") -> RunnerLease:
     """
     Prepare a lease on the test database.
 
-    :param namespace: The namespace.
+    :param space: The space.
     :returns: The lease, not yet entered.
     """
-    return RunnerLease(database_url_for_tests(), namespace)
+    return RunnerLease(database_url_for_tests(), space)
 
 
 @pytest.fixture
 def held(engine: Engine) -> Iterator[RunnerLease]:
     """
-    Hold the lease of namespace ``test``, listening.
+    Hold the lease of space ``test``, listening.
 
     :param engine: Clean engine (ensures the schema exists).
     :returns: The entered, held lease.
@@ -44,7 +44,7 @@ def held(engine: Engine) -> Iterator[RunnerLease]:
 
 
 def test_lease_key_is_the_signed_sha256_prefix() -> None:
-    """Ensure the key is the first 8 bytes of the namespaced SHA-256."""
+    """Ensure the key is the first 8 bytes of the spaced SHA-256."""
     digest = hashlib.sha256(b"adriano-runner\x00platform").digest()
 
     key = lease_key("platform")
@@ -54,17 +54,17 @@ def test_lease_key_is_the_signed_sha256_prefix() -> None:
     assert lease_key("payments") != key
 
 
-def test_a_second_lease_of_a_namespace_is_refused(
+def test_a_second_lease_of_a_space_is_refused(
     held: RunnerLease,
 ) -> None:
-    """Ensure one holder per namespace; other namespaces are free."""
+    """Ensure one holder per space; other spaces are free."""
     with lease("test") as same, lease("second") as other:
         assert same.try_acquire() is False
         assert other.try_acquire() is True
 
 
 def test_leaving_the_block_releases_the_lease(engine: Engine) -> None:
-    """Ensure closing the lease connection frees the namespace."""
+    """Ensure closing the lease connection frees the space."""
     with lease() as first:
         assert first.try_acquire()
 
@@ -82,7 +82,7 @@ def test_release_frees_the_lease_on_an_open_connection(
         assert next_runner.try_acquire() is True
 
 
-def test_wait_wakes_on_a_notify_of_its_namespace(
+def test_wait_wakes_on_a_notify_of_its_space(
     held: RunnerLease, provider: PostgresStoreProvider
 ) -> None:
     """Ensure an enqueue wakes an hour-long wait within the deadline."""
@@ -97,16 +97,16 @@ def test_wait_wakes_on_a_notify_of_its_namespace(
     assert woken == [True]
 
 
-def test_wait_goes_on_past_another_namespace(
+def test_wait_goes_on_past_another_space(
     held: RunnerLease, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure a NOTIFY of another namespace does not end the wait."""
+    """Ensure a NOTIFY of another space does not end the wait."""
     woken: list[bool] = []
     waiter = threading.Thread(target=lambda: woken.append(held.wait(AN_HOUR)))
     waiter.start()
 
-    for namespace in ("second", "test"):
-        enqueue(provider, None, namespace)
+    for space in ("second", "test"):
+        enqueue(provider, None, space)
     waiter.join(DEADLINE_SECONDS)
 
     assert not waiter.is_alive()

@@ -11,7 +11,7 @@ pushes answer 503 ``registrations_not_synced`` instead of acting on
 ``remote`` as if it were in A, until a retry of the sync succeeds. A
 catalog file that could not be loaded (sync skipped) is refused the
 same way, and never retried. Poll requests need no sync: the
-namespace's ingest runner checks a job against its own synced
+space's ingest runner checks a job against its own synced
 registrations when it claims it.
 
 The retry tests inject the clock of
@@ -135,7 +135,7 @@ def moved(
     Build settings whose catalog moves ``remote`` from B to A.
 
     :param client: Test client; its lifespan stored ``remote`` in B.
-    :param catalog_file: The catalog of namespaces A and B.
+    :param catalog_file: The catalog of spaces A and B.
     :param router_settings: Settings reading that catalog.
     :param monkeypatch: Pytest monkeypatch (the push tokens).
     :returns: Settings reading the moved catalog.
@@ -144,8 +144,8 @@ def moved(
     monkeypatch.setenv("ADRIANO_PUSH_TOKEN_REMOTE", REMOTE_TOKEN)
     text = catalog_file.read_text(encoding="utf-8")
     moved_text = text.replace(
-        "  - id: remote\n    namespace: second\n",
-        "  - id: remote\n    namespace: test\n",
+        "  - id: remote\n    space: second\n",
+        "  - id: remote\n    space: test\n",
     )
     assert moved_text != text
     path = catalog_file.with_name("moved.yaml")
@@ -218,7 +218,7 @@ def test_push_is_refused_while_not_synced(unsynced: TestClient) -> None:
 
 def test_poll_requests_need_no_sync(unsynced: TestClient) -> None:
     """Ensure a poll job is queued while the registrations are not synced."""
-    response = unsynced.post(f"/api/v1/ns/{A}/sources/jobs", json={})
+    response = unsynced.post(f"/api/v1/spaces/{A}/sources/jobs", json={})
 
     assert (response.status_code, response.json()["state"]) == (
         202,
@@ -226,10 +226,10 @@ def test_poll_requests_need_no_sync(unsynced: TestClient) -> None:
     )
 
 
-def test_synced_registration_keeps_its_namespace(synced: TestClient) -> None:
+def test_synced_registration_keeps_its_space(synced: TestClient) -> None:
     """Ensure a working sync still hides the moved registration from A."""
     poll = synced.post(
-        f"/api/v1/ns/{A}/sources/jobs", json={"source_id": "remote"}
+        f"/api/v1/spaces/{A}/sources/jobs", json={"source_id": "remote"}
     )
     pushed = push(
         synced, candidate(NEW, source_id="remote"), token=REMOTE_TOKEN

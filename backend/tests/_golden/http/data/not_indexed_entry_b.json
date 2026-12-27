@@ -5,7 +5,6 @@
     "has_content": false,
     "holder_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
     "last_seen_at": "<timestamp>",
-    "namespace": "second",
     "origin": "poll",
     "path": "doc/CANARY-B-dup.md",
     "project": "platform",
@@ -18,7 +17,8 @@
     ],
     "ref": "local",
     "source_id": "remote",
-    "source_url": null
+    "source_url": null,
+    "space": "second"
   },
   "headers": {
     "content-type": "application/json"

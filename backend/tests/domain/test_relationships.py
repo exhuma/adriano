@@ -25,17 +25,17 @@ NEW = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-000000000002"))
 FIX = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-000000000003"))
 GONE = AdrId(NS, uuid.UUID("00000000-0000-4000-8000-0000000000ff"))
 
-#: The ADR with :data:`OLD`'s UUID in another namespace.
+#: The ADR with :data:`OLD`'s UUID in another space.
 OLD_ELSEWHERE = AdrId("elsewhere", OLD.uuid)
 
-#: Every namespace of these tests, all configured.
-NAMESPACES = frozenset({NS, "elsewhere"})
+#: Every space of these tests, all configured.
+SPACES = frozenset({NS, "elsewhere"})
 
-#: A reader of every namespace of these tests.
-READS_EVERYTHING = LinkScope(Visibility.internal(NAMESPACES), NAMESPACES)
+#: A reader of every space of these tests.
+READS_EVERYTHING = LinkScope(Visibility.internal(SPACES), SPACES)
 
 #: A reader of :data:`NS` only, with ``elsewhere`` configured.
-READER_OF_NS = LinkScope(Visibility.internal([NS]), NAMESPACES)
+READER_OF_NS = LinkScope(Visibility.internal([NS]), SPACES)
 
 
 def summary(
@@ -165,7 +165,7 @@ def test_self_link_is_not_resolved() -> None:
 
 
 def test_link_resolves_by_identity() -> None:
-    """Ensure a target resolves by its namespace and UUID."""
+    """Ensure a target resolves by its space and UUID."""
     new = summary(NEW, links=Links(updates=(OLD,), obsoletes=(FIX,)))
     index = RelationshipIndex([summary(OLD), summary(FIX), new], ())
 
@@ -179,7 +179,7 @@ def test_link_resolves_by_identity() -> None:
 
 
 def test_link_never_resolves_to_the_same_uuid_elsewhere() -> None:
-    """Ensure a link stays in its namespace: same UUID is another ADR."""
+    """Ensure a link stays in its space: same UUID is another ADR."""
     new = summary(NEW, links=Links(obsoletes=(OLD,)))
     index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
 
@@ -191,8 +191,8 @@ def test_link_never_resolves_to_the_same_uuid_elsewhere() -> None:
     assert elsewhere.status is DisplayStatus.ACTIVE
 
 
-def test_same_uuid_in_two_namespaces_is_two_records() -> None:
-    """Ensure the index keeps one summary per namespace for one UUID."""
+def test_same_uuid_in_two_spaces_is_two_records() -> None:
+    """Ensure the index keeps one summary per space for one UUID."""
     index = RelationshipIndex([summary(OLD), summary(OLD_ELSEWHERE)], ())
 
     views = (
@@ -203,8 +203,8 @@ def test_same_uuid_in_two_namespaces_is_two_records() -> None:
     assert [view.adr_id for view in views] == [OLD, OLD_ELSEWHERE]
 
 
-def test_missing_target_in_another_namespace_is_qualified() -> None:
-    """Ensure a missing target of another namespace names that namespace."""
+def test_missing_target_in_another_space_is_qualified() -> None:
+    """Ensure a missing target of another space names that space."""
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,)))
 
     view = resolve([new], NEW, READS_EVERYTHING)
@@ -272,7 +272,7 @@ def test_draft_obsoletes_does_not_hide_a_final_update() -> None:
 # -- readers ----------------------------------------------------------------
 
 
-def test_link_to_a_hidden_namespace_is_a_restricted_placeholder() -> None:
+def test_link_to_a_hidden_space_is_a_restricted_placeholder() -> None:
     """Ensure a hidden target is neither resolved nor reported missing."""
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,), obsoletes=(GONE,)))
     index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
@@ -287,11 +287,11 @@ def test_link_to_a_hidden_namespace_is_a_restricted_placeholder() -> None:
     assert index.view(NEW, READS_EVERYTHING).outbound[0].resolved
 
 
-def test_link_into_a_published_only_namespace_resolves() -> None:
+def test_link_into_a_published_only_space_resolves() -> None:
     """Ensure a reader of published rows only may follow a link there."""
     reader = LinkScope(
         Visibility(full=frozenset({NS}), published=frozenset({"elsewhere"})),
-        NAMESPACES,
+        SPACES,
     )
     new = summary(NEW, links=Links(updates=(OLD_ELSEWHERE,)))
 
@@ -302,15 +302,15 @@ def test_link_into_a_published_only_namespace_resolves() -> None:
     )
 
 
-def test_link_to_an_unknown_namespace_is_flagged() -> None:
-    """Ensure a reader of every namespace learns it is not configured."""
+def test_link_to_an_unknown_space_is_flagged() -> None:
+    """Ensure a reader of every space learns it is not configured."""
     target = AdrId("nowhere", GONE.uuid)
     new = summary(NEW, links=Links(updates=(target,)))
 
     view = resolve([new], NEW, READS_EVERYTHING)
 
     [issue] = view.issues
-    assert issue.code is IssueCode.UNKNOWN_NAMESPACE
+    assert issue.code is IssueCode.UNKNOWN_SPACE
     assert issue.severity is Severity.WARNING
     assert "`nowhere`" in issue.message
     assert view.outbound == (
@@ -321,24 +321,24 @@ def test_link_to_an_unknown_namespace_is_flagged() -> None:
 @pytest.mark.parametrize(
     "visibility",
     [
-        Visibility(published=NAMESPACES),
+        Visibility(published=SPACES),
         Visibility(full=frozenset({NS}), published=frozenset({"elsewhere"})),
     ],
     ids=["published-only", "mixed"],
 )
-def test_unknown_namespace_needs_full_read_of_every_namespace(
+def test_unknown_space_needs_full_read_of_every_space(
     visibility: Visibility,
 ) -> None:
-    """Ensure the published level never learns that a namespace is unknown."""
+    """Ensure the published level never learns that a space is unknown."""
     new = summary(NEW, links=Links(updates=(AdrId("nowhere", GONE.uuid),)))
 
-    view = resolve([new], NEW, LinkScope(visibility, NAMESPACES))
+    view = resolve([new], NEW, LinkScope(visibility, SPACES))
 
     assert view.issues == ()
 
 
-def test_unknown_namespace_looks_hidden_to_a_reader_of_some() -> None:
-    """Ensure a link never tells such a reader which namespaces exist."""
+def test_unknown_space_looks_hidden_to_a_reader_of_some() -> None:
+    """Ensure a link never tells such a reader which spaces exist."""
     unknown = AdrId("nowhere", GONE.uuid)
     new = summary(NEW, links=Links(updates=(unknown, OLD_ELSEWHERE)))
     index = RelationshipIndex([summary(OLD_ELSEWHERE), new], ())
@@ -364,7 +364,7 @@ def test_hidden_link_counts_and_is_restricted() -> None:
 
 
 def test_dormant_hidden_link_is_not_listed() -> None:
-    """Ensure a draft's link from a hidden namespace leaves no trace."""
+    """Ensure a draft's link from a hidden space leaves no trace."""
     hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD, True)
     index = RelationshipIndex([summary(OLD)], [hidden])
 
@@ -385,9 +385,9 @@ def test_hidden_link_only_affects_its_target() -> None:
     assert view.status is DisplayStatus.ACTIVE
 
 
-def test_only_a_reader_of_the_record_learns_its_linkers_namespaces() -> None:
-    """Ensure the published level of a record names no linker namespace."""
-    published = LinkScope(Visibility(published=frozenset({NS})), NAMESPACES)
+def test_only_a_reader_of_the_record_learns_its_linkers_spaces() -> None:
+    """Ensure the published level of a record names no linker space."""
+    published = LinkScope(Visibility(published=frozenset({NS})), SPACES)
 
     named = (READER_OF_NS.names_linkers(NS), published.names_linkers(NS))
 
@@ -397,10 +397,10 @@ def test_only_a_reader_of_the_record_learns_its_linkers_namespaces() -> None:
 @pytest.mark.parametrize(
     "scope", [READER_OF_NS, READS_EVERYTHING], ids=["reader", "everything"]
 )
-def test_hidden_link_from_an_unconfigured_namespace_is_ignored(
+def test_hidden_link_from_an_unconfigured_space_is_ignored(
     scope: LinkScope,
 ) -> None:
-    """Ensure a namespace no longer configured affects no reader's view."""
+    """Ensure a space no longer configured affects no reader's view."""
     hidden = HiddenLink(InboundType.OBSOLETED_BY, "nowhere", OLD, False)
     index = RelationshipIndex([summary(OLD)], [hidden])
 

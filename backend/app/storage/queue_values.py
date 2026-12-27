@@ -6,8 +6,8 @@ found but could not index: no valid UUID, unparseable frontmatter, a
 losing duplicate UUID, or content that could not be read. Such a
 document has no identity, so an entry is keyed by where it was found:
 ``(source_id, project, path, ref)``. Each entry also records the
-namespace of its registration, so the list can be filtered and access
-checked per namespace; a holder UUID is always in that namespace.
+space of its registration, so the list can be filtered and access
+checked per space; a holder UUID is always in that space.
 Entries are never dismissed by hand; intake clears them (see
 :mod:`app.services.poll_apply`).
 
@@ -59,20 +59,20 @@ class NotIndexedWrite:
     first (:meth:`app.storage.port.CatalogStore.put_revision`).
 
     :param key: Where the document was found.
-    :param namespace: Namespace of the registration in :attr:`key`.
+    :param space: Space of the registration in :attr:`key`.
     :param origin: The intake that found it (poll or push).
     :param reasons: Why it is not indexed (error issues).
     :param digest: Digest of the content as found; ``None`` when it
         could not be read.
     :param holder_uuid: For a losing duplicate, the UUID it claims
-        (held by another file of the same namespace).
+        (held by another file of the same space).
     :param change_token: Source change token; ``None`` makes the next
         poll read the file again.
     :param source_url: Link to the file at the source, if any.
     """
 
     key: NotIndexedKey
-    namespace: str
+    space: str
     origin: IntakeKind
     reasons: tuple[Issue, ...]
     digest: str | None = None
@@ -99,14 +99,14 @@ class NotIndexedFilters:
     """
     Filters of the not-indexed list; ``None`` means no restriction.
 
-    :param namespaces: Entries of these namespaces.
+    :param spaces: Entries of these spaces.
     :param source_id: Registration id.
     :param project: Project path.
     :param reason: Entries carrying this reason code.
     :param origin: Entries found by this intake.
     """
 
-    namespaces: frozenset[str] | None = None
+    spaces: frozenset[str] | None = None
     source_id: str | None = None
     project: str | None = None
     reason: IssueCode | None = None

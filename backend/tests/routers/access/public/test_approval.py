@@ -68,7 +68,7 @@ def test_published_level_gets_the_outcome_without_who(
     """Ensure the history keeps the outcome and drops who decided and why."""
     client = _as(anonymous, who)
 
-    approval = get_detail(client, P_PUB, namespace=P)["approval"]
+    approval = get_detail(client, P_PUB, space=P)["approval"]
 
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", True)
@@ -82,7 +82,7 @@ def test_reader_sees_who_decided_and_why(anonymous: TestClient) -> None:
     """Ensure a reader of P gets the unredacted history."""
     as_user(anonymous, sub="admin", roles=("admin",))
 
-    approval = get_detail(anonymous, P_PUB, namespace=P)["approval"]
+    approval = get_detail(anonymous, P_PUB, space=P)["approval"]
 
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", False)
@@ -125,7 +125,7 @@ def test_nobody_decides_at_the_published_level(
         )
     client = _as(anonymous, who)
 
-    approval = get_detail(client, undecided, namespace=P)["approval"]
+    approval = get_detail(client, undecided, space=P)["approval"]
 
     assert approval["state"] == "pending"
     assert (
@@ -142,7 +142,7 @@ def test_reviewer_without_read_on_p_finds_nothing_to_decide(
     client = _as(anonymous, "rita")
 
     response = client.post(
-        f"{record_path(P_PUB, namespace=P)}/decisions",
+        f"{record_path(P_PUB, space=P)}/decisions",
         json={"action": "rejected"},
     )
 
@@ -157,7 +157,7 @@ def test_published_level_names_no_reviewer(
     """Ensure the policy summary and the reasons name no reviewer role."""
     client = _as(anonymous, who)
 
-    approval = get_detail(client, P_PUB, namespace=P)["approval"]
+    approval = get_detail(client, P_PUB, space=P)["approval"]
 
     assert sorted(approval["policy"]) == [
         "allow_self_approval",
@@ -187,7 +187,7 @@ def test_authored_sign_off_is_published_content(
             ),
         )
 
-    response = _as(anonymous, who).get(record_path(signed, namespace=P))
+    response = _as(anonymous, who).get(record_path(signed, space=P))
 
     assert response.status_code == 200, response.text
     assert response.json()["legacy_signoff_unverified"] == [

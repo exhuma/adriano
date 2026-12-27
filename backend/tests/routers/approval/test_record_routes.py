@@ -171,13 +171,13 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
     body = client.get(record_path(ADR, "feature/a")).json()
 
     for sibling in body["siblings"]:
-        assert set(sibling) >= {"namespace", "adr_uuid", "ref", "kind"}
+        assert set(sibling) >= {"space", "adr_uuid", "ref", "kind"}
         assert "id" not in sibling
     [competing] = body["approval"]["competing_candidates"]
     assert (competing["adr_uuid"], competing["ref"]) == (str(ADR), "feature/b")
-    assert competing["namespace"] == "test"
+    assert competing["space"] == "test"
     assert body["approval"]["divergence"]["other_rows"] == [
-        {"namespace": "test", "adr_uuid": str(ADR), "ref": "local"}
+        {"space": "test", "adr_uuid": str(ADR), "ref": "local"}
     ]
 
 

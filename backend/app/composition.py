@@ -93,9 +93,9 @@ class CatalogRuntime:
 
         Only a successful sync makes the configuration agree with the
         stored registrations: it keeps each registration in the
-        namespace it was stored with. Without it, a registration the
-        file moved to another namespace would be pushed to under the
-        new namespace's grants.
+        space it was stored with. Without it, a registration the
+        file moved to another space would be pushed to under the
+        new space's grants.
 
         :returns: The effective configuration.
         :raises RegistrationsNotSyncedError: If the sync failed or was
@@ -133,7 +133,7 @@ class CatalogState:
     (:func:`get_catalog_runtime` is cached per request, and
     :meth:`intake_config` acts on the runtime it read or the one its
     retry built), so a request never sees a mix of the old and the new
-    state. The two differ only in their sources; namespaces and grants
+    state. The two differ only in their sources; spaces and grants
     are the same.
 
     :param runtime: The runtime built at startup.
@@ -254,19 +254,17 @@ def build_store_provider(settings: Settings) -> CatalogStoreProvider:
     return PostgresStoreProvider(get_engine(str(settings.database_url)))
 
 
-def log_problems(config: CatalogConfig, namespace: str | None = None) -> None:
+def log_problems(config: CatalogConfig, space: str | None = None) -> None:
     """
     Log the configuration problems (messages are secret-free).
 
     :param config: Loaded configuration.
-    :param namespace: Log only the findings of this namespace's ingest
+    :param space: Log only the findings of this space's ingest
         (:meth:`~app.catalog_config.CatalogConfig.ingest_problems`)
         instead of every finding.
     """
     log_config_problems(
-        config.problems
-        if namespace is None
-        else config.ingest_problems(namespace)
+        config.problems if space is None else config.ingest_problems(space)
     )
 
 

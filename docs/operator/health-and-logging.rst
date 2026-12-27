@@ -12,7 +12,7 @@ container's port 8000.
 .. code-block:: json
 
    {"status": "ok", "database": "ok", "config": "ok",
-    "namespaces": 2, "policies": "ok", "registrations": "synced",
+    "spaces": 2, "policies": "ok", "registrations": "synced",
     "runners": "ok", "version": "2026.10.1"}
 
 The HTTP status is **200** while the database is reachable and
@@ -35,14 +35,14 @@ bring the database back.
    (cannot be read or parsed).
    Problems inside an otherwise readable file do not show here;
    run ``adriano check-config``.
-``namespaces``
-   The number of configured namespaces.
+``spaces``
+   The number of configured spaces.
    ``0`` means no source can be registered.
    The endpoint is public, so it never lists their ids.
 ``policies``
-   ``ok``, or ``problems`` when some namespace has no valid approval
+   ``ok``, or ``problems`` when some space has no valid approval
    policy.
-   Decisions are refused in such a namespace; run
+   Decisions are refused in such a space; run
    ``adriano check-config`` to see which.
 ``registrations``
    Whether the sources from the catalog file are stored:
@@ -56,21 +56,21 @@ bring the database back.
    the next restart; the value then changes to ``synced``.
    After ``skipped``, fix the file and restart the container.
    The ingest runners and ``adriano poll`` are not affected: they
-   store the sources of their namespace themselves.
+   store the sources of their space themselves.
 ``runners``
-   Whether every namespace that has a source to poll has a live
-   ingest runner (``adriano runner --namespace <id>``), which runs
+   Whether every space that has a source to poll has a live
+   ingest runner (``adriano runner --space <id>``), which runs
    its scheduled polls and the polls requested with **Poll now**:
-   ``ok`` when each of them has one (also when no namespace has a
+   ``ok`` when each of them has one (also when no space has a
    source to poll); ``none`` when none of them has one; ``stale``
    when only some have one.
    A runner is live while its heartbeat is less than a minute old;
    a stopped runner does not count.
    ``null`` when Adriano cannot tell: the catalog file was not loaded,
    the database could not be read, or start-up did not finish.
-   The endpoint is public, so it never names the namespaces.
+   The endpoint is public, so it never names the spaces.
    The Sources page shows a signed-in user the runner of each
-   namespace they can read or operate, and
+   space they can read or operate, and
    ``GET /api/v1/sources/runners`` returns the same detail: its state,
    its last heartbeat, its next poll and its newest jobs.
    Alert on ``runners`` other than ``ok``, and on ``null`` for longer

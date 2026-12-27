@@ -5,12 +5,12 @@ A *source registration* tells Adriano where decision records live.
 Adriano supports these source types:
 ``gitlab`` (projects on a GitLab instance) and
 ``filesystem`` (a folder tree mounted into the container).
-The fields every registration shares, including the ``namespace`` it
+The fields every registration shares, including the ``space`` it
 belongs to, are in :doc:`catalog-file`;
 this page covers what is specific to each type.
-A registration belongs to exactly one namespace, so a GitLab group
-that holds the projects of several namespaces needs one registration
-per namespace, each with its own ``scope``.
+A registration belongs to exactly one space, so a GitLab group
+that holds the projects of several spaces needs one registration
+per space, each with its own ``scope``.
 
 In every type, Adriano indexes the Markdown files below the
 registration's ``path`` whose names look like
@@ -23,7 +23,7 @@ GitLab
 .. code-block:: yaml
 
    - id: gitlab-platform
-     namespace: platform
+     space: platform
      type: gitlab
      base_url: https://gitlab.example.com
      token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
@@ -49,8 +49,8 @@ GitLab
    If the variable is not set or empty, the registration stays enabled
    and push intake keeps working, but every poll of it fails with the
    problem ``token_env_missing``, which names the variable.
-   ``adriano check-config --namespace <id>`` lists the variables a
-   namespace needs and which of them are set.
+   ``adriano check-config --space <id>`` lists the variables a
+   space needs and which of them are set.
 ``scope`` : required
    Which projects belong to the registration.
    Name at least one group or project; Adriano never indexes
@@ -122,7 +122,7 @@ What Adriano does with the projects
   if you want its records gone.
 - When a project is renamed or moved within the scope, its ADRs keep
   their records and approvals:
-  Adriano recognises each ADR by its namespace and ``uuid`` and moves
+  Adriano recognises each ADR by its space and ``uuid`` and moves
   it to the new path (counted as ``moved`` in the poll summary).
   See :doc:`/developer/decisions/0025-project-problems-stay-local`.
 - Temporary GitLab errors and rate limits are retried a few times
@@ -134,7 +134,7 @@ Filesystem
 .. code-block:: yaml
 
    - id: central
-     namespace: platform
+     space: platform
      type: filesystem
      root: /srv/adr
      scope:
@@ -156,7 +156,7 @@ Filesystem
    A free label for the published version, such as ``main``.
 
 Mount the folder read-only into the runner of the registration's
-namespace, the only process that reads it, for example in a
+space, the only process that reads it, for example in a
 ``docker-compose.override.yml`` (on Kubernetes, add a volume to that
 runner's Deployment):
 

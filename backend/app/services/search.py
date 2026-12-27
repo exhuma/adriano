@@ -24,30 +24,30 @@ when a non-blank query is set, otherwise ``title``; an explicit
 rank to order by). ``recent`` orders by ``record.updated_at``, which
 moves only when the content digest changes (``last_seen_at`` is the
 poll heartbeat), newest first. Every order ends with title and the
-row key (namespace, UUID, state, ref), so pages are stable.
+row key (space, UUID, state, ref), so pages are stable.
 
 **One hit per ADR.** A hit is the row the catalog shows for the ADR:
 its published row, else its most recently updated candidate (see
-:mod:`app.storage.postgres.search`). ``namespace`` and ``adr_uuid``
-address the ADR (``/ns/{namespace}/records/{uuid}``); ``kind`` and
+:mod:`app.storage.postgres.search`). ``space`` and ``adr_uuid``
+address the ADR (``/spaces/{space}/records/{uuid}``); ``kind`` and
 ``ref`` say which row the hit is. The ``state`` filter selects the row
 kind instead (``candidate``: the newest candidate of every ADR). The
-query and the other filters apply to that one row; the ``namespaces``
-filter restricts the hits to the given namespaces.
+query and the other filters apply to that one row; the ``spaces``
+filter restricts the hits to the given spaces.
 
 **Erratum target titles.** An erratum hit carries the title of the
 decision it corrects (``erratum_for_title``). The targets of all
 erratum hits of the page are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.published_titles`) and resolve
 like the detail page's ``erratum_for``: the published ADR with that
-namespace and UUID; a missing or self-targeting link simply yields no
+space and UUID; a missing or self-targeting link simply yields no
 title.
 Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
 
 **Visibility.** Hits and target titles come only from rows the caller
-may see; a namespace filter naming a hidden namespace matches nothing.
+may see; a space filter naming a hidden space matches nothing.
 """
 
 import uuid
@@ -139,8 +139,8 @@ class CatalogSearchItem:
     """
     One search result row.
 
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+    :param space: The ADR's space.
+    :param adr_uuid: The ADR's UUID (with :attr:`space`,
         :attr:`kind` and :attr:`ref`, the row key).
     :param title: Display title.
     :param source_id: Registration id.
@@ -158,7 +158,7 @@ class CatalogSearchItem:
         decision it corrects, when that resolves.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     title: str
     source_id: str
@@ -250,7 +250,7 @@ def _search_item(
     :returns: The search result row.
     """
     return CatalogSearchItem(
-        namespace=item.namespace,
+        space=item.space,
         adr_uuid=item.adr_uuid,
         title=item.title,
         source_id=item.source_id,
@@ -295,11 +295,11 @@ def search_records(
     Search the catalog rows the caller may see.
 
     Each hit's approval state is evaluated under the policy of its
-    namespace.
+    space.
 
     :param store: Store of the caller's unit of work.
     :param request: Query, filters, page and order.
-    :param policies: The approval policy of each namespace (``None``
+    :param policies: The approval policy of each space (``None``
         when missing or invalid; see
         :meth:`app.catalog_config.CatalogConfig.policies`).
     :param visibility: What the caller may see.

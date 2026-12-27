@@ -11,7 +11,7 @@ import type { RecordDetail } from "@/types/records";
 export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
   return {
     metadata: {
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "22222222-2222-2222-2222-222222222222",
       decision_date: "2024-12-24",
       decision_date_inferred: false,

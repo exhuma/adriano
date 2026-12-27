@@ -1,11 +1,11 @@
 /**
- * Ensure the namespace select appears only when there is more than one
- * namespace to choose from, and offers titles while the model holds ids.
+ * Ensure the space select appears only when there is more than one
+ * space to choose from, and offers titles while the model holds ids.
  */
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
-import NamespaceSelect from "@/components/NamespaceSelect.vue";
+import SpaceSelect from "@/components/SpaceSelect.vue";
 import vuetify from "@/plugins/vuetify";
 
 const TWO = [
@@ -14,34 +14,34 @@ const TWO = [
 ];
 
 function mountSelect(options = TWO, modelValue: string[] = []) {
-  return mount(NamespaceSelect, {
+  return mount(SpaceSelect, {
     props: { modelValue, options },
     global: { plugins: [vuetify] },
   });
 }
 
-describe("NamespaceSelect", () => {
-  it("renders nothing for a single namespace", () => {
+describe("SpaceSelect", () => {
+  it("renders nothing for a single space", () => {
     const wrapper = mountSelect([TWO[0]]);
 
     expect(wrapper.find(".v-select").exists()).toBe(false);
   });
 
-  it("renders nothing without namespaces", () => {
+  it("renders nothing without spaces", () => {
     expect(mountSelect([]).find(".v-select").exists()).toBe(false);
   });
 
-  it("renders a labelled select for several namespaces", () => {
+  it("renders a labelled select for several spaces", () => {
     const wrapper = mountSelect();
 
     expect(wrapper.find(".v-select").exists()).toBe(true);
-    expect(wrapper.find("label").text()).toBe("Namespace");
+    expect(wrapper.find("label").text()).toBe("Space");
   });
 
-  it("reads \"All namespaces\" while nothing is selected", () => {
+  it("reads \"All spaces\" while nothing is selected", () => {
     const wrapper = mountSelect();
 
-    expect(wrapper.find("input").attributes("placeholder")).toBe("All namespaces");
+    expect(wrapper.find("input").attributes("placeholder")).toBe("All spaces");
   });
 
   it("shows the title of a selected id", () => {
@@ -50,8 +50,8 @@ describe("NamespaceSelect", () => {
     expect(wrapper.text()).toContain("Payments (1)");
   });
 
-  it("marks a public namespace in the options", async () => {
-    const wrapper = mount(NamespaceSelect, {
+  it("marks a public space in the options", async () => {
+    const wrapper = mount(SpaceSelect, {
       props: {
         modelValue: [],
         options: [

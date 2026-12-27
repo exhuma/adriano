@@ -1,13 +1,13 @@
 """
-The ``unknown_namespace`` issue at the published level.
+The ``unknown_space`` issue at the published level.
 
-A record of the public namespace P links to a namespace that is not
-configured. The issue says that no such namespace exists, so it goes
-only to a caller who reads every configured namespace fully (the
+A record of the public space P links to a space that is not
+configured. The issue says that no such space exists, so it goes
+only to a caller who reads every configured space fully (the
 admin). A caller at the published level never gets it, even when every
-configured namespace is public: whether it appears would otherwise tell
-them whether a namespace they cannot read exists. Each test runs with
-P the only public namespace, and with A and B public as well.
+configured space is public: whether it appears would otherwise tell
+them whether a space they cannot read exists. Each test runs with
+P the only public space, and with A and B public as well.
 """
 
 import uuid
@@ -25,7 +25,7 @@ from tests.routers.conftest import adr, get_detail, seed
 P_LINKS_NOWHERE = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000c1")
 GONE = uuid.UUID("c0c0c0c0-0000-4000-8000-0000000000ff")
 
-#: The grants of A and B, with both namespaces public too.
+#: The grants of A and B, with both spaces public too.
 PUBLIC_GRANTS = {
     A: "{public: true, read: [reader-a], operate: [operator-a]}",
     B: "{public: true, read: [reader-b]}",
@@ -38,7 +38,7 @@ def catalog_file(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     Write the catalog with P public, and maybe A and B as well.
 
     :param tmp_path: Pytest temporary directory.
-    :param request: Whether every namespace is public.
+    :param request: Whether every space is public.
     :returns: The file path.
     """
     root = tmp_path / "root"
@@ -54,7 +54,7 @@ def links_nowhere(
     anonymous: TestClient, provider: PostgresStoreProvider
 ) -> TestClient:
     """
-    Publish a record of P that updates a record of no namespace.
+    Publish a record of P that updates a record of no space.
 
     :param anonymous: The anonymous client.
     :param provider: Store provider.
@@ -81,12 +81,12 @@ def _issue_codes(client: TestClient) -> list[str]:
     :param client: Test client.
     :returns: Their codes.
     """
-    detail = get_detail(client, P_LINKS_NOWHERE, namespace=P)
+    detail = get_detail(client, P_LINKS_NOWHERE, space=P)
     return [issue["code"] for issue in detail["issues"]]
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
-def test_published_level_never_learns_of_an_unknown_namespace(
+def test_published_level_never_learns_of_an_unknown_space(
     links_nowhere: TestClient, who: str
 ) -> None:
     """Ensure no caller at the published level gets the issue."""
@@ -96,10 +96,10 @@ def test_published_level_never_learns_of_an_unknown_namespace(
     assert _issue_codes(links_nowhere) == []
 
 
-def test_full_reader_of_every_namespace_gets_the_issue(
+def test_full_reader_of_every_space_gets_the_issue(
     links_nowhere: TestClient,
 ) -> None:
-    """Ensure a reader of every namespace learns it is unknown (control)."""
+    """Ensure a reader of every space learns it is unknown (control)."""
     as_user(links_nowhere, sub="admin", roles=("admin",))
 
-    assert _issue_codes(links_nowhere) == ["unknown_namespace"]
+    assert _issue_codes(links_nowhere) == ["unknown_space"]

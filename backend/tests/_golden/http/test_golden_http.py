@@ -86,8 +86,8 @@ LIST_QUERIES = {
     "default": "",
     "text": "q=Open",
     "text_no_hit": "q=zzzznothing",
-    "namespace_a": "namespace=test",
-    "namespaces_two": "namespace=test&namespace=open",
+    "space_a": "space=test",
+    "spaces_two": "space=test&space=open",
     "source": "source=remote",
     "project": "project=platform",
     "state_candidate": "state=candidate",
@@ -152,32 +152,32 @@ def test_facets(world: TestClient) -> None:
 def test_record_detail_admin(world: TestClient) -> None:
     """Pin the detail of records in A, B and P as the admin."""
     snap("detail_a_pub", world.get(record_path(A_PUB)))
-    snap("detail_b_pub", world.get(record_path(B_PUB, namespace=B)))
-    snap("detail_p_pub", world.get(record_path(P_PUB, namespace=P)))
-    snap("detail_b_draft", world.get(record_path(B_DRAFT, namespace=B)))
-    snap("detail_p_draft", world.get(record_path(P_DRAFT, namespace=P)))
+    snap("detail_b_pub", world.get(record_path(B_PUB, space=B)))
+    snap("detail_p_pub", world.get(record_path(P_PUB, space=P)))
+    snap("detail_b_draft", world.get(record_path(B_DRAFT, space=B)))
+    snap("detail_p_draft", world.get(record_path(P_DRAFT, space=P)))
 
 
 def test_candidate_view(world: TestClient) -> None:
     """Pin the candidate view of a published record and of a draft."""
     snap(
         "candidate_b_feature",
-        world.get(record_path(B_PUB, "feature", namespace=B)),
+        world.get(record_path(B_PUB, "feature", space=B)),
     )
     snap(
         "candidate_p_feature",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
     )
     snap(
         "candidate_b_draft",
-        world.get(record_path(B_DRAFT, "draft", namespace=B)),
+        world.get(record_path(B_DRAFT, "draft", space=B)),
     )
 
 
 def test_record_detail_public_anonymous(world: TestClient) -> None:
     """Pin the published-level view of P and of its linkers."""
     _anonymous(world)
-    snap("detail_p_pub_anonymous", world.get(record_path(P_PUB, namespace=P)))
+    snap("detail_p_pub_anonymous", world.get(record_path(P_PUB, space=P)))
 
 
 def test_record_detail_reader_of_a(world: TestClient) -> None:
@@ -195,28 +195,28 @@ def test_error_payloads(world: TestClient) -> None:
     snap("error_404_unknown", world.get(record_path(UNKNOWN)), 404)
     snap(
         "error_404_hidden_record",
-        world.get(record_path(B_PUB, namespace=B)),
+        world.get(record_path(B_PUB, space=B)),
         404,
     )
     snap(
-        "error_404_unknown_namespace",
-        world.get(record_path(UNKNOWN, namespace="nowhere")),
+        "error_404_unknown_space",
+        world.get(record_path(UNKNOWN, space="nowhere")),
         404,
     )
     snap(
         "error_404_hidden_candidate",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
         404,
     )
     snap(
         "error_403_diff",
-        world.get(f"{record_path(P_PUB, namespace=P)}/diff"),
+        world.get(f"{record_path(P_PUB, space=P)}/diff"),
         403,
     )
     snap(
-        "error_decision_reader_of_other_namespace",
+        "error_decision_reader_of_other_space",
         world.post(
-            f"{record_path(P_PUB, namespace=P)}/decisions",
+            f"{record_path(P_PUB, space=P)}/decisions",
             json={"action": "accepted"},
         ),
     )
@@ -226,7 +226,7 @@ def test_error_payloads(world: TestClient) -> None:
     _anonymous(world)
     snap(
         "error_401_diff",
-        world.get(f"{record_path(P_PUB, namespace=P)}/diff"),
+        world.get(f"{record_path(P_PUB, space=P)}/diff"),
         401,
     )
     snap("error_401_not_indexed", world.get("/api/v1/not-indexed"), 401)
@@ -234,14 +234,14 @@ def test_error_payloads(world: TestClient) -> None:
     snap(
         "error_401_decision",
         world.post(
-            f"{record_path(P_PUB, namespace=P)}/decisions",
+            f"{record_path(P_PUB, space=P)}/decisions",
             json={"action": "accepted"},
         ),
         401,
     )
     snap(
         "error_401_poll_request",
-        world.post("/api/v1/ns/test/sources/jobs", json={}),
+        world.post("/api/v1/spaces/test/sources/jobs", json={}),
         401,
     )
 
@@ -256,7 +256,7 @@ def test_error_bad_uuid(world: TestClient) -> None:
     """Pin the validation payload of a malformed record id."""
     snap(
         "error_422_bad_uuid",
-        world.get("/api/v1/ns/test/records/not-a-uuid"),
+        world.get("/api/v1/spaces/test/records/not-a-uuid"),
         422,
     )
 
@@ -280,7 +280,7 @@ def test_diff(world: TestClient, provider: PostgresStoreProvider) -> None:
     snap("diff_revised", world.get(f"{record_path(A_PUB)}/diff"))
     snap(
         "diff_candidate",
-        world.get(f"{record_path(B_PUB, namespace=B)}/diff?ref=feature"),
+        world.get(f"{record_path(B_PUB, space=B)}/diff?ref=feature"),
     )
     snap(
         "error_404_diff_unknown_revision",
@@ -391,36 +391,36 @@ def test_sources(world: TestClient) -> None:
 
 def test_poll_jobs(world: TestClient) -> None:
     """Pin job creation, reading, runners and refusals."""
-    created = world.post("/api/v1/ns/test/sources/jobs", json={})
+    created = world.post("/api/v1/spaces/test/sources/jobs", json={})
     snap("poll_job_created", created, 202)
     location = created.headers["location"]
     snap("poll_job_read", world.get(location))
     snap(
         "poll_job_single_source",
         world.post(
-            "/api/v1/ns/test/sources/jobs", json={"source_id": "central"}
+            "/api/v1/spaces/test/sources/jobs", json={"source_id": "central"}
         ),
         202,
     )
     snap("poll_runners", world.get("/api/v1/sources/runners"))
     snap(
         "error_poll_job_unknown_source",
-        world.post("/api/v1/ns/test/sources/jobs", json={"source_id": "x"}),
+        world.post("/api/v1/spaces/test/sources/jobs", json={"source_id": "x"}),
     )
     snap(
         "error_poll_job_unknown_job",
-        world.get(f"/api/v1/ns/test/sources/jobs/{uuid.UUID(int=7)}"),
+        world.get(f"/api/v1/spaces/test/sources/jobs/{uuid.UUID(int=7)}"),
         404,
     )
     snap(
-        "error_poll_job_unknown_namespace",
-        world.post("/api/v1/ns/nowhere/sources/jobs", json={}),
+        "error_poll_job_unknown_space",
+        world.post("/api/v1/spaces/nowhere/sources/jobs", json={}),
         404,
     )
     as_user(world, sub="reader", roles=("reader-a",))
     snap(
         "error_poll_job_reader_cannot_request",
-        world.post("/api/v1/ns/test/sources/jobs", json={}),
+        world.post("/api/v1/spaces/test/sources/jobs", json={}),
     )
 
 
@@ -432,7 +432,7 @@ def test_not_indexed(world: TestClient) -> None:
     snap("not_indexed_list", world.get("/api/v1/not-indexed"))
     snap(
         "not_indexed_list_filtered",
-        world.get("/api/v1/not-indexed?namespace=open&reason=duplicate_uuid"),
+        world.get("/api/v1/not-indexed?space=open&reason=duplicate_uuid"),
     )
     snap(
         "not_indexed_list_origin_push",
@@ -477,18 +477,18 @@ def test_me(world: TestClient) -> None:
     snap("me_anonymous", _anonymous(world).get("/api/v1/me"))
 
 
-# -- public namespace, anonymous ---------------------------------------------
+# -- public space, anonymous ---------------------------------------------
 
 
 def test_public_anonymous(world: TestClient) -> None:
-    """Pin everything an anonymous caller can reach in the public namespace."""
+    """Pin everything an anonymous caller can reach in the public space."""
     _anonymous(world)
-    snap("anon_records_p", world.get("/api/v1/records?namespace=open"))
+    snap("anon_records_p", world.get("/api/v1/records?space=open"))
     snap("anon_records_all", world.get("/api/v1/records?record_type=all"))
-    snap("anon_p_draft_404", world.get(record_path(P_DRAFT, namespace=P)), 404)
+    snap("anon_p_draft_404", world.get(record_path(P_DRAFT, space=P)), 404)
     snap(
         "anon_p_candidate_404",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
         404,
     )
     snap("anon_private_404", world.get(record_path(A_PUB)), 404)

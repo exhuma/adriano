@@ -11,8 +11,8 @@ from app.catalog_config import (
     CatalogConfig,
     ConfigFileStatus,
     Grants,
-    NamespaceConfig,
     PolicyConfig,
+    SpaceConfig,
 )
 from app.config_access import SIGNED_IN_ROLE
 from app.domain.approval import Policy, PolicyStatus
@@ -33,19 +33,19 @@ POLICY = PolicyConfig(
 )
 
 
-def test_catalog_reads_see_only_read_namespaces() -> None:
-    """Ensure the catalog visibility leaves operated namespaces out."""
+def test_catalog_reads_see_only_read_spaces() -> None:
+    """Ensure the catalog visibility leaves operated spaces out."""
     assert ACCESS.visibility == Visibility(full=frozenset({"a"}))
 
 
-def test_sources_listing_sees_read_and_operated_namespaces() -> None:
+def test_sources_listing_sees_read_and_operated_spaces() -> None:
     """Ensure registrations and counts show for read and for operate."""
     expected = Visibility(full=frozenset({"a", "b"}))
 
     assert ACCESS.sources_visibility == expected
 
 
-def test_read_visibility_covers_only_read_namespaces() -> None:
+def test_read_visibility_covers_only_read_spaces() -> None:
     """Ensure operate never makes a record decidable."""
     assert ACCESS.read_visibility == Visibility(full=frozenset({"a"}))
 
@@ -61,7 +61,7 @@ def test_no_grant_sees_nothing() -> None:
     } == {Visibility()}
 
 
-def test_published_namespaces_join_only_the_catalog_visibility() -> None:
+def test_published_spaces_join_only_the_catalog_visibility() -> None:
     """Ensure the published level reaches catalog reads, nothing else."""
     access = CallerAccess(
         read=frozenset({"a"}),
@@ -105,17 +105,17 @@ def test_comparing_follows_the_full_level() -> None:
     ]
 
 
-def _namespace(namespace: str, grants: Grants) -> NamespaceConfig:
+def _space(space: str, grants: Grants) -> SpaceConfig:
     """
-    Build a configured namespace without an approval policy.
+    Build a configured space without an approval policy.
 
-    :param namespace: Namespace id.
+    :param space: Space id.
     :param grants: Its grants.
-    :returns: The namespace.
+    :returns: The space.
     """
-    return NamespaceConfig(
-        id=namespace,
-        title=namespace.title(),
+    return SpaceConfig(
+        id=space,
+        title=space.title(),
         policy=PolicyConfig(PolicyStatus.MISSING),
         grants=grants,
     )
@@ -127,19 +127,17 @@ def _namespace(namespace: str, grants: Grants) -> NamespaceConfig:
 CONFIG = CatalogConfig(
     path="catalog.yaml",
     file_status=ConfigFileStatus.OK,
-    namespaces=(
-        _namespace("private", Grants(read=frozenset({"reader"}))),
-        _namespace("open", Grants(read=frozenset({"reader"}), public=True)),
-        _namespace("company", Grants(read=frozenset({SIGNED_IN_ROLE}))),
-        _namespace(
-            "ops", Grants(operate=frozenset({SIGNED_IN_ROLE}), public=True)
-        ),
+    spaces=(
+        _space("private", Grants(read=frozenset({"reader"}))),
+        _space("open", Grants(read=frozenset({"reader"}), public=True)),
+        _space("company", Grants(read=frozenset({SIGNED_IN_ROLE}))),
+        _space("ops", Grants(operate=frozenset({SIGNED_IN_ROLE}), public=True)),
     ),
 )
 
 
 @pytest.mark.parametrize("roles", [(), (SIGNED_IN_ROLE,)])
-def test_anonymous_caller_sees_public_namespaces_published(
+def test_anonymous_caller_sees_public_spaces_published(
     roles: tuple[str, ...],
 ) -> None:
     """Ensure an anonymous caller holds no role, not even the pseudo-role."""
@@ -160,8 +158,8 @@ def test_signed_in_caller_holds_the_pseudo_role() -> None:
     )
 
 
-def test_readable_public_namespace_is_not_published_level() -> None:
-    """Ensure a reader of a public namespace sees all of it, fully."""
+def test_readable_public_space_is_not_published_level() -> None:
+    """Ensure a reader of a public space sees all of it, fully."""
     access = caller_access(CONFIG, ("reader",), signed_in=True)
 
     assert access.read == {"private", "open", "company"}

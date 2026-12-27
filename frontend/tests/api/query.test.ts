@@ -15,10 +15,10 @@ describe("toQueryString", () => {
   });
 
   it("Ensure an array becomes a repeated parameter and an empty one is dropped", () => {
-    expect(toQueryString({ namespace: ["a", "b"], q: "x" })).toBe(
-      "?namespace=a&namespace=b&q=x",
+    expect(toQueryString({ space: ["a", "b"], q: "x" })).toBe(
+      "?space=a&space=b&q=x",
     );
-    expect(toQueryString({ namespace: [] })).toBe("");
+    expect(toQueryString({ space: [] })).toBe("");
   });
 
   it("Ensure no params give an empty string", () => {

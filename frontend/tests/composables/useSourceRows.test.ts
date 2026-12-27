@@ -1,6 +1,6 @@
 /**
  * Pin the row derivation of the Sources page: the details-withheld
- * rule for callers who do not operate a namespace, and the recovery
+ * rule for callers who do not operate a space, and the recovery
  * hint for those who do.
  */
 import { shallowRef } from "vue";
@@ -11,15 +11,15 @@ import type { SourceOut } from "@/types/sources";
 
 vi.mock("@/composables/useAuth", () => ({
   useAuth: () => ({
-    can: (permission: string, namespace: string) =>
-      permission === "operate" && namespace === "platform",
-    namespaceTitle: (namespace: string) => `Title of ${namespace}`,
+    can: (permission: string, space: string) =>
+      permission === "operate" && space === "platform",
+    spaceTitle: (space: string) => `Title of ${space}`,
   }),
 }));
 
 const healthy: SourceOut = {
   id: "central",
-  namespace: "platform",
+  space: "platform",
   not_indexed_count: 0,
   type: "filesystem",
   intake: ["poll", "push"],
@@ -39,10 +39,10 @@ function rowsFor(...sources: SourceOut[]) {
 }
 
 describe("useSourceRows", () => {
-  it("resolves the namespace title, intake and pollability", () => {
+  it("resolves the space title, intake and pollability", () => {
     const [row] = rowsFor(healthy);
-    expect(row.namespace).toBe("Title of platform");
-    expect(row.namespaceId).toBe("platform");
+    expect(row.space).toBe("Title of platform");
+    expect(row.spaceId).toBe("platform");
     expect(row.intake).toBe("poll, push");
     expect(row.pollable).toBe(true);
     expect(row.canOperate).toBe(true);
@@ -63,13 +63,13 @@ describe("useSourceRows", () => {
   });
 
   it("flags withheld detail for a caller who does not operate it", () => {
-    const [row] = rowsFor({ ...healthy, namespace: "payments", last_status: "failed" });
+    const [row] = rowsFor({ ...healthy, space: "payments", last_status: "failed" });
     expect(row.canOperate).toBe(false);
     expect(row.hasProblemDetail).toBe(true);
   });
 
-  it("shows nothing for a healthy row of a namespace not operated", () => {
-    const [row] = rowsFor({ ...healthy, namespace: "payments" });
+  it("shows nothing for a healthy row of a space not operated", () => {
+    const [row] = rowsFor({ ...healthy, space: "payments" });
     expect(row.hasProblemDetail).toBe(false);
   });
 });

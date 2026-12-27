@@ -8,9 +8,9 @@
 # groups are the roles of catalog.demo.yaml. Everybody's password is
 # `password`:
 #
-#   reader@example.com     reads the platform namespace
-#   reviewer@example.com   reads both namespaces and decides
-#   operator@example.com   reads both namespaces and polls the sources
+#   reader@example.com     reads the platform space
+#   reviewer@example.com   reads both spaces and decides
+#   operator@example.com   reads both spaces and polls the sources
 #   admin@example.com      like the operator, and an administrator
 
 # The browser and Adriano have to reach the provider at this address.

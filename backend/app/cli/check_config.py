@@ -1,20 +1,20 @@
 """
 The ``adriano check-config`` command.
 
-Loads ``ADRIANO_CONFIG_FILE`` and prints the namespaces (with their
+Loads ``ADRIANO_CONFIG_FILE`` and prints the spaces (with their
 number of sources, their approval policy, the roles granted each
 permission on them, top-level grants included, and whether they are
 public), the top-level access
 grants, the approval policies, the registrations (with their
-namespace) and every problem. Needs no database. Exit code 0
+space) and every problem. Needs no database. Exit code 0
 without errors (warnings allowed), 1 otherwise.
 
-``--namespace X`` checks what a runner of namespace ``X`` needs: its
+``--space X`` checks what a runner of space ``X`` needs: its
 registrations, and for each whether every environment variable its
 source reads is set (names only, never values). Push-token warnings
-and the problems of other namespaces are left out. Exit code 1 when
+and the problems of other spaces are left out. Exit code 1 when
 the catalog file did not load or ``X`` is not configured (phrased by
-:func:`app.cli.common.resolve_namespace`), a problem it prints has
+:func:`app.cli.common.resolve_space`), a problem it prints has
 error severity, or an enabled pollable registration of ``X`` lacks a
 secret.
 """
@@ -28,11 +28,11 @@ from app.catalog_config import (
     CatalogConfig,
     ConfigProblem,
     Grants,
-    NamespaceConfig,
     PolicyConfig,
     SourceRegistration,
+    SpaceConfig,
 )
-from app.cli.common import EXIT_OK, EXIT_PROBLEMS, resolve_namespace
+from app.cli.common import EXIT_OK, EXIT_PROBLEMS, resolve_space
 from app.composition import load_catalog
 from app.config import Settings
 from app.domain.approval import Policy
@@ -49,9 +49,9 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         "check-config", help="validate catalog.yaml and print its status"
     )
     parser.add_argument(
-        "--namespace",
+        "--space",
         metavar="ID",
-        help="check what a runner of this namespace needs",
+        help="check what a runner of this space needs",
     )
 
 
@@ -68,8 +68,7 @@ def _describe_source(source: SourceRegistration) -> str:
         intake = ", ".join(sorted(source.intake))
         state = f"enabled (intake: {intake}; ref: {source.published_ref})"
     return (
-        f"  {source.id} [{source.type or '?'}] "
-        f"(namespace: {source.namespace}) {state}"
+        f"  {source.id} [{source.type or '?'}] (space: {source.space}) {state}"
     )
 
 
@@ -84,11 +83,11 @@ def _describe_policy(policy: Policy) -> str:
     return f"{policy.id} v{policy.version}, required={required}"
 
 
-def _describe_namespace_policy(policy: PolicyConfig) -> str:
+def _describe_space_policy(policy: PolicyConfig) -> str:
     """
-    Phrase a namespace's approval policy, or why it has none.
+    Phrase a space's approval policy, or why it has none.
 
-    :param policy: The namespace's policy status.
+    :param policy: The space's policy status.
     :returns: The policy id and version, or the status (the reason is
         listed with the problems).
     """
@@ -109,17 +108,17 @@ def _describe_grants(grants: Grants) -> str:
     return f"read: {read}; operate: {operate}"
 
 
-def _describe_namespace(config: CatalogConfig, ns: NamespaceConfig) -> str:
+def _describe_space(config: CatalogConfig, ns: SpaceConfig) -> str:
     """
-    Phrase one namespace for the console.
+    Phrase one space for the console.
 
     :param config: Loaded configuration.
-    :param ns: The namespace.
+    :param ns: The space.
     :returns: A line with its sources count and approval policy, and
         an indented line with its grants and whether it is public.
     """
-    count = sum(1 for s in config.sources if s.namespace == ns.id)
-    policy = _describe_namespace_policy(ns.policy)
+    count = sum(1 for s in config.sources if s.space == ns.id)
+    policy = _describe_space_policy(ns.policy)
     public = str(ns.grants.public).lower()
     return (
         f"  {ns.id}: {ns.title} ({count} sources; policy: {policy})\n"
@@ -127,18 +126,18 @@ def _describe_namespace(config: CatalogConfig, ns: NamespaceConfig) -> str:
     )
 
 
-def _print_namespaces(config: CatalogConfig, out: TextIO) -> None:
+def _print_spaces(config: CatalogConfig, out: TextIO) -> None:
     """
-    Print the namespaces with their sources count, policy and grants.
+    Print the spaces with their sources count, policy and grants.
 
     :param config: Loaded configuration.
     :param out: Output stream.
     """
-    print(f"Namespaces ({len(config.namespaces)}):", file=out)
-    for namespace in config.namespaces:
-        print(_describe_namespace(config, namespace), file=out)
+    print(f"Spaces ({len(config.spaces)}):", file=out)
+    for space in config.spaces:
+        print(_describe_space(config, space), file=out)
     print(
-        f"Access on every namespace: {_describe_grants(config.access)}",
+        f"Access on every space: {_describe_grants(config.access)}",
         file=out,
     )
 
@@ -207,7 +206,7 @@ def _print_config(config: CatalogConfig, out: TextIO) -> None:
     :param out: Output stream.
     """
     _print_file(config, out)
-    _print_namespaces(config, out)
+    _print_spaces(config, out)
     _print_policies(config, out)
     _print_registrations(config.sources, out)
     _print_problems(config.problems, out)
@@ -247,26 +246,26 @@ def _describe_secrets(
     )
 
 
-def _check_namespace(
-    settings: Settings, namespace: str, out: TextIO, env: Mapping[str, str]
+def _check_space(
+    settings: Settings, space: str, out: TextIO, env: Mapping[str, str]
 ) -> int:
     """
-    Run ``check-config --namespace``.
+    Run ``check-config --space``.
 
     :param settings: Application settings.
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :param out: Output stream.
     :param env: Environment to check the secrets in.
     :returns: Exit code.
     """
     config = load_catalog(settings)
-    found = resolve_namespace(config, namespace)
+    found = resolve_space(config, space)
     if found is None:
         return EXIT_PROBLEMS
-    sources = [s for s in config.sources if s.namespace == namespace]
-    problems = config.ingest_problems(namespace)
+    sources = [s for s in config.sources if s.space == space]
+    problems = config.ingest_problems(space)
     _print_file(config, out)
-    print(f"Namespace: {namespace} ({found.title})", file=out)
+    print(f"Space: {space} ({found.title})", file=out)
     _print_registrations(sources, out, env)
     _print_problems(problems, out)
     missing = [s for s in sources if s.pollable and _missing_env(s, env)]
@@ -274,19 +273,19 @@ def _check_namespace(
 
 
 def check_config(
-    settings: Settings, out: TextIO, namespace: str | None = None
+    settings: Settings, out: TextIO, space: str | None = None
 ) -> int:
     """
     Run ``check-config``.
 
     :param settings: Application settings.
     :param out: Output stream.
-    :param namespace: Check what a runner of this namespace needs
+    :param space: Check what a runner of this space needs
         instead of printing the whole configuration.
     :returns: Exit code.
     """
-    if namespace is not None:
-        return _check_namespace(settings, namespace, out, os.environ)
+    if space is not None:
+        return _check_space(settings, space, out, os.environ)
     config = load_catalog(settings)
     _print_config(config, out)
     return EXIT_PROBLEMS if config.has_errors else EXIT_OK

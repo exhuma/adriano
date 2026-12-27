@@ -15,11 +15,11 @@ from app.storage.port import PollStatus, RegistrationConfig
 from app.storage.postgres.store import PostgresStoreProvider
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "catalog.example.yaml"
-#: Sees the namespaces of :data:`EXAMPLE`.
-EXAMPLE_NAMESPACES = Visibility.internal(["platform", "payments"])
+#: Sees the spaces of :data:`EXAMPLE`.
+EXAMPLE_SPACES = Visibility.internal(["platform", "payments"])
 POLICY_ONLY = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
-namespaces: [{id: ns, title: Namespace, approval_policy: global}]
+spaces: [{id: ns, title: Space, approval_policy: global}]
 sources: []
 access: {read: [admin], operate: [admin]}
 """
@@ -41,7 +41,7 @@ def test_startup_syncs_registrations_and_reports_health(
 ) -> None:
     """Ensure the lifespan syncs registrations and /healthz reports it."""
     with engine.begin() as connection:
-        # The seeded registrations belong to another namespace.
+        # The seeded registrations belong to another space.
         connection.execute(text("DELETE FROM source_registration"))
     with provider.unit_of_work() as store:
         store.sync_registrations(
@@ -49,7 +49,7 @@ def test_startup_syncs_registrations_and_reports_health(
             [
                 RegistrationConfig(
                     id="other",
-                    namespace="platform",
+                    space="platform",
                     type="filesystem",
                     config={},
                 )
@@ -64,10 +64,10 @@ def test_startup_syncs_registrations_and_reports_health(
 
     assert body["status"] == "ok"
     assert body["config"] == "ok"
-    assert (body["namespaces"], body["policies"]) == (2, "ok")
+    assert (body["spaces"], body["policies"]) == (2, "ok")
     assert body["registrations"] == "synced"
     with provider.unit_of_work() as store:
-        listed = store.list_registrations(visibility=EXAMPLE_NAMESPACES)
+        listed = store.list_registrations(visibility=EXAMPLE_SPACES)
         rows = {row.id: row for row in listed}
     assert rows["central"].enabled is True
     assert rows["central"].config_error is None
@@ -75,7 +75,7 @@ def test_startup_syncs_registrations_and_reports_health(
     # A missing token is a poll problem, not a configuration error.
     assert rows["gitlab-platform"].enabled is True
     assert rows["gitlab-platform"].config_error is None
-    # Seeded in a configured namespace, not in the file.
+    # Seeded in a configured space, not in the file.
     assert rows["other"].enabled is False
 
 
@@ -84,7 +84,7 @@ def test_web_has_no_openers(
 ) -> None:
     """Ensure the web starts with a GitLab source but opens no source."""
     with engine.begin() as connection:
-        # The seeded registrations belong to another namespace.
+        # The seeded registrations belong to another space.
         connection.execute(text("DELETE FROM source_registration"))
     app = create_app()
     settings = with_config(test_settings, EXAMPLE)
@@ -102,7 +102,7 @@ def test_web_has_no_openers(
     }
     with provider.unit_of_work() as store:
         stored = store.get_registration(
-            "gitlab-platform", visibility=EXAMPLE_NAMESPACES
+            "gitlab-platform", visibility=EXAMPLE_SPACES
         )
     assert stored is not None
     assert stored.enabled is True
@@ -123,7 +123,7 @@ def test_startup_survives_a_broken_configuration(
 
     assert response.status_code == 200
     assert response.json()["config"] == "invalid"
-    assert response.json()["namespaces"] == 0
+    assert response.json()["spaces"] == 0
     assert response.json()["registrations"] == "skipped"
 
 
@@ -137,7 +137,7 @@ def test_check_config_exit_codes(
     broken.write_text(
         POLICY_ONLY.replace(
             "sources: []",
-            "sources: [{id: bad, namespace: ns, type: filesystem, "
+            "sources: [{id: bad, space: ns, type: filesystem, "
             "published_ref: local}]",
         ),
         encoding="utf-8",
@@ -154,16 +154,16 @@ def test_check_config_exit_codes(
     )
 
     assert failing == 1
-    assert "bad [filesystem] (namespace: ns) DISABLED" in out.getvalue()
+    assert "bad [filesystem] (space: ns) DISABLED" in out.getvalue()
     assert "Approval policies (1):" in out.getvalue()
     assert "  global v1, required=true" in out.getvalue()
     assert passing == 0
 
 
-def test_check_config_lists_namespaces_and_source_namespaces(
+def test_check_config_lists_spaces_and_source_spaces(
     test_settings: Settings,
 ) -> None:
-    """Ensure check-config shows each namespace's sources and policy."""
+    """Ensure check-config shows each space's sources and policy."""
     out = io.StringIO()
 
     main(
@@ -171,7 +171,7 @@ def test_check_config_lists_namespaces_and_source_namespaces(
     )
 
     text = out.getvalue()
-    assert "Namespaces (2):" in text
+    assert "Spaces (2):" in text
     assert (
         "  platform: Platform engineering "
         "(2 sources; policy: architecture-board v1)"
@@ -181,9 +181,9 @@ def test_check_config_lists_namespaces_and_source_namespaces(
     ) in text
     assert "public=false" in text
     assert "public=true" not in text
-    assert "central [filesystem] (namespace: platform)" in text
-    assert "gitlab-platform [gitlab] (namespace: platform)" in text
-    assert "gitlab-payments [gitlab] (namespace: payments)" in text
+    assert "central [filesystem] (space: platform)" in text
+    assert "gitlab-platform [gitlab] (space: platform)" in text
+    assert "gitlab-payments [gitlab] (space: payments)" in text
 
 
 def test_check_config_shows_public_flags_and_signed_in_operate(
@@ -212,7 +212,7 @@ def test_check_config_shows_public_flags_and_signed_in_operate(
         "public=true"
     ) in text
     assert (
-        "  warning: namespaces[0] (ns).access: adriano:signed-in in "
+        "  warning: spaces[0] (ns).access: adriano:signed-in in "
         "operate lets every signed-in user poll the sources and see "
         "their errors"
     ) in text
@@ -228,19 +228,19 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     out = io.StringIO()
 
     nothing = main(
-        ["poll", "--namespace", "ns"],
+        ["poll", "--space", "ns"],
         settings=with_config(test_settings, empty),
         out=out,
     )
     unknown = main(
-        ["poll", "--namespace", "platform", "--source", "nope"],
+        ["poll", "--space", "platform", "--source", "nope"],
         settings=settings,
     )
     # gitlab-platform is enabled, but its token env var is unset, so
     # opening the adapter fails and the poll ends "failed".
     failed_out = io.StringIO()
     disabled = main(
-        ["poll", "--namespace", "platform", "--source", "gitlab-platform"],
+        ["poll", "--space", "platform", "--source", "gitlab-platform"],
         settings=settings,
         out=failed_out,
     )
@@ -252,7 +252,7 @@ def test_poll_command_handles_nothing_to_poll_and_unknown_ids(
     assert "token_env_missing" in failed_out.getvalue()
     with provider.unit_of_work() as store:
         row = store.get_registration(
-            "gitlab-platform", visibility=EXAMPLE_NAMESPACES
+            "gitlab-platform", visibility=EXAMPLE_SPACES
         )
     assert row is not None
     assert row.enabled is True
@@ -278,8 +278,8 @@ def test_bare_command_prints_help_and_exits_2(
     assert all(command in help_text for command in commands)
 
 
-def test_poll_command_needs_a_namespace(test_settings: Settings) -> None:
-    """Ensure poll without --namespace is a usage error (exit 2)."""
+def test_poll_command_needs_a_space(test_settings: Settings) -> None:
+    """Ensure poll without --space is a usage error (exit 2)."""
     settings = with_config(test_settings, EXAMPLE)
 
     with pytest.raises(SystemExit) as exited:
@@ -288,17 +288,17 @@ def test_poll_command_needs_a_namespace(test_settings: Settings) -> None:
     assert exited.value.code == 2
 
 
-def test_poll_command_refuses_an_unknown_namespace(
+def test_poll_command_refuses_an_unknown_space(
     test_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure poll of a namespace that is not configured exits 2."""
+    """Ensure poll of a space that is not configured exits 2."""
     settings = with_config(test_settings, EXAMPLE)
 
-    code = main(["poll", "--namespace", "nowhere"], settings=settings)
+    code = main(["poll", "--space", "nowhere"], settings=settings)
 
     assert code == 2
     assert (
-        "error: namespace 'nowhere' is not configured "
+        "error: space 'nowhere' is not configured "
         "(configured: payments, platform)"
     ) in capsys.readouterr().err
 
@@ -306,10 +306,10 @@ def test_poll_command_refuses_an_unknown_namespace(
 def test_poll_command_refuses_a_catalog_that_did_not_load(
     tmp_path: Path, test_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure poll tells a missing catalog file from an unknown namespace."""
+    """Ensure poll tells a missing catalog file from an unknown space."""
     settings = with_config(test_settings, tmp_path / "missing.yaml")
 
-    code = main(["poll", "--namespace", "platform"], settings=settings)
+    code = main(["poll", "--space", "platform"], settings=settings)
 
     assert code == 2
     error = capsys.readouterr().err
@@ -317,20 +317,20 @@ def test_poll_command_refuses_a_catalog_that_did_not_load(
     assert "not configured" not in error
 
 
-def test_poll_command_refuses_a_source_of_another_namespace(
+def test_poll_command_refuses_a_source_of_another_space(
     test_settings: Settings,
     provider: PostgresStoreProvider,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Ensure --source must name a registration of the namespace."""
+    """Ensure --source must name a registration of the space."""
     settings = with_config(test_settings, EXAMPLE)
 
     code = main(
-        ["poll", "--namespace", "payments", "--source", "central"],
+        ["poll", "--space", "payments", "--source", "central"],
         settings=settings,
         out=io.StringIO(),
     )
 
     assert code == 2
     error = capsys.readouterr().err
-    assert "no source registration 'central' in namespace 'payments'" in error
+    assert "no source registration 'central' in space 'payments'" in error

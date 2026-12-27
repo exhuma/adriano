@@ -1,11 +1,11 @@
 """
-The ingest runner of one namespace (``adriano runner --namespace ID``).
+The ingest runner of one space (``adriano runner --space ID``).
 
-One long-running process per namespace polls that namespace's
+One long-running process per space polls that space's
 registrations and holds only its secrets. It is the leader of its
-namespace while it holds the namespace's lease (:class:`Lease`): a
+space while it holds the space's lease (:class:`Lease`): a
 session lock on a database connection of its own, which also listens
-for the NOTIFY of new poll jobs. A second runner of the namespace waits
+for the NOTIFY of new poll jobs. A second runner of the space waits
 as a standby until the lease is free.
 
 :meth:`IngestRunner.start`
@@ -17,15 +17,15 @@ as a standby until the lease is free.
    liveness file at least every
    :data:`~app.services.runner_status.HEARTBEAT_SECONDS`, but writes
    no runner row);
-3. syncs the namespace's registrations, logs what the sync found and
+3. syncs the space's registrations, logs what the sync found and
    builds the context of its jobs (:attr:`RunnerParts.context`), whose
    job writes check the lease
    (:attr:`~app.services.ingest_jobs.JobContext.check_lease`);
-4. fails the namespace's ``running`` jobs with :data:`RUNNER_LOST` (a
+4. fails the space's ``running`` jobs with :data:`RUNNER_LOST` (a
    previous runner died while running them) and records itself in the
    runner row;
 5. listens, before the first claim, so no wake-up is lost;
-6. enqueues a ``schedule`` job for the whole namespace, so a
+6. enqueues a ``schedule`` job for the whole space, so a
    configuration change (which restarts the runner) takes effect at
    once;
 7. starts the heartbeat thread (:mod:`app.services.runner_heartbeat`),
@@ -35,7 +35,7 @@ Each :meth:`IngestRunner.step` enqueues a ``schedule`` job when one is
 due, prunes old jobs (keeping :data:`RETENTION`) when that is due, then
 claims the oldest pending job (``FOR UPDATE SKIP LOCKED``) and runs it
 (:mod:`app.services.ingest_jobs`). Without a job it waits for a NOTIFY
-carrying its namespace, at most the given time, in one-second slices
+carrying its space, at most the given time, in one-second slices
 between which it checks the stop event and the lease. When the
 scheduled poll and the prune are due, and when the next poll is due by
 the database clock, is paced by
@@ -102,7 +102,7 @@ _SLICE_SECONDS = 1.0
 
 class Lease(Protocol):
     """
-    The leader lease of a namespace, with its NOTIFY listener.
+    The leader lease of a space, with its NOTIFY listener.
 
     Implemented by :class:`app.storage.postgres.runner_lease.RunnerLease`.
     """
@@ -121,7 +121,7 @@ class Lease(Protocol):
 
     def wait(self, seconds: float) -> bool:
         """
-        Wait for a new poll job of the namespace.
+        Wait for a new poll job of the space.
 
         :param seconds: Longest wait.
         :returns: Whether one was announced.
@@ -142,8 +142,8 @@ class Lease(Protocol):
         ...
 
 
-#: Syncs a namespace and builds the context of its jobs, given the
-#: namespace and the runner's instance id
+#: Syncs a space and builds the context of its jobs, given the
+#: space and the runner's instance id
 #: (:func:`app.runner_composition.job_context`).
 type ContextFactory = Callable[[str, str], JobContext]
 
@@ -154,9 +154,9 @@ class RunnerParts:
     The collaborators of a runner.
 
     :param provider: Storage provider.
-    :param lease: The namespace's lease, open.
+    :param lease: The space's lease, open.
     :param schema_ready: Whether the database schema is at head.
-    :param context: Syncs the namespace and builds the context of its
+    :param context: Syncs the space and builds the context of its
         jobs, once the runner leads.
     :param best_effort: Runs the writes that may be skipped when the
         database cannot be used: the heartbeat and the record of the
@@ -180,7 +180,7 @@ class RunnerOptions:
     """
     How a runner identifies itself and paces its work.
 
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :param instance_id: Its process (host, pid and a random suffix).
     :param version: Application version.
     :param poll_interval_minutes: Minutes between scheduled polls;
@@ -191,7 +191,7 @@ class RunnerOptions:
     :param liveness_path: The file the heartbeat touches.
     """
 
-    namespace: str
+    space: str
     instance_id: str
     version: str
     poll_interval_minutes: int
@@ -203,7 +203,7 @@ class RunnerOptions:
 
 class IngestRunner:
     """
-    Runs the poll jobs of one namespace while holding its lease.
+    Runs the poll jobs of one space while holding its lease.
 
     :param parts: The collaborators.
     :param options: Identity and pacing.
@@ -224,7 +224,7 @@ class IngestRunner:
             parts.best_effort,
             self._health,
             HeartbeatTarget(
-                options.namespace, options.instance_id, options.liveness_path
+                options.space, options.instance_id, options.liveness_path
             ),
             parts.terminate,
         )
@@ -235,7 +235,7 @@ class IngestRunner:
 
     def start(self) -> bool:
         """
-        Become the namespace's leader and get ready to run jobs.
+        Become the space's leader and get ready to run jobs.
 
         :returns: ``True`` once started, ``False`` if the stop event
             was set while waiting for the schema or the lease.
@@ -250,11 +250,11 @@ class IngestRunner:
         if not self._wait_for(
             self._parts.lease.try_acquire,
             options.standby_retry_seconds,
-            "standby: another runner holds the lease of this namespace",
+            "standby: another runner holds the lease of this space",
         ):
             return False
         self._context = replace(
-            self._parts.context(options.namespace, options.instance_id),
+            self._parts.context(options.space, options.instance_id),
             check_lease=self._parts.lease.check,
         )
         self._recover()
@@ -263,8 +263,8 @@ class IngestRunner:
         self._health.progress()
         self._heartbeat.start()
         logger.info(
-            "runner of namespace %s started (%s)",
-            options.namespace,
+            "runner of space %s started (%s)",
+            options.space,
             options.instance_id,
         )
         return True
@@ -326,13 +326,13 @@ class IngestRunner:
         if self._context is not None:
             self._parts.best_effort(
                 lambda store: store.stop_runner(
-                    options.namespace, options.instance_id
+                    options.space, options.instance_id
                 ),
                 "stop not recorded",
             )
             self._context = None
         self._parts.lease.release()
-        logger.info("runner of namespace %s stopped", options.namespace)
+        logger.info("runner of space %s stopped", options.space)
 
     def _started(self) -> JobContext:
         """
@@ -363,7 +363,7 @@ class IngestRunner:
             self._keep_alive()
             if ready():
                 return True
-            logger.info("%s (namespace %s)", message, self._options.namespace)
+            logger.info("%s (space %s)", message, self._options.space)
             self._rest(pause)
         return False
 
@@ -401,10 +401,10 @@ class IngestRunner:
         """Fail the jobs a lost runner left running; record this one."""
         options = self._options
         with self._parts.provider.unit_of_work() as store:
-            lost = store.fail_running_poll_jobs(options.namespace, _LOST)
+            lost = store.fail_running_poll_jobs(options.space, _LOST)
             store.upsert_runner(
                 RunnerStart(
-                    namespace=options.namespace,
+                    space=options.space,
                     instance_id=options.instance_id,
                     version=options.version,
                     poll_interval_minutes=options.poll_interval_minutes,
@@ -414,9 +414,9 @@ class IngestRunner:
             logger.warning("%d job(s) of a lost runner failed", lost)
 
     def _enqueue_schedule(self) -> None:
-        """Request a scheduled poll of the whole namespace."""
+        """Request a scheduled poll of the whole space."""
         request = PollJobRequest(
-            namespace=self._options.namespace,
+            space=self._options.space,
             source_id=None,
             trigger=PollTrigger.SCHEDULE,
         )
@@ -425,14 +425,14 @@ class IngestRunner:
 
     def _reschedule(self, finished: PollJob) -> None:
         """
-        Count the interval from a finished whole-namespace job.
+        Count the interval from a finished whole-space job.
 
         :param finished: The job, ``done`` or ``failed``.
         """
-        due_at = self._schedule.namespace_polled(finished.finished_at)
+        due_at = self._schedule.space_polled(finished.finished_at)
         with self._parts.provider.unit_of_work() as store:
             store.set_next_poll(
-                self._options.namespace, self._options.instance_id, due_at
+                self._options.space, self._options.instance_id, due_at
             )
 
     def _prune_if_due(self) -> None:
@@ -440,13 +440,13 @@ class IngestRunner:
         if not self._schedule.prune_due():
             return
         with self._parts.provider.unit_of_work() as store:
-            pruned = store.prune_poll_jobs(self._options.namespace, RETENTION)
+            pruned = store.prune_poll_jobs(self._options.space, RETENTION)
         if pruned:
             logger.info("pruned %d old poll job(s)", pruned)
 
     def _idle(self, max_wait: float) -> None:
         """
-        Wait for a NOTIFY of this namespace, the stop event or a timeout.
+        Wait for a NOTIFY of this space, the stop event or a timeout.
 
         Waits in slices of at most one second; between them the stop
         event and the lease are checked and the loop's health renewed.

@@ -3,7 +3,11 @@
     "display": "Test User",
     "email": "tester@example.com",
     "id": "<uuid-1>",
-    "namespaces": [
+    "roles": [
+      "admin"
+    ],
+    "signed_in": true,
+    "spaces": [
       {
         "id": "test",
         "permissions": [
@@ -13,7 +17,7 @@
         "public": false,
         "reviewer": {
           "eligible": false,
-          "reason": "not a reviewer: this namespace's approval policy lists none of your roles"
+          "reason": "not a reviewer: this space's approval policy lists none of your roles"
         },
         "title": "Test"
       },
@@ -26,7 +30,7 @@
         "public": false,
         "reviewer": {
           "eligible": false,
-          "reason": "not a reviewer: this namespace's approval policy lists none of your roles"
+          "reason": "not a reviewer: this space's approval policy lists none of your roles"
         },
         "title": "Second"
       },
@@ -39,15 +43,11 @@
         "public": true,
         "reviewer": {
           "eligible": false,
-          "reason": "not a reviewer: this namespace's approval policy lists none of your roles"
+          "reason": "not a reviewer: this space's approval policy lists none of your roles"
         },
         "title": "Open"
       }
-    ],
-    "roles": [
-      "admin"
-    ],
-    "signed_in": true
+    ]
   },
   "headers": {
     "content-type": "application/json"

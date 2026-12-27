@@ -2,7 +2,7 @@
 
 /** Build a query string from a params object, dropping empty and
  *  `false` values so the URL stays minimal. An array becomes a
- *  repeated parameter (`namespace=a&namespace=b`); an empty one is
+ *  repeated parameter (`space=a&space=b`); an empty one is
  *  dropped. */
 export function toQueryString(params: object): string {
   const search = new URLSearchParams();

@@ -1,11 +1,11 @@
 """
-The API keeps namespaces apart, end to end.
+The API keeps spaces apart, end to end.
 
 The catalog of :func:`tests.routers.approval.support.catalog_yaml` gets
-a second namespace ``second`` with a pollable and pushable registration
+a second space ``second`` with a pollable and pushable registration
 ``remote``. The same UUID pushed or seeded in ``test`` and ``second`` is
 two ADRs: separate detail pages, candidates, decisions, links, errata,
-search hits, facets and not-indexed entries. An unknown namespace in a
+search hits, facets and not-indexed entries. An unknown space in a
 path answers exactly like an unknown record.
 """
 
@@ -42,7 +42,7 @@ def catalog_file(
     tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Path:
     """
-    Write the test catalog with a second namespace and ``remote``.
+    Write the test catalog with a second space and ``remote``.
 
     :param tmp_path: Pytest temporary directory.
     :param root: Filesystem root.
@@ -60,7 +60,7 @@ def catalog_file(
 
 def _seed_both(provider: PostgresStoreProvider) -> None:
     """
-    Publish :data:`ADR` in both namespaces with different titles.
+    Publish :data:`ADR` in both spaces with different titles.
 
     :param provider: Store provider.
     """
@@ -79,7 +79,7 @@ def _seed_both(provider: PostgresStoreProvider) -> None:
         ("POST", "/decisions"),
     ],
 )
-def test_unknown_namespace_answers_like_an_unknown_record(
+def test_unknown_space_answers_like_an_unknown_record(
     client: TestClient,
     provider: PostgresStoreProvider,
     method: str,
@@ -90,7 +90,7 @@ def test_unknown_namespace_answers_like_an_unknown_record(
     body = {"action": "accepted"} if method == "POST" else None
 
     unknown_ns = client.request(
-        method, record_path(ADR, namespace="nowhere") + tail, json=body
+        method, record_path(ADR, space="nowhere") + tail, json=body
     )
     unknown_uuid = client.request(method, record_path(OTHER) + tail, json=body)
 
@@ -100,10 +100,10 @@ def test_unknown_namespace_answers_like_an_unknown_record(
     assert unknown_ns.json()["code"] == "record_not_found"
 
 
-def test_same_uuid_and_ref_push_into_each_namespace(
+def test_same_uuid_and_ref_push_into_each_space(
     client: TestClient,
 ) -> None:
-    """Ensure no 409 across namespaces, but still one within each."""
+    """Ensure no 409 across spaces, but still one within each."""
     here = push(client, candidate(ADR))
     there = push(
         client,
@@ -117,22 +117,20 @@ def test_same_uuid_and_ref_push_into_each_namespace(
     )
 
     assert (here.status_code, there.status_code) == (201, 201)
-    assert there.json()["namespace"] == "second"
+    assert there.json()["space"] == "second"
     assert there.json()["catalog_path"] == (
-        f"/ns/second/records/{ADR}/candidates/feature/catalog"
+        f"/spaces/second/records/{ADR}/candidates/feature/catalog"
     )
     assert clash.status_code == 409
     assert clash.json()["code"] == "duplicate_uuid"
-    assert get_detail(client, ADR, namespace="test")["metadata"]["title"] == (
+    assert get_detail(client, ADR, space="test")["metadata"]["title"] == (
         "Use a catalog"
     )
-    assert (
-        get_detail(client, ADR, namespace="second")["metadata"]["title"] == "X"
-    )
+    assert get_detail(client, ADR, space="second")["metadata"]["title"] == "X"
 
 
-def test_decisions_stay_in_their_namespace(client: TestClient) -> None:
-    """Ensure accepting one namespace's ADR leaves the other pending."""
+def test_decisions_stay_in_their_space(client: TestClient) -> None:
+    """Ensure accepting one space's ADR leaves the other pending."""
     push(client, candidate(ADR))
     push(client, candidate(ADR, source_id="remote"), token=REMOTE_TOKEN)
     as_user(client)
@@ -143,8 +141,8 @@ def test_decisions_stay_in_their_namespace(client: TestClient) -> None:
     )
 
     assert accepted.status_code == 201, accepted.text
-    here = get_detail(client, ADR, namespace="test")
-    there = get_detail(client, ADR, namespace="second")
+    here = get_detail(client, ADR, space="test")
+    there = get_detail(client, ADR, space="second")
     assert here["metadata"]["digest"] == there["metadata"]["digest"]
     assert here["approval"]["state"] == "accepted"
     assert len(here["approval"]["history"]) == 1
@@ -152,7 +150,7 @@ def test_decisions_stay_in_their_namespace(client: TestClient) -> None:
     assert there["approval"]["history"] == []
 
 
-def test_links_and_errata_resolve_in_their_namespace(
+def test_links_and_errata_resolve_in_their_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a link or erratum never reaches the same UUID elsewhere."""
@@ -171,13 +169,13 @@ def test_links_and_errata_resolve_in_their_namespace(
             content=erratum_text(uuid.uuid4(), ADR).encode(),
         )
 
-    here = get_detail(client, ADR, namespace="test")
-    linking = get_detail(client, OTHER, namespace="second")
+    here = get_detail(client, ADR, space="test")
+    linking = get_detail(client, OTHER, space="second")
 
     assert (here["inbound_links"], here["errata"]) == ([], [])
     assert here["status"] != "obsoleted"
     [outbound] = linking["outbound_links"]
-    assert (outbound["target_namespace"], outbound["resolved"]) == (
+    assert (outbound["target_space"], outbound["resolved"]) == (
         "second",
         False,
     )
@@ -185,7 +183,7 @@ def test_links_and_errata_resolve_in_their_namespace(
 
 def _search(client: TestClient, **params: Any) -> list[tuple[str, str]]:
     """
-    Search and return ``(namespace, title)`` of every hit.
+    Search and return ``(space, title)`` of every hit.
 
     :param client: Test client.
     :param params: Query parameters.
@@ -193,56 +191,54 @@ def _search(client: TestClient, **params: Any) -> list[tuple[str, str]]:
     """
     response = client.get("/api/v1/records", params=params)
     assert response.status_code == 200, response.text
-    return sorted(
-        (i["namespace"], i["title"]) for i in response.json()["items"]
-    )
+    return sorted((i["space"], i["title"]) for i in response.json()["items"])
 
 
-def test_search_lists_both_and_filters_by_namespace(
+def test_search_lists_both_and_filters_by_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure each namespace is a hit and ``namespace`` repeats."""
+    """Ensure each space is a hit and ``space`` repeats."""
     _seed_both(provider)
 
     assert _search(client) == [("second", "There"), ("test", "Here")]
-    assert _search(client, namespace="second") == [("second", "There")]
-    assert _search(client, namespace=["test", "second"]) == [
+    assert _search(client, space="second") == [("second", "There")]
+    assert _search(client, space=["test", "second"]) == [
         ("second", "There"),
         ("test", "Here"),
     ]
-    assert _search(client, namespace="nowhere") == []
+    assert _search(client, space="nowhere") == []
 
 
-def test_facets_group_per_namespace(
+def test_facets_group_per_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure namespace facets carry the configured title and count."""
+    """Ensure space facets carry the configured title and count."""
     _seed_both(provider)
     with provider.lock_registration("central") as store:
         seed(store, path="doc/decisions/b.md", content=adr(OTHER))
 
     facets = client.get("/api/v1/facets").json()
 
-    assert facets["namespaces"] == [
+    assert facets["spaces"] == [
         {"id": "second", "title": "Second", "count": 1},
         {"id": "test", "title": "Test", "count": 2},
     ]
-    assert [(s["namespace"], s["source_id"]) for s in facets["sources"]] == [
+    assert [(s["space"], s["source_id"]) for s in facets["sources"]] == [
         ("second", "remote"),
         ("test", "central"),
     ]
 
 
-def test_not_indexed_filters_by_namespace(
+def test_not_indexed_filters_by_space(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure entries carry their namespace and the filter selects it."""
-    for source_id, namespace in (("central", "test"), ("remote", "second")):
+    """Ensure entries carry their space and the filter selects it."""
+    for source_id, space in (("central", "test"), ("remote", "second")):
         with provider.lock_registration(source_id) as store:
             store.put_not_indexed(
                 NotIndexedWrite(
                     key=NotIndexedKey(source_id, "platform", "x.md", "local"),
-                    namespace=namespace,
+                    space=space,
                     origin=IntakeKind.POLL,
                     reasons=(error(IssueCode.BAD_UUID, "bad"),),
                 )
@@ -250,8 +246,8 @@ def test_not_indexed_filters_by_namespace(
 
     def listed(**params: Any) -> list[tuple[str, str]]:
         body = client.get("/api/v1/not-indexed", params=params).json()
-        return [(i["namespace"], i["source_id"]) for i in body["items"]]
+        return [(i["space"], i["source_id"]) for i in body["items"]]
 
     assert sorted(listed()) == [("second", "remote"), ("test", "central")]
-    assert listed(namespace="second") == [("second", "remote")]
-    assert listed(namespace="nowhere") == []
+    assert listed(space="second") == [("second", "remote")]
+    assert listed(space="nowhere") == []

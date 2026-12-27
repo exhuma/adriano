@@ -10,8 +10,8 @@ Triggers and column comments exist only in the migrations.
 Migrations
 ----------
 
-``0001_baseline``
-   All tables, the unique key ``(id, namespace)`` of
+``0001_spaces``
+   All tables, the unique key ``(id, space)`` of
    ``source_registration``, the composite foreign keys of ``record``
    and ``not_indexed`` to it, the partial unique index
    ``uq_record_published_uuid``,
@@ -34,16 +34,16 @@ Tables
 .. md-mermaid::
 
    erDiagram
-     source_registration ||--o{ record : "source_id, namespace"
-     source_registration ||--o{ not_indexed : "source_id, namespace"
+     source_registration ||--o{ record : "source_id, space"
+     source_registration ||--o{ not_indexed : "source_id, space"
      revision ||--o{ record : "digest, previous_digest"
      revision ||--o{ decision_event : "digest"
      revision ||--o{ not_indexed : "digest"
-     record }o..o{ decision_event : "namespace, adr_uuid, no FK"
+     record }o..o{ decision_event : "space, adr_uuid, no FK"
 
      source_registration {
        text id PK "id from catalog.yaml"
-       text namespace "fixed once stored"
+       text space "fixed once stored"
        text type "filesystem or gitlab"
        jsonb config "secrets excluded"
        bool enabled
@@ -54,11 +54,11 @@ Tables
        text content "canonical text"
      }
      record {
-       text namespace PK "namespace of the registration"
+       text space PK "space of the registration"
        uuid adr_uuid PK "the authored UUID"
        text kind PK "published or candidate"
        text ref PK
-       text source_id FK "with namespace"
+       text source_id FK "with space"
        text project
        text path
        text digest FK
@@ -71,7 +71,7 @@ Tables
      }
      decision_event {
        uuid id PK
-       text namespace
+       text space
        uuid adr_uuid
        text digest FK
        text action "accepted or rejected"
@@ -82,15 +82,15 @@ Tables
        timestamptz created_at
      }
      not_indexed {
-       text source_id PK "with namespace as FK"
-       text namespace
+       text source_id PK "with space as FK"
+       text space
        text project PK
        text path PK
        text ref PK
        text origin "poll or push"
        jsonb reasons
        text digest FK "nullable"
-       uuid holder_uuid "duplicates only, same namespace"
+       uuid holder_uuid "duplicates only, same space"
        timestamptz first_seen_at
        timestamptz last_seen_at
      }
@@ -104,13 +104,13 @@ Tables
 
 ``source_registration``
    One row per registration in ``catalog.yaml``, synced at startup by
-   the web (every namespace) and by each namespace's ingest runner
+   the web (every space) and by each space's ingest runner
    (its own).
-   ``namespace`` is part of the unique key ``(id, namespace)``, which
-   ``record`` and ``not_indexed`` reference, so a row's namespace is
+   ``space`` is part of the unique key ``(id, space)``, which
+   ``record`` and ``not_indexed`` reference, so a row's space is
    its registration's.
-   The sync never updates the namespace of a stored registration: it
-   disables a registration the file moves to another namespace.
+   The sync never updates the space of a stored registration: it
+   disables a registration the file moves to another space.
    Removed registrations are disabled with a ``config_error``, never
    deleted, so their records and not-indexed entries keep their
    foreign keys.
@@ -126,7 +126,7 @@ Tables
 
 ``record``
    One row per published ADR or candidate (see :doc:`records`).
-   The primary key is ``(namespace, adr_uuid, kind, ref)``; source,
+   The primary key is ``(space, adr_uuid, kind, ref)``; source,
    project and path are plain attributes.
    Beyond the columns in the diagram it stores ``change_token``,
    ``metadata`` (the parsed frontmatter), ``title`` and
@@ -141,20 +141,20 @@ Tables
    ``actor_email``, ``comment`` and ``provenance``
    (kind, source, project, ref, path and source URL at decision time,
    a snapshot that is never read back as a reference).
-   It refers to the ADR by ``(namespace, adr_uuid)``, not by foreign
+   It refers to the ADR by ``(space, adr_uuid)``, not by foreign
    key, because the decision outlives any one row: a published row
-   created later in the same namespace with the same UUID and digest
+   created later in the same space with the same UUID and digest
    inherits the decision.
-   The same UUID and digest in another namespace is another decision.
+   The same UUID and digest in another space is another decision.
 
 ``not_indexed``
    One row per document intake could not index, keyed by location and
    ref (see :doc:`records`).
-   Its ``namespace`` is its registration's, enforced by the composite
+   Its ``space`` is its registration's, enforced by the composite
    foreign key.
    It stores the ``reasons`` (JSON issues), the digest of the rejected
    content in ``revision`` when it could be read, ``holder_uuid`` (a
-   UUID of the same namespace) for a duplicate, ``change_token`` (so a
+   UUID of the same space) for a duplicate, ``change_token`` (so a
    poll can skip an unchanged file; empty makes the next poll read it
    again) and ``source_url``.
    Rows are removed only by intake.
@@ -167,19 +167,19 @@ Tables
    unknown registration are still logged.
 
 ``poll_job``
-   One row per poll request of a namespace: ``namespace``,
-   ``source_id`` (null for the whole namespace), ``trigger`` (``api``,
+   One row per poll request of a space: ``space``,
+   ``source_id`` (null for the whole space), ``trigger`` (``api``,
    ``cli`` or ``schedule``), ``requested_by`` (the display name only),
    ``state`` (``pending``, ``running``, ``done`` or ``failed``), the
    timestamps ``requested_at``, ``started_at`` and ``finished_at``,
    the ``runner_id`` that ran it, its ``outcome`` (per registration)
    and, for a failed job, its ``error`` (``code`` and ``message``).
-   The namespace's runner claims pending rows and prunes finished
+   The space's runner claims pending rows and prunes finished
    ones after seven days.
    It has no foreign keys, like ``intake_run``.
 
 ``ingest_runner``
-   One row per namespace: the runner's heartbeat, start and stop
+   One row per space: the runner's heartbeat, start and stop
    times, its poll interval, the time of its next scheduled poll and
    what it is doing.
    The web derives a runner's state (``ok``, ``stale``, ``stopped`` or
@@ -189,19 +189,19 @@ Tables
 Constraints and indexes
 -----------------------
 
-``uq_source_registration_id_namespace``
-   Unique ``(id, namespace)``, so children can reference both.
+``uq_source_registration_id_space``
+   Unique ``(id, space)``, so children can reference both.
 
 ``fk_record_registration``, ``fk_not_indexed_registration``
-   Foreign keys ``(source_id, namespace)`` to
-   ``source_registration (id, namespace)``.
-   A record or Not indexed entry cannot carry another namespace than
+   Foreign keys ``(source_id, space)`` to
+   ``source_registration (id, space)``.
+   A record or Not indexed entry cannot carry another space than
    its registration.
 
 ``uq_record_published_uuid``
-   Unique ``(namespace, adr_uuid)`` where ``kind = 'published'``:
+   Unique ``(space, adr_uuid)`` where ``kind = 'published'``:
    one published row per ADR.
-   Together with the primary key ``(namespace, adr_uuid, kind, ref)``
+   Together with the primary key ``(space, adr_uuid, kind, ref)``
    it also makes candidates unique per ADR and ref.
 
 ``ix_record_location``
@@ -217,13 +217,13 @@ Constraints and indexes
    that have the link (errata).
 
 ``uq_poll_job_pending``
-   Unique ``(namespace, source_id)`` where ``state = 'pending'``,
-   with ``NULLS NOT DISTINCT`` so a whole-namespace request counts
-   once: at most one pending job per namespace and registration.
+   Unique ``(space, source_id)`` where ``state = 'pending'``,
+   with ``NULLS NOT DISTINCT`` so a whole-space request counts
+   once: at most one pending job per space and registration.
    Enqueueing uses it as the ``ON CONFLICT`` arbiter.
 
-``uq_decision_event_ns_uuid_digest``
-   Unique ``(namespace, adr_uuid, digest)``:
+``uq_decision_event_space_uuid_digest``
+   Unique ``(space, adr_uuid, digest)``:
    one formal decision per content revision.
    It also serves every approval-state lookup.
 

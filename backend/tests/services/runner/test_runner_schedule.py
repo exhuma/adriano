@@ -14,13 +14,13 @@ from tests.support.jobs import FakeClock
 FINISHED = datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC)
 
 
-def test_poll_is_due_an_interval_after_the_namespace_poll() -> None:
+def test_poll_is_due_an_interval_after_the_space_poll() -> None:
     """Ensure the interval counts from the finish, and a due poll is taken."""
     clock = FakeClock()
     schedule = RunnerSchedule(clock, 15)
     before_any_poll = schedule.poll_due()
 
-    next_poll_at = schedule.namespace_polled(FINISHED)
+    next_poll_at = schedule.space_polled(FINISHED)
     clock.advance(15 * 60 - 1)
     early = schedule.poll_due()
     clock.advance(1)
@@ -35,7 +35,7 @@ def test_zero_interval_schedules_nothing() -> None:
     clock = FakeClock()
     schedule = RunnerSchedule(clock, 0)
 
-    next_poll_at = schedule.namespace_polled(FINISHED)
+    next_poll_at = schedule.space_polled(FINISHED)
     clock.advance(24 * 3600)
 
     assert (next_poll_at, schedule.poll_due()) == (None, False)

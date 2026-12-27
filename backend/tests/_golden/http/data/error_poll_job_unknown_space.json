@@ -1,7 +1,7 @@
 {
   "body": {
-    "code": "namespace_not_found",
-    "detail": "namespace not found"
+    "code": "space_not_found",
+    "detail": "space not found"
   },
   "headers": {
     "content-type": "application/json"

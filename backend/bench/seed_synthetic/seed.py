@@ -13,7 +13,7 @@ batches -- never raw SQL. Decision events are appended directly
 through the store port
 (:meth:`~app.storage.port.CatalogStore.append_decision`) for a share
 of identities, using a synthetic reviewer identity and the id/version
-of the policy of the target registration's namespace (or a documented
+of the policy of the target registration's space (or a documented
 fallback).
 
 The target registration must already be configured in ``catalog.yaml``
@@ -85,7 +85,7 @@ DEFAULT_BATCH_SIZE = 500
 #: issuer/subject, so it can never collide with an actual reviewer.
 SYNTHETIC_REVIEWER_ID = "synthetic-reviewer"
 
-#: Fallback policy used only when the target registration's namespace
+#: Fallback policy used only when the target registration's space
 #: has no valid policy in ``catalog.yaml``. A deviation of convenience
 #: -- prefer configuring one, as ``bench/catalog.bench.yaml`` does, so
 #: decisions reflect a real policy id/version.
@@ -194,7 +194,7 @@ def _policy_ids(policy: Policy | None) -> tuple[str, int]:
     """
     Resolve the policy id/version decisions are recorded against.
 
-    :param policy: The policy of the target registration's namespace,
+    :param policy: The policy of the target registration's space,
         or ``None`` when it is missing or invalid.
     :returns: The policy's id/version, or the documented fallback.
     """
@@ -241,7 +241,7 @@ def _ingest_published(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
-                        namespace=source.namespace,
+                        space=source.space,
                         project=doc.project,
                         path=doc.path,
                         ref=source.published_ref,
@@ -282,7 +282,7 @@ def _ingest_candidates(
                 prepared = prepare_document(
                     IncomingDocument(
                         source_id=source.id,
-                        namespace=source.namespace,
+                        space=source.space,
                         project=doc.project,
                         path=doc.path,
                         ref=doc.ref,
@@ -307,9 +307,9 @@ def _append_decisions(
     """
     Append decision events in batches, each its own unit of work.
 
-    Decisions are recorded in the registration's namespace. Re-running
+    Decisions are recorded in the registration's space. Re-running
     with the same seed is safe: a decision that already exists for its
-    (namespace, UUID, digest) is skipped rather than failing the batch.
+    (space, UUID, digest) is skipped rather than failing the batch.
 
     :param provider: Storage provider.
     :param source: Target registration.
@@ -325,7 +325,7 @@ def _append_decisions(
         with provider.unit_of_work() as store:
             for item in batch:
                 decision = NewDecision(
-                    namespace=source.namespace,
+                    space=source.space,
                     adr_uuid=item.adr_uuid,
                     digest=item.digest,
                     action=item.action,
@@ -404,7 +404,7 @@ def seed_catalog(
     report = progress or (lambda _message: None)
     config = sync_registrations(provider, config) or config
     source = resolve_source(config, seed_config.source_id)
-    policy_id, policy_version = _policy_ids(config.policy_for(source.namespace))
+    policy_id, policy_version = _policy_ids(config.policy_for(source.space))
     published, candidates, decisions = _generate(source, seed_config, report)
     published_count = _ingest_published(
         provider, source, published, seed_config.batch_size, report

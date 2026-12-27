@@ -1,7 +1,7 @@
 """
 Unified diff between stored snapshots.
 
-Served at ``GET /api/v1/ns/{namespace}/records/{adr_uuid}/diff``.
+Served at ``GET /api/v1/spaces/{space}/records/{adr_uuid}/diff``.
 
 The diff compares the exact canonical snapshots in the ``revision``
 store (never Git history). Defaults:
@@ -14,11 +14,11 @@ store (never Git history). Defaults:
 - ``to``: the record's current digest.
 
 Only digests related to the record may be requested: its current and
-previous digest, digests decided for its ADR (namespace and UUID),
+previous digest, digests decided for its ADR (space and UUID),
 and the current digests of the other rows of its ADR. Any other digest
 is answered with 404 ``unknown_revision``, so the endpoint cannot be
 used to read arbitrary snapshots. Comparing needs ``read`` on the
-namespace (ADR 0028), so the record, its rows and its decisions are
+space (ADR 0028), so the record, its rows and its decisions are
 read with the caller's compare visibility
 (:attr:`~app.auth.access.CallerAccess.read_visibility`), which is
 full only. A record the caller sees only at the published level is
@@ -66,7 +66,7 @@ class RecordDiff:
     """
     A unified diff between two snapshots of one ADR.
 
-    :param namespace: Namespace of the ADR.
+    :param space: Space of the ADR.
     :param adr_uuid: UUID of the ADR.
     :param base: The ``from`` side, ``None`` without a prior revision.
     :param target: The ``to`` side.
@@ -78,7 +78,7 @@ class RecordDiff:
     :param lines_removed: Number of removed lines.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     base: DiffEndpoint | None
     target: DiffEndpoint
@@ -239,7 +239,7 @@ def _diff(
     """
     if base is None or old is None:
         return RecordDiff(
-            namespace=record.namespace,
+            space=record.space,
             adr_uuid=record.adr_uuid,
             base=None,
             target=target,
@@ -251,7 +251,7 @@ def _diff(
         )
     text, added, removed = _unified(base, target, old, new)
     return RecordDiff(
-        namespace=record.namespace,
+        space=record.space,
         adr_uuid=record.adr_uuid,
         base=base,
         target=target,
@@ -278,7 +278,7 @@ def diff_record(
     decisions the caller can see are accepted.
 
     :param store: Store of the caller's unit of work.
-    :param address: The record row: ADR (namespace and UUID) and
+    :param address: The record row: ADR (space and UUID) and
         optional candidate ref.
     :param from_digest: Base digest; default per the module docstring.
     :param to_digest: Target digest; default the current digest.
@@ -286,7 +286,7 @@ def diff_record(
         only (:attr:`~app.auth.access.CallerAccess.read_visibility`).
     :returns: The diff.
     :raises NotFoundError: ``record_not_found`` (also for an unknown
-        namespace or a record the caller may not see) or
+        space or a record the caller may not see) or
         ``unknown_revision``.
     """
     record = require_record(store, address, visibility=visibility)

@@ -22,15 +22,15 @@ class SearchStore(Protocol):
 
     def list_facets(self, *, visibility: Visibility) -> list[FacetEntry]:
         """
-        Count decision ADRs per namespace, source and project.
+        Count decision ADRs per space, source and project.
 
         Counts distinct ADRs (an ADR with candidates counts once), from
         the visible published and candidate rows, but not errata
         (matching the default ``record_type=decision`` search).
 
         :param visibility: What the caller may see.
-        :returns: One entry per non-empty ``(namespace, source_id,
-            project)``, ordered by namespace, source id and project.
+        :returns: One entry per non-empty ``(space, source_id,
+            project)``, ordered by space, source id and project.
         """
         ...
 
@@ -47,13 +47,13 @@ class SearchStore(Protocol):
         Hits are ordered by the query's sort (see
         :class:`~app.storage.port.SearchSort`); ``relevance`` ranks by
         relevance when there is a text, else orders by title. Only
-        visible rows are hits; a namespace filter naming a hidden
-        namespace matches nothing.
+        visible rows are hits; a space filter naming a hidden
+        space matches nothing.
 
         :param query: Text, filters, order and page.
-        :param policies: The approval policy of each namespace
+        :param policies: The approval policy of each space
             (``None`` when missing or invalid), used for approval
-            states; hits of a namespace not in the mapping are
+            states; hits of a space not in the mapping are
             ``policy_missing``.
         :param visibility: What the caller may see.
         :returns: The page.

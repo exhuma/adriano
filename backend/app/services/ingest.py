@@ -23,12 +23,12 @@ inspect the result (e.g. compare the document UUID with the request,
 or apply the UUID holder rule) before writing anything;
 :func:`ingest_document` adds steps 3 and 5.
 
-Every row is written in the namespace of the delivering registration
-(:attr:`IncomingDocument.namespace`); a bare UUID link in the
-frontmatter resolves into that namespace.
+Every row is written in the space of the delivering registration
+(:attr:`IncomingDocument.space`); a bare UUID link in the
+frontmatter resolves into that space.
 
 Ingest never touches ``decision_event``: approval history is keyed by
-namespace, UUID and digest and is never rewritten by intake. Callers run ingest
+space, UUID and digest and is never rewritten by intake. Callers run ingest
 inside :meth:`~app.storage.port.CatalogStoreProvider.lock_registration`.
 
 Relationship issues (``missing_target``) are **not** stored by ingest.
@@ -67,7 +67,7 @@ class IncomingDocument:
     One delivered document, independent of the intake path.
 
     :param source_id: Owning registration id.
-    :param namespace: Namespace of the owning registration.
+    :param space: Space of the owning registration.
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
@@ -78,7 +78,7 @@ class IncomingDocument:
     """
 
     source_id: str
-    namespace: str
+    space: str
     project: str
     path: str
     ref: str
@@ -216,7 +216,7 @@ def _record(
         return None
     return RecordWrite(
         source_id=document.source_id,
-        namespace=document.namespace,
+        space=document.space,
         project=document.project,
         path=document.path,
         ref=document.ref,
@@ -250,7 +250,7 @@ def prepare_document(document: IncomingDocument) -> PreparedDocument:
         valid UUID).
     """
     parsed = parse_record(
-        document.content, filename=document.path, namespace=document.namespace
+        document.content, filename=document.path, space=document.space
     )
     digest = str(content_digest(document.content))
     return PreparedDocument(
@@ -324,13 +324,13 @@ def not_indexed_entry(
     :param reasons: Why it is not indexed; default
         :attr:`PreparedDocument.reasons`.
     :param holder_uuid: For a losing duplicate, the UUID it claims in
-        the document's namespace.
+        the document's space.
     :returns: The entry to write with :func:`queue_document`.
     """
     document = prepared.document
     return NotIndexedWrite(
         key=document.key,
-        namespace=document.namespace,
+        space=document.space,
         origin=origin,
         reasons=prepared.reasons if reasons is None else reasons,
         digest=prepared.digest,

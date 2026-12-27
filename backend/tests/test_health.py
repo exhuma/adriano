@@ -20,7 +20,7 @@ def test_healthz_reports_ok_when_database_is_reachable(
     assert body["status"] == "ok"
     assert body["database"] == "ok"
     assert body["config"] == "missing"
-    assert (body["namespaces"], body["policies"]) == (0, "ok")
+    assert (body["spaces"], body["policies"]) == (0, "ok")
     assert body["registrations"] == "skipped"
 
 
@@ -66,14 +66,14 @@ def test_healthz_and_openapi_report_the_version(
     ("second", "policies"),
     [("approval_policy: board", "ok"), ("approval_policy: nope", "problems")],
 )
-def test_healthz_reports_namespace_policies_without_ids(
+def test_healthz_reports_space_policies_without_ids(
     test_settings: Settings, tmp_path: Path, second: str, policies: str
 ) -> None:
-    """Ensure /healthz counts namespaces and flags missing policies."""
+    """Ensure /healthz counts spaces and flags missing policies."""
     path = tmp_path / "catalog.yaml"
     path.write_text(
         "approval_policies: [{id: board, version: 1}]\n"
-        "namespaces:\n"
+        "spaces:\n"
         "  - {id: secret-alpha, title: A, approval_policy: board}\n"
         f"  - {{id: secret-beta, title: B, {second}}}\n",
         encoding="utf-8",
@@ -86,7 +86,7 @@ def test_healthz_reports_namespace_policies_without_ids(
         response = configured.get("/healthz")
 
     body = response.json()
-    assert (body["namespaces"], body["policies"]) == (2, policies)
+    assert (body["spaces"], body["policies"]) == (2, policies)
     assert "policy" not in body
     assert "secret" not in response.text
     assert "board" not in response.text

@@ -2,7 +2,7 @@ Deploying Adriano
 =================
 
 Adriano ships as one container image that serves the web UI and the
-API on port 8000, and runs one ingest runner per namespace that reads
+API on port 8000, and runs one ingest runner per space that reads
 its sources.
 This section takes you from a published release to a running,
 healthy deployment, on Docker Compose or on Kubernetes.
@@ -17,7 +17,7 @@ What you deploy
 ---------------
 
 You run one image, ``ghcr.io/exhuma/adriano``, as the web and as one
-runner per namespace (:doc:`/operator/polling`), and connect it to
+runner per space (:doc:`/operator/polling`), and connect it to
 three things you provide:
 
 PostgreSQL
@@ -30,9 +30,9 @@ An OIDC identity provider
    People sign in there.
    See `Registering the client at your identity provider`_.
 A catalog file
-   ``catalog.yaml`` lists the namespaces, the sources to index, the
+   ``catalog.yaml`` lists the spaces, the sources to index, the
    approval policies and the roles that may read and operate each
-   namespace (:doc:`/operator/catalog-file`).
+   space (:doc:`/operator/catalog-file`).
    You mount it read-only into the container.
 
 The container speaks plain HTTP.
@@ -53,7 +53,7 @@ Put a TLS-terminating ingress or load balancer in front of it.
 
      subgraph adriano["Adriano image"]
        app["web UI and API<br/>port 8000"]:::cat3
-       runner["ingest runner<br/>(one per namespace)"]:::cat3
+       runner["ingest runner<br/>(one per space)"]:::cat3
      end
 
      browser -- "HTTPS via your ingress" --> app
@@ -82,8 +82,8 @@ At least one record source
    For example a GitLab instance and an access token, or a folder of
    decision records you can mount into the container
    (:doc:`/operator/sources`).
-One ingest runner per namespace
-   A long-running process for every namespace that has a source Adriano
+One ingest runner per space
+   A long-running process for every space that has a source Adriano
    polls; the Compose file and the Kubernetes manifests include them
    (:doc:`/operator/polling`).
 

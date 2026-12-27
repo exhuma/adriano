@@ -1,6 +1,6 @@
 /** Application routes. Search terms and filters live in the query
  * string (`q`, `source`, `project`, `state`, `needs_approval`, and the
- * repeatable `namespace`), so
+ * repeatable `space`), so
  * the landing page is shareable by URL alone. */
 import { createRouter, createWebHistory } from "vue-router";
 
@@ -22,11 +22,11 @@ const router = createRouter({
       component: () => import("@/views/SearchView.vue"),
     },
     {
-      path: "/ns/:ns/records/:uuid",
+      path: "/spaces/:ns/records/:uuid",
       name: "record",
       component: () => import("@/views/RecordView.vue"),
       props: (route) => ({
-        namespace: route.params.ns,
+        space: route.params.ns,
         uuid: route.params.uuid,
       }),
     },
@@ -34,11 +34,11 @@ const router = createRouter({
       // The ref is a git ref and may contain slashes, so it takes the
       // rest of the path. `ref` is a reserved attribute name in Vue,
       // so the view receives it as `candidateRef`.
-      path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
+      path: "/spaces/:ns/records/:uuid/candidates/:ref(.*)",
       name: "record-candidate",
       component: () => import("@/views/RecordView.vue"),
       props: (route) => ({
-        namespace: route.params.ns,
+        space: route.params.ns,
         uuid: route.params.uuid,
         candidateRef: route.params.ref,
       }),

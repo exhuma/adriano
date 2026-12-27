@@ -21,7 +21,7 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import sign_in
 from tests.routers.conftest import adr, seed
-from tests.storage.conftest import NAMESPACES
+from tests.storage.conftest import SPACES
 
 HOLDER = uuid.UUID("5b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 
@@ -41,7 +41,7 @@ def _queue(
     prepared = prepare_document(
         IncomingDocument(
             source_id=source_id,
-            namespace=NAMESPACES[source_id],
+            space=SPACES[source_id],
             project=project,
             path=path,
             ref=ref,
@@ -74,12 +74,12 @@ def _list(client: TestClient, **params: Any) -> dict[str, Any]:
 def test_the_list_describes_each_entry(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure items carry namespace, location, reasons, holder, times."""
+    """Ensure items carry space, location, reasons, holder, times."""
     _queue(provider, holder=HOLDER, content=adr(HOLDER))
 
     [item] = _list(client)["items"]
 
-    assert item["namespace"] == "test"
+    assert item["space"] == "test"
     assert (item["source_id"], item["project"], item["ref"]) == (
         "central",
         "platform",
@@ -182,7 +182,7 @@ def test_an_entry_without_content_and_an_unknown_one(
         store.put_not_indexed(
             NotIndexedWrite(
                 key=NotIndexedKey("central", "platform", "gone.md", "local"),
-                namespace="test",
+                space="test",
                 origin=IntakeKind.POLL,
                 reasons=(error(IssueCode.FETCH_FAILED, "unreadable"),),
             )

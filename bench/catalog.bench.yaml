@@ -13,7 +13,7 @@
 #   - declare a registration with the `--source-id` seeder
 #     targets, so the API serves it (GET /api/v1/sources, record
 #     provenance, freshness);
-#   - give the registration's namespace an approval policy, so seeded
+#   - give the registration's space an approval policy, so seeded
 #     decision events have a real policy id/version and the "needs
 #     approval" filter has meaningful states to benchmark;
 #   - grant `read` to the role of the test user `reader`
@@ -34,7 +34,7 @@ access:
   read: [admin]
   operate: [admin]
 
-namespaces:
+spaces:
   - id: default
     title: Default
     approval_policy: bench
@@ -43,7 +43,7 @@ namespaces:
 
 sources:
   - id: synthetic
-    namespace: default
+    space: default
     type: filesystem
     root: ./bench/synthetic-root
     path: doc/decisions

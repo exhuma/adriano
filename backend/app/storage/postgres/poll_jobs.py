@@ -1,17 +1,17 @@
 """
 Poll-job queries of the PostgreSQL store.
 
-**Enqueue** inserts with ``ON CONFLICT (namespace, source_id) WHERE
+**Enqueue** inserts with ``ON CONFLICT (space, source_id) WHERE
 state = 'pending' DO NOTHING``: the partial unique index
 ``uq_poll_job_pending`` is ``NULLS NOT DISTINCT``, so there is at most
-one pending job per namespace and registration, and one pending
-whole-namespace job. On a conflict the pending row is read back; if a
+one pending job per space and registration, and one pending
+whole-space job. On a conflict the pending row is read back; if a
 runner claimed it in between, the insert is tried again. A pending
-whole-namespace job is returned for a single-registration request
+whole-space job is returned for a single-registration request
 before anything is inserted. Every enqueue sends ``pg_notify`` on
-:data:`POLL_JOB_CHANNEL` with the namespace id as payload inside the
+:data:`POLL_JOB_CHANNEL` with the space id as payload inside the
 caller's transaction, so the runners hear of it on commit (and never
-of a rolled-back one). Each runner ignores the other namespaces'
+of a rolled-back one). Each runner ignores the other spaces'
 payloads.
 
 **Claim** is ``UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP
@@ -29,7 +29,7 @@ Times a runner writes during a job (``started_at``, ``finished_at``)
 use ``clock_timestamp()``; retention is measured with the database's
 ``now()``.
 
-Reads return only jobs of namespaces the caller sees fully
+Reads return only jobs of spaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
 """
 
@@ -64,8 +64,8 @@ from app.storage.postgres.models import PollJobRow
 from app.storage.postgres.visibility_sql import fully_visible
 from app.storage.values import PollStatus
 
-#: The one NOTIFY channel of poll jobs; the payload is the namespace id.
-#: Per-namespace channels would not fit: a namespace id may be 63
+#: The one NOTIFY channel of poll jobs; the payload is the space id.
+#: Per-space channels would not fit: a space id may be 63
 #: characters, the identifier limit.
 POLL_JOB_CHANNEL = "adriano_poll_job"
 
@@ -106,7 +106,7 @@ def _job(row: RowMapping) -> PollJob:
     error = row["error"]
     return PollJob(
         id=row["id"],
-        namespace=row["namespace"],
+        space=row["space"],
         source_id=row["source_id"],
         trigger=PollTrigger(row["trigger"]),
         state=PollJobState(row["state"]),
@@ -121,18 +121,18 @@ def _job(row: RowMapping) -> PollJob:
 
 
 def _pending(
-    session: Session, namespace: str, source_id: str | None
+    session: Session, space: str, source_id: str | None
 ) -> PollJob | None:
     """
-    Read the pending job of a namespace and registration.
+    Read the pending job of a space and registration.
 
     :param session: Unit-of-work session.
-    :param namespace: Namespace id.
-    :param source_id: Registration id, ``None`` for the whole namespace.
+    :param space: Space id.
+    :param source_id: Registration id, ``None`` for the whole space.
     :returns: The pending job, if any.
     """
     stmt = select(JOB).where(
-        JOB.c.namespace == namespace,
+        JOB.c.space == space,
         JOB.c.source_id.is_not_distinct_from(source_id),
         JOB.c.state == _PENDING,
     )
@@ -152,13 +152,13 @@ def _insert(session: Session, request: PollJobRequest) -> PollJob | None:
     stmt = (
         insert(JOB)
         .values(
-            namespace=request.namespace,
+            space=request.space,
             source_id=request.source_id,
             trigger=request.trigger.value,
             requested_by=None if display is None else {"display": display},
         )
         .on_conflict_do_nothing(
-            index_elements=["namespace", "source_id"],
+            index_elements=["space", "source_id"],
             index_where=text("state = 'pending'"),
         )
         .returning(*JOB.c)
@@ -177,13 +177,13 @@ def _covering(session: Session, request: PollJobRequest) -> PollJob | None:
         pending job before it could be read.
     """
     if request.source_id is not None:
-        whole = _pending(session, request.namespace, None)
+        whole = _pending(session, request.space, None)
         if whole is not None:
             return whole
     inserted = _insert(session, request)
     if inserted is not None:
         return inserted
-    return _pending(session, request.namespace, request.source_id)
+    return _pending(session, request.space, request.source_id)
 
 
 def enqueue_poll_job(session: Session, request: PollJobRequest) -> PollJob:
@@ -196,13 +196,13 @@ def enqueue_poll_job(session: Session, request: PollJobRequest) -> PollJob:
     :raises RuntimeError: If runners claimed the conflicting pending
         job :data:`_ENQUEUE_ATTEMPTS` times in a row.
     """
-    session.execute(select(func.pg_notify(POLL_JOB_CHANNEL, request.namespace)))
+    session.execute(select(func.pg_notify(POLL_JOB_CHANNEL, request.space)))
     for _ in range(_ENQUEUE_ATTEMPTS):
         job = _covering(session, request)
         if job is not None:
             return job
     raise RuntimeError(
-        f"could not enqueue a poll job for namespace {request.namespace!r}"
+        f"could not enqueue a poll job for space {request.space!r}"
     )
 
 
@@ -232,19 +232,19 @@ def _claim(
 
 
 def claim_next_poll_job(
-    session: Session, namespace: str, runner_id: str
+    session: Session, space: str, runner_id: str
 ) -> PollJob | None:
     """
-    Claim the oldest pending job of a namespace, skipping locked ones.
+    Claim the oldest pending job of a space, skipping locked ones.
 
     :param session: Unit-of-work session.
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :param runner_id: The runner's instance id.
     :returns: The claimed job, if any.
     """
     oldest = (
         select(JOB.c.id)
-        .where(JOB.c.namespace == namespace, JOB.c.state == _PENDING)
+        .where(JOB.c.space == space, JOB.c.state == _PENDING)
         .order_by(JOB.c.requested_at, JOB.c.id)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -323,19 +323,19 @@ def hold_poll_job(session: Session, job_id: uuid.UUID, runner_id: str) -> bool:
 
 
 def fail_running_poll_jobs(
-    session: Session, namespace: str, error: JobError
+    session: Session, space: str, error: JobError
 ) -> int:
     """
-    Fail every running job of a namespace.
+    Fail every running job of a space.
 
     :param session: Unit-of-work session.
-    :param namespace: Namespace id.
+    :param space: Space id.
     :param error: The error to record.
     :returns: How many jobs were failed.
     """
     result = session.execute(
         update(JOB)
-        .where(JOB.c.namespace == namespace, JOB.c.state == _RUNNING)
+        .where(JOB.c.space == space, JOB.c.state == _RUNNING)
         .values(
             state=PollJobState.FAILED.value,
             finished_at=func.clock_timestamp(),
@@ -347,20 +347,20 @@ def fail_running_poll_jobs(
 
 
 def prune_poll_jobs(
-    session: Session, namespace: str, older_than: datetime.timedelta
+    session: Session, space: str, older_than: datetime.timedelta
 ) -> int:
     """
-    Delete the jobs of a namespace that finished before the retention.
+    Delete the jobs of a space that finished before the retention.
 
     :param session: Unit-of-work session.
-    :param namespace: Namespace id.
+    :param space: Space id.
     :param older_than: Retention, against the database's ``now()``.
     :returns: How many jobs were deleted.
     """
     result = session.execute(
         delete(JOB)
         .where(
-            JOB.c.namespace == namespace,
+            JOB.c.space == space,
             JOB.c.state.in_(_FINISHED),
             JOB.c.finished_at < func.now() - older_than,
         )
@@ -381,41 +381,41 @@ def get_poll_job(
     :returns: The job, or ``None`` (also when it is hidden).
     """
     stmt = select(JOB).where(
-        JOB.c.id == job_id, fully_visible(JOB.c.namespace, visibility)
+        JOB.c.id == job_id, fully_visible(JOB.c.space, visibility)
     )
     row = session.execute(stmt).mappings().first()
     return None if row is None else _job(row)
 
 
 def list_poll_jobs(
-    session: Session, per_namespace: int, visibility: Visibility
+    session: Session, per_space: int, visibility: Visibility
 ) -> list[PollJob]:
     """
-    List the newest jobs of each visible namespace.
+    List the newest jobs of each visible space.
 
     :param session: Unit-of-work session.
-    :param per_namespace: How many jobs per namespace, at most.
+    :param per_space: How many jobs per space, at most.
     :param visibility: What the caller may see.
-    :returns: The jobs, by namespace, newest first in each.
+    :returns: The jobs, by space, newest first in each.
     """
     rank = (
         func.row_number()
         .over(
-            partition_by=JOB.c.namespace,
+            partition_by=JOB.c.space,
             order_by=(JOB.c.requested_at.desc(), JOB.c.id.desc()),
         )
         .label("rank")
     )
     ranked = (
         select(JOB, rank)
-        .where(fully_visible(JOB.c.namespace, visibility))
+        .where(fully_visible(JOB.c.space, visibility))
         .subquery()
     )
     stmt = (
         select(ranked)
-        .where(ranked.c.rank <= per_namespace)
+        .where(ranked.c.rank <= per_space)
         .order_by(
-            ranked.c.namespace,
+            ranked.c.space,
             ranked.c.requested_at.desc(),
             ranked.c.id.desc(),
         )

@@ -15,7 +15,7 @@ import { pollJob } from "../../support/pollJob";
 
 function mountButton(job: PollJob | null, fresh = false) {
   return mount(PollNowButton, {
-    props: { job, fresh, namespaceTitle: "Payments", disabled: false },
+    props: { job, fresh, spaceTitle: "Payments", disabled: false },
     global: { plugins: [vuetify] },
     attachTo: document.body,
   });

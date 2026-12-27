@@ -54,18 +54,18 @@ class RecordStore(Protocol):
         """
         ...
 
-    def lock_published(self, namespace: str) -> None:
+    def lock_published(self, space: str) -> None:
         """
-        Take the namespace-wide lock for writing published rows.
+        Take the space-wide lock for writing published rows.
 
         Held until the unit of work ends. A UUID is unique across the
-        registrations of a namespace, so a poll that decides who holds
+        registrations of a space, so a poll that decides who holds
         a UUID (and moves rows between registrations) must not
         interleave with the poll of another registration of the same
-        namespace; other namespaces, candidates and pushes do not need
+        space; other spaces, candidates and pushes do not need
         it.
 
-        :param namespace: The namespace of the polled registration.
+        :param space: The space of the polled registration.
         """
         ...
 
@@ -73,7 +73,7 @@ class RecordStore(Protocol):
         """
         Insert or replace the published row of an ADR.
 
-        Keyed by ``(namespace, adr_uuid)``: an existing row is updated
+        Keyed by ``(space, adr_uuid)``: an existing row is updated
         in place, including its location (a move keeps
         ``first_seen_at``, digest history and approvals). Deciding
         *whether* a file may hold the UUID is the caller's job (the
@@ -88,7 +88,7 @@ class RecordStore(Protocol):
         """
         Insert or replace a candidate row.
 
-        Keyed by ``(namespace, adr_uuid, ref)``.
+        Keyed by ``(space, adr_uuid, ref)``.
 
         :param record: Row content.
         :returns: The outcome.
@@ -102,7 +102,7 @@ class RecordStore(Protocol):
         :param record: Row content.
         :returns: The outcome (always ``created``).
         :raises app.errors.CandidateExistsError: If the candidate
-            ``(namespace, adr_uuid, ref)`` exists.
+            ``(space, adr_uuid, ref)`` exists.
         """
         ...
 
@@ -115,7 +115,7 @@ class RecordStore(Protocol):
         :param adr: The ADR's identity.
         :param visibility: What the caller may see.
         :returns: The row, or ``None`` (also for an unknown or hidden
-            namespace).
+            space).
         """
         ...
 
@@ -164,18 +164,18 @@ class RecordStore(Protocol):
 
     def list_published_entries(
         self,
-        namespace: str,
+        space: str,
         uuids: Collection[uuid.UUID],
         *,
         visibility: Visibility,
     ) -> list[ChangeTokenEntry]:
         """
-        List where the published rows of some UUIDs of a namespace live.
+        List where the published rows of some UUIDs of a space live.
 
-        Any registration of the namespace; rows of the same UUIDs in
-        other namespaces are other ADRs and are not returned.
+        Any registration of the space; rows of the same UUIDs in
+        other spaces are other ADRs and are not returned.
 
-        :param namespace: The namespace.
+        :param space: The space.
         :param uuids: ADR UUIDs.
         :param visibility: What the caller may see.
         :returns: One entry per UUID that has a visible published row.
@@ -221,11 +221,11 @@ class RecordStore(Protocol):
         See
         :func:`app.storage.postgres.record_listings.list_relationship_candidates`
         for exactly which rows this returns. Published rows of
-        namespaces hidden by *visibility* that update or obsolete
+        spaces hidden by *visibility* that update or obsolete
         *self_id* change its display status, so they are returned as
         well, but apart and only as those links
         (:class:`~app.domain.relationships.HiddenLink`): their
-        namespace, the link type and their draft flag, without any
+        space, the link type and their draft flag, without any
         identity. Nothing else of a hidden row leaves the store.
 
         :param self_id: The viewed record's own identity.
@@ -244,7 +244,7 @@ class RecordStore(Protocol):
         List the erratum rows whose ``corrects`` link is *target*.
 
         Includes published rows and candidates (proposed errata), from
-        every registration and project of the target's namespace.
+        every registration and project of the target's space.
         Decisions are never returned.
 
         :param target: Identity of the corrected decision.

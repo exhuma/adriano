@@ -1,8 +1,8 @@
 /**
  * Singleton composable for `GET /api/v1/me`: the caller's identity
- * and, per namespace, their permissions and reviewer eligibility.
+ * and, per space, their permissions and reviewer eligibility.
  * A signed-out visitor gets the same answer without an identity
- * (`signed_in` false), listing only the public namespaces.
+ * (`signed_in` false), listing only the public spaces.
  *
  * Module-level state (no Pinia; `module-vue-vuetify` "State
  * management") so every component sees the same identity without
@@ -41,7 +41,7 @@ export function useMe() {
    * needed; a 401 is left to the global re-auth guard (see
    * `src/auth/reauthGuard.ts`), so it clears `me` without setting
    * `error`. Works without a session: the answer then lists the
-   * public namespaces.
+   * public spaces.
    */
   async function load(): Promise<void> {
     loading.value = true;
@@ -89,53 +89,53 @@ export function useMe() {
   }
 
   /**
-   * Whether the signed-in caller holds *permission* on *namespace*.
+   * Whether the signed-in caller holds *permission* on *space*.
    *
    * :param permission: Permission to check (`"read"` or
    *     `"operate"`).
-   * :param namespace: The namespace id the object belongs to.
+   * :param space: The space id the object belongs to.
    * :returns: `true` if granted there.
    */
-  function can(permission: Permission, namespace: string): boolean {
+  function can(permission: Permission, space: string): boolean {
     return (
-      me.value?.namespaces.some(
-        (ns) => ns.id === namespace && ns.permissions.includes(permission),
+      me.value?.spaces.some(
+        (ns) => ns.id === space && ns.permissions.includes(permission),
       ) ?? false
     );
   }
 
   /**
-   * Whether the caller holds *permission* on at least one namespace
+   * Whether the caller holds *permission* on at least one space
    * (for page-level controls, such as "Poll all").
    */
   function canAnywhere(permission: Permission): boolean {
     return (
-      me.value?.namespaces.some((ns) => ns.permissions.includes(permission)) ??
+      me.value?.spaces.some((ns) => ns.permissions.includes(permission)) ??
       false
     );
   }
 
-  /** The namespaces the caller can read in full, in the order `/me`
+  /** The spaces the caller can read in full, in the order `/me`
    *  lists them: the ones whose candidates, Not indexed entries and
    *  reviewers they can see. */
-  function readableNamespaces(): { id: string; title: string }[] {
-    return (me.value?.namespaces ?? [])
+  function readableSpaces(): { id: string; title: string }[] {
+    return (me.value?.spaces ?? [])
       .filter((ns) => ns.permissions.includes("read"))
       .map(({ id, title }) => ({ id, title }));
   }
 
   /**
-   * The namespaces the caller can see at all: the ones they can read
+   * The spaces the caller can see at all: the ones they can read
    * and the public ones, in the order `/me` lists them. A public
-   * namespace the caller cannot read (`publicOnly`) shows its
+   * space the caller cannot read (`publicOnly`) shows its
    * published records only.
    */
-  function visibleNamespaces(): {
+  function visibleSpaces(): {
     id: string;
     title: string;
     publicOnly: boolean;
   }[] {
-    return (me.value?.namespaces ?? [])
+    return (me.value?.spaces ?? [])
       .filter((ns) => ns.public || ns.permissions.includes("read"))
       .map(({ id, title, public: isPublic, permissions }) => ({
         id,
@@ -144,9 +144,9 @@ export function useMe() {
       }));
   }
 
-  /** Title of a namespace `/me` lists (a grant or public), else its id. */
-  function namespaceTitle(namespace: string): string {
-    return me.value?.namespaces.find((ns) => ns.id === namespace)?.title ?? namespace;
+  /** Title of a space `/me` lists (a grant or public), else its id. */
+  function spaceTitle(space: string): string {
+    return me.value?.spaces.find((ns) => ns.id === space)?.title ?? space;
   }
 
   return {
@@ -158,8 +158,8 @@ export function useMe() {
     clear,
     can,
     canAnywhere,
-    readableNamespaces,
-    visibleNamespaces,
-    namespaceTitle,
+    readableSpaces,
+    visibleSpaces,
+    spaceTitle,
   };
 }

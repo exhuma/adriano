@@ -55,7 +55,7 @@
         "draft": false,
         "link_type": "obsoleted_by",
         "restricted": true,
-        "source_namespace": null,
+        "source_space": null,
         "source_title": null,
         "source_uuid": null
       },
@@ -63,7 +63,7 @@
         "draft": false,
         "link_type": "updated_by",
         "restricted": true,
-        "source_namespace": null,
+        "source_space": null,
         "source_title": null,
         "source_uuid": null
       }
@@ -77,9 +77,9 @@
       "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
       "draft": false,
       "kind": "published",
-      "namespace": "open",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "open",
       "title": "Open decision",
       "title_source": "frontmatter"
     },

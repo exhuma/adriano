@@ -3,7 +3,7 @@ Errata on the record detail page and in search, end to end.
 
 Errata are seeded through the shared ingest path (published) or pushed
 through the real intake route (candidates), and verified or rejected
-through ``POST /api/v1/ns/{namespace}/records/{id}/decisions`` on the
+through ``POST /api/v1/spaces/{space}/records/{id}/decisions`` on the
 **erratum** record. The corrected decision's digest, approval and
 history never change.
 """
@@ -176,7 +176,7 @@ def test_erratum_page_has_content_and_resolved_target(
     assert detail["erratum"]["type"] == "technical"
     assert "New words." in detail["erratum"]["corrected_html"]
     assert detail["erratum_for"] == {
-        "namespace": "test",
+        "space": "test",
         "uuid": str(TARGET),
         "title": "Use a queue",
         "resolved": True,
@@ -216,7 +216,7 @@ def test_unresolved_erratum_target(
     detail = get_detail(client, str(erratum))
 
     assert detail["erratum_for"] == {
-        "namespace": "test",
+        "space": "test",
         "uuid": str(missing),
         "title": None,
         "resolved": False,

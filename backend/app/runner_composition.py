@@ -2,17 +2,17 @@
 Composition root of the ingest runner and of ``adriano poll``.
 
 Wires settings, the catalog configuration, storage, the runner lease
-and the polling service for the processes that poll a namespace:
+and the polling service for the processes that poll a space:
 ``adriano runner`` (:mod:`app.cli.runner`) and the one-shot ``adriano
 poll`` (:mod:`app.cli.poll`), which runs one job on the runner's code
 path (:mod:`app.services.ingest_jobs`). Kept apart from
 :mod:`app.composition`, which wires the web process.
 
 Both load the catalog (:func:`load_runner_catalog`) with the adapter
-openers of their namespace's registrations only, and without push
+openers of their space's registrations only, and without push
 tokens, whose env vars they never read: they open the sources of their
-namespace, with that namespace's secrets, and never take a push. Both
-sync the namespace and build the context of its jobs with
+space, with that space's secrets, and never take a push. Both
+sync the space and build the context of its jobs with
 :func:`job_context`.
 
 The writes a runner may skip (:class:`BestEffortWrites`) catch the
@@ -45,7 +45,7 @@ from app.services.ingest_runner import (
     RunnerParts,
 )
 from app.services.polling import PollingService
-from app.services.registrations import sync_namespace
+from app.services.registrations import sync_space
 from app.storage.port import CatalogStore, CatalogStoreProvider
 from app.storage.postgres.migrations import schema_at_head
 from app.storage.postgres.runner_lease import RunnerLease
@@ -53,35 +53,33 @@ from app.storage.postgres.runner_lease import RunnerLease
 logger = logging.getLogger(__name__)
 
 
-def _for_runner(
-    source: SourceRegistration, namespace: str
-) -> SourceRegistration:
+def _for_runner(source: SourceRegistration, space: str) -> SourceRegistration:
     """
-    Strip the opener of another namespace's registration.
+    Strip the opener of another space's registration.
 
     :param source: A registration as loaded, with its adapter opener.
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :returns: The registration without an opener unless it is one of
-        *namespace*; its binding stays, so it stays pollable.
+        *space*; its binding stays, so it stays pollable.
     """
     binding = source.binding
-    if binding is None or source.namespace == namespace:
+    if binding is None or source.space == space:
         return source
     return replace(source, binding=replace(binding, open_adapter=None))
 
 
-def load_runner_catalog(settings: Settings, namespace: str) -> CatalogConfig:
+def load_runner_catalog(settings: Settings, space: str) -> CatalogConfig:
     """
-    Load ``catalog.yaml`` as the runner of one namespace needs it.
+    Load ``catalog.yaml`` as the runner of one space needs it.
 
-    Only the registrations of *namespace* keep their adapter openers,
+    Only the registrations of *space* keep their adapter openers,
     and push tokens are not resolved at all (their env vars are never
     read): a runner never takes a push, and never opens a source of
-    another namespace, even when that namespace's secrets are in its
+    another space, even when that space's secrets are in its
     environment.
 
     :param settings: Application settings.
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :returns: The configuration (never raises for bad content).
     :raises app.errors.ConfigurationError: If an extra CA path cannot be
         loaded.
@@ -89,7 +87,7 @@ def load_runner_catalog(settings: Settings, namespace: str) -> CatalogConfig:
     config = load_catalog(settings, openers=True, push_tokens=False)
     return replace(
         config,
-        sources=tuple(_for_runner(s, namespace) for s in config.sources),
+        sources=tuple(_for_runner(s, space) for s in config.sources),
     )
 
 
@@ -102,39 +100,39 @@ def new_instance_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{secrets.token_hex(3)}"
 
 
-def open_lease(settings: Settings, namespace: str) -> RunnerLease:
+def open_lease(settings: Settings, space: str) -> RunnerLease:
     """
-    Prepare a namespace's runner lease (enter it to connect).
+    Prepare a space's runner lease (enter it to connect).
 
     :param settings: Application settings.
-    :param namespace: The namespace.
+    :param space: The space.
     :returns: The lease, not yet connected.
     """
-    return RunnerLease(str(settings.database_url), namespace)
+    return RunnerLease(str(settings.database_url), space)
 
 
 def job_context(
     provider: CatalogStoreProvider,
     config: CatalogConfig,
-    namespace: str,
+    space: str,
     instance_id: str,
 ) -> JobContext:
     """
-    Sync a namespace and build the context to run its jobs.
+    Sync a space and build the context to run its jobs.
 
     The problems the sync found (a registration frozen because it moved,
-    or because another namespace holds its id) are logged like the
+    or because another space holds its id) are logged like the
     configuration's.
 
     :param provider: Storage provider.
     :param config: The configuration from :func:`load_runner_catalog`.
-    :param namespace: A configured namespace.
+    :param space: A configured space.
     :param instance_id: The process that claims the jobs
         (:func:`new_instance_id`).
     :returns: The context.
-    :raises ValueError: If *namespace* is not configured.
+    :raises ValueError: If *space* is not configured.
     """
-    scope = sync_namespace(provider, config, namespace)
+    scope = sync_space(provider, config, space)
     log_config_problems(scope.problems)
     return JobContext(
         provider, scope, PollingService(provider, scope), instance_id
@@ -176,18 +174,18 @@ class BestEffortWrites:
 def build_runner(
     settings: Settings,
     config: CatalogConfig,
-    namespace: str,
+    space: str,
     lease: Lease,
     liveness_path: Path,
 ) -> IngestRunner:
     """
-    Build the ingest runner of a namespace.
+    Build the ingest runner of a space.
 
     :param settings: Application settings (database, version, poll
         interval).
     :param config: The configuration from :func:`load_runner_catalog`.
-    :param namespace: A configured namespace.
-    :param lease: The namespace's lease, entered.
+    :param space: A configured space.
+    :param lease: The space's lease, entered.
     :param liveness_path: The file the runner's heartbeat touches.
     :returns: The runner, not started.
     """
@@ -202,7 +200,7 @@ def build_runner(
         best_effort=BestEffortWrites(provider),
     )
     options = RunnerOptions(
-        namespace=namespace,
+        space=space,
         instance_id=new_instance_id(),
         version=settings.version,
         poll_interval_minutes=settings.poll_interval_minutes,

@@ -18,13 +18,13 @@ record shows placeholders for linkers the published level must not
 name.
 :data:`CANARIES_FOR` lists what each caller must never get, and
 :data:`PLACEHOLDER_KEYS_FOR` where a placeholder may still name a
-namespace the caller cannot read.
+space the caller cannot read.
 
 Each of P, A and B also holds a failed poll job (:data:`JOBS`) and a
 live runner. The job's requester, and the runner's instance and
-version, carry the namespace's canary (:data:`P_REQUESTER`,
+version, carry the space's canary (:data:`P_REQUESTER`,
 :data:`A_REQUESTER`, :data:`B_REQUESTER`), so a job or runner of a
-namespace the caller can neither read nor operate is found by the
+space the caller can neither read nor operate is found by the
 scans; P's and B's job errors carry it too. A's job fails on the
 runner's code path, for a ``central`` whose configuration error is
 :data:`~tests.routers.access.support.A_ERROR`: only A's operators may
@@ -92,7 +92,7 @@ A_COMMENT = "ALPHA-COMMENT"
 A_CANDIDATE = "ALPHA-CANDIDATE"
 A_SECRETS = (A_REVIEWER, A_REVIEWER_NAME, A_COMMENT, A_CANDIDATE)
 
-#: Who requested the seeded poll job of each namespace. P's is hidden
+#: Who requested the seeded poll job of each space. P's is hidden
 #: at the published level, A's and B's from every caller who can
 #: neither read nor operate them.
 P_REQUESTER = f"{P_HIDDEN}-REQUESTER"
@@ -103,7 +103,7 @@ P_JOB = uuid.UUID("d0d0d0d0-0000-4000-8000-0000000000f1")
 A_JOB = uuid.UUID("a0a0a0a0-0000-4000-8000-0000000000f1")
 B_JOB = uuid.UUID("b0b0b0b0-0000-4000-8000-0000000000f1")
 UNKNOWN_JOB = uuid.UUID("c0c0c0c0-0000-4000-8000-0000000000f1")
-#: Namespace, registration, job and requester of each seeded job.
+#: Space, registration, job and requester of each seeded job.
 JOBS = (
     (P, "opensrc", P_JOB, P_REQUESTER),
     (A, "central", A_JOB, A_REQUESTER),
@@ -145,11 +145,11 @@ CANARIES_FOR: Mapping[Caller, tuple[str, ...]] = {
     Caller.ADMIN: (),
 }
 
-#: The keys of a placeholder that may name a namespace the caller
+#: The keys of a placeholder that may name a space the caller
 #: cannot read. Anonymous callers and callers without a grant see P at
-#: the published level: only an outbound link's target namespace, which
+#: the published level: only an outbound link's target space, which
 #: P's document names. The reader of A is also a reader of the
-#: namespace it views A's records in.
+#: space it views A's records in.
 PLACEHOLDER_KEYS_FOR: Mapping[Caller, frozenset[str]] = {
     Caller.ANONYMOUS: PUBLISHED_PLACEHOLDER_KEYS,
     Caller.NOBODY: PUBLISHED_PLACEHOLDER_KEYS,
@@ -293,7 +293,7 @@ def _fail_broken_job(engine: Engine, provider: PostgresStoreProvider) -> None:
     :param engine: Engine of the test database.
     :param provider: Store provider.
     """
-    job = {"id": A_JOB, "namespace": A, "source_id": "central"}
+    job = {"id": A_JOB, "space": A, "source_id": "central"}
     requested_by = {"display": A_REQUESTER}
     with engine.begin() as connection:
         connection.execute(
@@ -302,7 +302,7 @@ def _fail_broken_job(engine: Engine, provider: PostgresStoreProvider) -> None:
         )
     broken = SourceRegistration(
         id="central",
-        namespace=A,
+        space=A,
         type="filesystem",
         position=0,
         config={},
@@ -329,7 +329,7 @@ def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
     rows = [
         {
             "id": job_id,
-            "namespace": namespace,
+            "space": space,
             "source_id": source_id,
             "trigger": "api",
             "requested_by": {"display": requester},
@@ -342,17 +342,17 @@ def _seed_ingest(engine: Engine, provider: PostgresStoreProvider) -> None:
             ],
             "error": {"code": "internal_error", "message": requester},
         }
-        for namespace, source_id, job_id, requester in JOBS
+        for space, source_id, job_id, requester in JOBS
         if job_id != A_JOB
     ]
     with engine.begin() as connection:
         connection.execute(insert(PollJobRow), rows)
     _fail_broken_job(engine, provider)
     with provider.unit_of_work() as store:
-        for namespace, _, _, requester in JOBS:
+        for space, _, _, requester in JOBS:
             store.upsert_runner(
                 RunnerStart(
-                    namespace=namespace,
+                    space=space,
                     instance_id=f"{requester}-instance",
                     version=f"{requester}-version",
                     poll_interval_minutes=15,

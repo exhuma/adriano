@@ -1,4 +1,4 @@
-"""Tests for ``GET /api/v1/ns/{namespace}/records/{id}`` (the detail page)."""
+"""Tests for ``GET /api/v1/spaces/{space}/records/{id}`` (the detail page)."""
 
 import uuid
 
@@ -88,12 +88,12 @@ def test_links_resolve_by_uuid_across_registrations(
 
     [inbound] = old["inbound_links"]
     assert (inbound["source_uuid"], inbound["source_title"]) == (str(U2), "New")
-    assert inbound["source_namespace"] == "test"
+    assert inbound["source_space"] == "test"
     assert old["status"] == "obsoleted"
     [outbound] = new["outbound_links"]
     assert outbound == {
         "link_type": "obsoletes",
-        "target_namespace": "test",
+        "target_space": "test",
         "target_uuid": str(U1),
         "resolved": True,
         "target_title": "Old",
@@ -174,7 +174,7 @@ def test_a_document_without_uuid_is_not_a_record(
     broken = prepare_document(
         IncomingDocument(
             source_id="central",
-            namespace="test",
+            space="test",
             project="platform",
             path="doc/decisions/2024-01-02-broken.md",
             ref="local",

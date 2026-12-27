@@ -1,7 +1,7 @@
 """
-Fixtures of the per-namespace access tests.
+Fixtures of the per-space access tests.
 
-Overrides the router tests' ``catalog_file`` with namespaces A and B
+Overrides the router tests' ``catalog_file`` with spaces A and B
 and their grants (see :mod:`tests.routers.access.support`).
 """
 
@@ -18,7 +18,7 @@ from tests.routers.approval.support import CatalogExtra, as_user, catalog_yaml
 @pytest.fixture
 def catalog_file(tmp_path: Path) -> Path:
     """
-    Write the catalog with namespaces A and B and their grants.
+    Write the catalog with spaces A and B and their grants.
 
     :param tmp_path: Pytest temporary directory.
     :returns: The file path.
@@ -29,7 +29,7 @@ def catalog_file(tmp_path: Path) -> Path:
     text = catalog_yaml(
         root,
         access=ACCESS,
-        namespace_access=GRANTS,
+        space_access=GRANTS,
         extra=CatalogExtra(second="global"),
     )
     path.write_text(text, encoding="utf-8")

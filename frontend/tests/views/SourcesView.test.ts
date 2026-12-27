@@ -90,7 +90,7 @@ describe("SourcesView", () => {
       });
 
     it("shows a dash for a caller who cannot operate the row", async () => {
-      viewState.readOnlyNamespaces = ["platform"];
+      viewState.readOnlySpaces = ["platform"];
       listSources.mockResolvedValue([baseSource, manual]);
       const wrapper = await mountView();
 
@@ -285,37 +285,37 @@ describe("SourcesView", () => {
     expect(wrapper.text()).toContain("None");
   });
 
-  describe("namespaces", () => {
+  describe("spaces", () => {
     const payments: SourceOut = {
       ...baseSource,
       id: "ledger",
-      namespace: "payments",
+      space: "payments",
     };
 
-    it("shows each registration's namespace by title in its own column", async () => {
+    it("shows each registration's space by title in its own column", async () => {
       listSources.mockResolvedValue([baseSource, payments]);
       const wrapper = await mountView();
 
       const headers = wrapper.findAll("thead th").map((th) => th.text());
-      expect(headers).toContain("Namespace");
+      expect(headers).toContain("Space");
       const rows = wrapper.findAll("tbody tr");
       expect(rows[0].text()).toContain("Platform engineering");
       expect(rows[1].text()).toContain("Payments");
     });
 
-    it("folds the namespace into the registration cell on a narrow screen", async () => {
+    it("folds the space into the registration cell on a narrow screen", async () => {
       smAndDownRef.value = true;
       listSources.mockResolvedValue([payments]);
       const wrapper = await mountView();
 
       expect(wrapper.findAll("thead th").map((th) => th.text())).not.toContain(
-        "Namespace",
+        "Space",
       );
       expect(wrapper.find("tbody th").text()).toContain("Payments");
     });
 
-    it("offers Poll now only on rows of a namespace the caller operates", async () => {
-      viewState.readOnlyNamespaces = ["payments"];
+    it("offers Poll now only on rows of a space the caller operates", async () => {
+      viewState.readOnlySpaces = ["payments"];
       listSources.mockResolvedValue([baseSource, payments]);
       const wrapper = await mountView();
 
@@ -326,7 +326,7 @@ describe("SourcesView", () => {
     });
 
     it("says the details are withheld for a failed row the caller does not operate", async () => {
-      viewState.readOnlyNamespaces = ["payments"];
+      viewState.readOnlySpaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...payments,
@@ -340,13 +340,13 @@ describe("SourcesView", () => {
 
       expect(wrapper.text()).toContain("Failed");
       expect(wrapper.text()).toContain(
-        "Problem details are shown to operators of this namespace.",
+        "Problem details are shown to operators of this space.",
       );
       expect(wrapper.find("li").exists()).toBe(false);
     });
 
     it("adds no note for a healthy row the caller does not operate", async () => {
-      viewState.readOnlyNamespaces = ["payments"];
+      viewState.readOnlySpaces = ["payments"];
       listSources.mockResolvedValue([
         { ...payments, last_status: "success", stale: false },
       ]);
@@ -357,7 +357,7 @@ describe("SourcesView", () => {
     });
 
     it("still shows an operated row's problem next to a withheld one", async () => {
-      viewState.readOnlyNamespaces = ["payments"];
+      viewState.readOnlySpaces = ["payments"];
       listSources.mockResolvedValue([
         {
           ...baseSource,

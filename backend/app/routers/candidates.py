@@ -128,9 +128,9 @@ def _out(result: IntakeResult) -> CandidateResultOut:
     :returns: The response body.
     """
     ref = quote(result.ref, safe="/")
-    record = f"/ns/{result.namespace}/records/{result.adr_uuid}"
+    record = f"/spaces/{result.space}/records/{result.adr_uuid}"
     return CandidateResultOut(
-        namespace=result.namespace,
+        space=result.space,
         adr_uuid=result.adr_uuid,
         ref=result.ref,
         digest=result.digest,

@@ -1,5 +1,5 @@
 """
-What anonymous callers and callers without a grant see of a public namespace.
+What anonymous callers and callers without a grant see of a public space.
 
 The data are described in :mod:`tests.routers.access.public.support`.
 An anonymous caller (no session cookie) and a signed-in caller without
@@ -43,7 +43,7 @@ from tests.routers.conftest import record_path
 PUSH_TOKEN_GETS = (
     "/api/v1/records",
     "/api/v1/me",
-    record_path(P_PUB, namespace=P),
+    record_path(P_PUB, space=P),
     record_path(A_PUB),
     "/api/v1/sources",
 )
@@ -68,10 +68,10 @@ def test_published_level_shows_the_published_record(
 
     records = client.get("/api/v1/records").json()
     facets = client.get("/api/v1/facets").json()
-    detail = client.get(record_path(P_PUB, namespace=P)).json()
+    detail = client.get(record_path(P_PUB, space=P)).json()
 
     assert [item["adr_uuid"] for item in records["items"]] == [str(P_PUB)]
-    assert [namespace["id"] for namespace in facets["namespaces"]] == [P]
+    assert [space["id"] for space in facets["spaces"]] == [P]
     assert detail["metadata"]["title"] == P_TITLE
 
 
@@ -100,7 +100,7 @@ def test_caller_without_grant_cannot_decide_a_public_record(
 ) -> None:
     """Ensure deciding needs read somewhere, whatever is public."""
     response = nobody.post(
-        f"{record_path(P_PUB, namespace=P)}/decisions",
+        f"{record_path(P_PUB, space=P)}/decisions",
         json={"action": "accepted"},
     )
 
@@ -116,10 +116,10 @@ def test_reader_elsewhere_cannot_decide_a_public_record(
     body = {"action": "accepted"}
 
     hidden = anonymous.post(
-        f"{record_path(P_PUB, namespace=P)}/decisions", json=body
+        f"{record_path(P_PUB, space=P)}/decisions", json=body
     )
     unknown = anonymous.post(
-        f"{record_path(UNKNOWN, namespace=P)}/decisions", json=body
+        f"{record_path(UNKNOWN, space=P)}/decisions", json=body
     )
 
     assert hidden.status_code == 404
@@ -143,7 +143,7 @@ def _open_entry(reason: str) -> dict[str, Any]:
 
 
 def test_me_answers_anonymous_callers(anonymous: TestClient) -> None:
-    """Ensure /me describes an anonymous caller and the public namespace."""
+    """Ensure /me describes an anonymous caller and the public space."""
     response = anonymous.get("/api/v1/me")
 
     assert response.status_code == 200
@@ -153,31 +153,31 @@ def test_me_answers_anonymous_callers(anonymous: TestClient) -> None:
         "display": None,
         "email": None,
         "roles": [],
-        "namespaces": [
+        "spaces": [
             _open_entry("not signed in: sign in as a reviewer to decide")
         ],
     }
 
 
-def test_me_lists_public_namespaces_without_grant(nobody: TestClient) -> None:
-    """Ensure a signed-in caller sees public namespaces they lack grants on."""
+def test_me_lists_public_spaces_without_grant(nobody: TestClient) -> None:
+    """Ensure a signed-in caller sees public spaces they lack grants on."""
     body = nobody.get("/api/v1/me").json()
 
     assert body["signed_in"] is True
     assert body["id"]
-    assert body["namespaces"] == [
-        _open_entry("no read access to this namespace; deciding needs read")
+    assert body["spaces"] == [
+        _open_entry("no read access to this space; deciding needs read")
     ]
 
 
-def test_me_marks_public_namespaces_for_readers(anonymous: TestClient) -> None:
+def test_me_marks_public_spaces_for_readers(anonymous: TestClient) -> None:
     """Ensure an admin's /me flags only P as public, with full grants."""
     as_user(anonymous, sub="admin", roles=("admin",))
 
     body = anonymous.get("/api/v1/me").json()
 
     assert [
-        (ns["id"], ns["public"], ns["permissions"]) for ns in body["namespaces"]
+        (ns["id"], ns["public"], ns["permissions"]) for ns in body["spaces"]
     ] == [
         (A, False, ["operate", "read"]),
         (B, False, ["operate", "read"]),
@@ -191,7 +191,7 @@ def test_reader_of_p_sees_what_the_published_level_hides(
     """Ensure the canaries of P are in its detail for a reader (control)."""
     as_user(anonymous, sub="admin", roles=("admin",))
 
-    response = anonymous.get(record_path(P_PUB, namespace=P))
+    response = anonymous.get(record_path(P_PUB, space=P))
 
     assert response.status_code == 200
     shown = [

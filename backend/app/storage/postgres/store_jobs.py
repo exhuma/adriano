@@ -41,13 +41,9 @@ class JobStoreMixin:
         """See :meth:`app.storage.port.CatalogStore.enqueue_poll_job`."""
         return poll_jobs.enqueue_poll_job(self._session, request)
 
-    def claim_next_poll_job(
-        self, namespace: str, runner_id: str
-    ) -> PollJob | None:
+    def claim_next_poll_job(self, space: str, runner_id: str) -> PollJob | None:
         """See :meth:`app.storage.port.CatalogStore.claim_next_poll_job`."""
-        return poll_jobs.claim_next_poll_job(
-            self._session, namespace, runner_id
-        )
+        return poll_jobs.claim_next_poll_job(self._session, space, runner_id)
 
     def claim_poll_job(
         self, job_id: uuid.UUID, runner_id: str
@@ -68,15 +64,15 @@ class JobStoreMixin:
         """See :meth:`app.storage.port.CatalogStore.hold_poll_job`."""
         return poll_jobs.hold_poll_job(self._session, job_id, runner_id)
 
-    def fail_running_poll_jobs(self, namespace: str, error: JobError) -> int:
+    def fail_running_poll_jobs(self, space: str, error: JobError) -> int:
         """See :meth:`.CatalogStore.fail_running_poll_jobs`."""
-        return poll_jobs.fail_running_poll_jobs(self._session, namespace, error)
+        return poll_jobs.fail_running_poll_jobs(self._session, space, error)
 
     def prune_poll_jobs(
-        self, namespace: str, older_than: datetime.timedelta
+        self, space: str, older_than: datetime.timedelta
     ) -> int:
         """See :meth:`app.storage.port.CatalogStore.prune_poll_jobs`."""
-        return poll_jobs.prune_poll_jobs(self._session, namespace, older_than)
+        return poll_jobs.prune_poll_jobs(self._session, space, older_than)
 
     def get_poll_job(
         self, job_id: uuid.UUID, *, visibility: Visibility
@@ -85,12 +81,10 @@ class JobStoreMixin:
         return poll_jobs.get_poll_job(self._session, job_id, visibility)
 
     def list_poll_jobs(
-        self, per_namespace: int, *, visibility: Visibility
+        self, per_space: int, *, visibility: Visibility
     ) -> list[PollJob]:
         """See :meth:`app.storage.port.CatalogStore.list_poll_jobs`."""
-        return poll_jobs.list_poll_jobs(
-            self._session, per_namespace, visibility
-        )
+        return poll_jobs.list_poll_jobs(self._session, per_space, visibility)
 
     def upsert_runner(self, runner: RunnerStart) -> None:
         """See :meth:`app.storage.port.CatalogStore.upsert_runner`."""
@@ -98,28 +92,28 @@ class JobStoreMixin:
 
     def heartbeat_runner(
         self,
-        namespace: str,
+        space: str,
         instance_id: str,
         activity: RunnerActivity,
         job_id: uuid.UUID | None,
     ) -> bool:
         """See :meth:`app.storage.port.CatalogStore.heartbeat_runner`."""
         return runners.heartbeat_runner(
-            self._session, namespace, instance_id, activity, job_id
+            self._session, space, instance_id, activity, job_id
         )
 
     def set_next_poll(
         self,
-        namespace: str,
+        space: str,
         instance_id: str,
         at: datetime.datetime | None,
     ) -> None:
         """See :meth:`app.storage.port.CatalogStore.set_next_poll`."""
-        runners.set_next_poll(self._session, namespace, instance_id, at)
+        runners.set_next_poll(self._session, space, instance_id, at)
 
-    def stop_runner(self, namespace: str, instance_id: str) -> None:
+    def stop_runner(self, space: str, instance_id: str) -> None:
         """See :meth:`app.storage.port.CatalogStore.stop_runner`."""
-        runners.stop_runner(self._session, namespace, instance_id)
+        runners.stop_runner(self._session, space, instance_id)
 
     def list_runners(
         self, stale_after: datetime.timedelta, *, visibility: Visibility

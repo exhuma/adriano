@@ -1,7 +1,7 @@
 /**
  * Poll jobs of the Sources page: request a poll, follow the job until
  * it is done or failed with a growing delay between reads, then let
- * the caller refresh its list. A poll runs in the namespace's ingest
+ * the caller refresh its list. A poll runs in the space's ingest
  * runner, so the request only queues a job (HTTP 202).
  *
  * Every timer is cleared when the calling scope ends (a component
@@ -55,13 +55,13 @@ export interface PollJobs {
   /** The latest job that finished, or `null`. */
   finished: Ref<PollJob | null>;
   /** The newest job of this visit that covers a registration. */
-  jobFor: (namespaceId: string, sourceId: string) => PollJob | null;
+  jobFor: (spaceId: string, sourceId: string) => PollJob | null;
   /** Whether a job was requested less than `FRESH_MS` ago. */
   isFresh: (job: PollJob | null) => boolean;
-  /** Request a poll of one registration, or of a whole namespace. */
-  poll: (namespaceId: string, sourceId?: string) => Promise<void>;
-  /** Request one whole-namespace poll per namespace. */
-  pollNamespaces: (namespaceIds: string[]) => Promise<void>;
+  /** Request a poll of one registration, or of a whole space. */
+  poll: (spaceId: string, sourceId?: string) => Promise<void>;
+  /** Request one whole-space poll per space. */
+  pollSpaces: (spaceIds: string[]) => Promise<void>;
 }
 
 // A refusal the server explains: its detail says what went wrong and
@@ -82,9 +82,9 @@ export function pollErrorMessage(error: unknown): PollMessage {
     switch (errorCode(error)) {
       case "permission_required":
         return { text: forbiddenText(error), hint: errorHint(error) };
-      case "namespace_not_found":
+      case "space_not_found":
         return {
-          text: "That namespace no longer exists in the configuration " +
+          text: "That space no longer exists in the configuration " +
             "loaded by the backend; reload this page.",
         };
       case "source_not_found":
@@ -175,7 +175,7 @@ function createJobFollower(hooks: FollowerHooks): JobFollower {
       }
       const wasQueued = job.state === "pending";
       try {
-        job = await getPollJob(job.namespace, job.id);
+        job = await getPollJob(job.space, job.id);
       } catch {
         if (!disposed) hooks.onUnreadable(job);
         return;
@@ -210,16 +210,16 @@ const UNREADABLE_JOB =
   "to see the result.";
 
 // The newest job that covers a registration: its own, or one of its
-// whole namespace.
+// whole space.
 function newestJobFor(
   jobs: Record<string, PollJob>,
-  namespaceId: string,
+  spaceId: string,
   sourceId: string,
 ): PollJob | null {
   let newest: PollJob | null = null;
   for (const job of Object.values(jobs)) {
     const covers =
-      job.namespace === namespaceId &&
+      job.space === spaceId &&
       (job.source_id === null || job.source_id === sourceId);
     if (covers && (newest === null || job.requested_at > newest.requested_at)) {
       newest = job;
@@ -281,8 +281,8 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     freshIds.value = new Set([...freshIds.value].filter((other) => other !== id));
   }
 
-  async function request(namespaceId: string, sourceId?: string): Promise<void> {
-    const job = await requestPoll(namespaceId, sourceId);
+  async function request(spaceId: string, sourceId?: string): Promise<void> {
+    const job = await requestPoll(spaceId, sourceId);
     store(job);
     void keepFresh(job.id);
     void follower.follow(job);
@@ -301,17 +301,17 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     }
   }
 
-  const poll = (namespaceId: string, sourceId?: string) =>
+  const poll = (spaceId: string, sourceId?: string) =>
     tracked(() =>
-      request(namespaceId, sourceId).catch((caught) => {
+      request(spaceId, sourceId).catch((caught) => {
         error.value = pollErrorMessage(caught);
       }),
     );
 
-  const pollNamespaces = (namespaceIds: string[]) =>
+  const pollSpaces = (spaceIds: string[]) =>
     tracked(async () => {
       const results = await Promise.allSettled(
-        namespaceIds.map((id) => request(id)),
+        spaceIds.map((id) => request(id)),
       );
       const failed = results.find((result) => result.status === "rejected");
       if (failed) error.value = pollErrorMessage(failed.reason);
@@ -321,10 +321,10 @@ export function usePollJobs({ refresh }: PollJobsOptions): PollJobs {
     requesting: computed(() => inFlight.value > 0),
     error,
     finished,
-    jobFor: (namespaceId, sourceId) =>
-      newestJobFor(jobs.value, namespaceId, sourceId),
+    jobFor: (spaceId, sourceId) =>
+      newestJobFor(jobs.value, spaceId, sourceId),
     isFresh: (job) => job !== null && freshIds.value.has(job.id),
     poll,
-    pollNamespaces,
+    pollSpaces,
   };
 }

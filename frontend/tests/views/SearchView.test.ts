@@ -32,10 +32,10 @@ vi.mock("@/api/records", () => ({
   getFacets: (...args: unknown[]) => getFacets(...args),
 }));
 
-const emptyFacets: FacetsOut = { namespaces: [], sources: [] };
+const emptyFacets: FacetsOut = { spaces: [], sources: [] };
 
-const TWO_NAMESPACES: FacetsOut = {
-  namespaces: [
+const TWO_SPACES: FacetsOut = {
+  spaces: [
     { id: "platform", title: "Platform engineering", count: 3 },
     { id: "payments", title: "Payments", count: 1 },
   ],
@@ -47,9 +47,9 @@ function makeRouter(initialPath = "/"): Promise<Router> {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: SearchView },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+      { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
+        path: "/spaces/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -171,11 +171,11 @@ describe("SearchView", () => {
     const { wrapper } = await mountSearchView("/");
 
     expect(
-      wrapper.find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111']").exists(),
+      wrapper.find("a[href='/spaces/platform/records/11111111-1111-1111-1111-111111111111']").exists(),
     ).toBe(true);
     expect(
       wrapper
-        .find("a[href='/ns/platform/records/22222222-2222-2222-2222-222222222222/candidates/feature/x']")
+        .find("a[href='/spaces/platform/records/22222222-2222-2222-2222-222222222222/candidates/feature/x']")
         .exists(),
     ).toBe(true);
   });
@@ -218,7 +218,7 @@ describe("SearchView", () => {
         base,
         {
           ...base,
-          namespace: "platform",
+          space: "platform",
           adr_uuid: "33333333-3333-3333-3333-333333333333",
           kind: "candidate",
           ref: "feature/payments-migration",
@@ -650,59 +650,59 @@ describe("SearchView", () => {
     expect(wrapper.text()).toContain("No indexed records yet");
   });
 
-  describe("namespace filter", () => {
+  describe("space filter", () => {
 
-    function hasNamespaceSelect(wrapper: ReturnType<typeof mount>): boolean {
-      return wrapper.findAll("label").some((label) => label.text() === "Namespace");
+    function hasSpaceSelect(wrapper: ReturnType<typeof mount>): boolean {
+      return wrapper.findAll("label").some((label) => label.text() === "Space");
     }
 
-    it("is hidden when the caller reads a single namespace", async () => {
+    it("is hidden when the caller reads a single space", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform"));
       await useMe().load();
-      getFacets.mockResolvedValue(TWO_NAMESPACES);
+      getFacets.mockResolvedValue(TWO_SPACES);
 
       const { wrapper } = await mountSearchView("/");
 
-      expect(hasNamespaceSelect(wrapper)).toBe(false);
+      expect(hasSpaceSelect(wrapper)).toBe(false);
     });
 
     it("is shown when the caller reads several, whatever the facets list", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
-      getFacets.mockResolvedValue({ namespaces: [], sources: [] });
+      getFacets.mockResolvedValue({ spaces: [], sources: [] });
 
       const { wrapper } = await mountSearchView("/");
 
-      expect(hasNamespaceSelect(wrapper)).toBe(true);
+      expect(hasSpaceSelect(wrapper)).toBe(true);
     });
 
-    it("counts a public namespace the caller cannot read, and marks it", async () => {
+    it("counts a public space the caller cannot read, and marks it", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWithPublic(["platform"], ["payments"]));
       await useMe().load();
-      getFacets.mockResolvedValue({ namespaces: [], sources: [] });
+      getFacets.mockResolvedValue({ spaces: [], sources: [] });
 
       const { wrapper } = await mountSearchView("/");
 
-      expect(hasNamespaceSelect(wrapper)).toBe(true);
-      const select = wrapper.findComponent({ name: "NamespaceSelect" });
+      expect(hasSpaceSelect(wrapper)).toBe(true);
+      const select = wrapper.findComponent({ name: "SpaceSelect" });
       expect(select.props("options")).toEqual([
         { title: "Platform engineering", value: "platform" },
         { title: "Payments", value: "payments", props: { subtitle: "Public" } },
       ]);
     });
 
-    it("is hidden when the only namespace the caller sees is public", async () => {
+    it("is hidden when the only space the caller sees is public", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWithPublic([], ["payments"]));
       await useMe().load();
-      getFacets.mockResolvedValue(TWO_NAMESPACES);
+      getFacets.mockResolvedValue(TWO_SPACES);
 
       const { wrapper } = await mountSearchView("/");
 
-      expect(hasNamespaceSelect(wrapper)).toBe(false);
+      expect(hasSpaceSelect(wrapper)).toBe(false);
     });
 
     it("offers the titles of /me and adds a facet count where there is one", async () => {
@@ -710,49 +710,49 @@ describe("SearchView", () => {
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       getFacets.mockResolvedValue({
-        namespaces: [{ id: "platform", title: "Other title", count: 3 }],
+        spaces: [{ id: "platform", title: "Other title", count: 3 }],
         sources: [],
       });
 
       const { wrapper } = await mountSearchView("/");
 
-      const select = wrapper.findComponent({ name: "NamespaceSelect" });
+      const select = wrapper.findComponent({ name: "SpaceSelect" });
       expect(select.props("options")).toEqual([
         { title: "Platform engineering (3)", value: "platform" },
         { title: "Payments", value: "payments" },
       ]);
     });
 
-    it("sends the namespaces of the URL as a repeated filter and names them by title", async () => {
+    it("sends the spaces of the URL as a repeated filter and names them by title", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
-      getFacets.mockResolvedValue(TWO_NAMESPACES);
+      getFacets.mockResolvedValue(TWO_SPACES);
 
       const { wrapper } = await mountSearchView(
-        "/?namespace=platform&namespace=payments",
+        "/?space=platform&space=payments",
       );
 
       expect(searchRecords).toHaveBeenLastCalledWith(
-        expect.objectContaining({ namespace: ["platform", "payments"] }),
+        expect.objectContaining({ space: ["platform", "payments"] }),
       );
-      expect(wrapper.text()).toContain("Namespace: Platform engineering, Payments");
+      expect(wrapper.text()).toContain("Space: Platform engineering, Payments");
     });
 
-    it("sends no namespace filter when the URL has none", async () => {
+    it("sends no space filter when the URL has none", async () => {
       searchRecords.mockResolvedValue(emptySearchPage);
-      getFacets.mockResolvedValue(TWO_NAMESPACES);
+      getFacets.mockResolvedValue(TWO_SPACES);
 
       await mountSearchView("/");
 
-      expect(searchRecords.mock.calls[0][0].namespace).toBeUndefined();
+      expect(searchRecords.mock.calls[0][0].space).toBeUndefined();
     });
   });
 
-  describe("namespace on a hit", () => {
-    const hit = (namespace: string): SearchPage => ({
+  describe("space on a hit", () => {
+    const hit = (space: string): SearchPage => ({
       items: [
-        searchItem({ namespace }),
+        searchItem({ space }),
       ],
       total: 1,
       page: 1,
@@ -763,7 +763,7 @@ describe("SearchView", () => {
       useMe().clear();
     });
 
-    it("shows the namespace title when the caller can see more than one namespace", async () => {
+    it("shows the space title when the caller can see more than one space", async () => {
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       searchRecords.mockResolvedValue(hit("payments"));
@@ -775,7 +775,7 @@ describe("SearchView", () => {
       );
     });
 
-    it("leaves the namespace out when the caller sees only one", async () => {
+    it("leaves the space out when the caller sees only one", async () => {
       getMe.mockResolvedValue(meWith("platform"));
       await useMe().load();
       searchRecords.mockResolvedValue(hit("platform"));

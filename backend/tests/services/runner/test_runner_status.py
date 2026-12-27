@@ -16,18 +16,18 @@ NOW = datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC)
 
 
 def runner(
-    namespace: str = "a", *, alive: bool = True, stopped: bool = False
+    space: str = "a", *, alive: bool = True, stopped: bool = False
 ) -> RunnerRecord:
     """
     Build a runner row.
 
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param alive: Whether the storage computed it alive.
     :param stopped: Whether it stopped cleanly.
     :returns: The row.
     """
     return RunnerRecord(
-        namespace=namespace,
+        space=space,
         instance_id="host:1:aa",
         version="1.0",
         poll_interval_minutes=15,
@@ -87,7 +87,7 @@ def test_job_runner_state_counts_a_stopped_runner_as_none(
         ({"a"}, [runner("c")], RunnerState.NONE),
     ],
 )
-def test_overall_state_sums_up_the_expected_namespaces(
+def test_overall_state_sums_up_the_expected_spaces(
     expected: set[str], rows: list[RunnerRecord], state: RunnerState
 ) -> None:
     """Ensure ok needs every expected runner alive, none means none is."""

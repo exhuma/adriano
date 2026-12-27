@@ -15,7 +15,7 @@ function candidate(
   overrides: Partial<CompetingCandidateOut> = {},
 ): CompetingCandidateOut {
   return {
-    namespace: "platform",
+    space: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     ref: "feature-x",
     path: "doc/decisions/2025-05-01-fix.md",
@@ -86,7 +86,7 @@ describe("DivergenceBanner", () => {
           other_digest: "sha256-v1:abc",
           other_rows: [
             {
-              namespace: "platform",
+              space: "platform",
               adr_uuid: "11111111-1111-1111-1111-111111111111",
               ref: "feature/x",
             },
@@ -102,12 +102,12 @@ describe("DivergenceBanner", () => {
 
     expect(
       wrapper
-        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
+        .find("a[href='/spaces/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/x']")
         .exists(),
     ).toBe(true);
     expect(
       wrapper
-        .find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
+        .find("a[href='/spaces/platform/records/11111111-1111-1111-1111-111111111111/candidates/feature/y']")
         .exists(),
     ).toBe(true);
   });

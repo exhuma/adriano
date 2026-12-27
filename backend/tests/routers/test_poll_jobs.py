@@ -1,7 +1,7 @@
 """
 Tests for "Poll now" as a job: ``POST`` and ``GET .../sources/jobs``.
 
-The module's catalog has namespace ``test`` (``central`` pollable,
+The module's catalog has space ``test`` (``central`` pollable,
 ``inbox`` push-only; ``reader-a`` reads, ``operator-a`` operates),
 ``second`` (``remote``; ``reader-b`` reads) and ``quiet``, whose only
 registration is push-only. ``admin`` reads and operates everything. The
@@ -33,7 +33,7 @@ from tests.support.jobs import DEADLINE_SECONDS, enqueue, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
-namespaces:
+spaces:
   - id: test
     title: Test
     approval_policy: global
@@ -46,13 +46,13 @@ namespaces:
     title: Quiet
     approval_policy: global
 sources:
-  - {id: central, namespace: test, type: filesystem, root: ./r,
+  - {id: central, space: test, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: inbox, namespace: test, type: filesystem, root: ./r,
+  - {id: inbox, space: test, type: filesystem, root: ./r,
      published_ref: local, intake: [push]}
-  - {id: remote, namespace: second, type: filesystem, root: ./r,
+  - {id: remote, space: second, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: letters, namespace: quiet, type: filesystem, root: ./r,
+  - {id: letters, space: quiet, type: filesystem, root: ./r,
      published_ref: local, intake: [push]}
 access: {read: [admin], operate: [admin]}
 """
@@ -72,18 +72,18 @@ def catalog_file(tmp_path: Path) -> Path:
 
 
 def post_job(
-    client: TestClient, namespace: str = "test", source_id: str | None = None
+    client: TestClient, space: str = "test", source_id: str | None = None
 ) -> Response:
     """
     Request a poll job.
 
     :param client: Test client.
-    :param namespace: Namespace of the URL.
+    :param space: Space of the URL.
     :param source_id: Registration of the body, ``None`` to omit it.
     :returns: The response.
     """
     body = {} if source_id is None else {"source_id": source_id}
-    return client.post(f"/api/v1/ns/{namespace}/sources/jobs", json=body)
+    return client.post(f"/api/v1/spaces/{space}/sources/jobs", json=body)
 
 
 def refusal(response: Response) -> tuple[int, str]:
@@ -105,12 +105,12 @@ def test_request_answers_202_with_the_job_and_its_location(
     assert response.status_code == 202
     job = response.json()
     assert response.headers["location"] == (
-        f"/api/v1/ns/test/sources/jobs/{job['id']}"
+        f"/api/v1/spaces/test/sources/jobs/{job['id']}"
     )
     assert {
         key: job[key]
         for key in (
-            "namespace",
+            "space",
             "source_id",
             "trigger",
             "state",
@@ -120,7 +120,7 @@ def test_request_answers_202_with_the_job_and_its_location(
             "runner",
         )
     } == {
-        "namespace": "test",
+        "space": "test",
         "source_id": None,
         "trigger": "api",
         "state": "pending",
@@ -157,10 +157,10 @@ def test_a_pending_job_is_reused(client: TestClient) -> None:
     assert second.headers["location"] == first.headers["location"]
 
 
-def test_a_pending_namespace_job_absorbs_a_source_request(
+def test_a_pending_space_job_absorbs_a_source_request(
     client: TestClient,
 ) -> None:
-    """Ensure a request for one source gets the pending namespace job."""
+    """Ensure a request for one source gets the pending space job."""
     whole = post_job(client)
 
     one = post_job(client, source_id="central")
@@ -172,21 +172,21 @@ def test_a_pending_namespace_job_absorbs_a_source_request(
     )
 
 
-def test_hidden_namespace_answers_like_an_unknown_one(
+def test_hidden_space_answers_like_an_unknown_one(
     client: TestClient,
 ) -> None:
-    """Ensure a namespace without a grant is refused like a missing one."""
+    """Ensure a space without a grant is refused like a missing one."""
     sign_in(client, sub="reader", roles=["reader-a"])
 
     hidden = post_job(client, "second")
     unknown = post_job(client, "nowhere")
 
-    assert refusal(hidden) == (404, "namespace_not_found")
+    assert refusal(hidden) == (404, "space_not_found")
     assert hidden.text == unknown.text
 
 
 def test_reader_cannot_request_a_poll(client: TestClient) -> None:
-    """Ensure read on a namespace allows no poll request."""
+    """Ensure read on a space allows no poll request."""
     sign_in(client, sub="reader", roles=["reader-a"])
 
     response = post_job(client, source_id="central")
@@ -195,7 +195,7 @@ def test_reader_cannot_request_a_poll(client: TestClient) -> None:
     assert "'operate'" in response.json()["detail"]
 
 
-def test_operator_requests_a_poll_of_an_operated_namespace(
+def test_operator_requests_a_poll_of_an_operated_space(
     client: TestClient,
 ) -> None:
     """Ensure operate without read is enough to request a poll."""
@@ -206,10 +206,10 @@ def test_operator_requests_a_poll_of_an_operated_namespace(
     assert response.status_code == 202
 
 
-def test_source_of_another_namespace_answers_like_an_unknown_one(
+def test_source_of_another_space_answers_like_an_unknown_one(
     client: TestClient,
 ) -> None:
-    """Ensure a registration of another namespace is not found here."""
+    """Ensure a registration of another space is not found here."""
     elsewhere = post_job(client, source_id="remote")
     unknown = post_job(client, source_id="nope")
 
@@ -218,13 +218,13 @@ def test_source_of_another_namespace_answers_like_an_unknown_one(
 
 
 @pytest.mark.parametrize(
-    ("namespace", "source_id"), [("test", "inbox"), ("quiet", None)]
+    ("space", "source_id"), [("test", "inbox"), ("quiet", None)]
 )
 def test_nothing_pollable_is_409(
-    client: TestClient, namespace: str, source_id: str | None
+    client: TestClient, space: str, source_id: str | None
 ) -> None:
-    """Ensure a push-only source or namespace cannot be polled."""
-    response = post_job(client, namespace, source_id)
+    """Ensure a push-only source or space cannot be polled."""
+    response = post_job(client, space, source_id)
 
     assert refusal(response) == (409, "not_pollable")
 
@@ -246,7 +246,7 @@ def test_unloaded_catalog_is_503(
 def test_every_request_wakes_the_runner(
     client: TestClient, listener: psycopg.Connection, repeat: int
 ) -> None:
-    """Ensure each request notifies the namespace, a reused job too."""
+    """Ensure each request notifies the space, a reused job too."""
     for _ in range(repeat):
         post_job(client)
 
@@ -262,13 +262,13 @@ def test_every_request_wakes_the_runner(
 def test_hidden_job_answers_like_an_unknown_one(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure a job of a hidden namespace is not found, byte for byte."""
+    """Ensure a job of a hidden space is not found, byte for byte."""
     hidden = enqueue(provider, None, "second", PollTrigger.SCHEDULE).id
     sign_in(client, sub="reader", roles=["reader-a"])
 
     answers = {
-        client.get(f"/api/v1/ns/{namespace}/sources/jobs/{job_id}").text
-        for namespace, job_id in (
+        client.get(f"/api/v1/spaces/{space}/sources/jobs/{job_id}").text
+        for space, job_id in (
             ("second", hidden),
             ("second", uuid.uuid4()),
             ("nowhere", uuid.uuid4()),
@@ -280,15 +280,15 @@ def test_hidden_job_answers_like_an_unknown_one(
     assert '"code":"job_not_found"' in answers.pop()
 
 
-def test_job_of_another_namespace_is_not_found(
+def test_job_of_another_space_is_not_found(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure a job is found only under its own namespace."""
+    """Ensure a job is found only under its own space."""
     job_id = enqueue(provider, None, "second", PollTrigger.SCHEDULE).id
 
-    other = client.get(f"/api/v1/ns/test/sources/jobs/{job_id}")
-    unknown = client.get(f"/api/v1/ns/test/sources/jobs/{uuid.uuid4()}")
-    own = client.get(f"/api/v1/ns/second/sources/jobs/{job_id}")
+    other = client.get(f"/api/v1/spaces/test/sources/jobs/{job_id}")
+    unknown = client.get(f"/api/v1/spaces/test/sources/jobs/{uuid.uuid4()}")
+    own = client.get(f"/api/v1/spaces/second/sources/jobs/{job_id}")
 
     assert refusal(other) == (404, "job_not_found")
     assert other.text == unknown.text
@@ -328,7 +328,7 @@ def test_finished_job_shows_outcome_and_error(
             JobError("internal_error", "unexpected error"),
         )
 
-    job = client.get(f"/api/v1/ns/test/sources/jobs/{job_id}").json()
+    job = client.get(f"/api/v1/spaces/test/sources/jobs/{job_id}").json()
 
     assert (job["state"], job["outcome"], job["error"]) == (
         "failed",

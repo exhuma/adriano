@@ -1,12 +1,12 @@
 """
 Source-registration queries of the PostgreSQL store.
 
-Reads return only registrations of namespaces the caller sees fully
+Reads return only registrations of spaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`), except
-:func:`registration_namespaces`, which returns ids only, for the
+:func:`registration_spaces`, which returns ids only, for the
 registration sync.
 
-The sync works on one namespace; the caller holds its sync lock
+The sync works on one space; the caller holds its sync lock
 (:meth:`app.storage.postgres.store.PostgresCatalogStore.sync_registrations`).
 """
 
@@ -52,30 +52,28 @@ def _status_on_sync(enabled: bool) -> Any:
 
 def sync_registrations(
     session: Session,
-    namespace: str,
+    space: str,
     registrations: Sequence[RegistrationConfig],
 ) -> None:
     """
-    Make the stored registrations of one namespace match the config.
+    Make the stored registrations of one space match the config.
 
-    The namespace of a stored registration is never updated: an upsert
-    of an id stored in another namespace changes nothing. Only rows of
-    *namespace* are disabled.
+    The space of a stored registration is never updated: an upsert
+    of an id stored in another space changes nothing. Only rows of
+    *space* are disabled.
 
     :param session: Unit-of-work session.
-    :param namespace: The namespace to sync.
+    :param space: The space to sync.
     :param registrations: Its configured registrations.
-    :raises ValueError: If a registration names another namespace.
+    :raises ValueError: If a registration names another space.
     """
-    strays = sorted(r.id for r in registrations if r.namespace != namespace)
+    strays = sorted(r.id for r in registrations if r.space != space)
     if strays:
-        raise ValueError(
-            f"registrations {strays} are not in namespace {namespace!r}"
-        )
+        raise ValueError(f"registrations {strays} are not in space {space!r}")
     for item in registrations:
         stmt = insert(REGISTRATION).values(
             id=item.id,
-            namespace=item.namespace,
+            space=item.space,
             type=item.type,
             config=dict(item.config),
             enabled=item.enabled,
@@ -94,14 +92,14 @@ def sync_registrations(
                     "config_error": stmt.excluded.config_error,
                     "last_status": _status_on_sync(item.enabled),
                 },
-                where=REGISTRATION.c.namespace == stmt.excluded.namespace,
+                where=REGISTRATION.c.space == stmt.excluded.space,
             )
         )
     configured = [item.id for item in registrations]
     session.execute(
         update(REGISTRATION)
         .where(
-            REGISTRATION.c.namespace == namespace,
+            REGISTRATION.c.space == space,
             REGISTRATION.c.id.not_in(configured),
         )
         .values(
@@ -112,20 +110,20 @@ def sync_registrations(
     )
 
 
-def registration_namespaces(
+def registration_spaces(
     session: Session, ids: Collection[str]
 ) -> dict[str, str]:
     """
-    Look up the stored namespace of each given registration id.
+    Look up the stored space of each given registration id.
 
     :param session: Unit-of-work session.
     :param ids: Registration ids.
-    :returns: Namespace by id, for the ids that are stored.
+    :returns: Space by id, for the ids that are stored.
     """
-    stmt = select(REGISTRATION.c.id, REGISTRATION.c.namespace).where(
+    stmt = select(REGISTRATION.c.id, REGISTRATION.c.space).where(
         REGISTRATION.c.id.in_(list(ids))
     )
-    return {row.id: row.namespace for row in session.execute(stmt)}
+    return {row.id: row.space for row in session.execute(stmt)}
 
 
 def get_registration(
@@ -141,7 +139,7 @@ def get_registration(
     """
     stmt = select(REGISTRATION).where(
         REGISTRATION.c.id == source_id,
-        fully_visible(REGISTRATION.c.namespace, visibility),
+        fully_visible(REGISTRATION.c.space, visibility),
     )
     row = session.execute(stmt).mappings().first()
     return None if row is None else convert.registration(row)
@@ -159,7 +157,7 @@ def list_registrations(
     """
     stmt = (
         select(REGISTRATION)
-        .where(fully_visible(REGISTRATION.c.namespace, visibility))
+        .where(fully_visible(REGISTRATION.c.space, visibility))
         .order_by(REGISTRATION.c.id)
     )
     rows = session.execute(stmt).mappings()

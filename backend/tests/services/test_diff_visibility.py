@@ -14,7 +14,7 @@ from tests.storage.conftest import put_record
 
 X = uuid.UUID("6a1f0000-0000-4000-8000-0000000000d1")
 ADDRESS = RecordAddress(AdrId("test", X))
-#: A caller who sees the public namespace ``test`` at the published
+#: A caller who sees the public space ``test`` at the published
 #: level only.
 PUBLIC_READER = CallerAccess(published=frozenset({"test"}))
 
@@ -22,7 +22,7 @@ PUBLIC_READER = CallerAccess(published=frozenset({"test"}))
 def test_published_level_caller_cannot_compare(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure SQL hides a public namespace's record from a diff."""
+    """Ensure SQL hides a public space's record from a diff."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=X))
         readable = diff_record(

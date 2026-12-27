@@ -1,9 +1,9 @@
 """
 HTTP route for search filter options.
 
-``GET /api/v1/facets`` lists namespaces (with their configured
+``GET /api/v1/facets`` lists spaces (with their configured
 titles), sources and their projects with record counts, for the search
-landing page's namespace/source/project selects. Only namespaces the
+landing page's space/source/project selects. Only spaces the
 caller can see are counted and listed; anonymous callers see the
 public ones (ADR 0028).
 """
@@ -35,12 +35,12 @@ def get_facets(
     access: CallerAccess = Depends(get_access),
 ) -> FacetsOut:
     """
-    List namespaces, sources and their projects with record counts.
+    List spaces, sources and their projects with record counts.
 
     :param provider: Storage provider (overridden by tests).
-    :param runtime: Startup configuration state (namespace titles).
+    :param runtime: Startup configuration state (space titles).
     :param access: What the caller may see.
-    :returns: The facets of the namespaces the caller can see.
+    :returns: The facets of the spaces the caller can see.
     """
     with provider.unit_of_work() as store:
         facets = sources_view.get_facets(

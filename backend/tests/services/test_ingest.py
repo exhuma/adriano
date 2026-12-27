@@ -38,7 +38,7 @@ def incoming(content: bytes, *, ref: str = "main") -> IncomingDocument:
     """
     return IncomingDocument(
         source_id="central",
-        namespace="test",
+        space="test",
         project="platform",
         path=PATH,
         ref=ref,

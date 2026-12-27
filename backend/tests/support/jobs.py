@@ -85,42 +85,40 @@ def enqueue_request(
 def enqueue(
     provider: PostgresStoreProvider,
     source_id: str | None = None,
-    namespace: str = "test",
+    space: str = "test",
     trigger: PollTrigger = PollTrigger.API,
 ) -> PollJob:
     """
     Request a job.
 
     :param provider: Store provider.
-    :param source_id: Registration, ``None`` for the whole namespace.
-    :param namespace: Namespace id.
+    :param source_id: Registration, ``None`` for the whole space.
+    :param space: Space id.
     :param trigger: Who asks.
     :returns: The pending job.
     """
     return enqueue_request(
         provider,
-        PollJobRequest(
-            namespace=namespace, source_id=source_id, trigger=trigger
-        ),
+        PollJobRequest(space=space, source_id=source_id, trigger=trigger),
     )
 
 
 def start_runner(
     provider: PostgresStoreProvider,
-    namespace: str = "test",
+    space: str = "test",
     instance_id: str = INSTANCE,
 ) -> None:
     """
     Record that a runner started.
 
     :param provider: Store provider.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     """
     with provider.unit_of_work() as store:
         store.upsert_runner(
             RunnerStart(
-                namespace=namespace,
+                space=space,
                 instance_id=instance_id,
                 version="1.2.3",
                 poll_interval_minutes=15,
@@ -128,14 +126,12 @@ def start_runner(
         )
 
 
-def backdate_heartbeat(
-    engine: Engine, namespace: str, seconds: int = 300
-) -> None:
+def backdate_heartbeat(engine: Engine, space: str, seconds: int = 300) -> None:
     """
     Set a runner's heartbeat back, by the database clock.
 
     :param engine: Engine of the test database.
-    :param namespace: The runner's namespace.
+    :param space: The runner's space.
     :param seconds: How far back; five minutes by default.
     """
     with engine.begin() as connection:
@@ -143,9 +139,9 @@ def backdate_heartbeat(
             text(
                 "UPDATE ingest_runner SET heartbeat_at = "
                 "now() - make_interval(secs => :seconds) "
-                "WHERE namespace = :namespace"
+                "WHERE space = :space"
             ),
-            {"seconds": seconds, "namespace": namespace},
+            {"seconds": seconds, "space": space},
         )
 
 
@@ -153,7 +149,7 @@ def read_runners(
     provider: PostgresStoreProvider, visibility: Visibility = EVERYTHING
 ) -> dict[str, RunnerRecord]:
     """
-    Read the runner rows by namespace.
+    Read the runner rows by space.
 
     :param provider: Store provider.
     :param visibility: What the caller may see.
@@ -161,7 +157,7 @@ def read_runners(
     """
     with provider.unit_of_work() as store:
         rows = store.list_runners(STALE_AFTER, visibility=visibility)
-    return {row.namespace: row for row in rows}
+    return {row.space: row for row in rows}
 
 
 def nowhere_provider() -> PostgresStoreProvider:

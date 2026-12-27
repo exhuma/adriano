@@ -7,7 +7,7 @@ through :mod:`app.storage.port`, which re-exports them.
 
 A decision to append (:class:`NewDecision`) always names its reviewer.
 A stored one (:class:`DecisionEvent`) does not when it is read at the
-published level of a public namespace (ADR 0028): the store returns
+published level of a public space (ADR 0028): the store returns
 its reviewer, comment and provenance as ``None``. What they share, and
 what the approval state is derived from, is :class:`DecisionFacts`.
 """
@@ -29,7 +29,7 @@ class DecisionFacts:
     """
     What every reader of a decision may know: which content, what, how.
 
-    :param namespace: Namespace of the decided ADR.
+    :param space: Space of the decided ADR.
     :param adr_uuid: UUID of the decided ADR.
     :param digest: Digest of the decided content.
     :param action: Accepted or rejected.
@@ -37,7 +37,7 @@ class DecisionFacts:
     :param policy_version: Applied policy version.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     digest: str
     action: DecisionAction
@@ -49,9 +49,9 @@ class DecisionFacts:
         """
         The identity of the decided ADR.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

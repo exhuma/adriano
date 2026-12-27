@@ -20,9 +20,9 @@ function makeRouter(): Router {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: { template: "<div />" } },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+      { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
       {
-        path: "/ns/:ns/records/:uuid/candidates/:ref(.*)",
+        path: "/spaces/:ns/records/:uuid/candidates/:ref(.*)",
         component: { template: "<div />" },
       },
     ],
@@ -71,37 +71,37 @@ describe("useSearchQuery", () => {
     expect(api.hasActiveFilters.value).toBe(true);
   });
 
-  it("reads the repeatable namespace parameter, one value or several", async () => {
-    const several = await mountSearchQuery("/?namespace=platform&namespace=payments");
-    expect(several.api.namespaces.value).toEqual(["platform", "payments"]);
+  it("reads the repeatable space parameter, one value or several", async () => {
+    const several = await mountSearchQuery("/?space=platform&space=payments");
+    expect(several.api.spaces.value).toEqual(["platform", "payments"]);
     expect(several.api.hasActiveFilters.value).toBe(true);
 
-    const one = await mountSearchQuery("/?namespace=platform");
-    expect(one.api.namespaces.value).toEqual(["platform"]);
+    const one = await mountSearchQuery("/?space=platform");
+    expect(one.api.spaces.value).toEqual(["platform"]);
   });
 
-  it("writes the namespaces back as repeated parameters and restores them", async () => {
+  it("writes the spaces back as repeated parameters and restores them", async () => {
     const { router, api } = await mountSearchQuery("/?page=2");
 
-    api.namespaces.value = ["platform", "payments"];
+    api.spaces.value = ["platform", "payments"];
     await flushPromises();
 
-    expect(router.currentRoute.value.query.namespace).toEqual([
+    expect(router.currentRoute.value.query.space).toEqual([
       "platform",
       "payments",
     ]);
     expect(router.currentRoute.value.fullPath).toBe(
-      "/?namespace=platform&namespace=payments",
+      "/?space=platform&space=payments",
     );
 
-    await router.push("/?namespace=payments");
+    await router.push("/?space=payments");
     await flushPromises();
-    expect(api.namespaces.value).toEqual(["payments"]);
+    expect(api.spaces.value).toEqual(["payments"]);
 
     api.clearFilters();
     await flushPromises();
-    expect(api.namespaces.value).toEqual([]);
-    expect(router.currentRoute.value.query.namespace).toBeUndefined();
+    expect(api.spaces.value).toEqual([]);
+    expect(router.currentRoute.value.query.space).toBeUndefined();
   });
 
   it("treats a blank URL as no active filters and page 1", async () => {

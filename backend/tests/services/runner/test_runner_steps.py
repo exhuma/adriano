@@ -26,7 +26,7 @@ from tests.support.jobs import (
 )
 
 
-def test_step_polls_the_namespace(
+def test_step_polls_the_space(
     build: Build, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the startup job polls the pollable registrations."""
@@ -58,10 +58,10 @@ def test_claim_rechecks_the_source_against_the_runner_config(
     assert all(job and job.state is PollJobState.FAILED for job in ran)
 
 
-def test_runner_never_runs_another_namespace_job(
+def test_runner_never_runs_another_space_job(
     build: Build, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure a job of another namespace stays pending."""
+    """Ensure a job of another space stays pending."""
     runner = started(build)
     theirs = enqueue(provider, None, "second")
 
@@ -99,7 +99,7 @@ def test_notify_wakes_an_hour_long_wait(
         runner.close()
 
 
-def test_schedule_counts_from_the_last_namespace_poll(
+def test_schedule_counts_from_the_last_space_poll(
     build: Build, provider: PostgresStoreProvider, clock: FakeClock
 ) -> None:
     """Ensure the next scheduled poll is due an interval after the last."""
@@ -123,7 +123,7 @@ def test_schedule_counts_from_the_last_namespace_poll(
 def test_single_source_job_does_not_move_the_schedule(
     build: Build, provider: PostgresStoreProvider, clock: FakeClock
 ) -> None:
-    """Ensure only whole-namespace polls restart the interval."""
+    """Ensure only whole-space polls restart the interval."""
     runner = started(build, poll_interval_minutes=15)
     clock.advance(10 * 60)
     enqueue(provider, "one")
@@ -152,7 +152,7 @@ def finished_job(
     provider: PostgresStoreProvider, engine: Engine, days_ago: int
 ) -> PollJob:
     """
-    Leave a finished job of namespace ``test``.
+    Leave a finished job of space ``test``.
 
     :param provider: Store provider.
     :param engine: Engine on the test database.

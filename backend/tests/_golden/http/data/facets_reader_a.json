@@ -1,6 +1,30 @@
 {
   "body": {
-    "namespaces": [
+    "sources": [
+      {
+        "count": 1,
+        "projects": [
+          {
+            "count": 1,
+            "project": "platform"
+          }
+        ],
+        "source_id": "opensrc",
+        "space": "open"
+      },
+      {
+        "count": 2,
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source_id": "central",
+        "space": "test"
+      }
+    ],
+    "spaces": [
       {
         "count": 1,
         "id": "open",
@@ -10,30 +34,6 @@
         "count": 2,
         "id": "test",
         "title": "Test"
-      }
-    ],
-    "sources": [
-      {
-        "count": 1,
-        "namespace": "open",
-        "projects": [
-          {
-            "count": 1,
-            "project": "platform"
-          }
-        ],
-        "source_id": "opensrc"
-      },
-      {
-        "count": 2,
-        "namespace": "test",
-        "projects": [
-          {
-            "count": 2,
-            "project": "platform"
-          }
-        ],
-        "source_id": "central"
       }
     ]
   },

@@ -23,7 +23,7 @@ from tests.fake_provider import FakeProvider, running
 from tests.routers.conftest import adr, record_path, seed
 
 ADR = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
-JOBS = "/api/v1/ns/test/sources/jobs"
+JOBS = "/api/v1/spaces/test/sources/jobs"
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_signing_in_at_the_provider_gives_the_users_permissions(
 
     assert (me["display"], me["email"]) == ("Rita", "rita@example.com")
     assert me["roles"] == ["admin", "adr-reviewer"]
-    assert me["namespaces"][0]["permissions"] == ["operate", "read"]
+    assert me["spaces"][0]["permissions"] == ["operate", "read"]
     assert (session["id"], session["is_admin"]) == (me["id"], True)
 
 

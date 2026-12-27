@@ -97,7 +97,7 @@ function provenanceText(event: DecisionSummaryOut): string {
     class="d-flex flex-wrap align-center ga-2 mt-2"
   >
     <p class="text-body-medium text-medium-emphasis">
-      Reviewer names and comments are shown to readers of the namespace.
+      Reviewer names and comments are shown to readers of the space.
     </p>
     <SignInButton variant="text" />
   </div>

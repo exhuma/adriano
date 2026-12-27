@@ -8,16 +8,16 @@ token that acts for its owner. A request with neither is anonymous (ADR
 answers 401, whatever the method, so the web UI can sign in again. CI
 push tokens are a separate scheme (:mod:`app.auth.push`).
 
-Permissions are granted per namespace by the ``access`` blocks loaded
+Permissions are granted per space by the ``access`` blocks loaded
 at startup (:mod:`app.config_access`); no configuration means no
 permissions. :func:`get_access` collects them into the caller's
 :class:`~app.auth.access.CallerAccess`, whose visibility every read of
-the catalog passes to the storage port; it shows public namespaces at
+the catalog passes to the storage port; it shows public spaces at
 the published level to callers who cannot read them, anonymous ones
 included. Every route that reads the catalog has one guard:
 
 - :func:`require_visible` on the anonymous read routes: a caller who
-  sees no namespace gets 401 when anonymous and 403 when signed in;
+  sees no space gets 401 when anonymous and 403 when signed in;
 - :func:`require_session` on the read routes for signed-in callers: 401
   for an anonymous caller, before anything else;
 - :func:`require_person` on every route that decides or changes
@@ -25,13 +25,13 @@ included. Every route that reads the catalog has one guard:
   website may have sent;
 - :func:`require_any` on the routes that need a permission:
   :func:`require_session` or :func:`require_person` first, then 403 for
-  a caller who holds it on no namespace;
+  a caller who holds it on no space;
 - :func:`require_comparable` on the diff route: :func:`require_visible`,
   then 401 for an anonymous caller and 403 for one who sees the
-  addressed namespace only at the published level, before the record
+  addressed space only at the published level, before the record
   is looked up.
 
-The other checks per namespace happen where the addressed object is
+The other checks per space happen where the addressed object is
 known.
 """
 
@@ -72,7 +72,7 @@ class Caller:
 
     :param principal: Who the caller is; ``None`` for an anonymous
         caller.
-    :param access: The namespaces the caller may read and operate, and
+    :param access: The spaces the caller may read and operate, and
         the public ones they see at the published level.
     :param decider: The caller if they may decide at all: a person,
         never an agent.
@@ -200,10 +200,10 @@ def get_access(caller: Caller = Depends(get_caller)) -> CallerAccess:
 
 def require_visible(caller: Caller = Depends(get_caller)) -> Caller:
     """
-    FastAPI dependency: refuse a caller who can see no namespace.
+    FastAPI dependency: refuse a caller who can see no space.
 
     Guards the anonymous read routes. A caller who sees only public
-    namespaces passes.
+    spaces passes.
 
     :param caller: The caller and their access.
     :returns: The caller.
@@ -212,7 +212,7 @@ def require_visible(caller: Caller = Depends(get_caller)) -> Caller:
     :raises ForbiddenError: If a signed-in caller sees nothing (HTTP
         403 ``permission_required``).
     """
-    if caller.access.visibility.namespaces:
+    if caller.access.visibility.spaces:
         return caller
     if caller.principal is None:
         raise UnauthorizedError("sign in first")
@@ -269,9 +269,9 @@ def require_any(
     Build a dependency that requires a signed-in caller and a permission.
 
     The caller passes with any of the permissions on at least one
-    namespace. Use as ``Depends(require_any([Permission.READ]))``; what
-    the caller may do in a given namespace is checked where that
-    namespace is known.
+    space. Use as ``Depends(require_any([Permission.READ]))``; what
+    the caller may do in a given space is checked where that
+    space is known.
 
     :param permissions: The accepted permissions.
     :param guard: Who may call at all, checked first:
@@ -287,7 +287,7 @@ def require_any(
 
         :param caller: The signed-in caller and their access.
         :returns: The caller.
-        :raises ForbiddenError: If no namespace grants a permission.
+        :raises ForbiddenError: If no space grants a permission.
         """
         if not any(caller.access.holds_anywhere(p) for p in permissions):
             raise _permission_required(*permissions)
@@ -297,36 +297,36 @@ def require_any(
 
 
 def require_comparable(
-    namespace: Annotated[str, Path(include_in_schema=False)],
+    space: Annotated[str, Path(include_in_schema=False)],
     caller: Caller = Depends(require_visible),
 ) -> Caller:
     """
     FastAPI dependency: refuse a diff to a caller who cannot compare.
 
-    Comparing revisions needs ``read`` on the addressed namespace
+    Comparing revisions needs ``read`` on the addressed space
     (:meth:`~app.auth.access.CallerAccess.can_read`, ADR 0028). It
     runs before the record is looked up, so the answer is the same for
-    every UUID of the namespace. A namespace the caller cannot see at
+    every UUID of the space. A space the caller cannot see at
     all passes, and its lookup answers 404 like an unknown one.
 
-    :param namespace: The ``{namespace}`` path parameter, which the
+    :param space: The ``{space}`` path parameter, which the
         route's address documents.
     :param caller: The caller and their access.
     :returns: The caller.
     :raises turnstile.errors.UnauthorizedError: If the caller is
         anonymous (HTTP 401, telling them to sign in to compare).
-    :raises ForbiddenError: If the caller sees the namespace only at
+    :raises ForbiddenError: If the caller sees the space only at
         the published level (HTTP 403 ``permission_required``).
     """
     access = caller.access
-    if access.can_read(namespace):
+    if access.can_read(space):
         return caller
     if caller.principal is None:
         raise UnauthorizedError("sign in to compare revisions")
-    if access.visibility.can_read(namespace):
+    if access.visibility.can_read(space):
         raise _permission_required(
             Permission.READ,
-            detail="the 'read' permission on this namespace is required "
+            detail="the 'read' permission on this space is required "
             "to compare revisions; ask an administrator for a role that "
             "grants it",
         )

@@ -7,8 +7,8 @@ clock and answers "is it due?"; the runner
 reads and writes nothing.
 
 **Schedule.** The next scheduled poll is due the poll interval after
-the last whole-namespace job finished
-(:meth:`RunnerSchedule.namespace_polled`). The runner counts the
+the last whole-space job finished
+(:meth:`RunnerSchedule.space_polled`). The runner counts the
 interval on its monotonic clock from that finish; the runner row's
 ``next_poll_at`` is the finish plus the interval, by the database
 clock. An interval of ``0`` means on request only. A poll that was
@@ -61,11 +61,11 @@ class RunnerSchedule:
         self._next_poll = None
         return True
 
-    def namespace_polled(
+    def space_polled(
         self, finished_at: datetime.datetime | None
     ) -> datetime.datetime | None:
         """
-        Count the interval from a whole-namespace job that just ended.
+        Count the interval from a whole-space job that just ended.
 
         :param finished_at: When it ended, by the database clock.
         :returns: When the next scheduled poll is due by the database

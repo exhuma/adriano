@@ -1,7 +1,7 @@
 /**
  * Two-way URL sync for the not-indexed list's filters.
  *
- * Keeps the repeatable `namespace`, `source`, `project`, `reason`, `origin` and `page` in the
+ * Keeps the repeatable `space`, `source`, `project`, `reason`, `origin` and `page` in the
  * route's query string, so a filtered list is shareable by link (the
  * Sources page links here with `?source=<id>`) and back/forward
  * restores it. The project is typed free text and is debounced
@@ -19,7 +19,7 @@ import {
   useUrlQuerySync,
 } from "@/composables/urlQuery";
 
-const KEYS = ["namespace", "source", "project", "reason", "origin", "page"] as const;
+const KEYS = ["space", "source", "project", "reason", "origin", "page"] as const;
 
 /** The origin filter: one intake, or `""` for both. */
 export type OriginFilter = "poll" | "push" | "";
@@ -32,7 +32,7 @@ function readOrigin(value: unknown): OriginFilter {
 export function useNotIndexedQuery() {
   const route = useRoute();
 
-  const namespaces = ref<string[]>(readStringList(route.query.namespace));
+  const spaces = ref<string[]>(readStringList(route.query.space));
   const source = ref(readString(route.query.source));
   const project = ref(readString(route.query.project));
   const reason = ref(readString(route.query.reason));
@@ -43,7 +43,7 @@ export function useNotIndexedQuery() {
     keys: KEYS,
     page,
     currentQuery: () => ({
-      namespace: namespaces.value.length > 0 ? [...namespaces.value] : undefined,
+      space: spaces.value.length > 0 ? [...spaces.value] : undefined,
       source: source.value || undefined,
       project: project.value || undefined,
       reason: reason.value || undefined,
@@ -51,9 +51,9 @@ export function useNotIndexedQuery() {
       page: page.value > 1 ? String(page.value) : undefined,
     }),
     restore: (query) => {
-      const next = readStringList(query.namespace);
-      if (!sameList(namespaces.value, next)) {
-        namespaces.value = next;
+      const next = readStringList(query.space);
+      if (!sameList(spaces.value, next)) {
+        spaces.value = next;
       }
       source.value = readString(query.source);
       project.value = readString(query.project);
@@ -64,12 +64,12 @@ export function useNotIndexedQuery() {
   });
 
   watch(project, () => applyFilterChange(true));
-  watch([namespaces, source, reason, origin], () => applyFilterChange(false));
+  watch([spaces, source, reason, origin], () => applyFilterChange(false));
 
   /** Resets every filter and pagination, and clears the URL. */
   function clearFilters(): void {
     clearUrlFilters(() => {
-      namespaces.value = [];
+      spaces.value = [];
       source.value = "";
       project.value = "";
       reason.value = "";
@@ -78,7 +78,7 @@ export function useNotIndexedQuery() {
     });
   }
 
-  return { namespaces, source, project, reason, origin, page, clearFilters };
+  return { spaces, source, project, reason, origin, page, clearFilters };
 }
 
 export { readOrigin };

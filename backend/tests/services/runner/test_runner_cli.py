@@ -36,7 +36,7 @@ from tests.support.jobs import DEADLINE_SECONDS, NOWHERE_URL, read_runners
 @pytest.fixture
 def settings(tmp_path: Path, test_settings: Settings) -> Settings:
     """
-    Point the test settings at a catalog with namespace ``test``.
+    Point the test settings at a catalog with space ``test``.
 
     ``test`` has no registration, so every poll is quick and opens
     nothing.
@@ -47,7 +47,7 @@ def settings(tmp_path: Path, test_settings: Settings) -> Settings:
     """
     path = tmp_path / "catalog.yaml"
     catalog = POLICY_ONLY.replace(
-        "{id: ns, title: Namespace", "{id: test, title: Test"
+        "{id: ns, title: Space", "{id: test, title: Test"
     )
     path.write_text(catalog, encoding="utf-8")
     return with_config(test_settings, path)
@@ -84,7 +84,7 @@ def first_poll_done(provider: PostgresStoreProvider) -> bool:
     Tell whether the runner has finished its start-up poll.
 
     :param provider: Store provider.
-    :returns: Whether a job of namespace ``test`` is ``done``.
+    :returns: Whether a job of space ``test`` is ``done``.
     """
     return any(job.state is PollJobState.DONE for job in jobs(provider))
 
@@ -155,9 +155,7 @@ def test_runner_command_exits_1_when_the_lease_is_lost(
     operator.join(DEADLINE_SECONDS)
 
     assert (started, code) == ([True], 1)
-    assert (
-        "lost the runner lease of namespace 'test'" in capsys.readouterr().err
-    )
+    assert "lost the runner lease of space 'test'" in capsys.readouterr().err
 
 
 def test_runner_command_exits_1_on_a_database_error(
@@ -175,16 +173,16 @@ def test_runner_command_exits_1_on_a_database_error(
     assert not alive.exists()
 
 
-def test_runner_command_refuses_an_unknown_namespace(
+def test_runner_command_refuses_an_unknown_space(
     test_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ensure a namespace that is not configured exits 2."""
+    """Ensure a space that is not configured exits 2."""
     settings = with_config(test_settings, EXAMPLE)
 
-    code = main(["runner", "--namespace", "nowhere"], settings=settings)
+    code = main(["runner", "--space", "nowhere"], settings=settings)
 
     assert code == 2
-    assert "namespace 'nowhere' is not configured" in capsys.readouterr().err
+    assert "space 'nowhere' is not configured" in capsys.readouterr().err
 
 
 def test_runner_command_refuses_a_catalog_that_did_not_load(
@@ -193,14 +191,14 @@ def test_runner_command_refuses_a_catalog_that_did_not_load(
     """Ensure a missing catalog file exits 2 before any database work."""
     settings = with_config(test_settings, tmp_path / "missing.yaml")
 
-    code = main(["runner", "--namespace", "test"], settings=settings)
+    code = main(["runner", "--space", "test"], settings=settings)
 
     assert code == 2
     assert "the catalog file did not load" in capsys.readouterr().err
 
 
-def test_runner_command_needs_a_namespace(test_settings: Settings) -> None:
-    """Ensure runner without --namespace is a usage error (exit 2)."""
+def test_runner_command_needs_a_space(test_settings: Settings) -> None:
+    """Ensure runner without --space is a usage error (exit 2)."""
     with pytest.raises(SystemExit) as exited:
         main(["runner"], settings=test_settings, out=io.StringIO())
 
@@ -212,16 +210,16 @@ def test_poll_command_refuses_while_a_runner_holds_the_lease(
     provider: PostgresStoreProvider,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Ensure poll leaves a running runner's namespace alone, with a hint."""
+    """Ensure poll leaves a running runner's space alone, with a hint."""
     with RunnerLease(database_url_for_tests(), "test") as runner_lease:
         assert runner_lease.try_acquire()
 
-        code = main(["poll", "--namespace", "test"], settings=settings)
+        code = main(["poll", "--space", "test"], settings=settings)
 
     error = capsys.readouterr().err
     assert code == 2
     assert "Poll now" in error
-    assert "POST /api/v1/ns/test/sources/jobs" in error
+    assert "POST /api/v1/spaces/test/sources/jobs" in error
     assert jobs(provider) == []
 
 
@@ -231,7 +229,7 @@ def test_poll_command_runs_a_cli_job_and_frees_the_lease(
     """Ensure poll runs one ``cli`` job and lets a runner start after."""
     out = io.StringIO()
 
-    code = main(["poll", "--namespace", "test"], settings=settings, out=out)
+    code = main(["poll", "--space", "test"], settings=settings, out=out)
 
     assert code == 0
     assert "nothing to poll" in out.getvalue()

@@ -2,9 +2,9 @@
 The other rows of a record's ADR, for the record detail page.
 
 An ADR has at most one published row and any number of candidates, all
-in one namespace. The detail page lists the rows other than the viewed
+in one space. The detail page lists the rows other than the viewed
 one, each with the approval state of its own digest under the policy of
-the namespace, evaluated from the ADR's decisions
+the space, evaluated from the ADR's decisions
 (:func:`app.domain.approval.evaluate`). The rows come from a read with
 the caller's visibility, so at the published level they are published
 rows only (ADR 0028).
@@ -32,10 +32,10 @@ class SiblingInfo:
     """
     One published or candidate row of the same ADR.
 
-    Rows of one ADR share its namespace and UUID.
+    Rows of one ADR share its space and UUID.
 
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+    :param space: The ADR's space.
+    :param adr_uuid: The ADR's UUID (with :attr:`space`,
         :attr:`kind` and :attr:`ref`, the row key).
     :param kind: Published or candidate.
     :param source_id: Registration id.
@@ -50,7 +50,7 @@ class SiblingInfo:
     :param approvable: Whether this sibling's content can be decided.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
     source_id: str
@@ -76,7 +76,7 @@ def build_siblings(
 
     :param record: The viewed row, which is not its own sibling.
     :param rows: Every row of the record's ADR.
-    :param policy: The policy of the record's namespace, or ``None``.
+    :param policy: The policy of the record's space, or ``None``.
     :param events: The ADR's decisions.
     :returns: The other rows.
     """
@@ -94,7 +94,7 @@ def _sibling(
     """Build one :class:`SiblingInfo` with its approval state."""
     approvable = is_approvable(sibling)
     return SiblingInfo(
-        namespace=sibling.namespace,
+        space=sibling.space,
         adr_uuid=sibling.adr_uuid,
         kind=sibling.kind,
         source_id=sibling.source_id,

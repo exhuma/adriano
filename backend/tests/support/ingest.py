@@ -1,7 +1,7 @@
 """
-Poll a namespace inline, on the ingest runner's code path.
+Poll a space inline, on the ingest runner's code path.
 
-The web never polls: "Poll now" only queues a job for the namespace's
+The web never polls: "Poll now" only queues a job for the space's
 runner. Tests that need fresh content run one job here, the way
 ``adriano poll`` does (:mod:`app.cli.poll`), without a runner process.
 """
@@ -25,20 +25,20 @@ from app.storage.postgres.store import PostgresStoreProvider
 
 
 def poll_now(
-    settings: Settings, namespace: str, source_id: str | None = None
+    settings: Settings, space: str, source_id: str | None = None
 ) -> JobResult:
     """
-    Sync a namespace and run one poll job of it now.
+    Sync a space and run one poll job of it now.
 
     :param settings: Settings of the app under test (catalog file and
         database).
-    :param namespace: The namespace to poll.
+    :param space: The space to poll.
     :param source_id: The registration to poll, ``None`` for all.
     :returns: The finished job and the poll outcomes.
     """
     provider = build_store_provider(settings)
-    config = load_runner_catalog(settings, namespace)
-    context = job_context(provider, config, namespace, new_instance_id())
+    config = load_runner_catalog(settings, space)
+    context = job_context(provider, config, space, new_instance_id())
     return poll_once(context, source_id)
 
 
@@ -68,19 +68,19 @@ def write(path: Path, text: str) -> None:
 def service(
     provider: PostgresStoreProvider,
     config: CatalogConfig,
-    namespace: str = "test",
+    space: str = "test",
 ) -> PollingService:
     """
-    Sync registrations and build the service of one namespace.
+    Sync registrations and build the service of one space.
 
     :param provider: Store provider.
     :param config: Configuration.
-    :param namespace: The namespace to poll.
+    :param space: The space to poll.
     :returns: The service.
     """
     effective = sync_registrations(provider, config)
     assert effective is not None
-    scope = IngestScope.of(effective, namespace)
+    scope = IngestScope.of(effective, space)
     return PollingService(provider, scope, concurrency=2)
 
 

@@ -15,8 +15,8 @@ Unit-of-work rules:
   first takes an exclusive per-registration lock, held until the unit of
   work ends. All writes for one registration (poll, push) run inside it,
   which makes concurrent workers and replicas safe. Polls also take
-  :meth:`CatalogStore.lock_published` for their namespace, because a
-  UUID is unique across the registrations of a namespace.
+  :meth:`CatalogStore.lock_published` for their space, because a
+  UUID is unique across the registrations of a space.
 - **One access choke point.** Every read method takes the caller's
   :class:`~app.domain.visibility.Visibility` as a required keyword
   argument and filters by it in SQL, so a row the caller may not see
@@ -26,8 +26,8 @@ Unit-of-work rules:
   callers pass :meth:`Visibility.internal
   <app.domain.visibility.Visibility.internal>`.
 - An ADR is identified by :class:`~app.domain.identity.AdrId`
-  (namespace and UUID); every method that addresses an ADR takes one.
-  The same UUID in another namespace is another ADR.
+  (space and UUID); every method that addresses an ADR takes one.
+  The same UUID in another space is another ADR.
 - Conflicts are reported with domain errors from :mod:`app.errors`
   (:class:`~app.errors.DecisionExistsError`,
   :class:`~app.errors.CandidateExistsError`,

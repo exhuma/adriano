@@ -1,8 +1,8 @@
 """
 Decision events at the published level: the outcome without the people.
 
-Namespace ``second`` (registration ``remote``) is read at the published
-level, namespace ``test`` fully. Both hold a decision on a published
+Space ``second`` (registration ``remote``) is read at the published
+level, space ``test`` fully. Both hold a decision on a published
 ADR whose reviewer, comment and provenance are canaries. At the
 published level the store must return the digest, action, time and
 policy of a decision and ``NULL`` for every column of
@@ -50,13 +50,13 @@ CANARIED = DecisionOverrides(
     provenance={"ref": f"{CANARY}-ref"},
 )
 
-pytestmark = pytest.mark.usefixtures("second_namespace")
+pytestmark = pytest.mark.usefixtures("second_space")
 
 
 @pytest.fixture
 def decided(provider: PostgresStoreProvider) -> PostgresStoreProvider:
     """
-    Decide a published ADR of each namespace and a proposed one.
+    Decide a published ADR of each space and a proposed one.
 
     :param provider: Store provider on the clean test database.
     :returns: The provider.
@@ -164,7 +164,7 @@ def test_published_level_keeps_the_outcome(
     ) == (None, None, None, None, None)
 
 
-def test_redaction_follows_the_level_of_each_namespace(
+def test_redaction_follows_the_level_of_each_space(
     decided: PostgresStoreProvider,
 ) -> None:
     """Ensure one read redacts the published level and keeps the full one."""

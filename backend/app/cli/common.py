@@ -4,7 +4,7 @@ import sys
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.catalog_config import CatalogConfig, ConfigFileStatus, NamespaceConfig
+from app.catalog_config import CatalogConfig, ConfigFileStatus, SpaceConfig
 from app.config import Settings
 from app.errors import ConfigurationError
 from app.tls import ssl_context_from_settings
@@ -44,18 +44,16 @@ def print_database_error(exc: SQLAlchemyError) -> None:
     )
 
 
-def resolve_namespace(
-    config: CatalogConfig, namespace: str
-) -> NamespaceConfig | None:
+def resolve_space(config: CatalogConfig, space: str) -> SpaceConfig | None:
     """
-    Find the namespace a command works on, or explain on stderr why not.
+    Find the space a command works on, or explain on stderr why not.
 
-    The catalog file not loading and the namespace not being configured
+    The catalog file not loading and the space not being configured
     get different messages; each command picks its own exit code.
 
     :param config: Loaded configuration.
-    :param namespace: The namespace id given on the command line.
-    :returns: The namespace, or ``None`` once the error is printed.
+    :param space: The space id given on the command line.
+    :returns: The space, or ``None`` once the error is printed.
     """
     if config.file_status is not ConfigFileStatus.OK:
         reasons = "; ".join(problem.message for problem in config.problems)
@@ -65,12 +63,11 @@ def resolve_namespace(
             file=sys.stderr,
         )
         return None
-    found = config.get_namespace(namespace)
+    found = config.get_space(space)
     if found is None:
-        listed = ", ".join(sorted(config.namespace_ids())) or "none"
+        listed = ", ".join(sorted(config.space_ids())) or "none"
         print(
-            f"error: namespace {namespace!r} is not configured "
-            f"(configured: {listed})",
+            f"error: space {space!r} is not configured (configured: {listed})",
             file=sys.stderr,
         )
     return found

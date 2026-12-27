@@ -61,7 +61,7 @@ vi.mock("@/composables/useAuth", () => ({
     me: meRef,
     signedIn: computed(() => meRef.value?.signed_in === true),
     canAnywhere: (permission: string) =>
-      meRef.value?.namespaces.some((ns) =>
+      meRef.value?.spaces.some((ns) =>
         (ns.permissions as string[]).includes(permission),
       ) ?? false,
     meError: meErrorRef,
@@ -277,7 +277,7 @@ describe("App", () => {
     });
   });
 
-  describe("signed-out visitor on a catalog with a public namespace", () => {
+  describe("signed-out visitor on a catalog with a public space", () => {
     const visitor = anonymousMe("docs");
 
     beforeEach(() => {
@@ -338,8 +338,8 @@ describe("App", () => {
       expect(document.body.textContent).not.toContain("Configuration issue");
     });
 
-    it("falls back to the sign-in screen when no namespace is public", async () => {
-      meRef.value = { ...visitor, namespaces: [] };
+    it("falls back to the sign-in screen when no space is public", async () => {
+      meRef.value = { ...visitor, spaces: [] };
       const { wrapper } = await mountApp();
 
       expect(wrapper.text()).toContain("Sign in to browse the decision catalog");

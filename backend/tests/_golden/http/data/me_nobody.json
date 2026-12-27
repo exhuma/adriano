@@ -3,22 +3,22 @@
     "display": "Nobody",
     "email": "rita@example.com",
     "id": "<uuid-1>",
-    "namespaces": [
+    "roles": [
+      "nobody"
+    ],
+    "signed_in": true,
+    "spaces": [
       {
         "id": "open",
         "permissions": [],
         "public": true,
         "reviewer": {
           "eligible": false,
-          "reason": "no read access to this namespace; deciding needs read"
+          "reason": "no read access to this space; deciding needs read"
         },
         "title": "Open"
       }
-    ],
-    "roles": [
-      "nobody"
-    ],
-    "signed_in": true
+    ]
   },
   "headers": {
     "content-type": "application/json"

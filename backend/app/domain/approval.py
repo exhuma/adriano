@@ -1,17 +1,17 @@
 """
 Approval policy, approval-state evaluation and reviewer eligibility.
 
-Approval evidence is scoped by the ADR (namespace and UUID) and the
-content digest. Each namespace is decided under its own named policy
-(``namespaces[].approval_policy`` in ``catalog.yaml``). The caller
-passes the policy of the record's namespace and only the decision
+Approval evidence is scoped by the ADR (space and UUID) and the
+content digest. Each space is decided under its own named policy
+(``spaces[].approval_policy`` in ``catalog.yaml``). The caller
+passes the policy of the record's space and only the decision
 events of one ADR; :func:`evaluate` then derives the state of the
 record's **current digest**. Rules, applied in this order (storage
 queries that filter by state must mirror them):
 
 0. the content is a draft -> ``draft`` (no approval needed, and nobody
    can decide it; see :mod:`app.services.decisions`);
-1. the namespace has no valid policy -> ``policy_missing`` (needs
+1. the space has no valid policy -> ``policy_missing`` (needs
    approval);
 2. policy ``required: false`` -> ``not_required`` (no approval needed);
 3. the latest event for the current digest is ``accepted`` ->
@@ -28,7 +28,7 @@ does not change the state; it only controls
 shows ``pending`` and cannot be decided.
 
 Before any policy applies, deciding needs a signed-in caller who reads
-the namespace; :data:`NOT_SIGNED_IN_REASON` and :data:`NO_READ_REASON`
+the space; :data:`NOT_SIGNED_IN_REASON` and :data:`NO_READ_REASON`
 say why a caller cannot decide otherwise. Both name no reviewer, so
 they may be shown to anyone.
 """
@@ -41,12 +41,12 @@ from enum import StrEnum
 #: Why an anonymous caller cannot decide.
 NOT_SIGNED_IN_REASON = "not signed in: sign in as a reviewer to decide"
 
-#: Why a caller without ``read`` on a namespace cannot decide there.
-NO_READ_REASON = "no read access to this namespace; deciding needs read"
+#: Why a caller without ``read`` on a space cannot decide there.
+NO_READ_REASON = "no read access to this space; deciding needs read"
 
 
 class PolicyStatus(StrEnum):
-    """Configuration status of a namespace's approval policy."""
+    """Configuration status of a space's approval policy."""
 
     CONFIGURED = "configured"
     MISSING = "missing"
@@ -56,9 +56,9 @@ class PolicyStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Policy:
     """
-    A named approval policy; namespaces reference it by id.
+    A named approval policy; spaces reference it by id.
 
-    Several namespaces may share one policy.
+    Several spaces may share one policy.
 
     :param id: Policy identifier recorded with every decision.
     :param version: Policy version recorded with every decision.
@@ -156,7 +156,7 @@ def evaluate(
     """
     Evaluate the approval state of a record's current digest.
 
-    :param policy: The policy of the record's namespace, or ``None``
+    :param policy: The policy of the record's space, or ``None``
         when it is missing or invalid.
     :param identity_events: All decision events of the record's ADR
         (any digest).
@@ -219,7 +219,7 @@ def is_eligible(policy: Policy | None, roles: Iterable[str]) -> bool:
     Read permission never implies review: only the policy's reviewer
     roles are eligible.
 
-    :param policy: The policy of the namespace to decide in, or
+    :param policy: The policy of the space to decide in, or
         ``None`` if missing or invalid.
     :param roles: Caller's IdP roles.
     :returns: ``True`` if the caller holds a listed role; always
@@ -236,7 +236,7 @@ def is_self_approval(
     """
     Tell whether a decision would be a forbidden self-approval.
 
-    :param policy: The policy of the record's namespace.
+    :param policy: The policy of the record's space.
     :param reviewer_email: The reviewer's verified email, if known.
     :param author: The record author (push request or commit author),
         if known.

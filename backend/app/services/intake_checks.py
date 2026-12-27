@@ -299,7 +299,7 @@ def build_document(
     """
     Build the ingest input from a submission.
 
-    The document belongs to the registration's namespace.
+    The document belongs to the registration's space.
 
     :param source: The registration.
     :param submission: The validated body.
@@ -323,7 +323,7 @@ def build_document(
         )
     return IncomingDocument(
         source_id=source.id,
-        namespace=source.namespace,
+        space=source.space,
         project=submission.project,
         path=document_path(source, submission),
         ref=submission.ref,

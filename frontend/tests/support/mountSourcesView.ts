@@ -6,10 +6,10 @@ import vuetify from "@/plugins/vuetify";
 import type { SourceOut } from "@/types/sources";
 import SourcesView from "@/views/SourcesView.vue";
 
-/** A healthy, pollable registration in the `platform` namespace. */
+/** A healthy, pollable registration in the `platform` space. */
 export const baseSource: SourceOut = {
   id: "central",
-  namespace: "platform",
+  space: "platform",
   not_indexed_count: 0,
   type: "filesystem",
   intake: ["poll"],

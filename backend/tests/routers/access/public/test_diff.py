@@ -1,10 +1,10 @@
 """
-Comparing revisions needs read, also in a public namespace.
+Comparing revisions needs read, also in a public space.
 
 The diff route checks the caller's level before it looks the record
 up: an anonymous caller gets 401 for any diff URL, a signed-in caller
-who sees the namespace only at the published level gets 403 for any
-UUID in it, and a namespace the caller cannot see at all answers 404
+who sees the space only at the published level gets 403 for any
+UUID in it, and a space the caller cannot see at all answers 404
 like an unknown record. The record detail tells the web UI whether a
 diff is available.
 """
@@ -18,22 +18,22 @@ from tests.routers.approval.support import as_user
 from tests.routers.conftest import record_path
 
 
-def _diff(adr_uuid: object, namespace: str, query: str = "") -> str:
+def _diff(adr_uuid: object, space: str, query: str = "") -> str:
     """
     Build the diff URL of a record.
 
     :param adr_uuid: The record's UUID.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param query: Query string, without ``?``.
     :returns: The path.
     """
-    path = f"{record_path(adr_uuid, namespace=namespace)}/diff"
+    path = f"{record_path(adr_uuid, space=space)}/diff"
     return f"{path}?{query}" if query else path
 
 
 #: Diff URLs of every kind: a public record, an unknown UUID and a
-#: candidate ref in the public namespace, a private record, an unknown
-#: UUID in a private namespace and an unknown namespace.
+#: candidate ref in the public space, a private record, an unknown
+#: UUID in a private space and an unknown space.
 EVERY_DIFF = (
     _diff(P_PUB, P),
     _diff(P_PUB, P, "ref=feature"),
@@ -70,7 +70,7 @@ def test_anonymous_callers_sign_in_to_compare(
 def test_published_level_needs_read_to_compare(
     anonymous: TestClient, path: str, roles: tuple[str, ...]
 ) -> None:
-    """Ensure any UUID of a public namespace answers 403 without read."""
+    """Ensure any UUID of a public space answers 403 without read."""
     as_user(anonymous, sub="someone", roles=roles)
 
     response = anonymous.get(path)
@@ -82,7 +82,7 @@ def test_published_level_needs_read_to_compare(
     assert response.text == reference.text
 
 
-def test_invisible_namespace_answers_like_an_unknown_record(
+def test_invisible_space_answers_like_an_unknown_record(
     nobody: TestClient,
 ) -> None:
     """Ensure a private record's diff is the 404 of an unknown one."""
@@ -94,7 +94,7 @@ def test_invisible_namespace_answers_like_an_unknown_record(
     assert hidden.json()["code"] == "record_not_found"
 
 
-def test_reader_of_the_public_namespace_compares(
+def test_reader_of_the_public_space_compares(
     anonymous: TestClient,
 ) -> None:
     """Ensure a reader of P gets the diff."""
@@ -117,6 +117,6 @@ def test_detail_tells_whether_a_diff_is_available(
     if who != "anonymous":
         as_user(anonymous, sub=who, roles=(who,))
 
-    detail = anonymous.get(record_path(P_PUB, namespace=P)).json()
+    detail = anonymous.get(record_path(P_PUB, space=P)).json()
 
     assert detail["diff_available"] is available

@@ -36,10 +36,10 @@ class PollJobStore(Protocol):
         """
         Add a pending job, or return the pending job that covers it.
 
-        A pending job of the same namespace and registration (or of the
-        whole namespace, for a whole-namespace request) is returned
-        instead of a new one; so is a pending whole-namespace job for a
-        single-registration request. Notifies the namespace's runner
+        A pending job of the same space and registration (or of the
+        whole space, for a whole-space request) is returned
+        instead of a new one; so is a pending whole-space job for a
+        single-registration request. Notifies the space's runner
         when the unit of work commits, also when a pending job is
         returned.
 
@@ -48,16 +48,14 @@ class PollJobStore(Protocol):
         """
         ...
 
-    def claim_next_poll_job(
-        self, namespace: str, runner_id: str
-    ) -> PollJob | None:
+    def claim_next_poll_job(self, space: str, runner_id: str) -> PollJob | None:
         """
-        Claim the oldest pending job of a namespace.
+        Claim the oldest pending job of a space.
 
         Jobs another unit of work is claiming are skipped, so two
         claimers never get the same job.
 
-        :param namespace: The runner's namespace.
+        :param space: The runner's space.
         :param runner_id: The claiming runner's instance id.
         :returns: The job, now ``running``; ``None`` if none is pending.
         """
@@ -110,26 +108,26 @@ class PollJobStore(Protocol):
         """
         ...
 
-    def fail_running_poll_jobs(self, namespace: str, error: JobError) -> int:
+    def fail_running_poll_jobs(self, space: str, error: JobError) -> int:
         """
-        Fail every running job of a namespace (its runner was lost).
+        Fail every running job of a space (its runner was lost).
 
-        :param namespace: Namespace id.
+        :param space: Space id.
         :param error: The error to record.
         :returns: How many jobs were failed.
         """
         ...
 
     def prune_poll_jobs(
-        self, namespace: str, older_than: datetime.timedelta
+        self, space: str, older_than: datetime.timedelta
     ) -> int:
         """
-        Delete the finished jobs of a namespace that ended long ago.
+        Delete the finished jobs of a space that ended long ago.
 
         Pending and running jobs are kept. Age is measured by the
         database clock.
 
-        :param namespace: Namespace id.
+        :param space: Space id.
         :param older_than: Retention.
         :returns: How many jobs were deleted.
         """
@@ -148,24 +146,24 @@ class PollJobStore(Protocol):
         ...
 
     def list_poll_jobs(
-        self, per_namespace: int, *, visibility: Visibility
+        self, per_space: int, *, visibility: Visibility
     ) -> list[PollJob]:
         """
-        List the newest jobs of each visible namespace.
+        List the newest jobs of each visible space.
 
-        :param per_namespace: How many jobs per namespace, at most.
+        :param per_space: How many jobs per space, at most.
         :param visibility: What the caller may see (``full`` only).
-        :returns: The jobs, by namespace, newest first in each.
+        :returns: The jobs, by space, newest first in each.
         """
         ...
 
 
 class RunnerStore(Protocol):
-    """The ingest runner rows, one per namespace."""
+    """The ingest runner rows, one per space."""
 
     def upsert_runner(self, runner: RunnerStart) -> None:
         """
-        Record that a runner started; replaces the namespace's row.
+        Record that a runner started; replaces the space's row.
 
         The heartbeat and start time are the database's ``now()``; the
         runner is ``idle``, with no job and no next poll.
@@ -176,7 +174,7 @@ class RunnerStore(Protocol):
 
     def heartbeat_runner(
         self,
-        namespace: str,
+        space: str,
         instance_id: str,
         activity: RunnerActivity,
         job_id: uuid.UUID | None,
@@ -184,7 +182,7 @@ class RunnerStore(Protocol):
         """
         Record a heartbeat of a running runner.
 
-        :param namespace: Its namespace.
+        :param space: Its space.
         :param instance_id: Its process; another runner's row is left
             alone.
         :param activity: What it is doing.
@@ -195,24 +193,24 @@ class RunnerStore(Protocol):
 
     def set_next_poll(
         self,
-        namespace: str,
+        space: str,
         instance_id: str,
         at: datetime.datetime | None,
     ) -> None:
         """
         Record when the runner's next scheduled poll is due.
 
-        :param namespace: Its namespace.
+        :param space: Its space.
         :param instance_id: Its process.
         :param at: The time, ``None`` without a schedule.
         """
         ...
 
-    def stop_runner(self, namespace: str, instance_id: str) -> None:
+    def stop_runner(self, space: str, instance_id: str) -> None:
         """
         Record that a runner stopped.
 
-        :param namespace: Its namespace.
+        :param space: Its space.
         :param instance_id: Its process; another runner's row is left
             alone.
         """
@@ -222,11 +220,11 @@ class RunnerStore(Protocol):
         self, stale_after: datetime.timedelta, *, visibility: Visibility
     ) -> list[RunnerRecord]:
         """
-        List the runner rows of the visible namespaces.
+        List the runner rows of the visible spaces.
 
         :param stale_after: A runner whose heartbeat is older, by the
             database clock, is not alive.
         :param visibility: What the caller may see (``full`` only).
-        :returns: The rows, by namespace.
+        :returns: The rows, by space.
         """
         ...

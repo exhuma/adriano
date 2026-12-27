@@ -48,27 +48,27 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+        { link_type: "obsoleted_by", source_space: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
     });
 
     expect(wrapper.text()).toContain("This decision is obsolete, see");
-    const link = wrapper.find("a[href='/ns/platform/records/aaa']");
+    const link = wrapper.find("a[href='/spaces/platform/records/aaa']");
     expect(link.text()).toBe("Use gRPC");
     const alert = wrapper.findComponent({ name: "VAlert" });
     expect(alert.props("type")).not.toBe("error");
   });
 
-  it("names a restricted superseding decision by its namespace only, without a link", async () => {
+  it("names a restricted superseding decision by its space only, without a link", async () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_namespace: "payments", restricted: true, source_uuid: null, source_title: null, draft: false },
+        { link_type: "obsoleted_by", source_space: "payments", restricted: true, source_uuid: null, source_title: null, draft: false },
       ],
     });
 
     expect(wrapper.text()).toContain("This decision is obsolete, see");
-    expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+    expect(wrapper.text()).toContain("ADR in space payments (no access)");
     expect(wrapper.find("a").exists()).toBe(false);
   });
 
@@ -76,23 +76,23 @@ describe("RecordStatusBanners", () => {
     const wrapper = await mountBanners({
       status: "updated",
       updatedBy: [
-        { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
+        { link_type: "updated_by", source_space: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
     expect(wrapper.text()).toContain("This decision was updated, see");
     expect(wrapper.text()).not.toContain("This decision is obsolete");
-    expect(wrapper.find("a[href='/ns/platform/records/bbb']").text()).toBe("Use PostgreSQL v2");
+    expect(wrapper.find("a[href='/spaces/platform/records/bbb']").text()).toBe("Use PostgreSQL v2");
   });
 
   it("prefers the obsoleted notice over the updated one when both link lists are present", async () => {
     const wrapper = await mountBanners({
       status: "obsoleted",
       obsoletedBy: [
-        { link_type: "obsoleted_by", source_namespace: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
+        { link_type: "obsoleted_by", source_space: "platform", restricted: false, source_uuid: "aaa", source_title: "Use gRPC", draft: false },
       ],
       updatedBy: [
-        { link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
+        { link_type: "updated_by", source_space: "platform", restricted: false, source_uuid: "bbb", source_title: "Use PostgreSQL v2", draft: false },
       ],
     });
 
@@ -103,7 +103,7 @@ describe("RecordStatusBanners", () => {
   it("shows a resolved erratum-for banner linking to the corrected decision, without repeating its own status chip", async () => {
     const wrapper = await mountBanners({
       erratumFor: {
-        namespace: "platform",
+        space: "platform",
         uuid: "ccc",
         title: "Use PostgreSQL",
         resolved: true,
@@ -111,7 +111,7 @@ describe("RecordStatusBanners", () => {
     });
 
     expect(wrapper.text()).toContain("This is an erratum for");
-    expect(wrapper.find("a[href='/ns/platform/records/ccc']").text()).toBe("Use PostgreSQL");
+    expect(wrapper.find("a[href='/spaces/platform/records/ccc']").text()).toBe("Use PostgreSQL");
     // R-11: the status already shows in the sidebar and the Approval
     // card, so this banner must not render its own chip.
     expect(wrapper.findComponent({ name: "StatusChip" }).exists()).toBe(false);
@@ -120,7 +120,7 @@ describe("RecordStatusBanners", () => {
   it("shows an unresolved erratum-for banner with the target's short UUID, full value reachable", async () => {
     const wrapper = await mountBanners({
       erratumFor: {
-        namespace: "platform",
+        space: "platform",
         uuid: "33333333-3333-3333-3333-333333333333",
         title: null,
         resolved: false,

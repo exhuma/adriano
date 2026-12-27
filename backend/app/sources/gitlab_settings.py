@@ -63,7 +63,7 @@ class _Options(BaseModel):
 
 def _clean_paths(values: list[str]) -> list[str]:
     """
-    Normalise namespace paths (strip slashes, drop blanks).
+    Normalise space paths (strip slashes, drop blanks).
 
     :param values: Configured paths.
     :returns: Cleaned paths.
@@ -114,7 +114,7 @@ class GitLabScope:
     Which projects a registration owns.
 
     :param groups: Casefolded group paths.
-    :param include_subgroups: Whether descendant namespaces count.
+    :param include_subgroups: Whether descendant spaces count.
     :param projects: Casefolded explicit project paths.
     """
 

@@ -16,7 +16,7 @@ import RecordHeader from "@/components/record/RecordHeader.vue";
 function mountHeader(overrides: Partial<Record<string, unknown>> = {}) {
   return mount(RecordHeader, {
     props: {
-      namespaceTitle: "Platform engineering",
+      spaceTitle: "Platform engineering",
       title: "Use PostgreSQL",
       subtitle: null,
       recordKind: "decision",
@@ -76,7 +76,7 @@ describe("RecordHeader", () => {
   it("shows no status chips when the caller passes none (the default state)", () => {
     const wrapper = mountHeader();
 
-    // The namespace chip is not a status chip and is always there.
+    // The space chip is not a status chip and is always there.
     expect(wrapper.findAllComponents({ name: "StatusChip" })).toHaveLength(0);
   });
 
@@ -106,10 +106,10 @@ describe("RecordHeader", () => {
     expect(link.text()).toBe("View errata");
   });
 
-  it("shows the record's namespace as a chip", () => {
-    const wrapper = mountHeader({ namespaceTitle: "Payments" });
+  it("shows the record's space as a chip", () => {
+    const wrapper = mountHeader({ spaceTitle: "Payments" });
 
-    const chip = wrapper.find("[aria-label='Namespace: Payments']");
+    const chip = wrapper.find("[aria-label='Space: Payments']");
     expect(chip.exists()).toBe(true);
     expect(chip.text()).toBe("Payments");
   });

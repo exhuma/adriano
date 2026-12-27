@@ -3,9 +3,9 @@
  * ingest-runner API.
  */
 import { api } from "@/api";
-import type { NamespaceRunner, PollJob, SourceOut } from "@/types/sources";
+import type { SpaceRunner, PollJob, SourceOut } from "@/types/sources";
 
-export type { NamespaceRunner, PollJob, SourceOut };
+export type { SpaceRunner, PollJob, SourceOut };
 
 /**
  * List every stored source registration with its freshness.
@@ -20,24 +20,24 @@ export function listSources(): Promise<SourceOut[]> {
 const POLL_TIMEOUT_MS = 30_000;
 
 /**
- * Request a poll job of a namespace's ingest runner. Requires the
- * `operate` permission on the namespace.
+ * Request a poll job of a space's ingest runner. Requires the
+ * `operate` permission on the space.
  *
- * :param namespace: Namespace id.
+ * :param space: Space id.
  * :param sourceId: The registration to poll; omitted: every
- *     registration of the namespace.
+ *     registration of the space.
  * :returns: The pending job (HTTP 202); a pending job that already
  *     covers the request is returned instead of a new one.
  * :throws ApiError: `403` without `operate`; `404` for an unknown
- *     namespace or registration; `409` if nothing is pollable; `503`
+ *     space or registration; `409` if nothing is pollable; `503`
  *     while the catalog file is not loaded.
  */
 export function requestPoll(
-  namespace: string,
+  space: string,
   sourceId?: string,
 ): Promise<PollJob> {
   return api.post<PollJob>(
-    `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs`,
+    `/api/v1/spaces/${encodeURIComponent(space)}/sources/jobs`,
     { source_id: sourceId ?? null },
     { timeoutMs: POLL_TIMEOUT_MS },
   );
@@ -46,25 +46,25 @@ export function requestPoll(
 /**
  * Read a poll job.
  *
- * :param namespace: Namespace id of the job.
+ * :param space: Space id of the job.
  * :param jobId: Job id.
  * :returns: The job with its state, outcome and error.
  * :throws ApiError: `404` for an unknown or hidden job.
  */
-export function getPollJob(namespace: string, jobId: string): Promise<PollJob> {
+export function getPollJob(space: string, jobId: string): Promise<PollJob> {
   return api.get<PollJob>(
-    `/api/v1/ns/${encodeURIComponent(namespace)}/sources/jobs/` +
+    `/api/v1/spaces/${encodeURIComponent(space)}/sources/jobs/` +
       encodeURIComponent(jobId),
     { timeoutMs: POLL_TIMEOUT_MS },
   );
 }
 
 /**
- * Describe the ingest runner and newest jobs of each namespace the
+ * Describe the ingest runner and newest jobs of each space the
  * caller can read or operate.
  *
- * :returns: One entry per such namespace.
+ * :returns: One entry per such space.
  */
-export function listRunners(): Promise<NamespaceRunner[]> {
-  return api.get<NamespaceRunner[]>("/api/v1/sources/runners");
+export function listRunners(): Promise<SpaceRunner[]> {
+  return api.get<SpaceRunner[]>("/api/v1/sources/runners");
 }

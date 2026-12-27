@@ -1,7 +1,7 @@
 """
 Tests for ``GET /api/v1/sources/runners``.
 
-The module's catalog has the pollable namespaces ``test`` (read by
+The module's catalog has the pollable spaces ``test`` (read by
 ``reader-a``), ``second`` and ``third``, and ``quiet``, whose only
 registration is push-only. ``admin`` reads and operates everything.
 Runner rows are written through the storage port; a stale heartbeat is
@@ -26,20 +26,20 @@ from tests.support.jobs import backdate_heartbeat, start_runner
 
 CATALOG = """
 approval_policies: [{id: global, version: 1, reviewers: {roles: [r]}}]
-namespaces:
+spaces:
   - {id: test, title: Test, approval_policy: global,
      access: {read: [reader-a]}}
   - {id: second, title: Second, approval_policy: global}
   - {id: third, title: Third, approval_policy: global}
   - {id: quiet, title: Quiet, approval_policy: global}
 sources:
-  - {id: central, namespace: test, type: filesystem, root: ./r,
+  - {id: central, space: test, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: remote, namespace: second, type: filesystem, root: ./r,
+  - {id: remote, space: second, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: far, namespace: third, type: filesystem, root: ./r,
+  - {id: far, space: third, type: filesystem, root: ./r,
      published_ref: local}
-  - {id: letters, namespace: quiet, type: filesystem, root: ./r,
+  - {id: letters, space: quiet, type: filesystem, root: ./r,
      published_ref: local, intake: [push]}
 access: {read: [admin], operate: [admin]}
 """
@@ -71,8 +71,8 @@ def runners(provider: PostgresStoreProvider, clean_engine: Engine) -> None:
     :param provider: Store provider.
     :param clean_engine: Engine of the same database.
     """
-    for namespace in ("test", "second", "quiet"):
-        start_runner(provider, namespace, INSTANCE)
+    for space in ("test", "second", "quiet"):
+        start_runner(provider, space, INSTANCE)
     with provider.unit_of_work() as store:
         store.stop_runner("quiet", INSTANCE)
     backdate_heartbeat(clean_engine, "second")
@@ -80,12 +80,12 @@ def runners(provider: PostgresStoreProvider, clean_engine: Engine) -> None:
 
 @pytest.mark.usefixtures("runners")
 def test_states_come_from_the_heartbeats(client: TestClient) -> None:
-    """Ensure each namespace reads ok, stale, none or stopped."""
+    """Ensure each space reads ok, stale, none or stopped."""
     response = client.get("/api/v1/sources/runners")
 
     assert response.status_code == 200
     assert [
-        (entry["namespace"], entry["expected"], entry["state"])
+        (entry["space"], entry["expected"], entry["state"])
         for entry in response.json()
     ] == [
         ("test", True, "ok"),
@@ -100,7 +100,7 @@ def test_runner_details_name_no_instance(client: TestClient) -> None:
     """Ensure a runner shows its schedule and activity, not its process."""
     response = client.get("/api/v1/sources/runners")
 
-    entries = {entry["namespace"]: entry for entry in response.json()}
+    entries = {entry["space"]: entry for entry in response.json()}
     assert entries["third"]["runner"] is None
     assert sorted(entries["test"]["runner"]) == [
         "activity",
@@ -116,19 +116,19 @@ def test_runner_details_name_no_instance(client: TestClient) -> None:
 
 
 @pytest.mark.usefixtures("runners")
-def test_hidden_namespaces_are_left_out(client: TestClient) -> None:
+def test_hidden_spaces_are_left_out(client: TestClient) -> None:
     """Ensure a reader of ``test`` sees only its runner."""
     sign_in(client, sub="reader", roles=["reader-a"])
 
     response = client.get("/api/v1/sources/runners")
 
-    assert [entry["namespace"] for entry in response.json()] == ["test"]
+    assert [entry["space"] for entry in response.json()] == ["test"]
     assert "second" not in response.text
 
 
 def run_jobs(provider: PostgresStoreProvider, count: int) -> list[str]:
     """
-    Request and finish *count* whole-namespace jobs of ``test``.
+    Request and finish *count* whole-space jobs of ``test``.
 
     :param provider: Store provider.
     :param count: How many.
@@ -136,7 +136,7 @@ def run_jobs(provider: PostgresStoreProvider, count: int) -> list[str]:
     """
     ids: list[str] = []
     request = PollJobRequest(
-        namespace="test", source_id=None, trigger=PollTrigger.SCHEDULE
+        space="test", source_id=None, trigger=PollTrigger.SCHEDULE
     )
     for _ in range(count):
         with provider.unit_of_work() as store:
@@ -149,7 +149,7 @@ def run_jobs(provider: PostgresStoreProvider, count: int) -> list[str]:
     return ids
 
 
-def test_namespace_lists_its_ten_newest_jobs(
+def test_space_lists_its_ten_newest_jobs(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the newest ten jobs come newest first, with no runner."""

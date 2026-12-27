@@ -1,13 +1,13 @@
 """
 Apply a registration's poll plan: the UUID holder rule and reconciliation.
 
-An ADR is identified by its namespace and UUID
+An ADR is identified by its space and UUID
 (:class:`~app.domain.identity.AdrId`) across every registration and
-project of that namespace; where its file lives is an attribute. The
-same UUID in another namespace is another ADR and never holds or
+project of that space; where its file lives is an attribute. The
+same UUID in another space is another ADR and never holds or
 releases anything here. Applying a
 :class:`~app.services.poll_plan.PollPlan` therefore decides, per fetched
-document carrying UUID *U* at location *L* (in the namespace of its
+document carrying UUID *U* at location *L* (in the space of its
 registration):
 
 - nothing holds *U* -> insert the published row;
@@ -15,7 +15,7 @@ registration):
 - the row of *U* lives elsewhere but its file **released** *U* (see
   below) -> **move**: update the row in place with the new location,
   keeping ``first_seen_at``, ``previous_digest`` and the approvals
-  (decisions are keyed by namespace, UUID and digest);
+  (decisions are keyed by space, UUID and digest);
 - otherwise the holder keeps *U* and the document goes to the
   not-indexed list as ``duplicate_uuid`` with ``holder_uuid`` = *U*.
 
@@ -31,10 +31,10 @@ Documents are applied in configuration order of their registration,
 then by project and path, so when two new files claim one UUID in the
 same run the first of them wins. :class:`PollRun` carries what every
 registration of one run (``poll_all``) found, so a file moved from one
-registration to another of the same namespace in the same run is a
+registration to another of the same space in the same run is a
 move, not a delete and an insert: the removal is skipped when a later
 registration of the run claims the ADR, and that registration moves
-the row. Each apply holds the published-rows lock of its namespace
+the row. Each apply holds the published-rows lock of its space
 (:meth:`~app.storage.port.CatalogStore.lock_published`).
 
 Deletion: a stored row whose file released its UUID is deleted unless
@@ -85,7 +85,7 @@ class PollRun:
     """
     What every registration of one poll run found, for the holder rule.
 
-    :param configured: Ids of the polled namespace's configured
+    :param configured: Ids of the polled space's configured
         registrations; a holder in any other registration has released
         its UUIDs.
     :param vanished: Locations gone from a complete listing.
@@ -136,7 +136,7 @@ class PollRun:
         :param adr: The ADR.
         :param position: Configuration position of the current one.
         :returns: ``True`` if a registration after *position* fetched a
-            document with this namespace and UUID.
+            document with this space and UUID.
         """
         return any(p > position for p in self.claims.get(adr, []))
 
@@ -222,7 +222,7 @@ class _Apply:
         assert record is not None
         self.indexed.append(_location(prepared))
         self.holders[record.id] = ChangeTokenEntry(
-            namespace=record.namespace,
+            space=record.space,
             adr_uuid=record.adr_uuid,
             source_id=record.source_id,
             project=record.project,
@@ -304,14 +304,14 @@ def apply_plan(
     :param store: Store locked for the registration.
     :param plan: The collected plan.
     :param run: Knowledge of the whole poll run (see :class:`PollRun`).
-    :param source: The registration (namespace and configuration
+    :param source: The registration (space and configuration
         position).
     """
-    namespace, position = source.namespace, source.position
-    store.lock_published(namespace)
+    space, position = source.space, source.position
+    store.lock_published(space)
     claimed = {p.record.adr_uuid for p in plan.prepared if p.record}
     entries = store.list_published_entries(
-        namespace, claimed, visibility=Visibility.internal([namespace])
+        space, claimed, visibility=Visibility.internal([space])
     )
     holders = {entry.id: entry for entry in entries}
     state = _Apply(store=store, plan=plan, run=run, holders=holders)
@@ -335,23 +335,23 @@ def apply_plan(
 
 
 def clear_removed_sources(
-    store: CatalogStore, namespace: str, configured: Iterable[str]
+    store: CatalogStore, space: str, configured: Iterable[str]
 ) -> int:
     """
-    Clear a namespace's entries of registrations no longer configured.
+    Clear a space's entries of registrations no longer configured.
 
     Both origins go: no push can arrive for an unconfigured
     registration, so a push entry could never clear otherwise. Only
-    *namespace* is read and cleared; a namespace removed from the
+    *space* is read and cleared; a space removed from the
     configuration keeps its entries.
 
     :param store: Store of the caller's unit of work.
-    :param namespace: The polled namespace.
+    :param space: The polled space.
     :param configured: Ids of its configured registrations.
     :returns: Number of cleared entries.
     """
     known = set(configured)
-    scope = Visibility.internal([namespace])
+    scope = Visibility.internal([space])
     stale = [
         entry.key
         for entry in store.list_not_indexed(visibility=scope)

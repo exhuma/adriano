@@ -141,7 +141,7 @@ def test_lost_lease_before_the_apply_writes_nothing(
     """Ensure the lease is checked before each write of a job."""
 
     def lost() -> None:
-        raise LeaseLostError("lost the runner lease of namespace 'test'")
+        raise LeaseLostError("lost the runner lease of space 'test'")
 
     context = replace(
         job_context(provider, config, "test", "cli-test"), check_lease=lost

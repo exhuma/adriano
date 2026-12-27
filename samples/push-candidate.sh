@@ -16,10 +16,10 @@
 # would land once published (see "erratum candidate" example below).
 #
 # A push token belongs to one registration, so the candidate lands in
-# that registration's namespace (the push body names no namespace). In
-# the demo, `central` is the `platform` namespace and `payments` the
-# `payments` namespace. Push each candidate through the registration
-# whose namespace holds the ADRs it links to.
+# that registration's space (the push body names no space). In
+# the demo, `central` is the `platform` space and `payments` the
+# `payments` space. Push each candidate through the registration
+# whose space holds the ADRs it links to.
 #
 # Example (the "use Redis" candidate demo, against the demo stack):
 #   export ADRIANO_PUSH_TOKEN_CENTRAL=<token from .env.demo>
@@ -29,7 +29,7 @@
 #
 # Example (erratum candidate demo, see docs/operator/ci-push.rst). The
 # erratum corrects a payments ADR, so it goes through the `payments`
-# registration, whose token belongs to the `payments` namespace:
+# registration, whose token belongs to the `payments` space:
 #   export ADRIANO_PUSH_TOKEN_PAYMENTS=<token from .env.demo>
 #   samples/push-candidate.sh \
 #     samples/candidates/2026-02-01-erratum-ledger-snapshot-cadence.md \

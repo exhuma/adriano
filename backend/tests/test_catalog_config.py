@@ -20,10 +20,10 @@ from tests.config_helpers import load, problems, registry
 
 SECRET = "s3cr3t-token-value"
 
-NAMESPACES = """
-namespaces:
+SPACES = """
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
 """
 
@@ -46,14 +46,14 @@ def test_valid_configuration_loads_everything(tmp_path: Path) -> None:
     config = load(
         tmp_path,
         """
-namespaces:
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
     access: {read: [adr-reader]}
 sources:
   - id: one
-    namespace: ns
+    space: ns
     type: fake
     world: w
     published_ref: main
@@ -76,11 +76,11 @@ sources:
     policy = config.policy_for("ns")
     assert policy is not None
     assert policy.reviewer_roles == {"adr-reviewer"}
-    (namespace,) = config.namespaces
-    assert namespace.grants.permissions_for(["adr-reader", "x"]) == {
+    (space,) = config.spaces
+    assert space.grants.permissions_for(["adr-reader", "x"]) == {
         Permission.READ
     }
-    assert namespace.grants.permissions_for(["admin"]) == set(Permission)
+    assert space.grants.permissions_for(["admin"]) == set(Permission)
 
 
 def test_invalid_entry_is_disabled_and_others_keep_working(
@@ -90,17 +90,17 @@ def test_invalid_entry_is_disabled_and_others_keep_working(
     config = load(
         tmp_path,
         """
-namespaces:
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
 sources:
   - id: bad
-    namespace: ns
+    space: ns
     type: fake
     world: w
   - id: good
-    namespace: ns
+    space: ns
     type: fake
     world: w
     published_ref: main
@@ -128,15 +128,15 @@ def test_type_specific_settings_are_validated_by_the_registry(
     config = load(
         tmp_path,
         """
-namespaces:
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
 sources:
-  - {id: a, namespace: ns, type: svn, published_ref: main}
-  - {id: b, namespace: ns, type: gitlab, published_ref: main}
-  - {id: c, namespace: ns, type: fake, published_ref: main, world: nowhere}
-  - {id: d, namespace: ns, type: fake, published_ref: main, world: w, extra: 1}
+  - {id: a, space: ns, type: svn, published_ref: main}
+  - {id: b, space: ns, type: gitlab, published_ref: main}
+  - {id: c, space: ns, type: fake, published_ref: main, world: nowhere}
+  - {id: d, space: ns, type: fake, published_ref: main, world: w, extra: 1}
 """
         + POLICY,
     )
@@ -163,14 +163,14 @@ def test_entries_without_usable_id_are_reported_not_stored(
     config = load(
         tmp_path,
         """
-namespaces:
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
 sources:
-  - {namespace: ns, type: fake, world: w, published_ref: main}
-  - {id: x, namespace: ns, type: fake, world: w, published_ref: main}
-  - {id: x, namespace: ns, type: fake, world: w, published_ref: dev}
+  - {space: ns, type: fake, world: w, published_ref: main}
+  - {id: x, space: ns, type: fake, world: w, published_ref: main}
+  - {id: x, space: ns, type: fake, world: w, published_ref: dev}
   - just-a-string
 """
         + POLICY,
@@ -185,8 +185,8 @@ def test_disabled_entry_keeps_the_id_the_duplicate_check_uses(
     tmp_path: Path,
 ) -> None:
     """Ensure an invalid padded id is stored stripped and blocks a repeat."""
-    entry = '  - {id: " s1", namespace: ns, type: filesystem}\n'
-    config = load(tmp_path, NAMESPACES + "sources:\n" + entry * 2 + POLICY)
+    entry = '  - {id: " s1", space: ns, type: filesystem}\n'
+    config = load(tmp_path, SPACES + "sources:\n" + entry * 2 + POLICY)
 
     assert [(s.id, s.enabled) for s in config.sources] == [("s1", False)]
     errors = problems(config, Severity.ERROR)
@@ -195,7 +195,7 @@ def test_disabled_entry_keeps_the_id_the_duplicate_check_uses(
 
 def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
     """Ensure no approval_policies yields the missing status."""
-    config = load(tmp_path, "sources: []\n" + NAMESPACES)
+    config = load(tmp_path, "sources: []\n" + SPACES)
 
     policy = config.policy_config_for("ns")
     assert policy.status is PolicyStatus.MISSING
@@ -215,7 +215,7 @@ def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
 )
 def test_invalid_policy_is_invalid(tmp_path: Path, policy: str) -> None:
     """Ensure malformed policies are invalid with a message."""
-    config = load(tmp_path, f"approval_policies: [{policy}]\n" + NAMESPACES)
+    config = load(tmp_path, f"approval_policies: [{policy}]\n" + SPACES)
 
     status = config.policy_config_for("ns")
     assert status.status is PolicyStatus.INVALID
@@ -256,20 +256,20 @@ def test_secrets_never_reach_storage_messages_or_logs(
     config = load(
         tmp_path,
         """
-namespaces:
+spaces:
   - id: ns
-    title: Namespace
+    title: Space
     approval_policy: global
 sources:
   - id: one
-    namespace: ns
+    space: ns
     type: fake
     world: w
     published_ref: main
     intake: [push]
     push_tokens_env: [PUSH_ONE, PUSH_UNSET]
   - id: two
-    namespace: ns
+    space: ns
     type: fake
     world: w
     published_ref: main
@@ -305,7 +305,7 @@ def test_example_configuration_loads_without_any_secret() -> None:
     assert config.file_status is ConfigFileStatus.OK
     (policy,) = config.approval_policies
     assert config.policies() == {"platform": policy, "payments": policy}
-    assert [(s.id, s.namespace) for s in config.sources] == [
+    assert [(s.id, s.space) for s in config.sources] == [
         ("central", "platform"),
         ("gitlab-platform", "platform"),
         ("gitlab-payments", "payments"),

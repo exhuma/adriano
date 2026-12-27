@@ -8,9 +8,9 @@ storable and browseable.
 
 Field handling (see ``docs/developer/domain/schema.rst``):
 
-- ``uuid`` -- required; canonical hyphenated UUID. With the namespace
+- ``uuid`` -- required; canonical hyphenated UUID. With the space
   of the registration it is the identity of the ADR
-  (:class:`~app.domain.identity.AdrId`), unique within the namespace. A document
+  (:class:`~app.domain.identity.AdrId`), unique within the space. A document
   without a valid UUID is not a record: intake lists it as not indexed
   with :attr:`ParsedRecord.not_indexed_reasons`.
 - ``title`` -- optional; fallback to the first Markdown H1, then to the
@@ -24,8 +24,8 @@ Field handling (see ``docs/developer/domain/schema.rst``):
   :attr:`ParsedRecord.decision_date_inferred`.
 - ``erratum-for`` -- makes the document an erratum of the decision with
   that UUID (stored as the internal ``corrects`` link). Errata stay in
-  their namespace: an ``erratum-for`` naming another namespace yields
-  ``erratum_target_other_namespace`` and the file is treated as a decision.
+  their space: an ``erratum-for`` naming another space yields
+  ``erratum_target_other_space`` and the file is treated as a decision.
   Errata also use
   ``type`` (required), ``section``, ``reported-by`` and ``date`` (the
   report date, exposed like ``decision-date``), and their body is
@@ -35,8 +35,8 @@ Field handling (see ``docs/developer/domain/schema.rst``):
 - ``kind`` / ``corrects`` -- the retired erratum shape; rejected with
   ``legacy_erratum_format`` and the file is treated as a decision.
 - ``updates`` / ``obsoletes`` -- lists of link targets. A link target
-  (also ``erratum-for``) is a bare UUID of the record's own namespace
-  or ``<namespace>:<uuid>``; a malformed one is ``bad_uuid`` and
+  (also ``erratum-for``) is a bare UUID of the record's own space
+  or ``<space>:<uuid>``; a malformed one is ``bad_uuid`` and
   dropped (:func:`app.domain.fields.parse_link_target`).
 - ``deprecates`` -- legacy alias merged into ``obsoletes`` (warning).
 - ``signed-off-by`` -- legacy, exposed as
@@ -84,7 +84,7 @@ class ParsedRecord:
         erratum), if valid.
     :param inferred_date: Date taken from the filename, if any.
     :param links: Validated outbound links; bare targets are qualified
-        with the record's namespace (empty without a valid UUID).
+        with the record's space (empty without a valid UUID).
     :param adr_uuid: Authored record UUID, or ``None`` if missing/invalid.
     :param legacy_signoff: Unverified legacy ``signed-off-by`` values.
     :param issues: Validation issues in a stable order.
@@ -257,14 +257,14 @@ def _title(
     return derive_title(parsed.title, body, filename)
 
 
-def parse_record(raw: bytes, *, filename: str, namespace: str) -> ParsedRecord:
+def parse_record(raw: bytes, *, filename: str, space: str) -> ParsedRecord:
     """
     Parse and validate one ADR file. Never raises for content problems.
 
     :param raw: The exact bytes fetched or pushed.
     :param filename: File name or repository path (used for the title
         fallback and the inferred date only).
-    :param namespace: Namespace of the registration the file belongs
+    :param space: Space of the registration the file belongs
         to; bare link targets resolve into it.
     :returns: The parsed record with all issues found.
     """
@@ -273,7 +273,7 @@ def parse_record(raw: bytes, *, filename: str, namespace: str) -> ParsedRecord:
     inferred = filename_date(filename)
     issues = [i for i in (encoding_issue, structure_issue) if i is not None]
     if structure_issue is None:
-        parsed = parse_fields(data, inferred, namespace=namespace)
+        parsed = parse_fields(data, inferred, space=space)
         issues.extend(parsed.issues)
     else:
         parsed = FieldValues.empty()

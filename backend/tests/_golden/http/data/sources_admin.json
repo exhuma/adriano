@@ -15,9 +15,9 @@
       },
       "last_status": "failed",
       "last_success_at": null,
-      "namespace": "test",
       "not_indexed_count": 1,
       "published_ref": "local",
+      "space": "test",
       "stale": true,
       "type": "filesystem"
     },
@@ -35,9 +35,9 @@
       },
       "last_status": "failed",
       "last_success_at": null,
-      "namespace": "open",
       "not_indexed_count": 1,
       "published_ref": "local",
+      "space": "open",
       "stale": true,
       "type": "filesystem"
     },
@@ -53,9 +53,9 @@
       "last_error": null,
       "last_status": "never",
       "last_success_at": null,
-      "namespace": "test",
       "not_indexed_count": 0,
       "published_ref": "local",
+      "space": "test",
       "stale": true,
       "type": "filesystem"
     },
@@ -71,9 +71,9 @@
       "last_error": null,
       "last_status": "never",
       "last_success_at": null,
-      "namespace": "test",
       "not_indexed_count": 0,
       "published_ref": "local",
+      "space": "test",
       "stale": true,
       "type": "filesystem"
     },
@@ -92,9 +92,9 @@
       },
       "last_status": "failed",
       "last_success_at": null,
-      "namespace": "second",
       "not_indexed_count": 1,
       "published_ref": "local",
+      "space": "second",
       "stale": true,
       "type": "filesystem"
     }

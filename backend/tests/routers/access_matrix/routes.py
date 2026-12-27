@@ -4,8 +4,8 @@ Every route of the API, its class and what it answers each caller.
 :data:`ROUTES` is the one table: each OpenAPI operation (method and
 path template) has exactly one row, which gives its class
 (:class:`RouteClass`, ADR 0028), the URLs the matrix calls and the
-status each caller gets for each URL. A route that takes a namespace
-or a record is called in P, A, B and an unknown namespace, in this
+status each caller gets for each URL. A route that takes a space
+or a record is called in P, A, B and an unknown space, in this
 order (:data:`RECORDS`, :data:`SOURCE_IDS`, :data:`ENTRIES`,
 :data:`JOB_IDS`); a list route is called without a filter, then
 filtered to each of them.
@@ -62,14 +62,14 @@ class RouteClass(enum.StrEnum):
     #: route of the catalog.
     AUTH_HEALTH = "auth/health"
     #: ``/me``: no guard, so every caller gets 200, even one who sees
-    #: no namespace.
+    #: no space.
     WHO_AM_I = "who am I"
 
 
 NOWHERE = "nowhere"
 
 #: The record a route is called with in P, A, B and an unknown
-#: namespace.
+#: space.
 RECORDS: tuple[tuple[str, uuid.UUID], ...] = (
     (P, P_PUB),
     (A, A_PUB),
@@ -82,20 +82,20 @@ DRAFTS: tuple[tuple[str, uuid.UUID], ...] = ((B, B_DRAFT), (P, P_DRAFT))
 #: The index of A in :data:`RECORDS`, where the unknown record of the
 #: byte-identical 404 checks lives.
 A_INDEX = 1
-#: The index of the unknown namespace in :data:`RECORDS` and the other
-#: per-namespace tuples.
+#: The index of the unknown space in :data:`RECORDS` and the other
+#: per-space tuples.
 NOWHERE_INDEX = 3
 #: The poll job a route is called with in P, A, B and an unknown
-#: namespace.
+#: space.
 JOB_IDS: tuple[tuple[str, uuid.UUID], ...] = (
     (P, P_JOB),
     (A, A_JOB),
     (B, B_JOB),
     (NOWHERE, UNKNOWN_JOB),
 )
-#: The registration of each namespace, and an unknown one.
+#: The registration of each space, and an unknown one.
 SOURCE_IDS = ("opensrc", "central", "remote", NOWHERE)
-#: The Not indexed entry of each namespace, and an unknown location.
+#: The Not indexed entry of each space, and an unknown location.
 ENTRIES = (
     P_ENTRY,
     A_ENTRY,
@@ -103,11 +103,11 @@ ENTRIES = (
     NotIndexedKey(NOWHERE, "platform", "doc/none.md", "local"),
 )
 
-RECORD = "/api/v1/ns/{namespace}/records/{adr_uuid}"
+RECORD = "/api/v1/spaces/{space}/records/{adr_uuid}"
 CANDIDATE = f"{RECORD}/candidates/{{ref}}"
 DIFF = f"{RECORD}/diff"
 DECISIONS = f"{RECORD}/decisions"
-JOBS = "/api/v1/ns/{namespace}/sources/jobs"
+JOBS = "/api/v1/spaces/{space}/sources/jobs"
 JOB = f"{JOBS}/{{job_id}}"
 
 
@@ -178,15 +178,15 @@ class Route:
 
 def _records(tail: str = "", ref: str | None = None) -> tuple[str, ...]:
     """
-    Build a record route's URL in each namespace of :data:`RECORDS`.
+    Build a record route's URL in each space of :data:`RECORDS`.
 
     :param tail: What follows the record's path (``/diff``).
     :param ref: Candidate ref, for the candidate route.
     :returns: The URLs.
     """
     return tuple(
-        f"{record_path(adr_uuid, ref, namespace)}{tail}"
-        for namespace, adr_uuid in RECORDS
+        f"{record_path(adr_uuid, ref, space)}{tail}"
+        for space, adr_uuid in RECORDS
     )
 
 
@@ -204,7 +204,7 @@ def _filtered(path: str, name: str, values: tuple[str, ...]) -> tuple[str, ...]:
 
 def _single(kind: RouteClass, method: str, path: str, **extra: Any) -> Route:
     """
-    Build the row of a route that takes no namespace, called as is.
+    Build the row of a route that takes no space, called as is.
 
     :param kind: Its class.
     :param method: HTTP method.
@@ -219,7 +219,7 @@ ANON, SESSION = RouteClass.ANONYMOUS_READ, RouteClass.SESSION
 AUTH, PUSH = RouteClass.AUTH_HEALTH, RouteClass.PUSH
 WHO_AM_I = RouteClass.WHO_AM_I
 OWN_TOKENS = Statuses("401", "200", "200", "200")
-NAMESPACES = tuple(namespace for namespace, _ in RECORDS)
+SPACES = tuple(space for space, _ in RECORDS)
 
 TOKEN = "/auth/tokens/{token_id}"
 
@@ -255,7 +255,7 @@ ROUTES: tuple[Route, ...] = (
         "/api/v1/records",
         ANON,
         (
-            *_filtered("/api/v1/records", "namespace", NAMESPACES),
+            *_filtered("/api/v1/records", "space", SPACES),
             *(
                 f"/api/v1/records?q={text}"
                 for text in (B_PUB, CANARY, "Alpha", P_HIDDEN)
@@ -270,7 +270,7 @@ ROUTES: tuple[Route, ...] = (
         ANON,
         (
             *_records(),
-            *(record_path(uuid_, namespace=ns) for ns, uuid_ in DRAFTS),
+            *(record_path(uuid_, space=ns) for ns, uuid_ in DRAFTS),
         ),
         Statuses(
             "200 404 404 404 404 404",
@@ -285,7 +285,7 @@ ROUTES: tuple[Route, ...] = (
         ANON,
         (
             *_records(ref="feature"),
-            record_path(P_PUB, "local", namespace=P),
+            record_path(P_PUB, "local", space=P),
         ),
         Statuses(
             "404 404 404 404 200",
@@ -313,7 +313,7 @@ ROUTES: tuple[Route, ...] = (
         "POST",
         JOBS,
         SESSION,
-        tuple(JOBS.format(namespace=namespace) for namespace in NAMESPACES),
+        tuple(JOBS.format(space=space) for space in SPACES),
         Statuses("401", "404", "404 403 404 404", "202 202 202 404"),
         body={},
     ),
@@ -322,8 +322,7 @@ ROUTES: tuple[Route, ...] = (
         JOB,
         SESSION,
         tuple(
-            JOB.format(namespace=namespace, job_id=job_id)
-            for namespace, job_id in JOB_IDS
+            JOB.format(space=space, job_id=job_id) for space, job_id in JOB_IDS
         ),
         Statuses("401", "403", "404 200 404 404", "200 200 200 404"),
     ),

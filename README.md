@@ -34,10 +34,10 @@ Development setup with the sample ADRs:
 cp .env.example .env
 cp catalog.demo.yaml catalog.yaml
 task dev                 # database, test users, backend and frontend
-# in another terminal: index samples/adr-root, one namespace at a time
-# (a runner per namespace does this in the container stack)
-task poll -- --namespace platform
-task poll -- --namespace payments
+# in another terminal: index samples/adr-root, one space at a time
+# (a runner per space does this in the container stack)
+task poll -- --space platform
+task poll -- --space payments
 ```
 
 Open <http://localhost:5173> and sign in as `reviewer@example.com` with
@@ -45,11 +45,11 @@ the password `password`. `reader@`, `operator@` and `admin@example.com`
 exist, too.
 
 Or run the whole stack in containers (one `adriano` image serving the
-API and the web UI, one ingest runner per namespace, plus PostgreSQL and
+API and the web UI, one ingest runner per space, plus PostgreSQL and
 an identity provider with the same test users):
 
 ```sh
-task demo                # build, start with a runner per namespace; serves http://localhost:8180
+task demo                # build, start with a runner per space; serves http://localhost:8180
 task demo:down           # discard it (own compose project: adriano-demo)
 ```
 

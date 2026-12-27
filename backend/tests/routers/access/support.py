@@ -1,9 +1,9 @@
 """
-Shared data and helpers of the per-namespace access tests.
+Shared data and helpers of the per-space access tests.
 
-Namespace ``test`` (A; registrations ``central``, ``other``,
+Space ``test`` (A; registrations ``central``, ``other``,
 ``pollonly``) grants ``read`` to ``reader-a`` and ``operate`` to
-``operator-a``. Namespace ``second`` (B; registration ``remote``)
+``operator-a``. Space ``second`` (B; registration ``remote``)
 grants ``read`` to ``reader-b``. ``admin`` reads and operates both
 through the top-level ``access`` block; ``nobody`` has no grant.
 
@@ -14,15 +14,15 @@ paths, error texts and the decision's reviewer and comment are
 recognisable (:data:`CANARIES`), so a response that leaks one of them,
 in its body or a header, is found by :func:`leaks`.
 
-Links cross the two namespaces: B's published record obsoletes A's,
+Links cross the two spaces: B's published record obsoletes A's,
 another B record updates it and a B draft obsoletes it, and A's
 record updates B's :data:`B_TARGET`. The reader of A gets placeholders
-for these links (``restricted: true``), which name the namespace
+for these links (``restricted: true``), which name the space
 ``second`` and, for A's own link, the UUID written in A's document;
 :func:`leaks` therefore skips those keys of a placeholder
 (:data:`PLACEHOLDER_KEYS`) and scans the rest, and the tests check the
 placeholders' exact content. A caller at the published level learns
-the namespace of an outbound link's target only, which the document
+the space of an outbound link's target only, which the document
 names (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 
 The fixtures live in ``tests/routers/access/conftest.py``.
@@ -154,7 +154,7 @@ def accept_published(
         :func:`~tests.storage.conftest.new_decision`.
     """
     published = store.get_published(
-        adr_id, visibility=Visibility.internal([adr_id.namespace])
+        adr_id, visibility=Visibility.internal([adr_id.space])
     )
     assert published is not None
     store.append_decision(
@@ -196,23 +196,23 @@ def _seed_b_links(store: CatalogStore) -> None:
 
 def not_indexed_entry(
     key: NotIndexedKey,
-    namespace: str,
+    space: str,
     holder: uuid.UUID | None = None,
 ) -> NotIndexedWrite:
     """
     Build a Not indexed entry that names the ADR holding its UUID.
 
     :param key: Location.
-    :param namespace: Namespace of its registration.
+    :param space: Space of its registration.
     :param holder: The holding ADR; default: the published record of A
-        or, in namespace B, of B.
+        or, in space B, of B.
     :returns: The entry.
     """
     if holder is None:
-        holder = B_PUB if namespace == B else A_PUB
+        holder = B_PUB if space == B else A_PUB
     return NotIndexedWrite(
         key=key,
-        namespace=namespace,
+        space=space,
         origin=IntakeKind.POLL,
         reasons=(error(IssueCode.DUPLICATE_UUID, f"{key.path} held"),),
         holder_uuid=holder,
@@ -231,20 +231,20 @@ def break_sources(provider: PostgresStoreProvider) -> None:
         stored = store.list_registrations(
             visibility=Visibility.internal([A, B])
         )
-        for namespace in (A, B):
+        for space in (A, B):
             store.sync_registrations(
-                namespace,
+                space,
                 [
                     RegistrationConfig(
                         id=row.id,
-                        namespace=row.namespace,
+                        space=row.space,
                         type=row.type,
                         config=row.config,
                         enabled=row.enabled,
                         config_error=errors.get(row.id, row.config_error),
                     )
                     for row in stored
-                    if row.namespace == namespace
+                    if row.space == space
                 ],
             )
         for source_id, message in errors.items():
@@ -267,12 +267,12 @@ def entry_path(key: NotIndexedKey) -> str:
 
 
 #: The keys a placeholder (``restricted: true``) may carry about B, for
-#: a reader of the viewed record's namespace.
-PLACEHOLDER_KEYS = frozenset({"source_namespace", "target_namespace"})
+#: a reader of the viewed record's space.
+PLACEHOLDER_KEYS = frozenset({"source_space", "target_space"})
 
 #: The keys a placeholder may carry about B at the published level:
-#: only an outbound link's target namespace, which the document names.
-PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_namespace"})
+#: only an outbound link's target space, which the document names.
+PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_space"})
 
 
 def without_placeholder_keys(
@@ -282,7 +282,7 @@ def without_placeholder_keys(
     Drop the allowed keys of every placeholder object from JSON.
 
     A placeholder (``restricted: true``) may name the hidden record's
-    namespace (*allowed*). Everything else in it stays in the result,
+    space (*allowed*). Everything else in it stays in the result,
     so a filled title or UUID is still found by the scan.
 
     :param value: A decoded JSON value.
@@ -314,8 +314,8 @@ def leaks(
     :param response: The response.
     :param canaries: The strings to look for; default: those of B.
     :param allowed: The keys of a placeholder that may name a hidden
-        namespace; default: those a reader of the viewed record's
-        namespace gets (:data:`PLACEHOLDER_KEYS`).
+        space; default: those a reader of the viewed record's
+        space gets (:data:`PLACEHOLDER_KEYS`).
     :returns: The canaries it contains.
     """
     text = response.text
@@ -331,18 +331,18 @@ def swapped(
     response: Response,
     unknown: uuid.UUID,
     hidden: str,
-    namespace: str = A,
+    space: str = A,
 ) -> str:
     """
     Rewrite an unknown record's 404 body as if it named a hidden one.
 
-    :param response: The 404 for *unknown* in *namespace*.
+    :param response: The 404 for *unknown* in *space*.
     :param unknown: The unknown UUID.
-    :param hidden: The hidden record's ``namespace:uuid``.
-    :param namespace: The namespace the unknown record was asked in.
+    :param hidden: The hidden record's ``space:uuid``.
+    :param space: The space the unknown record was asked in.
     :returns: The body with the id swapped.
     """
-    return response.text.replace(f"{namespace}:{unknown}", hidden)
+    return response.text.replace(f"{space}:{unknown}", hidden)
 
 
 def sources(client: TestClient) -> dict[str, dict[str, Any]]:

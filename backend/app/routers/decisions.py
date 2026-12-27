@@ -1,16 +1,16 @@
 """
-``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``: decide content.
+``POST /api/v1/spaces/{space}/records/{uuid}/decisions``: decide content.
 
 Only for people in a browser (401 for an anonymous caller, 403 for an
 agent), and needs ``read`` on the
-ADR's namespace: the published level of a public namespace never
+ADR's space: the published level of a public space never
 decides. Reviewing itself is decided by the approval policy of the
-ADR's namespace, not by a permission. All checks and error codes live
+ADR's space, not by a permission. All checks and error codes live
 in :mod:`app.services.decisions`. A candidate is decided by
 its ``ref`` query parameter (a ref may contain slashes and cannot end
 a path that continues with ``/decisions``); the response is the stored,
 append-only event (201) with server-set id and timestamp. An unknown
-namespace, and a record the caller cannot read, answer like an unknown
+space, and a record the caller cannot read, answer like an unknown
 record (404 ``record_not_found``).
 """
 
@@ -55,7 +55,7 @@ def reviewer_from(principal: Principal) -> Reviewer:
 
 
 @router.post(
-    "/ns/{namespace}/records/{adr_uuid}/decisions",
+    "/spaces/{space}/records/{adr_uuid}/decisions",
     response_model=DecisionSummaryOut,
     status_code=201,
     responses=_RESPONSES,
@@ -80,10 +80,10 @@ def post_decision(
     :returns: The stored event. It is never redacted: the record and
         its decisions are read with
         :attr:`~app.auth.access.CallerAccess.read_visibility`, which
-        sees only the namespaces the caller reads fully, so its
+        sees only the spaces the caller reads fully, so its
         ``actor_*``, ``comment`` and ``provenance`` are always set.
     """
-    namespace = address.adr.namespace
+    space = address.adr.space
     request = DecisionRequest(
         address=address,
         action=body.action,
@@ -95,7 +95,7 @@ def post_decision(
         request,
         reviewer=reviewer_from(caller.principal),
         policy_config=(
-            runtime.config.policy_config_for(namespace) if runtime else None
+            runtime.config.policy_config_for(space) if runtime else None
         ),
         visibility=caller.access.read_visibility,
     )

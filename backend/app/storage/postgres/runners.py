@@ -1,14 +1,14 @@
 """
 Ingest-runner queries of the PostgreSQL store.
 
-One row per namespace (``ingest_runner``). A runner's writes match its
+One row per space (``ingest_runner``). A runner's writes match its
 ``instance_id``, so a runner that lost its lease never overwrites the
 row of the runner that took over. Times are the database's ``now()``,
 and whether a runner is alive is computed in SQL (``stopped_at IS NULL
 AND heartbeat_at > now() - stale_after``), so the clocks of the web and
 the runners never meet.
 
-Reads return only rows of namespaces the caller sees fully
+Reads return only rows of spaces the caller sees fully
 (:func:`~app.storage.postgres.visibility_sql.fully_visible`).
 """
 
@@ -43,7 +43,7 @@ def _runner(row: RowMapping) -> RunnerRecord:
     :returns: The record.
     """
     return RunnerRecord(
-        namespace=row["namespace"],
+        space=row["space"],
         instance_id=row["instance_id"],
         version=row["version"],
         poll_interval_minutes=row["poll_interval_minutes"],
@@ -59,13 +59,13 @@ def _runner(row: RowMapping) -> RunnerRecord:
 
 def upsert_runner(session: Session, runner: RunnerStart) -> None:
     """
-    Record that a runner started; replaces the namespace's row.
+    Record that a runner started; replaces the space's row.
 
     :param session: Unit-of-work session.
     :param runner: The starting runner.
     """
     stmt = insert(RUNNER).values(
-        namespace=runner.namespace,
+        space=runner.space,
         instance_id=runner.instance_id,
         version=runner.version,
         poll_interval_minutes=runner.poll_interval_minutes,
@@ -79,23 +79,23 @@ def upsert_runner(session: Session, runner: RunnerStart) -> None:
     replaced = {
         column.name: stmt.excluded[column.name]
         for column in RUNNER.c
-        if column.name != "namespace"
+        if column.name != "space"
     }
     session.execute(
-        stmt.on_conflict_do_update(index_elements=["namespace"], set_=replaced)
+        stmt.on_conflict_do_update(index_elements=["space"], set_=replaced)
     )
 
 
-def _own_row(namespace: str, instance_id: str) -> ColumnElement[bool]:
+def _own_row(space: str, instance_id: str) -> ColumnElement[bool]:
     """
     Match a runner's own row while it runs.
 
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     :returns: The condition.
     """
     return and_(
-        RUNNER.c.namespace == namespace,
+        RUNNER.c.space == space,
         RUNNER.c.instance_id == instance_id,
         RUNNER.c.stopped_at.is_(None),
     )
@@ -103,7 +103,7 @@ def _own_row(namespace: str, instance_id: str) -> ColumnElement[bool]:
 
 def heartbeat_runner(
     session: Session,
-    namespace: str,
+    space: str,
     instance_id: str,
     activity: RunnerActivity,
     job_id: uuid.UUID | None,
@@ -112,7 +112,7 @@ def heartbeat_runner(
     Record a heartbeat of a running runner.
 
     :param session: Unit-of-work session.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     :param activity: What it is doing.
     :param job_id: The job it runs, if any.
@@ -120,20 +120,20 @@ def heartbeat_runner(
     """
     result = session.execute(
         update(RUNNER)
-        .where(_own_row(namespace, instance_id))
+        .where(_own_row(space, instance_id))
         .values(
             heartbeat_at=func.now(),
             activity=activity.value,
             current_job_id=job_id,
         )
-        .returning(RUNNER.c.namespace)
+        .returning(RUNNER.c.space)
     )
     return result.first() is not None
 
 
 def set_next_poll(
     session: Session,
-    namespace: str,
+    space: str,
     instance_id: str,
     at: datetime.datetime | None,
 ) -> None:
@@ -141,28 +141,28 @@ def set_next_poll(
     Record when the runner's next scheduled poll is due.
 
     :param session: Unit-of-work session.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     :param at: The time, ``None`` without a schedule.
     """
     session.execute(
         update(RUNNER)
-        .where(_own_row(namespace, instance_id))
+        .where(_own_row(space, instance_id))
         .values(next_poll_at=at)
     )
 
 
-def stop_runner(session: Session, namespace: str, instance_id: str) -> None:
+def stop_runner(session: Session, space: str, instance_id: str) -> None:
     """
     Record that a runner stopped.
 
     :param session: Unit-of-work session.
-    :param namespace: Its namespace.
+    :param space: Its space.
     :param instance_id: Its process.
     """
     session.execute(
         update(RUNNER)
-        .where(_own_row(namespace, instance_id))
+        .where(_own_row(space, instance_id))
         .values(
             stopped_at=func.now(),
             activity=RunnerActivity.IDLE.value,
@@ -176,13 +176,13 @@ def list_runners(
     session: Session, stale_after: datetime.timedelta, visibility: Visibility
 ) -> list[RunnerRecord]:
     """
-    List the runner rows of the visible namespaces.
+    List the runner rows of the visible spaces.
 
     :param session: Unit-of-work session.
     :param stale_after: Heartbeat age, by the database clock, after
         which a runner is not alive.
     :param visibility: What the caller may see.
-    :returns: The rows, by namespace.
+    :returns: The rows, by space.
     """
     alive = and_(
         RUNNER.c.stopped_at.is_(None),
@@ -190,7 +190,7 @@ def list_runners(
     ).label("alive")
     stmt = (
         select(RUNNER, alive)
-        .where(fully_visible(RUNNER.c.namespace, visibility))
-        .order_by(RUNNER.c.namespace)
+        .where(fully_visible(RUNNER.c.space, visibility))
+        .order_by(RUNNER.c.space)
     )
     return [_runner(row) for row in session.execute(stmt).mappings()]

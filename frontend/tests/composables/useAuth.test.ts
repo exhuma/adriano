@@ -48,7 +48,7 @@ const alice = {
   display: "Alice",
   email: null,
   roles: ["admin"],
-  namespaces: [
+  spaces: [
     {
       id: "platform",
       title: "Platform",
@@ -129,7 +129,7 @@ describe("useAuth", () => {
 
       expect(getMe).toHaveBeenCalledOnce();
       expect(auth.signedIn.value).toBe(false);
-      expect(auth.me.value?.namespaces.map((ns) => ns.id)).toEqual(["docs"]);
+      expect(auth.me.value?.spaces.map((ns) => ns.id)).toEqual(["docs"]);
     });
 
     it("is signed in when the session check finds a session", async () => {

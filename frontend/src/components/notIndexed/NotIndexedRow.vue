@@ -17,8 +17,8 @@ import { notIndexedEntryLocation } from "@/utils/notIndexedPaths";
 defineProps<{
   /** The entry to render. */
   item: NotIndexedItem;
-  /** Title of the entry's namespace, shown before the source. */
-  namespaceTitle: string;
+  /** Title of the entry's space, shown before the source. */
+  spaceTitle: string;
 }>();
 </script>
 
@@ -28,7 +28,7 @@ defineProps<{
       {{ item.path }}
     </v-card-title>
     <v-card-subtitle class="text-wrap">
-      {{ namespaceTitle }} · {{ item.source_id }} / {{ item.project }} @
+      {{ spaceTitle }} · {{ item.source_id }} / {{ item.project }} @
       {{ item.ref }}
     </v-card-subtitle>
     <v-card-text class="d-flex flex-column ga-2">
@@ -52,7 +52,7 @@ defineProps<{
     </v-card-text>
     <v-card-actions>
       <NotIndexedLinks
-        :namespace="item.namespace"
+        :space="item.space"
         :source-url="item.source_url"
         :holder-uuid="item.holder_uuid"
       />

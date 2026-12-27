@@ -18,8 +18,8 @@ Settings (``catalog.yaml``):
   reserved and rejected.
 
 A project is in scope when its full path is listed in
-``scope.projects``, or its parent namespace is a scoped group (any
-descendant namespace with ``include_subgroups``). Comparison ignores
+``scope.projects``, or its parent space is a scoped group (any
+descendant space with ``include_subgroups``). Comparison ignores
 case.
 
 Poll steps:

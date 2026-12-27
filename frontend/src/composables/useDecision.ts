@@ -52,7 +52,7 @@ export function useDecision() {
   /**
    * Submit an accept/reject decision for one record's exact digest.
    *
-   * :param namespace: The ADR's namespace id.
+   * :param space: The ADR's space id.
    * :param adrUuid: The ADR's UUID.
    * :param candidateRef: A candidate's ref; `null` for the published
    *     row.
@@ -64,7 +64,7 @@ export function useDecision() {
    * :returns: A typed outcome; this function never throws.
    */
   async function decide(
-    namespace: string,
+    space: string,
     adrUuid: string,
     candidateRef: string | null,
     action: DecisionAction,
@@ -75,7 +75,7 @@ export function useDecision() {
     try {
       const trimmed = comment?.trim();
       const event = await postDecision(
-        namespace,
+        space,
         adrUuid,
         {
           action,

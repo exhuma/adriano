@@ -2,7 +2,7 @@
 Tests for loading the catalog without openers or push tokens.
 
 A registry built without adapter openers keeps the registrations
-pollable; the runner's catalog holds only its namespace's openers and
+pollable; the runner's catalog holds only its space's openers and
 no push token, and never reads one.
 """
 
@@ -17,7 +17,7 @@ from app.composition import load_catalog
 from app.config import Settings
 from app.runner_composition import load_runner_catalog
 from app.services.polling import PollingService
-from app.services.registrations import sync_namespace
+from app.services.registrations import sync_space
 from app.sources.registry import default_registry
 from app.storage.port import PollStatus
 from app.storage.postgres.store import PostgresStoreProvider
@@ -152,7 +152,7 @@ def test_load_catalog_openers_flag(test_settings: Settings) -> None:
 def test_runner_catalog_holds_its_openers_only_and_no_push_token(
     test_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ensure a runner holds no push token, no other namespace's opener."""
+    """Ensure a runner holds no push token, no other space's opener."""
     for name in (*PUSH_TOKENS, "ADRIANO_GITLAB_TOKEN_PAYMENTS"):
         monkeypatch.setenv(name, f"{name}-value")
     settings = test_settings.model_copy(update={"config_file": str(EXAMPLE)})
@@ -199,11 +199,11 @@ async def test_collection_refuses_a_binding_without_an_opener(
     config = load_catalog_config(
         EXAMPLE, env={}, registry=default_registry(openers=False)
     )
-    scope = sync_namespace(provider, config, "platform")
+    scope = sync_space(provider, config, "platform")
     polling = PollingService(provider, scope, concurrency=2)
 
     # Not "central": the provider fixture stores that id in another
-    # namespace, so the synced scope rightly leaves it out.
+    # space, so the synced scope rightly leaves it out.
     outcome = await polling.poll_source("gitlab-platform")
 
     assert outcome.status is PollStatus.FAILED

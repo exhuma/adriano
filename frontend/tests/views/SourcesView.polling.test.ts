@@ -1,5 +1,5 @@
 /**
- * Ensure the Sources page requests poll jobs per namespace or per
+ * Ensure the Sources page requests poll jobs per space or per
  * registration, follows them to a result and refreshes, shows a failed
  * job with its error, disables Poll now while a request is on its way,
  * shows the runner chips with the no-runner alert for a queued job, and
@@ -12,7 +12,7 @@ import { ApiError } from "@/api";
 import type { PollJob } from "@/types/sources";
 
 import { baseSource, clickButton, mountView } from "../support/mountSourcesView";
-import { namespaceRunner, pollJob } from "../support/pollJob";
+import { spaceRunner, pollJob } from "../support/pollJob";
 import {
   getPollJob,
   listRunners,
@@ -46,7 +46,7 @@ describe("SourcesView polling", () => {
     document.body.innerHTML = "";
   });
 
-  it("requests one whole-namespace job on poll-all, shows it polling, " +
+  it("requests one whole-space job on poll-all, shows it polling, " +
       "and refreshes once it is done", async () => {
     listSources.mockResolvedValue([baseSource]);
     requestPoll.mockResolvedValue(pollJob());
@@ -70,7 +70,7 @@ describe("SourcesView polling", () => {
     expect(listSources).toHaveBeenCalledTimes(3);
   });
 
-  it("requests the row's namespace id and registration on Poll now", async () => {
+  it("requests the row's space id and registration on Poll now", async () => {
     listSources.mockResolvedValue([baseSource]);
     requestPoll.mockResolvedValue(pollJob({ source_id: "central" }));
     getPollJob.mockResolvedValue(pollJob({ source_id: "central" }));
@@ -82,12 +82,12 @@ describe("SourcesView polling", () => {
     expect(requestPoll).toHaveBeenCalledWith("platform", "central");
   });
 
-  it("sends one request per operated namespace with pollable rows", async () => {
-    viewState.readOnlyNamespaces = ["payments"];
+  it("sends one request per operated space with pollable rows", async () => {
+    viewState.readOnlySpaces = ["payments"];
     listSources.mockResolvedValue([
       baseSource,
       { ...baseSource, id: "second" },
-      { ...baseSource, id: "ledger", namespace: "payments" },
+      { ...baseSource, id: "ledger", space: "payments" },
     ]);
     requestPoll.mockResolvedValue(pollJob());
     getPollJob.mockResolvedValue(pollJob());
@@ -99,13 +99,13 @@ describe("SourcesView polling", () => {
     expect(requestPoll).toHaveBeenCalledWith("platform", undefined);
   });
 
-  it("sends a request for each operated namespace on poll-all", async () => {
+  it("sends a request for each operated space on poll-all", async () => {
     listSources.mockResolvedValue([
       baseSource,
-      { ...baseSource, id: "ledger", namespace: "payments" },
+      { ...baseSource, id: "ledger", space: "payments" },
     ]);
-    requestPoll.mockImplementation((namespace: string) =>
-      Promise.resolve(pollJob({ id: `job-${namespace}`, namespace })),
+    requestPoll.mockImplementation((space: string) =>
+      Promise.resolve(pollJob({ id: `job-${space}`, space })),
     );
     getPollJob.mockResolvedValue(pollJob());
     const wrapper = await mountView();
@@ -143,7 +143,7 @@ describe("SourcesView polling", () => {
   it("shows the runner chip and the no-runner alert for a queued job", async () => {
     listSources.mockResolvedValue([baseSource]);
     listRunners.mockResolvedValue([
-      namespaceRunner("none", [], { namespace: "platform" }),
+      spaceRunner("none", [], { space: "platform" }),
     ]);
     requestPoll.mockResolvedValue(pollJob({ runner: "none" }));
     getPollJob.mockResolvedValue(pollJob({ runner: "none" }));
@@ -152,8 +152,8 @@ describe("SourcesView polling", () => {
     expect(wrapper.text()).not.toContain("the poll waits");
 
     listRunners.mockResolvedValue([
-      namespaceRunner("none", [pollJob({ runner: "none" })], {
-        namespace: "platform",
+      spaceRunner("none", [pollJob({ runner: "none" })], {
+        space: "platform",
       }),
     ]);
     await clickButton(wrapper, "Poll now");

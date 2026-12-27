@@ -3,7 +3,7 @@ Fixtures of the ingest runner tests.
 
 ``config`` loads :data:`~tests.services.runner.support.CATALOG` with
 fake sources, ``clock`` is a fake monotonic clock and ``build`` builds
-runners of namespace ``test`` and closes them after the test.
+runners of space ``test`` and closes them after the test.
 """
 
 import functools
@@ -71,7 +71,7 @@ def build(
     tmp_path: Path,
 ) -> Iterator[Build]:
     """
-    Build runners of namespace ``test``; close them after the test.
+    Build runners of space ``test``; close them after the test.
 
     Keyword arguments replace fields of :class:`RunnerParts` or
     :class:`RunnerOptions`. Each runner gets a lease of its own unless
@@ -102,7 +102,7 @@ def build(
                 "terminate": exits.append,
             }
             options: dict[str, Any] = {
-                "namespace": "test",
+                "space": "test",
                 "instance_id": "runner-test",
                 "version": "1.0",
                 "poll_interval_minutes": 15,

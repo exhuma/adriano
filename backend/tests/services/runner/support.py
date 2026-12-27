@@ -1,8 +1,8 @@
 """
 Shared helpers of the ingest runner tests.
 
-The runner works on namespace ``test`` (registrations ``one``, pollable,
-and ``pushonly``); ``remote`` belongs to namespace ``second``. Waits are
+The runner works on space ``test`` (registrations ``one``, pollable,
+and ``pushonly``); ``remote`` belongs to space ``second``. Waits are
 bounded by deadlines, never fixed sleeps.
 """
 
@@ -19,18 +19,18 @@ from app.storage.postgres.runner_lease import RunnerLease
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING
 
-#: Namespaces ``test`` and ``second`` and their registrations.
+#: Spaces ``test`` and ``second`` and their registrations.
 CATALOG = """
-namespaces: [{id: test, title: Test}, {id: second, title: Second}]
+spaces: [{id: test, title: Test}, {id: second, title: Second}]
 sources:
-  - {id: one, namespace: test, type: fake, world: w, published_ref: main}
+  - {id: one, space: test, type: fake, world: w, published_ref: main}
   - id: pushonly
-    namespace: test
+    space: test
     type: fake
     world: empty
     published_ref: main
     intake: [push]
-  - {id: remote, namespace: second, type: fake, world: empty,
+  - {id: remote, space: second, type: fake, world: empty,
      published_ref: main}
 """
 
@@ -84,13 +84,13 @@ class WaitSpy:
         self.lease.release()
 
 
-#: Builds a runner of namespace ``test``; see the ``build`` fixture.
+#: Builds a runner of space ``test``; see the ``build`` fixture.
 type Build = Callable[..., IngestRunner]
 
 
 def jobs(provider: PostgresStoreProvider) -> list[PollJob]:
     """
-    List every job, newest first per namespace.
+    List every job, newest first per space.
 
     :param provider: Store provider.
     :returns: The jobs.

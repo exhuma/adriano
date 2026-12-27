@@ -26,7 +26,7 @@ async function mountAt(path = "/") {
     history: createMemoryHistory(),
     routes: [
       { path: "/", component: SearchView },
-      { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+      { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
     ],
   });
   await router.push(path);
@@ -47,7 +47,7 @@ function alertText(wrapper: { findAll: (s: string) => { text: () => string }[] }
 
 function hit(uuid: string, title: string) {
   return {
-    namespace: "platform",
+    space: "platform",
     adr_uuid: uuid,
     title,
     kind: "published",
@@ -71,7 +71,7 @@ function hit(uuid: string, title: string) {
 describe("golden: SearchView", () => {
   beforeEach(() => {
     useMe().clear();
-    getFacets.mockResolvedValue({ namespaces: [], sources: [] });
+    getFacets.mockResolvedValue({ spaces: [], sources: [] });
   });
   afterEach(() => {
     vi.resetAllMocks();
@@ -173,12 +173,12 @@ describe("golden: SearchView", () => {
   it("reads filters and sort from the URL into the search call", async () => {
     searchRecords.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 });
     await mountAt(
-      "/?q=db&namespace=platform&namespace=payments&source=central&project=p&state=candidate&needs_approval=true&sort=recent&page=3",
+      "/?q=db&space=platform&space=payments&source=central&project=p&state=candidate&needs_approval=true&sort=recent&page=3",
     );
     expect(searchRecords).toHaveBeenCalledTimes(1);
     expect(searchRecords.mock.calls[0][0]).toMatchObject({
       q: "db",
-      namespace: ["platform", "payments"],
+      space: ["platform", "payments"],
       source: "central",
       project: "p",
       state: "candidate",

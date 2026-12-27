@@ -24,9 +24,9 @@ import type { RecordKind } from "@/types/records";
 import type { StatusLabel } from "@/utils/labels";
 
 defineProps<{
-  /** Title of the record's namespace (its id when the caller's
+  /** Title of the record's space (its id when the caller's
    *  identity does not name it), shown as a chip. */
-  namespaceTitle: string;
+  spaceTitle: string;
   /** Record title, shown as the page's `h1`. For a resolved erratum
    *  this is "Erratum for <target title>", computed by the caller
    *  (`useRecordDetailView`), not the erratum's own stored title. */
@@ -74,9 +74,9 @@ defineProps<{
         size="small"
         variant="outlined"
         label
-        :aria-label="`Namespace: ${namespaceTitle}`"
+        :aria-label="`Space: ${spaceTitle}`"
       >
-        {{ namespaceTitle }}
+        {{ spaceTitle }}
       </v-chip>
       <StatusChip v-if="recordKindLabel" v-bind="recordKindLabel" />
       <StatusChip v-if="recordTypeLabel" v-bind="recordTypeLabel" />

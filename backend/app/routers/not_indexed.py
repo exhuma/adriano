@@ -3,19 +3,19 @@ HTTP routes of the not-indexed list (documents intake cannot index).
 
 Both routes are session-only (401 for an anonymous caller) and need
 ``read`` (:func:`~app.auth.deps.require_any`); they show only entries
-of namespaces the caller can read, never those of a public namespace
+of spaces the caller can read, never those of a public space
 seen at the published level. A hidden entry answers like a missing
 one. The list is read-only: entries are cleared only by intake, never
 by hand.
 
 - ``GET /not-indexed``: a page, newest ``last_seen_at`` first,
-  filterable by ``namespace`` (repeatable), ``source_id``,
+  filterable by ``space`` (repeatable), ``source_id``,
   ``project``, ``reason`` (an issue code) and ``origin`` (``poll`` or
-  ``push``). Every entry names the namespace of its registration.
+  ``push``). Every entry names the space of its registration.
 - ``GET /not-indexed/entry``: one entry with its rejected content. A
   location is ``(source_id, project, path, ref)`` and project, path
   and ref contain slashes, so the location is passed as four required
-  query parameters (not as path segments); the namespace follows from
+  query parameters (not as path segments); the space follows from
   the registration.
 """
 
@@ -31,7 +31,7 @@ from app.errors import UnknownOrHiddenError
 from app.routers.request_params import (
     NotIndexedLocationParams,
     NotIndexedParams,
-    namespaces,
+    spaces,
 )
 from app.schemas.not_indexed import NotIndexedDetailOut, NotIndexedPageOut
 from app.services import not_indexed_view
@@ -53,7 +53,7 @@ def list_not_indexed(
     """
     List the documents intake could not index, newest first.
 
-    :param params: Filters (namespaces, registration, project, reason
+    :param params: Filters (spaces, registration, project, reason
         code, intake) and page (see
         :class:`~app.routers.request_params.NotIndexedParams`).
     :param provider: Storage provider (overridden by tests).
@@ -61,7 +61,7 @@ def list_not_indexed(
     :returns: The page of entries the caller may see.
     """
     filters = NotIndexedFilters(
-        namespaces=namespaces(params.namespace),
+        spaces=spaces(params.space),
         source_id=params.source_id,
         project=params.project,
         reason=params.reason,

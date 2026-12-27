@@ -19,7 +19,7 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
 
-#: Every scenario lives in namespace ``test``.
+#: Every scenario lives in space ``test``.
 POLICIES = {"test": Policy(id="global", version=1)}
 ALL = SearchFilters()
 NEEDS_APPROVAL = SearchFilters(needs_approval=True)

@@ -1,20 +1,20 @@
 """
 Load and validate ``catalog.yaml``.
 
-The sections are approval policies, access grants, namespaces and
+The sections are approval policies, access grants, spaces and
 sources.
 
 The file (``ADRIANO_CONFIG_FILE``) is read once at startup; changes need
 a restart. Validation never aborts the whole load:
 
 - ``approval_policies`` declares the named approval policies (see
-  :mod:`app.config_policies`). Every namespace names one; a namespace
+  :mod:`app.config_policies`). Every space names one; a space
   whose policy is missing or invalid still exists with
   :attr:`PolicyStatus.MISSING` / :attr:`PolicyStatus.INVALID` and a
   message. Neither is ever treated as "approval not required".
-- A missing or empty ``namespaces`` section is an error; invalid or
-  duplicate namespace entries are reported and skipped (see
-  :mod:`app.config_namespaces`). A source entry whose ``namespace`` is
+- A missing or empty ``spaces`` section is an error; invalid or
+  duplicate space entries are reported and skipped (see
+  :mod:`app.config_spaces`). A source entry whose ``space`` is
   missing or not configured is reported and skipped, like an entry
   without an id.
 - An invalid ``sources`` entry becomes a *disabled* registration with a
@@ -23,18 +23,18 @@ a restart. Validation never aborts the whole load:
   stored and is only reported. Type-specific settings are validated by
   the source type registry (:mod:`app.sources.registry`), i.e. at the
   adapter boundary. See :mod:`app.source_config`.
-- ``access`` grants permissions on every namespace to IdP roles,
-  ``namespaces[].access`` on one namespace (see
+- ``access`` grants permissions on every space to IdP roles,
+  ``spaces[].access`` on one space (see
   :mod:`app.config_access`). A missing block grants nothing; an
   invalid one is an error and grants nothing. ``public`` makes a
-  namespace public in its own block only; in ``access`` it is an error
+  space public in its own block only; in ``access`` it is an error
   and is ignored.
 - A missing or unparseable file yields an empty configuration with
   :attr:`ConfigFileStatus.MISSING` / :attr:`ConfigFileStatus.INVALID`.
 
 Every finding is a :class:`ConfigProblem` (``check-config`` exits
-non-zero when one has error severity). It names the namespace and the
-registration it concerns, if any, so the findings of one namespace's
+non-zero when one has error severity). It names the space and the
+registration it concerns, if any, so the findings of one space's
 ingest can be selected (:meth:`CatalogConfig.ingest_problems`).
 Processes log them through :func:`log_config_problems`.
 
@@ -54,12 +54,12 @@ from pathlib import Path
 import yaml
 
 from app.config_access import Grants, Permission, parse_grants
-from app.config_namespaces import NamespaceConfig, parse_namespaces
 from app.config_policies import (
     PolicyConfig,
     parse_policies,
     warn_unused_policies,
 )
+from app.config_spaces import SpaceConfig, parse_spaces
 from app.domain.approval import Policy, PolicyStatus
 from app.domain.issues import Severity, has_errors
 from app.source_config import (
@@ -78,7 +78,7 @@ __all__ = [
     "ConfigFileStatus",
     "ConfigProblem",
     "Grants",
-    "NamespaceConfig",
+    "SpaceConfig",
     "Permission",
     "PolicyConfig",
     "SourceRegistration",
@@ -86,7 +86,7 @@ __all__ = [
     "parse_catalog_config",
 ]
 
-_KNOWN_SECTIONS = ("approval_policies", "access", "namespaces", "sources")
+_KNOWN_SECTIONS = ("approval_policies", "access", "spaces", "sources")
 
 
 class ConfigFileStatus(StrEnum):
@@ -104,19 +104,19 @@ class CatalogConfig:
 
     :param path: Configuration file path as given.
     :param file_status: Whether the file was read and parsed.
-    :param namespaces: Namespaces in configuration order, each with
+    :param spaces: Spaces in configuration order, each with
         its resolved approval policy and its grants.
     :param sources: Registrations in configuration order.
     :param approval_policies: Valid approval policies in configuration
         order.
-    :param access: The top-level grants, which every namespace's
-        :attr:`~NamespaceConfig.grants` already include.
+    :param access: The top-level grants, which every space's
+        :attr:`~SpaceConfig.grants` already include.
     :param problems: All findings, in the order they were found.
     """
 
     path: str
     file_status: ConfigFileStatus
-    namespaces: tuple[NamespaceConfig, ...] = ()
+    spaces: tuple[SpaceConfig, ...] = ()
     sources: tuple[SourceRegistration, ...] = ()
     approval_policies: tuple[Policy, ...] = ()
     access: Grants = Grants()
@@ -131,16 +131,16 @@ class CatalogConfig:
         """
         return has_errors(self.problems)
 
-    def ingest_problems(self, namespace_id: str) -> tuple[ConfigProblem, ...]:
+    def ingest_problems(self, space_id: str) -> tuple[ConfigProblem, ...]:
         """
-        Select the findings that concern the ingest of one namespace.
+        Select the findings that concern the ingest of one space.
 
         Push-token warnings are left out: an ingest runner holds no push
         tokens.
 
-        :param namespace_id: Namespace id.
+        :param space_id: Space id.
         :returns: The findings of the file as a whole and of the
-            namespace, in the order they were found.
+            space, in the order they were found.
         """
         push_warnings = {
             (source.id, message)
@@ -150,73 +150,73 @@ class CatalogConfig:
         return tuple(
             p
             for p in self.problems
-            if p.namespace in (None, namespace_id)
+            if p.space in (None, space_id)
             and (p.source_id, p.message) not in push_warnings
         )
 
-    def get_namespace(self, namespace_id: str) -> NamespaceConfig | None:
+    def get_space(self, space_id: str) -> SpaceConfig | None:
         """
-        Find a namespace by id.
+        Find a space by id.
 
-        :param namespace_id: Namespace id.
-        :returns: The namespace, or ``None``.
+        :param space_id: Space id.
+        :returns: The space, or ``None``.
         """
-        return next((n for n in self.namespaces if n.id == namespace_id), None)
+        return next((n for n in self.spaces if n.id == space_id), None)
 
-    def namespace_ids(self) -> frozenset[str]:
+    def space_ids(self) -> frozenset[str]:
         """
-        List the ids of the configured namespaces.
+        List the ids of the configured spaces.
 
         :returns: The ids.
         """
-        return frozenset(namespace.id for namespace in self.namespaces)
+        return frozenset(space.id for space in self.spaces)
 
-    def namespace_title(self, namespace_id: str) -> str:
+    def space_title(self, space_id: str) -> str:
         """
-        Find the display title of a namespace.
+        Find the display title of a space.
 
-        :param namespace_id: Namespace id.
-        :returns: The title; the id itself for a namespace that is not
+        :param space_id: Space id.
+        :returns: The title; the id itself for a space that is not
             configured (rows may outlive its configuration).
         """
-        namespace = self.get_namespace(namespace_id)
-        return namespace.title if namespace else namespace_id
+        space = self.get_space(space_id)
+        return space.title if space else space_id
 
-    def policy_config_for(self, namespace_id: str) -> PolicyConfig:
+    def policy_config_for(self, space_id: str) -> PolicyConfig:
         """
-        Find the approval policy of a namespace, or why it has none.
+        Find the approval policy of a space, or why it has none.
 
-        :param namespace_id: Namespace id.
-        :returns: The namespace's policy status; missing for a namespace
+        :param space_id: Space id.
+        :returns: The space's policy status; missing for a space
             that is not configured.
         """
-        namespace = self.get_namespace(namespace_id)
-        if namespace is None:
+        space = self.get_space(space_id)
+        if space is None:
             return PolicyConfig(
                 PolicyStatus.MISSING,
-                message=f"namespace {namespace_id!r} is not configured; "
+                message=f"space {space_id!r} is not configured; "
                 "decisions are refused",
             )
-        return namespace.policy
+        return space.policy
 
-    def policy_for(self, namespace_id: str) -> Policy | None:
+    def policy_for(self, space_id: str) -> Policy | None:
         """
-        Find the approval policy a namespace's ADRs are decided under.
+        Find the approval policy a space's ADRs are decided under.
 
-        :param namespace_id: Namespace id.
+        :param space_id: Space id.
         :returns: The policy, or ``None`` when it is missing or invalid
-            or the namespace is not configured.
+            or the space is not configured.
         """
-        return self.policy_config_for(namespace_id).policy
+        return self.policy_config_for(space_id).policy
 
     def policies(self) -> Mapping[str, Policy | None]:
         """
-        Map every configured namespace to its approval policy.
+        Map every configured space to its approval policy.
 
-        :returns: Namespace id to policy (``None`` when missing or
+        :returns: Space id to policy (``None`` when missing or
             invalid), in configuration order.
         """
-        return {ns.id: ns.policy.policy for ns in self.namespaces}
+        return {ns.id: ns.policy.policy for ns in self.spaces}
 
     def get_source(self, source_id: str) -> SourceRegistration | None:
         """
@@ -228,25 +228,25 @@ class CatalogConfig:
         return next((s for s in self.sources if s.id == source_id), None)
 
 
-def _warn_empty_namespaces(
-    namespaces: Iterable[NamespaceConfig],
+def _warn_empty_spaces(
+    spaces: Iterable[SpaceConfig],
     sources: Iterable[SourceRegistration],
     ctx: ConfigContext,
 ) -> None:
     """
-    Warn about namespaces that no source registration uses.
+    Warn about spaces that no source registration uses.
 
-    :param namespaces: The configured namespaces.
+    :param spaces: The configured spaces.
     :param sources: The stored registrations.
     :param ctx: Parse context.
     """
-    used = {source.namespace for source in sources}
-    for position, namespace in enumerate(namespaces):
-        if namespace.id not in used:
+    used = {source.space for source in sources}
+    for position, space in enumerate(spaces):
+        if space.id not in used:
             ctx.warning(
-                entry_location("namespaces", position, namespace.id),
-                "no source registration uses this namespace",
-                namespace=namespace.id,
+                entry_location("spaces", position, space.id),
+                "no source registration uses this space",
+                space=space.id,
             )
 
 
@@ -288,17 +288,15 @@ def parse_catalog_config(
     )
     _check_sections(data, ctx)
     policies = parse_policies(data.get("approval_policies"), ctx)
-    access = parse_grants(data.get("access"), "access", ctx, namespace=None)
-    namespaces = parse_namespaces(data.get("namespaces"), ctx, policies, access)
-    sources = parse_sources(
-        data.get("sources"), ctx, [ns.id for ns in namespaces]
-    )
-    _warn_empty_namespaces(namespaces, sources, ctx)
-    warn_unused_policies(policies, (ns.policy for ns in namespaces), ctx)
+    access = parse_grants(data.get("access"), "access", ctx, space=None)
+    spaces = parse_spaces(data.get("spaces"), ctx, policies, access)
+    sources = parse_sources(data.get("sources"), ctx, [ns.id for ns in spaces])
+    _warn_empty_spaces(spaces, sources, ctx)
+    warn_unused_policies(policies, (ns.policy for ns in spaces), ctx)
     return CatalogConfig(
         path=path,
         file_status=ConfigFileStatus.OK,
-        namespaces=namespaces,
+        spaces=spaces,
         sources=sources,
         approval_policies=tuple(policies.policies.values()),
         access=access,
@@ -315,7 +313,7 @@ def _unloaded(
     :param path: Configuration file path.
     :param status: Missing or invalid.
     :param message: Readable reason.
-    :returns: An empty configuration: no namespace and no policy.
+    :returns: An empty configuration: no space and no policy.
     """
     return CatalogConfig(
         path=path,
@@ -391,7 +389,7 @@ def log_config_problems(problems: Iterable[ConfigProblem]) -> None:
     Log configuration findings: errors at ERROR, the rest at WARNING.
 
     The one way findings reach the log: the file's
-    (:func:`app.composition.log_problems`) and what a namespace's sync
+    (:func:`app.composition.log_problems`) and what a space's sync
     found (:attr:`app.services.registrations.IngestScope.problems`).
     Messages are secret-free.
 

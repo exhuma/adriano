@@ -55,9 +55,9 @@ def test_put_creates_then_is_idempotent(
     assert body["updated"] is False
     assert body["deduplicated"] is False
     assert body["digest"].startswith("sha256-v1:")
-    assert (body["namespace"], body["adr_uuid"]) == ("test", str(ADR))
+    assert (body["space"], body["adr_uuid"]) == ("test", str(ADR))
     assert body["catalog_path"] == (
-        f"/ns/test/records/{ADR}/candidates/feature/catalog"
+        f"/spaces/test/records/{ADR}/candidates/feature/catalog"
     )
     assert second.status_code == 200
     assert second.json() == {**body, "created": False}

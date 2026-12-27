@@ -6,14 +6,14 @@ from, and whether the last read worked.
 It is meant for operators.
 Use it when a decision is missing or looks out of date.
 
-The page lists the sources of the namespaces you may read or
+The page lists the sources of the spaces you may read or
 operate.
-Only operators of a namespace see the controls to refresh its sources
+Only operators of a space see the controls to refresh its sources
 and the technical details of a problem in them.
-Each namespace has its own runner, the background process that reads
+Each space has its own runner, the background process that reads
 its sources; the page shows whether it is running.
 For the other sources, a failed, partial or disabled source shows
-"Problem details are shown to operators of this namespace." in place
+"Problem details are shown to operators of this space." in place
 of the details.
 
 Open the page
@@ -22,14 +22,14 @@ Open the page
 Select **Sources** in the top bar (on a phone, it can be under
 **More**).
 The link appears only if you hold the ``read`` or ``operate``
-permission on some namespace.
+permission on some space.
 Each row is one source.
 
 Registration
    The name of the source.
 
-Namespace
-   The namespace whose decisions the source supplies.
+Space
+   The space whose decisions the source supplies.
 
 Type
    What kind of source it is.
@@ -63,28 +63,28 @@ Not indexed
 Check that a runner is reading
 ------------------------------
 
-Above the table, one chip per namespace that has a source the catalog
-can read shows the state of that namespace's runner:
+Above the table, one chip per space that has a source the catalog
+can read shows the state of that space's runner:
 
-"<Namespace>: Runner OK"
+"<Space>: Runner OK"
    The runner is running and checked in recently.
 
-"<Namespace>: Runner not responding"
+"<Space>: Runner not responding"
    The runner has not checked in for a minute or more.
    It may be stuck or restarting.
 
-"<Namespace>: Runner stopped"
+"<Space>: Runner stopped"
    The runner shut down on purpose.
 
-"<Namespace>: No runner"
-   No runner has ever checked in for this namespace.
+"<Space>: No runner"
+   No runner has ever checked in for this space.
 
 Point at a chip to see when the runner last checked in and when it
-reads the namespace next, or when it stopped.
+reads the space next, or when it stopped.
 
 When a request is waiting and its runner is not OK, a warning below
 the table says
-"No runner for <Namespace> is checked in; the poll waits until one
+"No runner for <Space> is checked in; the poll waits until one
 starts."
 The request is not lost; it runs as soon as a runner starts.
 Ask whoever runs your Adriano deployment to start the runner
@@ -118,12 +118,12 @@ of date.
 Refresh a source
 ----------------
 
-Each runner reads its namespace on a schedule, but you can ask for it
+Each runner reads its space on a schedule, but you can ask for it
 now.
 
 #. Select **Poll now** in the source's row to read that source, or
    **Poll all** above the table to read every source of the
-   namespaces you operate (one request per namespace).
+   spaces you operate (one request per space).
 #. Watch the button.
    It says **Polling…** while the runner reads, or **Queued** while
    the request waits because the runner is busy or not running.
@@ -138,13 +138,13 @@ one; both requests are answered by the same read.
 
 Sources that only receive pushed files show **Not pollable**
 instead of the button.
-Readers of a namespace who do not operate it see no button at all.
-**Poll all** reads the sources of the namespaces you operate.
+Readers of a space who do not operate it see no button at all.
+**Poll all** reads the sources of the spaces you operate.
 
 When something is wrong
 -----------------------
 
-Operators of the source's namespace see a message under the row with
+Operators of the source's space see a message under the row with
 a headline such as "Couldn't reach the source", the technical
 details, and a hint for what to do next.
 Typical hints are to check the connection, the credentials or the
@@ -152,7 +152,7 @@ path, and then to poll again.
 
 A source whose access token is missing shows the problem
 ``token_env_missing``, with the hint to set the access token's
-environment variable for this namespace's runner and to restart it,
+environment variable for this space's runner and to restart it,
 then to poll again.
 The source stays enabled, and the read is a failed one, so the
 catalog keeps what it already had and anything pushed to the source

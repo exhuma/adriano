@@ -17,11 +17,11 @@ This file deliberately carries the UUID of
 (`6b08e79f-d1a4-42c4-b754-a409c67d4347`), to demonstrate the
 `duplicate_uuid` reason of the "Not indexed" list.
 
-Within a namespace an ADR is identified by its UUID alone, across all
+Within a space an ADR is identified by its UUID alone, across all
 projects of all registrations. Both projects belong to the `platform`
-namespace. The central file is indexed first (projects are applied in
+space. The central file is indexed first (projects are applied in
 name order on the first poll), so it holds the UUID and this file is
 not indexed. It appears in the "Not indexed" list with the holder
 named. Giving this file its own UUID makes the next poll index it and
-clear the entry. The same UUID in a file of the `payments` namespace
+clear the entry. The same UUID in a file of the `payments` space
 would be another ADR and no conflict.

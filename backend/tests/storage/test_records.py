@@ -181,11 +181,11 @@ def test_keys_reject_duplicates(
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
     duplicate = text(
-        "INSERT INTO record (namespace, adr_uuid, kind, ref, source_id, "
+        "INSERT INTO record (space, adr_uuid, kind, ref, source_id, "
         "project, path, "
         "digest, metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues) "
-        "SELECT namespace, adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', "
+        "SELECT space, adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', "
         "digest, "
         "metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues FROM record "
@@ -346,7 +346,7 @@ def test_data_survives_a_new_engine(engine: Engine) -> None:
 def test_entries_carry_their_location() -> None:
     """Ensure an entry's location is its source, project and path."""
     entry = ChangeTokenEntry(
-        namespace=NS,
+        space=NS,
         adr_uuid=U1,
         source_id="central",
         project="platform",

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * The namespace filter of the search and not-indexed filter bars: a
- * multi-select showing namespace titles while the selection (and the
+ * The space filter of the search and not-indexed filter bars: a
+ * multi-select showing space titles while the selection (and the
  * URL) holds ids. It renders nothing unless there is more than one
- * namespace to choose from -- with a single namespace the filter
+ * space to choose from -- with a single space the filter
  * could only ever match everything. Pure and stateless: bound to the
  * caller's ref with `v-model`, the options are passed in.
  */
@@ -12,9 +12,9 @@ import { computed } from "vue";
 import type { SelectOption } from "@/types/ui";
 
 const props = defineProps<{
-  /** The selected namespace ids; empty means every namespace. */
+  /** The selected space ids; empty means every space. */
   modelValue: string[];
-  /** The namespaces to offer (title shown, id as the value). */
+  /** The spaces to offer (title shown, id as the value). */
   options: SelectOption<string>[];
 }>();
 
@@ -33,8 +33,8 @@ const selected = computed({
     v-if="options.length > 1"
     v-model="selected"
     :items="options"
-    label="Namespace"
-    placeholder="All namespaces"
+    label="Space"
+    placeholder="All spaces"
     persistent-placeholder
     variant="outlined"
     multiple

@@ -31,7 +31,7 @@ CENTRAL_TOKEN = "push-central-" + "a1" * 16
 OTHER_TOKEN = "push-other-" + "b2" * 16
 POLLONLY_TOKEN = "push-pollonly-" + "c3" * 16
 
-#: The ``approval_policies`` section used by default. Namespace
+#: The ``approval_policies`` section used by default. Space
 #: ``test`` names the policy ``global``; ``None`` omits the section, so
 #: the reference is unknown and the policy missing.
 POLICY = """
@@ -44,7 +44,7 @@ approval_policies:
     allow_self_approval: false
 """
 
-#: Grants on every namespace: ``admin`` reads and operates,
+#: Grants on every space: ``admin`` reads and operates,
 #: ``adr-reader`` and ``adr-reviewer`` read.
 ACCESS = """
 access:
@@ -53,10 +53,10 @@ access:
 """
 
 
-#: Namespace ``second`` and its pollable, pushable registration ``remote``.
-SECOND_NAMESPACE = "  - id: second\n    title: Second\n"
+#: Space ``second`` and its pollable, pushable registration ``remote``.
+SECOND_SPACE = "  - id: second\n    title: Second\n"
 REMOTE = """  - id: remote
-    namespace: second
+    space: second
     type: filesystem
     root: {root}
     published_ref: local
@@ -65,18 +65,18 @@ REMOTE = """  - id: remote
 """
 
 
-#: Namespace ``test`` and its registrations ``central`` (poll and
+#: Space ``test`` and its registrations ``central`` (poll and
 #: push), ``other`` (push only) and ``pollonly``; ``{second}`` adds
-#: namespace ``second``.
+#: space ``second``.
 SOURCES = """
-namespaces:
+spaces:
   - id: test
     title: Test
     approval_policy: global
 {test_access}{second}
 sources:
   - id: central
-    namespace: test
+    space: test
     type: filesystem
     root: {root}
     published_ref: local
@@ -84,14 +84,14 @@ sources:
     intake: [poll, push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_CENTRAL]
   - id: other
-    namespace: test
+    space: test
     type: filesystem
     root: {root}
     published_ref: local
     intake: [push]
     push_tokens_env: [ADRIANO_PUSH_TOKEN_OTHER]
   - id: pollonly
-    namespace: test
+    space: test
     type: filesystem
     root: {root}
     published_ref: local
@@ -104,17 +104,17 @@ class CatalogExtra:
     """
     Entries added to the test catalog beside ``test``.
 
-    :param second: Add namespace ``second`` and the registration
+    :param second: Add space ``second`` and the registration
         ``remote`` in it; the value is the ``approval_policy`` line
-        reference of the namespace (``""`` for none).
-    :param namespaces: Namespace entries, appended to those of the
-        ``namespaces`` section.
+        reference of the space (``""`` for none).
+    :param spaces: Space entries, appended to those of the
+        ``spaces`` section.
     :param sources: Registration entries, appended to those of the
         ``sources`` section.
     """
 
     second: str | None = None
-    namespaces: str = ""
+    spaces: str = ""
     sources: str = ""
 
 
@@ -123,7 +123,7 @@ def catalog_yaml(
     policy: str | None = POLICY,
     *,
     access: str = ACCESS,
-    namespace_access: Mapping[str, str] | None = None,
+    space_access: Mapping[str, str] | None = None,
     extra: CatalogExtra | None = None,
 ) -> str:
     """
@@ -132,26 +132,26 @@ def catalog_yaml(
     :param root: Filesystem root shared by the registrations.
     :param policy: ``approval_policies`` section text, or ``None``.
     :param access: The top-level ``access`` section text.
-    :param namespace_access: Flow-style ``access`` block per namespace
+    :param space_access: Flow-style ``access`` block per space
         id, e.g. ``{"test": "{read: [r]}"}``.
-    :param extra: Further namespaces and registrations.
+    :param extra: Further spaces and registrations.
     :returns: The YAML text.
     """
     blocks = {
-        namespace: f"    access: {block}\n"
-        for namespace, block in (namespace_access or {}).items()
+        space: f"    access: {block}\n"
+        for space, block in (space_access or {}).items()
     }
     extra = extra or CatalogExtra()
-    extra_namespace = remote = ""
+    extra_space = remote = ""
     if extra.second is not None:
-        extra_namespace = SECOND_NAMESPACE + blocks.get("second", "")
+        extra_space = SECOND_SPACE + blocks.get("second", "")
         if extra.second:
-            extra_namespace += f"    approval_policy: {extra.second}\n"
+            extra_space += f"    approval_policy: {extra.second}\n"
         remote = REMOTE.format(root=root)
     sources = SOURCES.format(
         root=root,
         test_access=blocks.get("test", ""),
-        second=extra_namespace + extra.namespaces,
+        second=extra_space + extra.spaces,
     )
     return sources + remote + extra.sources + (policy or "") + access
 

@@ -106,7 +106,7 @@ class FakeGitLab:
         archived: bool = False,
     ) -> FakeRepo:
         """
-        Create a project and register its namespace as a group.
+        Create a project and register its space as a group.
 
         :param path: Full project path.
         :param default_branch: Default branch.

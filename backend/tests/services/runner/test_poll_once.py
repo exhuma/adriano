@@ -54,7 +54,7 @@ def context(
     service: type[PollingService] = PollingService,
 ) -> JobContext:
     """
-    Sync namespace ``test`` and build its job context.
+    Sync space ``test`` and build its job context.
 
     :param provider: Store provider.
     :param config: The runner's catalog.
@@ -107,7 +107,7 @@ def test_poll_once_refuses_a_bad_request_without_a_job(
 def test_poll_once_runs_the_pending_job_that_covers_it(
     provider: PostgresStoreProvider, config: CatalogConfig
 ) -> None:
-    """Ensure a pending whole-namespace job runs instead of a new one."""
+    """Ensure a pending whole-space job runs instead of a new one."""
     pending = enqueue(provider, None)
 
     job = poll_once(context(provider, config), "one").job

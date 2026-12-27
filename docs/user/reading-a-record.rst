@@ -17,7 +17,7 @@ Page layout
 -----------
 
 Header
-   The title, a chip with the namespace the decision belongs to, the
+   The title, a chip with the space the decision belongs to, the
    source and project, and where the text came from.
    If errata exist, a link such as "1 erratum · View errata" jumps to
    them.
@@ -44,12 +44,12 @@ Banners
 "This decision is obsolete, see ..."
    A newer decision replaced this one.
    Follow the link and read that one instead.
-   If that decision is in a namespace you cannot read, the banner
-   shows "ADR in namespace ... (no access)" instead of a
-   link; see `Decisions in other namespaces`_.
+   If that decision is in a space you cannot read, the banner
+   shows "ADR in space ... (no access)" instead of a
+   link; see `Decisions in other spaces`_.
    A visitor who sees this decision only at the published level
    (`What you see without a grant`_) gets the placeholder without a
-   namespace.
+   space.
 
 "This decision was updated, see ..."
    A newer decision changed part of this one.
@@ -107,9 +107,9 @@ Approval
 Metadata
    The decision's identifier (UUID), its decision date, and its kind
    (decision or erratum).
-   The namespace and the UUID together are the decision's address:
-   ``/ns/<namespace>/records/<uuid>``.
-   A candidate lives at ``/ns/<namespace>/records/<uuid>/candidates/<ref>``.
+   The space and the UUID together are the decision's address:
+   ``/spaces/<space>/records/<uuid>``.
+   A candidate lives at ``/spaces/<space>/records/<uuid>/candidates/<ref>``.
    Select the copy button to copy the identifier.
    If the author did not write a date, the page says "Not recorded".
    When it can guess a date from the file name, it labels the date
@@ -125,7 +125,7 @@ Provenance
 Related decisions
    Links to decisions this one updates or obsoletes.
    Select a title to open it.
-   A decision in another namespace you can read names its namespace
+   A decision in another space you can read names its space
    after the title.
    A link to an identifier the catalog does not know shows the
    identifier itself, with a warning under **Validation issues**.
@@ -143,22 +143,22 @@ Other revisions
 Legacy sign-off (unverified)
    See `Legacy sign-off`_.
 
-Decisions in other namespaces
+Decisions in other spaces
 -----------------------------
 
-A decision can link to one in another namespace.
-If you may read that namespace, the link works like any other and
-names the namespace.
+A decision can link to one in another space.
+If you may read that space, the link works like any other and
+names the space.
 If you may not, the page shows a placeholder instead: a lock and
-"ADR in namespace ... (no access)".
-It names the namespace and nothing else, no title and no status, and
+"ADR in space ... (no access)".
+It names the space and nothing else, no title and no status, and
 it is not a link.
-The placeholder looks the same when no namespace of that name
-exists, for example after a typo in the namespace id, or because the
-namespace was removed from the catalog file.
+The placeholder looks the same when no space of that name
+exists, for example after a typo in the space id, or because the
+space was removed from the catalog file.
 Such a link changes nothing: no status of the page depends on it.
-Only someone who can read every namespace sees a warning about an
-unknown namespace under **Validation issues**.
+Only someone who can read every space sees a warning about an
+unknown space under **Validation issues**.
 
 This also holds in the other direction.
 A decision you cannot read may update or obsolete the one you are
@@ -168,15 +168,15 @@ because it would otherwise look current.
 The notice below the title says so and shows the newer decision as a
 placeholder.
 You cannot open it.
-Ask someone with access to that namespace if you need to know why.
+Ask someone with access to that space if you need to know why.
 If you see the decision only at the published level, the placeholder
-reads "ADR in another namespace (no access)" and does not say which
-namespace the newer decision is in.
+reads "ADR in another space (no access)" and does not say which
+space the newer decision is in.
 
 What you see without a grant
 ----------------------------
 
-In a public namespace everybody sees the published level of each
+In a public space everybody sees the published level of each
 decision, signed in or not, unless a role of theirs grants more.
 At that level the page shows:
 
@@ -199,10 +199,10 @@ It does not show:
   in would not help.
 
 Where a name or comment would be, the card says that reviewer names
-and comments are shown to readers of the namespace.
+and comments are shown to readers of the space.
 
 A decision that does not exist for you, because it does not exist or
-because its namespace is private, shows the same "not found" page.
+because its space is private, shows the same "not found" page.
 Signed out, the page adds "Sign in to see more" with a **Sign in**
 button, in both cases.
 
