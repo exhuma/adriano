@@ -105,13 +105,13 @@ def upgrade_to_head(database_url: str) -> None:
     config = Config(str(alembic_ini_path()))
     config.attributes["database_url"] = database_url
     config.attributes["configure_logger"] = False
-    engine = create_engine(
-        _make_engine_url(database_url),
-        poolclass=NullPool,
-        isolation_level="AUTOCOMMIT",
-    )
+    engine = create_engine(_make_engine_url(database_url), poolclass=NullPool)
     try:
-        with engine.connect() as lock_connection:
+        # Only the lock needs no transaction. Each library migrates in
+        # one, so that a failure leaves nothing half done.
+        with engine.connect().execution_options(
+            isolation_level="AUTOCOMMIT"
+        ) as lock_connection:
             logger.info("waiting for the migration lock")
             lock_connection.execute(
                 select(func.pg_advisory_lock(MIGRATION_LOCK_KEY))

@@ -131,6 +131,24 @@ def test_upgrade_to_head_releases_the_lock(base_engine: Engine) -> None:
     assert acquired is True
 
 
+def test_an_interrupted_library_migration_leaves_nothing(
+    base_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure a library migrates in one transaction, so a retry works."""
+
+    def interrupted(engine: Engine) -> None:
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE half_done (id integer)"))
+            raise ConnectionError
+
+    monkeypatch.setattr(purveyor.migrate, "upgrade", interrupted)
+
+    with pytest.raises(ConnectionError):
+        upgrade_to_head(database_url_for_tests())
+
+    assert not inspect(base_engine).has_table("half_done")
+
+
 def test_migrate_refuses_the_schema_of_an_old_version(
     test_settings: Settings,
     base_engine: Engine,
