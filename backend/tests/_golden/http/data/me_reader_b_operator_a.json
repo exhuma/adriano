@@ -24,7 +24,7 @@
         "public": false,
         "reviewer": {
           "eligible": false,
-          "reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles"
+          "reason": "not a reviewer: this namespace's approval policy lists none of your roles"
         },
         "title": "Second"
       },

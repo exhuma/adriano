@@ -27,8 +27,7 @@ cannot open every namespace.
 
 Warnings, reported per namespace by :func:`warn_access`: a namespace
 no role can read, and a reviewer role of the namespace's policy that
-cannot read it. Reviewer *users* cannot be checked: their roles are
-only known at sign-in.
+cannot read it.
 """
 
 from collections.abc import Iterable

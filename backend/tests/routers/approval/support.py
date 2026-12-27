@@ -20,7 +20,6 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from app.auth.dev import DEV_ISSUER
 from app.config import Settings
 from tests.auth_helpers import sign_in
 from tests.routers.conftest import get_detail, record_path
@@ -35,13 +34,12 @@ POLLONLY_TOKEN = "push-pollonly-" + "c3" * 16
 #: The ``approval_policies`` section used by default. Namespace
 #: ``test`` names the policy ``global``; ``None`` omits the section, so
 #: the reference is unknown and the policy missing.
-POLICY = f"""
+POLICY = """
 approval_policies:
   - id: global
     version: 3
     required: true
     reviewers:
-      users: ["{DEV_ISSUER}|carol"]
       roles: [adr-reviewer]
     allow_self_approval: false
 """

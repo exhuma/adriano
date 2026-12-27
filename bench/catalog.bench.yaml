@@ -26,7 +26,6 @@ approval_policies:
     version: 1
     required: true
     reviewers:
-      users: ["adriano-synthetic|synthetic-reviewer"]
       roles: [adr-reviewer]
     allow_self_approval: false
 

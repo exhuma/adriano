@@ -79,19 +79,6 @@ def test_reviewer_role_accepts(
     assert history[0]["current_digest"] is True
 
 
-def test_listed_user_is_eligible(
-    client: TestClient, router_settings: Settings
-) -> None:
-    """Ensure an ``issuer|subject`` reviewer without the role can decide."""
-    pushed = _pushed(client)
-    as_user(client, sub="carol", roles=("adr-reader",))
-
-    response = decide(client, pushed["adr_uuid"], "rejected")
-
-    assert response.status_code == 201
-    assert approval_of(client, pushed["adr_uuid"])["state"] == "rejected"
-
-
 def test_reader_is_not_eligible(
     client: TestClient, router_settings: Settings
 ) -> None:
@@ -142,19 +129,6 @@ def test_self_approval_is_refused(
     assert blocked == "self_approval"
 
 
-def test_self_approval_by_principal_is_refused(
-    client: TestClient, router_settings: Settings
-) -> None:
-    """Ensure an ``issuer|subject`` author is also recognised."""
-    pushed = _pushed(client, author=f"{DEV_ISSUER}|rita")
-    as_user(client, email=None)
-
-    response = decide(client, pushed["adr_uuid"])
-
-    assert response.status_code == 403
-    assert response.json()["code"] == "self_approval"
-
-
 def test_deciding_twice_is_409(
     client: TestClient, router_settings: Settings
 ) -> None:
@@ -162,7 +136,7 @@ def test_deciding_twice_is_409(
     pushed = _pushed(client)
     as_user(client)
     assert decide(client, pushed["adr_uuid"]).status_code == 201
-    as_user(client, sub="carol", roles=("adr-reader",))
+    as_user(client, sub="carol")
 
     response = decide(client, pushed["adr_uuid"], "rejected")
 

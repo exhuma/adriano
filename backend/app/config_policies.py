@@ -19,15 +19,8 @@ several namespaces may share one. There is no default policy:
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Annotated
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    StringConstraints,
-    ValidationError,
-)
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain.approval import Policy, PolicyStatus
 from app.source_config import (
@@ -45,8 +38,6 @@ __all__ = [
     "parse_policies",
     "warn_unused_policies",
 ]
-
-type _Principal = Annotated[str, StringConstraints(pattern=r"^[^|]+\|[^|]+$")]
 
 _SECTION = "approval_policies"
 _REFUSED = "every record needs approval and decisions are refused"
@@ -116,7 +107,6 @@ class _Reviewers(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    users: list[_Principal] = Field(default_factory=list)
     roles: list[NonEmptyStr] = Field(default_factory=list)
 
 
@@ -141,7 +131,6 @@ class _PolicyEntry(BaseModel):
             id=self.id,
             version=self.version,
             required=self.required,
-            reviewer_users=frozenset(self.reviewers.users),
             reviewer_roles=frozenset(self.reviewers.roles),
             allow_self_approval=self.allow_self_approval,
         )
@@ -193,7 +182,7 @@ def _add_entry(
         if policy_id is not None:
             collected.invalid[policy_id] = message
         return
-    if entry.required and not (entry.reviewers.users or entry.reviewers.roles):
+    if entry.required and not entry.reviewers.roles:
         ctx.warning(location, "no reviewers: nobody can decide")
     collected.policies[entry.id] = entry.to_policy()
     collected.locations[entry.id] = location

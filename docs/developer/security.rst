@@ -357,7 +357,7 @@ Sources
 Reviewing
    Not a permission.
    Eligibility comes only from the approval policy of the record's
-   namespace (``issuer|subject`` or role), and deciding needs
+   namespace (by role), and deciding needs
    ``read`` on that namespace as well; ``read`` never implies
    eligibility.
    See :doc:`domain/approval` for the decision checks, including

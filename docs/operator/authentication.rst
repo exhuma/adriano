@@ -247,12 +247,6 @@ The pseudo-role ``adriano:signed-in`` stands for every signed-in
 user (:ref:`catalog-signed-in`).
 See :doc:`catalog-file` for the syntax.
 
-.. tip::
-
-   To find a reviewer's ``issuer|subject``, read the ``iss`` and
-   ``sub`` claims of one of their access tokens at your provider
-   (Adriano never shows tokens).
-
 Push tokens for CI
 ------------------
 

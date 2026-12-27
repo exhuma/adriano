@@ -402,11 +402,10 @@ A registration is disabled with "its namespace changed"
    new ``id`` to register the project in the new namespace.
 
 A reviewer cannot decide
-   *Cause:* they are neither in ``reviewers.users`` nor hold a role in
-   ``reviewers.roles``; or the record's file is not valid UTF-8; or they
+   *Cause:* they hold no role in ``reviewers.roles``; or the record's file is not valid UTF-8; or they
    are the recorded author and self-approval is off.
 
-   *Check:* their ``issuer|subject`` and roles against the policy of
+   *Check:* their roles against the policy of
    the record's namespace, and that they have ``read`` on that
    namespace: deciding needs it.
 

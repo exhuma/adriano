@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists none of your roles",
       "digest": "sha256-v1:679fd57a7311ccb51ed1f09481e74d5ef8791bfb9b068a0e4a444cf0d13eeb73",
       "divergence": {
         "kind": "published_differs",

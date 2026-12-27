@@ -11,7 +11,7 @@ rest of P carries the canary :data:`P_HIDDEN`, the record's source
 location is a canary (:data:`P_SOURCE_URL`), and the decision's
 reviewer, display name, comment and provenance carry canaries of their
 own (:data:`DECISION_CANARIES`). Every canary of A and B, and the
-reviewers the approval policy lists (:data:`REVIEWERS`), must stay
+reviewers the approval policy lists (:data:`REVIEWER_ROLE`), must stay
 hidden as well: :data:`PRIVATE` holds them all.
 
 :func:`public_catalog` renders the catalog and :func:`seed_open` stores
@@ -27,7 +27,6 @@ from pathlib import Path
 
 from httpx import Response
 
-from app.auth.dev import DEV_ISSUER
 from app.domain.identity import AdrId
 from app.services.ingest import (
     IncomingDocument,
@@ -84,9 +83,9 @@ DECISION_CANARIES = (
     P_PROVENANCE,
 )
 
-#: The reviewer user and role of the approval policy ``global``, which
-#: P is decided under.
-REVIEWERS = (f"{DEV_ISSUER}|carol", "carol", "adr-reviewer")
+#: The reviewer role of the approval policy ``global``, which P is
+#: decided under.
+REVIEWER_ROLE = "adr-reviewer"
 
 #: The records of B and A that update and obsolete P's record, and the
 #: title of A's.
@@ -99,14 +98,14 @@ LINKERS_OF_P = (
     ("central", A_TO_P, A_TO_P_TITLE, "obsoletes"),
 )
 
-#: The hidden rows and decision details of P, and the reviewers of its
+#: The hidden rows and decision details of P, and the reviewer role of its
 #: policy: what the published level of P never shows.
 PUBLISHED_LEVEL = (
     P_HIDDEN,
     str(P_DRAFT),
     P_SOURCE_URL,
     *DECISION_CANARIES,
-    *REVIEWERS,
+    REVIEWER_ROLE,
 )
 
 #: Strings of A, B and the hidden rows and decision details of P that

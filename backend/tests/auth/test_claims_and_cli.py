@@ -16,7 +16,6 @@ POLICY = PolicyConfig(
         id="global",
         version=1,
         required=True,
-        reviewer_users=frozenset({"https://idp|bob"}),
         reviewer_roles=frozenset({"adr-reviewer"}),
         allow_self_approval=False,
     ),
@@ -49,25 +48,19 @@ def test_principal_requires_string_iss_and_sub() -> None:
 
 
 @pytest.mark.parametrize(
-    ("policy", "subject", "roles", "eligible"),
+    ("policy", "roles", "eligible"),
     [
-        (None, "bob", [], False),
-        (PolicyConfig(PolicyStatus.INVALID), "bob", [], False),
-        (POLICY, "bob", [], True),
-        (POLICY, "carol", ["adr-reviewer"], True),
-        (POLICY, "carol", ["admin"], False),
+        (None, ["adr-reviewer"], False),
+        (PolicyConfig(PolicyStatus.INVALID), ["adr-reviewer"], False),
+        (POLICY, ["adr-reviewer"], True),
+        (POLICY, ["admin"], False),
     ],
 )
 def test_policy_eligibility(
-    policy: PolicyConfig | None,
-    subject: str,
-    roles: list[str],
-    eligible: bool,
+    policy: PolicyConfig | None, roles: list[str], eligible: bool
 ) -> None:
-    """Ensure eligibility follows the policy users and roles only."""
-    result = policy_eligibility(
-        policy, issuer="https://idp", subject=subject, roles=roles
-    )
+    """Ensure eligibility follows the policy's reviewer roles only."""
+    result = policy_eligibility(policy, roles)
 
     assert result.eligible is eligible
     assert result.reason

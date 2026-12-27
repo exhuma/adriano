@@ -21,15 +21,14 @@ the detail page's ``can_decide`` through :func:`decision_blocker`):
 3. the namespace's approval policy is configured -> else 409
    ``policy_missing``;
 4. that policy requires approval -> else 409 ``approval_not_required``;
-5. the caller is a reviewer of that policy (``issuer|subject`` or a
-   role) -> else 403 ``not_eligible``;
+5. the caller holds a reviewer role of that policy -> else 403
+   ``not_eligible``;
 6. the content is approvable (valid UTF-8) -> else 409
    ``not_approvable``;
 7. not a self-approval (when the policy disallows it) -> else 403
    ``self_approval``. Self-approval means the reviewer's verified
-   email equals the record ``author`` (case-insensitive), or the author
-   equals the reviewer's ``issuer|subject`` exactly. Records without an
-   author (polled filesystem/GitLab rows) cannot be detected;
+   email equals the record ``author`` (case-insensitive). Records
+   without an author (polled filesystem/GitLab rows) cannot be detected;
 8. ``expected_digest``, when sent, equals the current digest -> else
    409 ``digest_changed`` (the reviewer never decides content they did
    not see);
@@ -53,7 +52,6 @@ from app.domain.approval import (
     DecisionAction,
     Policy,
     is_self_approval,
-    principal,
 )
 from app.domain.issues import Issue, IssueCode
 from app.domain.visibility import Visibility
@@ -168,22 +166,6 @@ def approval_blocker(record: Approvable) -> str | None:
     return None
 
 
-def _is_self(policy: Policy, reviewer: Reviewer, author: str | None) -> bool:
-    """
-    Tell whether the reviewer is the record author (when disallowed).
-
-    :param policy: The policy of the record's namespace.
-    :param reviewer: The caller.
-    :param author: The record author, if known.
-    :returns: ``True`` for a forbidden self-approval.
-    """
-    if is_self_approval(policy, reviewer.email, author):
-        return True
-    if policy.allow_self_approval or not author:
-        return False
-    return author.strip() == principal(reviewer.issuer, reviewer.subject)
-
-
 _DRAFT_BLOCKER = DecisionBlocker(
     code="draft",
     message="this content is a draft; a draft cannot be accepted or rejected",
@@ -214,17 +196,12 @@ def _policy_blocker(
             "require approval",
             hint="no decision is needed",
         )
-    eligibility = policy_eligibility(
-        policy_config,
-        issuer=reviewer.issuer,
-        subject=reviewer.subject,
-        roles=reviewer.roles,
-    )
+    eligibility = policy_eligibility(policy_config, reviewer.roles)
     if not eligibility.eligible:
         return DecisionBlocker(
             code="not_eligible",
             message=eligibility.reason,
-            hint="ask an operator to list you or one of your roles under "
+            hint="ask an operator to list one of your roles under "
             "the `reviewers` of this namespace's approval policy",
             forbidden=True,
         )
@@ -247,7 +224,7 @@ def _content_blocker(
             hint="fix the file at its source; it is re-indexed on the next "
             "poll or push",
         )
-    if _is_self(policy, reviewer, record.author):
+    if is_self_approval(policy, reviewer.email, record.author):
         return DecisionBlocker(
             code="self_approval",
             message="you are the author of this content and the policy "

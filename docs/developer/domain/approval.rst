@@ -27,7 +27,6 @@ its own namespace.
        version: 1
        required: true
        reviewers:
-         users: ["https://idp.example.com|subject-123"]  # issuer|subject
          roles: [adr-reviewer]
        allow_self_approval: false
 
@@ -45,8 +44,7 @@ its own namespace.
    the policy (state ``not_required``).
 
 ``reviewers``
-   A caller is eligible when their ``issuer|subject`` is listed in
-   ``users`` or one of their token roles is listed in ``roles``
+   A caller is eligible when one of their roles is listed in ``roles``
    (:py:obj:`app.domain.approval.is_eligible`).
    Eligibility is independent of the grants:
    ``read`` never implies review,
@@ -214,7 +212,7 @@ Self-approval
 
 With ``allow_self_approval: false``, a decision is refused when the
 record's ``author`` equals the reviewer's verified email
-(case-insensitive) or the reviewer's ``issuer|subject``.
+(case-insensitive).
 
 ``author`` is known only for candidates whose CI push supplied it.
 Neither source adapter provides one:

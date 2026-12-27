@@ -63,7 +63,6 @@ class Policy:
     :param id: Policy identifier recorded with every decision.
     :param version: Policy version recorded with every decision.
     :param required: Whether approval is required at all.
-    :param reviewer_users: Eligible principals as ``issuer|subject``.
     :param reviewer_roles: Eligible IdP role names.
     :param allow_self_approval: Whether authors may decide their own
         records.
@@ -72,7 +71,6 @@ class Policy:
     id: str
     version: int
     required: bool = True
-    reviewer_users: frozenset[str] = frozenset()
     reviewer_roles: frozenset[str] = frozenset()
     allow_self_approval: bool = False
 
@@ -214,41 +212,21 @@ def last_decided(
     return _latest(e for e in events if e.action is DecisionAction.REJECTED)
 
 
-def principal(issuer: str, subject: str) -> str:
-    """
-    Build the stable principal string used in reviewer allowlists.
-
-    :param issuer: Token issuer.
-    :param subject: Token subject.
-    :returns: ``issuer|subject``.
-    """
-    return f"{issuer}|{subject}"
-
-
-def is_eligible(
-    policy: Policy | None,
-    issuer: str,
-    subject: str,
-    roles: Iterable[str],
-) -> bool:
+def is_eligible(policy: Policy | None, roles: Iterable[str]) -> bool:
     """
     Tell whether a caller may record decisions under the policy.
 
     Read permission never implies review: only the policy's reviewer
-    users and roles are eligible.
+    roles are eligible.
 
     :param policy: The policy of the namespace to decide in, or
         ``None`` if missing or invalid.
-    :param issuer: Caller's token issuer.
-    :param subject: Caller's token subject.
     :param roles: Caller's IdP roles.
-    :returns: ``True`` if the caller is a listed user or holds a listed
-        role; always ``False`` without a policy.
+    :returns: ``True`` if the caller holds a listed role; always
+        ``False`` without a policy.
     """
     if policy is None:
         return False
-    if principal(issuer, subject) in policy.reviewer_users:
-        return True
     return not policy.reviewer_roles.isdisjoint(roles)
 
 

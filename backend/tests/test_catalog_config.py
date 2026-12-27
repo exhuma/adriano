@@ -33,7 +33,6 @@ approval_policies:
     version: 1
     required: true
     reviewers:
-      users: ["https://idp.example.com|subject-123"]
       roles: [adr-reviewer]
     allow_self_approval: false
 access:
@@ -210,7 +209,7 @@ def test_missing_policy_is_missing_not_not_required(tmp_path: Path) -> None:
     [
         "{id: global, version: one}",
         "{id: global, version: 1, required: 'no'}",
-        "{id: global, version: 1, reviewers: {users: [nobar]}}",
+        "{id: global, version: 1, reviewers: {users: [someone]}}",
         "{id: global, version: 1, surprise: true}",
     ],
 )

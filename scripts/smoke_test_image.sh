@@ -68,7 +68,6 @@ approval_policies:
     version: 1
     required: true
     reviewers:
-      users: []
       roles: [reviewer]
     allow_self_approval: false
 namespaces:

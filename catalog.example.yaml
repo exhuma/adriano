@@ -47,9 +47,7 @@ approval_policies:
     # false: the namespaces using this policy need no approval at all.
     required: true
     reviewers:
-      # issuer|subject pairs, matched against the verified token.
-      users: ["https://idp.example.com|subject-123"]
-      # IdP roles that are also eligible to review.
+      # IdP roles whose holders may review.
       roles: [adr-reviewer]
     allow_self_approval: false
 

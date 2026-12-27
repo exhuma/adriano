@@ -5,11 +5,10 @@ P's published record was accepted by a reviewer whose identity, comment
 and provenance are canaries (:mod:`tests.routers.access.public.support`).
 A caller who sees P only at the published level gets the outcome, the
 same as a reader, but a redacted history and no way to decide; a reader
-of P (``admin``) sees who decided and why. ``carol`` (a reviewer user of
-the policy) and ``rita`` (holding its reviewer role) read A but have no
-grant on P. A sign-off that a published ADR names in its own
-frontmatter is published content, not a recorded decision, and stays
-visible at the published level.
+of P (``admin``) sees who decided and why. ``rita`` (holding the policy's
+reviewer role) reads A but has no grant on P. A sign-off that a published
+ADR names in its own frontmatter is published content, not a recorded
+decision, and stays visible at the published level.
 """
 
 import json
@@ -26,7 +25,7 @@ from tests.routers.access.public.support import (
     P_COMMENT,
     P_PROVENANCE,
     P_PUB,
-    REVIEWERS,
+    REVIEWER_ROLE,
     P,
 )
 from tests.routers.approval.support import as_user
@@ -45,7 +44,6 @@ REDACTED = (
 PUBLISHED_LEVEL = {
     "anonymous": None,
     "nobody": ("nobody", ("nobody",)),
-    "carol": ("carol", ("reader-a",)),
     "rita": ("rita", ("adr-reviewer", "reader-a")),
 }
 
@@ -110,7 +108,6 @@ def test_reader_sees_who_decided_and_why(anonymous: TestClient) -> None:
     [
         ("anonymous", "anonymous", NOT_SIGNED_IN_REASON),
         ("nobody", "not_eligible", NO_READ_REASON),
-        ("carol", "not_eligible", NO_READ_REASON),
         ("rita", "not_eligible", NO_READ_REASON),
     ],
 )
@@ -142,12 +139,11 @@ def test_nobody_decides_at_the_published_level(
     ) == (False, code, reason)
 
 
-@pytest.mark.parametrize("who", ["carol", "rita"])
 def test_reviewer_without_read_on_p_finds_nothing_to_decide(
-    anonymous: TestClient, who: str
+    anonymous: TestClient,
 ) -> None:
     """Ensure the decision endpoint agrees with ``can_decide``."""
-    client = _as(anonymous, who)
+    client = _as(anonymous, "rita")
 
     response = client.post(
         f"{record_path(P_PUB, namespace=P)}/decisions",
@@ -162,7 +158,7 @@ def test_reviewer_without_read_on_p_finds_nothing_to_decide(
 def test_published_level_names_no_reviewer(
     anonymous: TestClient, who: str
 ) -> None:
-    """Ensure the policy summary and the reasons name no user or role."""
+    """Ensure the policy summary and the reasons name no reviewer role."""
     client = _as(anonymous, who)
 
     approval = get_detail(client, P_PUB, namespace=P)["approval"]
@@ -174,8 +170,7 @@ def test_published_level_names_no_reviewer(
         "status",
         "version",
     ]
-    text = json.dumps(approval)
-    assert [name for name in REVIEWERS if name in text] == []
+    assert REVIEWER_ROLE not in json.dumps(approval)
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])

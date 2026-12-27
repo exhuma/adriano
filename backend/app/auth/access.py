@@ -243,11 +243,7 @@ class ReviewerEligibility:
 
 
 def policy_eligibility(
-    policy: PolicyConfig | None,
-    *,
-    issuer: str,
-    subject: str,
-    roles: Iterable[str],
+    policy: PolicyConfig | None, roles: Iterable[str]
 ) -> ReviewerEligibility:
     """
     Evaluate eligibility under a namespace's approval policy alone.
@@ -257,8 +253,6 @@ def policy_eligibility(
 
     :param policy: The namespace's policy status, or ``None`` when no
         configuration was loaded.
-    :param issuer: Caller's verified token issuer.
-    :param subject: Caller's verified token subject.
     :param roles: Caller's verified roles.
     :returns: Eligibility with a reason.
     """
@@ -269,14 +263,14 @@ def policy_eligibility(
             f"the approval policy of this namespace is {status}; nobody "
             "can record decisions",
         )
-    if is_eligible(policy.policy, issuer, subject, roles):
+    if is_eligible(policy.policy, roles):
         return ReviewerEligibility(
             True, "listed as a reviewer by this namespace's approval policy"
         )
     return ReviewerEligibility(
         False,
-        "not a reviewer: this namespace's approval policy lists neither "
-        "this user nor any of their roles",
+        "not a reviewer: this namespace's approval policy lists "
+        "none of your roles",
     )
 
 
@@ -304,9 +298,4 @@ def reviewer_eligibility(
     if not access.can_read(namespace):
         return ReviewerEligibility(False, NO_READ_REASON)
     policy = config.policy_config_for(namespace) if config else None
-    return policy_eligibility(
-        policy,
-        issuer=principal.issuer,
-        subject=principal.subject,
-        roles=principal.roles,
-    )
+    return policy_eligibility(policy, principal.roles)

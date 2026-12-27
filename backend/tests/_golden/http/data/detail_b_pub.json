@@ -16,7 +16,7 @@
         }
       ],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists none of your roles",
       "digest": "sha256-v1:f430038c89e0dd4220d3da5d81abf24f204152bed862d57ce475534a3a33db1d",
       "divergence": null,
       "history": [

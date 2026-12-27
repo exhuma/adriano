@@ -29,7 +29,6 @@ approval_policies:
     version: 1
     required: true
     reviewers:
-      users: ["https://idp.example.com|subject-123"]
       roles: [adr-reviewer]
   - id: payments-board
     version: 1
@@ -51,7 +50,6 @@ approval_policies:
     version: 1
     required: true
     reviewers:
-      users: []
       roles: [adr-reviewer]
 access: {read: [admin], operate: [admin]}
 namespaces:

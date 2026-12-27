@@ -20,7 +20,6 @@ POLICY = Policy(
     id="global",
     version=1,
     required=True,
-    reviewer_users=frozenset({f"{ISSUER}|subject-123"}),
     reviewer_roles=frozenset({"adr-reviewer"}),
 )
 CURRENT = "sha256-v1:" + "a" * 64
@@ -197,31 +196,19 @@ def test_last_decided_without_events() -> None:
     assert last_decided([]) is None
 
 
-def test_eligible_by_user() -> None:
-    """Ensure an allowlisted issuer|subject is eligible."""
-    assert is_eligible(POLICY, ISSUER, "subject-123", [])
-
-
-def test_user_from_other_issuer_not_eligible() -> None:
-    """Ensure the same subject from another issuer is not eligible."""
-    assert not is_eligible(POLICY, "https://evil.example", "subject-123", [])
-
-
 def test_eligible_by_role() -> None:
     """Ensure a caller holding a reviewer role is eligible."""
-    assert is_eligible(
-        POLICY, ISSUER, "someone", ["adr-reader", "adr-reviewer"]
-    )
+    assert is_eligible(POLICY, ["adr-reader", "adr-reviewer"])
 
 
 def test_read_role_not_eligible() -> None:
     """Ensure read permission alone never implies review rights."""
-    assert not is_eligible(POLICY, ISSUER, "someone", ["adr-reader", "admin"])
+    assert not is_eligible(POLICY, ["adr-reader", "admin"])
 
 
 def test_no_policy_means_nobody_is_eligible() -> None:
     """Ensure nobody is eligible while the policy is missing."""
-    assert not is_eligible(None, ISSUER, "subject-123", ["adr-reviewer"])
+    assert not is_eligible(None, ["adr-reviewer"])
 
 
 @pytest.mark.parametrize(

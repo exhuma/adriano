@@ -31,7 +31,6 @@ A deployment may use only one type, for example folders only.
        version: 1
        required: true
        reviewers:
-         users: ["https://idp.example.com/realms/adr|3f1c0d2e-subject"]
          roles: [adr-reviewer]
        allow_self_approval: false
 
@@ -255,11 +254,6 @@ How reviewers use it is described in the :doc:`user guide
 ``required`` : optional, default ``true``
    ``false`` means no record of the namespaces that use the policy
    needs approval at all; every record shows as not requiring review.
-``reviewers.users`` : optional
-   Individual reviewers, each written as ``issuer|subject``:
-   the issuer of their tokens and their user ID at the identity
-   provider, separated by ``|``.
-   An email address or display name does not work.
 ``reviewers.roles`` : optional
    Role names (from the roles claim) whose holders may review.
 ``allow_self_approval`` : optional, default ``false``
@@ -279,8 +273,6 @@ With ``required: true`` and no reviewers at all, nobody can decide;
    Give the reviewer roles ``read`` on every namespace that uses the
    policy; ``check-config`` warns about a reviewer role that cannot
    read such a namespace.
-   It cannot check individual ``reviewers.users``, whose roles are
-   known only at sign-in.
 
 .. _catalog-access:
 
