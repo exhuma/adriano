@@ -1,7 +1,8 @@
 """
 Tests for the TLS settings of the outbound HTTPS clients.
 
-The settings are ``ADRIANO_TLS_VERIFY`` and ``ADRIANO_EXTRA_CA_CERTS``.
+The settings are ``ADRIANO_TLS_VERIFY``, which is for network sources
+only, and ``ADRIANO_EXTRA_CA_CERTS``, which sign-in uses as well.
 
 Each client talks to a real local HTTPS server whose certificate is
 self-signed, i.e. issued by a CA the client does not trust -- the
@@ -19,40 +20,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import ec
 
-from app.auth.oidc import (
-    OidcValidator,
-    _default_jwks_client,
-    cached_oidc_validator,
-)
-from app.errors import AuthUnavailableError
+from app.config import Settings
+from app.main import create_app
 from app.sources.gitlab_api import open_client
 from app.tls import outbound_ssl_context
+from tests.auth_helpers import https_client
 from tests.tls_helpers import write_self_signed
-
-#: One public signing key, so the body is a valid (non-empty) JWKS.
-_JWK = jwt.algorithms.ECAlgorithm.to_jwk(
-    ec.generate_private_key(ec.SECP256R1()).public_key(), as_dict=True
-)
-
-#: Body served for every path: valid as a discovery document, a JWKS
-#: document and a GitLab JSON response alike.
-_BODY = {
-    "issuer": "https://127.0.0.1",
-    "jwks_uri": "https://127.0.0.1/jwks",
-    "keys": [_JWK],
-}
 
 
 class _JsonHandler(BaseHTTPRequestHandler):
-    """Answer every GET with :data:`_BODY`."""
+    """Answer every GET with a provider's discovery document."""
 
     def do_GET(self) -> None:
-        """Send the JSON body."""
-        payload = json.dumps(_BODY).encode()
+        """Send the JSON body, which is as good as any for GitLab."""
+        issuer = f"https://{self.headers['Host']}"
+        body = {
+            "issuer": issuer,
+            "jwks_uri": f"{issuer}/jwks",
+            "authorization_endpoint": f"{issuer}/authorize",
+            "token_endpoint": f"{issuer}/token",
+        }
+        payload = json.dumps(body).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -79,7 +69,7 @@ class UntrustedServer:
 @pytest.fixture
 def untrusted_server(tmp_path: Path) -> Iterator[UntrustedServer]:
     """
-    Serve :data:`_BODY` over HTTPS with an untrusted certificate.
+    Serve a discovery document with an untrusted certificate.
 
     :param tmp_path: Pytest temporary directory.
     :returns: The server's URL and certificate path.
@@ -122,42 +112,31 @@ def trusting_context(untrusted_server: UntrustedServer) -> ssl.SSLContext:
     return outbound_ssl_context(True, (untrusted_server.cert_path,))
 
 
-def test_discovery_rejects_untrusted_certificate(untrusted_https: str) -> None:
-    """Ensure OIDC discovery fails on an untrusted certificate by default."""
-    validator = OidcValidator(untrusted_https, None, "aud")
-
-    with pytest.raises(AuthUnavailableError):
-        validator._fetch_discovery()
-
-
-def test_discovery_skips_verification_when_disabled(
-    untrusted_https: str,
+@pytest.mark.parametrize(
+    ("tls_verify", "trusted", "status"),
+    [(True, False, 503), (False, False, 503), (True, True, 302)],
+    ids=["untrusted", "verification-off", "extra-ca"],
+)
+def test_sign_in_trusts_only_known_authorities(
+    test_settings: Settings,
+    untrusted_server: UntrustedServer,
+    tls_verify: bool,
+    trusted: bool,
+    status: int,
 ) -> None:
-    """Ensure an unverified context fetches discovery anyway."""
-    validator = OidcValidator(
-        untrusted_https, None, "aud", ssl_context=outbound_ssl_context(False)
+    """Ensure sign-in needs the CA, and no setting turns the check off."""
+    settings = test_settings.model_copy(
+        update={
+            "oidc_issuer": untrusted_server.url,
+            "tls_verify": tls_verify,
+            "extra_ca_certs": (untrusted_server.cert_path,) if trusted else (),
+        }
     )
+    client = https_client(create_app(settings))
 
-    document = validator._fetch_discovery()
+    response = client.get("/auth/login", follow_redirects=False)
 
-    assert document["jwks_uri"] == _BODY["jwks_uri"]
-
-
-def test_jwks_rejects_untrusted_certificate(untrusted_https: str) -> None:
-    """Ensure the JWKS fetch fails on an untrusted certificate by default."""
-    client = _default_jwks_client(f"{untrusted_https}/jwks")
-
-    with pytest.raises(jwt.PyJWKClientConnectionError):
-        client.fetch_data()
-
-
-def test_jwks_skips_verification_when_disabled(untrusted_https: str) -> None:
-    """Ensure an unverified context fetches the JWKS anyway."""
-    client = _default_jwks_client(
-        f"{untrusted_https}/jwks", ssl_context=outbound_ssl_context(False)
-    )
-
-    assert client.fetch_data()["keys"] == [_JWK]
+    assert response.status_code == status
 
 
 async def test_gitlab_rejects_untrusted_certificate(
@@ -181,30 +160,6 @@ async def test_gitlab_skips_verification_when_disabled(
     assert response.status_code == 200
 
 
-def test_discovery_trusts_extra_ca(
-    untrusted_https: str, trusting_context: ssl.SSLContext
-) -> None:
-    """Ensure OIDC discovery succeeds when the CA is an extra CA."""
-    validator = OidcValidator(
-        untrusted_https, None, "aud", ssl_context=trusting_context
-    )
-
-    document = validator._fetch_discovery()
-
-    assert document["jwks_uri"] == _BODY["jwks_uri"]
-
-
-def test_jwks_trusts_extra_ca(
-    untrusted_https: str, trusting_context: ssl.SSLContext
-) -> None:
-    """Ensure the JWKS fetch succeeds when the CA is an extra CA."""
-    client = _default_jwks_client(
-        f"{untrusted_https}/jwks", ssl_context=trusting_context
-    )
-
-    assert client.fetch_data()["keys"] == [_JWK]
-
-
 async def test_gitlab_trusts_extra_ca(
     untrusted_https: str, trusting_context: ssl.SSLContext
 ) -> None:
@@ -215,17 +170,3 @@ async def test_gitlab_trusts_extra_ca(
         response = await client.get("version")
 
     assert response.status_code == 200
-
-
-def test_cached_validator_uses_extra_ca(
-    untrusted_server: UntrustedServer,
-) -> None:
-    """Ensure the cached validator builds its context from the settings."""
-    cached_oidc_validator.cache_clear()
-    validator = cached_oidc_validator(
-        untrusted_server.url, None, "aud", True, (untrusted_server.cert_path,)
-    )
-
-    document = validator._fetch_discovery()
-
-    assert document["issuer"] == _BODY["issuer"]

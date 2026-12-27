@@ -165,21 +165,20 @@ def _detail(
     :param provider: Storage provider.
     :param runtime: Startup configuration state.
     :param settings: Application settings.
-    :param caller: The caller and their access; nobody decides
-        without a session, and only a reader compares revisions.
+    :param caller: The caller and their access; only a signed-in person
+        decides, and only a reader compares revisions.
     :returns: The detail.
     :raises app.errors.NotFoundError: If the row does not exist or the
         caller may not see it (also for an unknown namespace, with the
         same code and message form).
     """
-    principal = caller.principal
     namespace = address.adr.namespace
     context = DetailContext(
         policy=_policy(runtime, namespace),
         now=datetime.datetime.now(datetime.UTC),
         stale_after_minutes=settings.stale_after_minutes,
         namespaces=runtime.config.namespace_ids() if runtime else frozenset(),
-        reviewer=None if principal is None else reviewer_from(principal),
+        reviewer=reviewer_from(caller.decider) if caller.decider else None,
         config_sources=runtime.config.sources if runtime else (),
     )
     with provider.unit_of_work() as store:

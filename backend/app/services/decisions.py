@@ -83,20 +83,18 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Reviewer:
     """
-    The caller of a decision, from verified token claims.
+    The caller of a decision.
 
-    :param issuer: Token issuer.
-    :param subject: Token subject.
+    :param id: Adriano's own id of the user.
     :param display: Display name.
     :param email: Verified email, if known.
     :param roles: IdP roles.
     """
 
-    issuer: str
-    subject: str
+    id: str
     display: str | None
     email: str | None
-    roles: tuple[str, ...]
+    roles: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -313,8 +311,7 @@ def _new_decision(
         adr_uuid=record.adr_uuid,
         digest=record.digest,
         action=action,
-        actor_issuer=reviewer.issuer,
-        actor_subject=reviewer.subject,
+        actor_id=reviewer.id,
         actor_display=reviewer.display,
         actor_email=reviewer.email,
         comment=(comment or "").strip() or None,

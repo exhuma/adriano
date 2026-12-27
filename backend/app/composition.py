@@ -45,9 +45,7 @@ from app.errors import CONFIG_FILE_HINT, RegistrationsNotSyncedError
 from app.services.registrations import sync_registrations
 from app.sources.registry import default_registry
 from app.storage.port import CatalogStoreProvider
-from app.storage.postgres.sessions import PostgresSessionStoreProvider
 from app.storage.postgres.store import PostgresStoreProvider
-from app.storage.session_port import SessionStoreProvider
 from app.tls import ssl_context_from_settings
 
 logger = logging.getLogger(__name__)
@@ -354,15 +352,3 @@ def get_store_provider(
     :returns: The provider.
     """
     return build_store_provider(settings)
-
-
-def get_session_store_provider(
-    settings: Settings = Depends(get_settings),
-) -> SessionStoreProvider:
-    """
-    FastAPI dependency: the sign-in session storage.
-
-    :param settings: Application settings, injected for overriding.
-    :returns: The provider.
-    """
-    return PostgresSessionStoreProvider(get_engine(str(settings.database_url)))

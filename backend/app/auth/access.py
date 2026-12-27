@@ -46,7 +46,8 @@ decision endpoint, whose record lookup already requires ``read``.
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from app.auth.claims import Principal
+from turnstile.identity import Principal
+
 from app.catalog_config import CatalogConfig, PolicyConfig
 from app.config_access import SIGNED_IN_ROLE, Permission
 from app.domain.approval import (
@@ -185,7 +186,7 @@ def _held_roles(roles: Iterable[str], *, signed_in: bool) -> frozenset[str]:
     Add the pseudo-role of signed-in callers to their roles.
 
     :param roles: Role names from the verified token.
-    :param signed_in: Whether the caller has a session.
+    :param signed_in: Whether the caller is signed in.
     :returns: The roles, with :data:`~app.config_access.SIGNED_IN_ROLE`
         exactly when the caller is signed in.
     """
@@ -203,7 +204,7 @@ def caller_access(
         loaded (grants nothing).
     :param roles: Role names from the verified token (none for an
         anonymous caller).
-    :param signed_in: Whether the caller has a session; only then does
+    :param signed_in: Whether the caller is signed in; only then does
         :data:`~app.config_access.SIGNED_IN_ROLE` match.
     :returns: The caller's access; the public namespaces the caller
         cannot read are visible at the published level.
@@ -289,7 +290,8 @@ def reviewer_eligibility(
     :param config: The loaded configuration, or ``None`` when none was
         loaded (nobody is eligible).
     :param namespace: Namespace id.
-    :param principal: The caller; ``None`` when anonymous.
+    :param principal: The person who would decide; ``None`` when
+        nobody is signed in in person.
     :param access: What the caller may read.
     :returns: Eligibility with a reason.
     """

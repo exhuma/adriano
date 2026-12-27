@@ -2,7 +2,11 @@
 
 import pytest
 
-from app.auth.access import CallerAccess, caller_access
+from app.auth.access import (
+    CallerAccess,
+    caller_access,
+    policy_eligibility,
+)
 from app.catalog_config import (
     CatalogConfig,
     ConfigFileStatus,
@@ -11,11 +15,22 @@ from app.catalog_config import (
     PolicyConfig,
 )
 from app.config_access import SIGNED_IN_ROLE
-from app.domain.approval import PolicyStatus
+from app.domain.approval import Policy, PolicyStatus
 from app.domain.visibility import Visibility
 
 #: Reads ``a`` and operates ``b``.
 ACCESS = CallerAccess(read=frozenset({"a"}), operate=frozenset({"b"}))
+
+POLICY = PolicyConfig(
+    PolicyStatus.CONFIGURED,
+    Policy(
+        id="global",
+        version=1,
+        required=True,
+        reviewer_roles=frozenset({"adr-reviewer"}),
+        allow_self_approval=False,
+    ),
+)
 
 
 def test_catalog_reads_see_only_read_namespaces() -> None:
@@ -157,3 +172,22 @@ def test_no_configuration_grants_nothing_to_anybody() -> None:
     """Ensure no configuration means no visibility, signed in or not."""
     assert caller_access(None, ("reader",), signed_in=True) == CallerAccess()
     assert caller_access(None, (), signed_in=False) == CallerAccess()
+
+
+@pytest.mark.parametrize(
+    ("policy", "roles", "eligible"),
+    [
+        (None, ["adr-reviewer"], False),
+        (PolicyConfig(PolicyStatus.INVALID), ["adr-reviewer"], False),
+        (POLICY, ["adr-reviewer"], True),
+        (POLICY, ["admin"], False),
+    ],
+)
+def test_policy_eligibility(
+    policy: PolicyConfig | None, roles: list[str], eligible: bool
+) -> None:
+    """Ensure eligibility follows the policy's reviewer roles only."""
+    result = policy_eligibility(policy, roles)
+
+    assert result.eligible is eligible
+    assert result.reason

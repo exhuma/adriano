@@ -202,7 +202,7 @@ def namespaces(selected: list[str] | None) -> frozenset[str] | None:
     return None if selected is None else frozenset(selected)
 
 
-read_or_operate = require_any(Permission.READ, Permission.OPERATE)
+read_or_operate = require_any([Permission.READ, Permission.OPERATE])
 """Dependency: the caller holds ``read`` or ``operate``."""
 
 

@@ -23,8 +23,7 @@
         {
           "action": "accepted",
           "actor_display": "CANARY-B Reviewer",
-          "actor_issuer": "iss",
-          "actor_subject": "CANARY-B-reviewer",
+          "actor_id": "CANARY-B-reviewer",
           "comment": "CANARY-B comment",
           "created_at": "<timestamp>",
           "current_digest": true,

@@ -16,8 +16,7 @@ from fastapi.testclient import TestClient
 
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
-    P_ACTOR_ISSUER,
-    P_ACTOR_SUBJECT,
+    P_ACTOR_ID,
     P_COMMENT,
     P_HIDDEN,
     P_PROVENANCE,
@@ -39,7 +38,7 @@ from tests.routers.approval.support import (
 )
 from tests.routers.conftest import record_path
 
-#: GET routes whose answer a push token of A must not change: P's
+#: GET routes that refuse a push token of A: P's
 #: published level, a record of A and a session-only route.
 PUSH_TOKEN_GETS = (
     "/api/v1/records",
@@ -77,19 +76,14 @@ def test_published_level_shows_the_published_record(
 
 
 @pytest.mark.parametrize("path", PUSH_TOKEN_GETS)
-def test_push_token_grants_nothing_beyond_anonymous(
-    anonymous: TestClient, path: str
-) -> None:
-    """Ensure a push token of A reads exactly what an anonymous caller does."""
+def test_push_token_reads_nothing(anonymous: TestClient, path: str) -> None:
+    """Ensure a push token of A is refused wherever a user token may read."""
     token = {"Authorization": f"Bearer {CENTRAL_TOKEN}"}
 
-    with_token = anonymous.get(path, headers=token)
-    without = anonymous.get(path)
+    response = anonymous.get(path, headers=token)
 
-    assert (with_token.status_code, with_token.text) == (
-        without.status_code,
-        without.text,
-    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 def test_push_token_is_accepted_by_intake(anonymous: TestClient) -> None:
@@ -155,8 +149,7 @@ def test_me_answers_anonymous_callers(anonymous: TestClient) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "signed_in": False,
-        "issuer": None,
-        "subject": None,
+        "id": None,
         "display": None,
         "email": None,
         "roles": [],
@@ -171,7 +164,7 @@ def test_me_lists_public_namespaces_without_grant(nobody: TestClient) -> None:
     body = nobody.get("/api/v1/me").json()
 
     assert body["signed_in"] is True
-    assert body["subject"] == "nobody"
+    assert body["id"]
     assert body["namespaces"] == [
         _open_entry("no read access to this namespace; deciding needs read")
     ]
@@ -202,8 +195,7 @@ def test_reader_of_p_sees_what_the_published_level_hides(
 
     assert response.status_code == 200
     shown = [
-        P_ACTOR_ISSUER,
-        P_ACTOR_SUBJECT,
+        P_ACTOR_ID,
         P_ACTOR_DISPLAY,
         P_COMMENT,
         P_PROVENANCE,

@@ -41,6 +41,12 @@ RUN npm run build
 # --- Stage 2: backend virtualenv ------------------------------------
 FROM python:3.14-slim AS build
 
+# uv fetches the dependencies pinned to a git tag with git. Only this
+# stage has it, the runtime image does not.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
 
 WORKDIR /app

@@ -20,8 +20,8 @@ ones, the job routes of a hidden namespace like those of an unknown
 one, and only anonymous callers get the hint to sign in. With P
 private, anonymous callers and callers without a grant see nothing:
 the anonymous read routes refuse them, 401 and 403, while ``/me`` has
-no guard and answers 200. Sign-in routes are exempt from the session
-rule: they are how a caller gets a session.
+no guard and answers 200. The routes below ``/auth`` are exempt from
+the session rule: they are how a caller gets a session.
 """
 
 import re
@@ -33,9 +33,9 @@ import pytest
 from httpx import Response
 from sqlalchemy import Engine
 
-from app.auth.csrf import UNSAFE_METHODS
 from app.errors import SIGN_IN_HINT
 from app.http_headers import PRIVATE_PREFIXES, is_below
+from tests.auth_helpers import UNSAFE_METHODS
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
     P_COMMENT,
@@ -61,7 +61,6 @@ from tests.routers.access_matrix.routes import (
     A_INDEX,
     CANDIDATE,
     CASES,
-    DEV_ROLES,
     DIFF,
     DRAFTS,
     JOB,
@@ -90,16 +89,10 @@ from tests.routers.access_matrix.world import (
 from tests.routers.conftest import record_path
 
 #: The code of each refusal of a caller without a session or a grant.
-REFUSALS = {401: "not_authenticated", 403: "permission_required"}
-UNAUTHENTICATED = {401: "not_authenticated"}
-
-#: Canaries that ``GET /auth/dev/roles`` shows on purpose: the route is
-#: mounted with dev auth only, to list the roles of the sign-in presets.
-DEV_ROLES_SHOWS = (
-    '"test"',
-    '"second"',
-    "adr-reviewer",
-)
+UNAUTHENTICATED = {401: "unauthorized"}
+REFUSALS = {**UNAUTHENTICATED, 403: "permission_required"}
+#: The code of a push without a push token, a scheme of its own.
+NO_PUSH_TOKEN = {401: "not_authenticated"}
 
 
 @pytest.fixture(scope="module")
@@ -144,6 +137,18 @@ def _outcome(
     """
     status = response.status_code
     return status, response.json()["code"] if status in codes else None
+
+
+def _codes(route: Route) -> Mapping[int, str]:
+    """
+    Tell the code of a route's 401.
+
+    :param route: The route.
+    :returns: The code by status.
+    """
+    if route.kind is RouteClass.PUSH:
+        return NO_PUSH_TOKEN
+    return UNAUTHENTICATED
 
 
 def _operations(world: World) -> set[tuple[str, str]]:
@@ -221,8 +226,9 @@ def test_status(world: World, case: Case) -> None:
     """Ensure each caller gets the status the table pins."""
     response = _send(world, case)
 
-    expected = (case.expected, UNAUTHENTICATED.get(case.expected))
-    assert _outcome(response, UNAUTHENTICATED) == expected
+    codes = _codes(case.route)
+    expected = (case.expected, codes.get(case.expected))
+    assert _outcome(response, codes) == expected
 
 
 def _tokens(response: Response, name: str) -> set[str]:
@@ -267,19 +273,15 @@ def _scanned_canaries(case: Case) -> tuple[str, ...]:
     """
     List the canaries a case's response must not hold.
 
-    A canary the request's own URL names may come back in its 404. The
-    dev sign-in presets exist to list the namespace ids and reviewer
-    roles, and the route is mounted with dev auth only, so
-    ``GET /auth/dev/roles`` is exempt from those canaries alone.
+    A canary the request's own URL names may come back in its 404.
 
     :param case: The case.
     :returns: The canaries to look for.
     """
-    exempt = DEV_ROLES_SHOWS if case.route.template == DEV_ROLES else ()
     return tuple(
         canary
         for canary in CANARIES_FOR[case.caller]
-        if canary not in case.request.url and canary not in exempt
+        if canary not in case.request.url
     )
 
 
@@ -363,7 +365,8 @@ def test_caller_who_sees_nothing(world: World, case: Case) -> None:
     response = _send(world, case, Catalog.PRIVATE)
 
     expected = _blind_status(case)
-    assert _outcome(response, REFUSALS) == (expected, REFUSALS.get(expected))
+    codes = REFUSALS | _codes(case.route)
+    assert _outcome(response, codes) == (expected, codes.get(expected))
 
 
 def _bare(route: Route) -> Request:
@@ -404,7 +407,8 @@ def test_bare_requests_need_a_session(
     """Ensure a request without a session is refused before validation."""
     response = world.send(Caller.ANONYMOUS, _bare(route), catalog)
 
-    assert _outcome(response, REFUSALS) == (401, "not_authenticated")
+    codes = _codes(route)
+    assert _outcome(response, codes) == (401, codes[401])
 
 
 #: Answers to the admin that hold canaries: proof that the scans can

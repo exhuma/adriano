@@ -55,7 +55,7 @@ def test_anonymous_callers_sign_in_to_compare(
     assert response.status_code == 401
     assert response.json() == {
         "detail": "sign in to compare revisions",
-        "code": "not_authenticated",
+        "code": "unauthorized",
     }
     assert response.text == reference.text
 

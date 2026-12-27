@@ -2,7 +2,7 @@
   "body": {
     "display": "Test User",
     "email": "tester@example.com",
-    "issuer": "adriano-dev",
+    "id": "<uuid-1>",
     "namespaces": [
       {
         "id": "test",
@@ -47,8 +47,7 @@
     "roles": [
       "admin"
     ],
-    "signed_in": true,
-    "subject": "tester"
+    "signed_in": true
   },
   "headers": {
     "content-type": "application/json"

@@ -25,8 +25,7 @@
         {
           "action": "accepted",
           "actor_display": "OPEN-ACTOR-DISPLAY",
-          "actor_issuer": "https://open-actor-issuer.example.com",
-          "actor_subject": "OPEN-ACTOR-SUBJECT",
+          "actor_id": "OPEN-ACTOR-ID",
           "comment": "OPEN-COMMENT",
           "created_at": "<timestamp>",
           "current_digest": false,

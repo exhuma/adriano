@@ -2,8 +2,7 @@
   "body": {
     "action": "accepted",
     "actor_display": "Rita",
-    "actor_issuer": "adriano-dev",
-    "actor_subject": "rita",
+    "actor_id": "<uuid-2>",
     "comment": "Looks right.",
     "created_at": "<timestamp>",
     "current_digest": true,

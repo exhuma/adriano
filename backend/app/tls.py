@@ -1,9 +1,9 @@
 """
-The TLS context shared by every outbound HTTPS client.
+The TLS context of the clients of network sources.
 
-The OIDC discovery request and the GitLab client (httpx) and the JWKS
-fetch (PyJWT) all use the :class:`ssl.SSLContext` built here, so they
-trust exactly the same certificate authorities.
+The GitLab client uses the :class:`ssl.SSLContext` built here. Sign-in
+builds its own (:mod:`app.auth.sign_in`), from the same trust store and
+extra CAs but always verifying.
 
 Trust store, with verification on (``ADRIANO_TLS_VERIFY``, the
 default):
@@ -28,7 +28,7 @@ host names, and the extra CAs are ignored; one warning says so.
 :func:`outbound_ssl_context` is cached per argument pair, so a process
 builds each context (and logs about it) once. Processes build it at
 startup (:func:`app.cli.main`, :func:`app.main.create_app`) so a bad
-CA file stops them instead of failing the first login or poll.
+CA file stops them instead of failing the first poll.
 """
 
 import logging
@@ -172,9 +172,9 @@ def _warn_unverified(extra_ca_certs: tuple[Path, ...]) -> None:
         else ""
     )
     logger.warning(
-        "ADRIANO_TLS_VERIFY is false: certificates of the OIDC provider "
-        "and of network sources (such as GitLab) are NOT verified. Never "
-        "use this in production.%s",
+        "ADRIANO_TLS_VERIFY is false: certificates of network sources "
+        "(such as GitLab) are NOT verified. Never use this in "
+        "production.%s",
         ignored,
     )
 

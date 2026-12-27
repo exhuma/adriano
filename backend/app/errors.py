@@ -9,7 +9,9 @@ to an explicit HTTP status code by a registered handler.
 
 Error bodies are ``{"detail": "<message>"}``; errors constructed with
 a machine-readable ``code`` add ``"code": "<code>"`` next to it (the
-authentication and authorization errors always do). An optional
+authentication and authorization errors always do). The errors of the
+sign-in library (:mod:`turnstile`) get the same body, on its own routes
+below ``/auth`` as well. An optional
 ``hint`` (what the caller or an operator can do about it) adds
 ``"hint": "<hint>"``, and ``extra`` adds further JSON members (for
 example the ``issues`` list of a refused candidate document).
@@ -23,11 +25,14 @@ authentication dependency marks such a request with
 :func:`mark_anonymous`; signed-in callers get the body unchanged.
 """
 
+import json
 from collections.abc import Awaitable, Callable, Mapping
 from typing import cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from turnstile.errors import TurnstileError
+from turnstile.web import add_error_handler
 
 from app.domain.frontmatter import JsonValue
 
@@ -139,8 +144,9 @@ class AuthenticationError(AdrianoError):
     """
     Raised when a request has no acceptable credentials (HTTP 401).
 
-    Credentials are the session cookie on user routes and a push token
-    on candidate intake. The response carries ``WWW-Authenticate:
+    Used for the push tokens of candidate intake; who calls the user
+    routes is up to :mod:`turnstile`, with its own errors. The response
+    carries ``WWW-Authenticate:
     Bearer`` (RFC 6750), with ``error="invalid_token"`` when credentials
     were presented.
 
@@ -180,15 +186,6 @@ class AuthenticationError(AdrianoError):
         return {"WWW-Authenticate": "Bearer"}
 
 
-class AuthUnavailableError(AdrianoError):
-    """
-    Raised when the server cannot authenticate anyone (HTTP 503).
-
-    Either no authentication mechanism is configured, or the identity
-    provider's discovery document or keys cannot be fetched.
-    """
-
-
 class RegistrationsNotSyncedError(AdrianoError):
     """
     Raised when pushes cannot run safely (HTTP 503).
@@ -222,7 +219,6 @@ class LeaseLostError(AdrianoError):
 _STATUS_BY_ERROR: dict[type[AdrianoError], int] = {
     ConfigurationError: 500,
     AuthenticationError: 401,
-    AuthUnavailableError: 503,
     RegistrationsNotSyncedError: 503,
     ConfigUnavailableError: 503,
     NotFoundError: 404,
@@ -251,7 +247,7 @@ def mark_anonymous(request: Request) -> None:
     Record that a request's caller is anonymous.
 
     Called where the caller is authenticated
-    (:func:`app.auth.deps.get_principal`), so the error handlers can add
+    (:func:`app.auth.deps.get_identity`), so the error handlers can add
     :data:`SIGN_IN_HINT` without asking anyone else.
 
     :param request: The request of an anonymous caller.
@@ -292,6 +288,39 @@ def register_handlers(app: FastAPI) -> None:
     """
     for error_type, status_code in _STATUS_BY_ERROR.items():
         app.add_exception_handler(error_type, _make_handler(status_code))
+    _register_sign_in_errors(app)
+
+
+def _register_sign_in_errors(app: FastAPI) -> None:
+    """
+    Answer the errors of the sign-in library in Adriano's own form.
+
+    The library chooses status, code and headers; only its ``message``
+    is renamed to ``detail``.
+
+    :param app: The FastAPI application under construction.
+    """
+    add_error_handler(app)
+    answer = app.exception_handlers[TurnstileError]
+
+    def _handler(request: Request, exc: Exception) -> JSONResponse:
+        """
+        Rewrite the library's answer.
+
+        :param request: The incoming request.
+        :param exc: The raised error.
+        :returns: The response with ``detail`` and ``code``.
+        """
+        response = answer(request, exc)
+        body = json.loads(response.body)
+        challenge = response.headers.get("www-authenticate")
+        return JSONResponse(
+            {"detail": body["message"], "code": body["code"]},
+            response.status_code,
+            {"WWW-Authenticate": challenge} if challenge else None,
+        )
+
+    app.add_exception_handler(TurnstileError, _handler)
 
 
 def _make_handler(

@@ -2,7 +2,7 @@
   "body": {
     "display": null,
     "email": null,
-    "issuer": null,
+    "id": null,
     "namespaces": [
       {
         "id": "open",
@@ -16,8 +16,7 @@
       }
     ],
     "roles": [],
-    "signed_in": false,
-    "subject": null
+    "signed_in": false
   },
   "headers": {
     "content-type": "application/json"

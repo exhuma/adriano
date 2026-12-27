@@ -44,7 +44,7 @@ from app.cli import (
 from app.cli.common import EXIT_OK, EXIT_USAGE, load_outbound_tls
 from app.config import Settings, get_settings
 
-#: Commands that can make outbound HTTPS calls (OIDC, network
+#: Commands that can make outbound HTTPS calls (sign-in, network
 #: sources); they load the outbound TLS context first.
 OUTBOUND_COMMANDS = frozenset({"check-config", "poll", "runner", "serve"})
 

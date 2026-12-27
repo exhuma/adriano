@@ -13,8 +13,7 @@
         {
           "action": "accepted",
           "actor_display": null,
-          "actor_issuer": null,
-          "actor_subject": null,
+          "actor_id": null,
           "comment": null,
           "created_at": "<timestamp>",
           "current_digest": true,

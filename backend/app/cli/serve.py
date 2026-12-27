@@ -1,9 +1,10 @@
 """
 The ``adriano serve`` command.
 
-``adriano serve`` is the container command: when
+``adriano serve`` is the container command. It first checks that the
+sign-in is configured completely (exit code 2 if not). When
 ``ADRIANO_MIGRATE_ON_START`` is true (the default), it runs the same
-locked migration as :mod:`app.cli.migrate` first (exit code 2 if it
+locked migration as :mod:`app.cli.migrate` (exit code 2 if it
 fails), then replaces this process with Uvicorn serving
 ``app.main:app`` on ``0.0.0.0:8000`` with ``ADRIANO_WORKERS`` workers
 (and ``ADRIANO_FORWARDED_ALLOW_IPS`` as ``--forwarded-allow-ips`` when
@@ -15,9 +16,11 @@ import os
 import sys
 from typing import TextIO
 
-from app.cli.common import EXIT_OK
+from app.auth.sign_in import build_sign_in
+from app.cli.common import EXIT_OK, EXIT_USAGE
 from app.cli.migrate import migrate
 from app.config import Settings
+from app.errors import ConfigurationError
 
 #: Address and port ``adriano serve`` binds (the image's EXPOSE).
 SERVE_HOST = "0.0.0.0"
@@ -75,13 +78,21 @@ def uvicorn_argv(settings: Settings) -> list[str]:
 
 def serve(settings: Settings, out: TextIO) -> int:
     """
-    Run ``serve``: optionally migrate, then exec Uvicorn.
+    Run ``serve``: check, optionally migrate, then exec Uvicorn.
+
+    The sign-in is checked here because Uvicorn would restart workers
+    that refuse to start again and again.
 
     :param settings: Application settings.
     :param out: Output stream.
-    :returns: Exit code (only when the migration fails; otherwise the
-        process is replaced).
+    :returns: Exit code (only when the sign-in is not configured or the
+        migration fails; otherwise the process is replaced).
     """
+    try:
+        build_sign_in(settings)
+    except ConfigurationError as exc:
+        print(f"error: {exc.message}", file=sys.stderr)
+        return EXIT_USAGE
     if settings.migrate_on_start:
         code = migrate(settings, out)
         if code != EXIT_OK:

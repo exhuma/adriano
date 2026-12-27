@@ -2,7 +2,7 @@
   "body": {
     "display": "Nobody",
     "email": "rita@example.com",
-    "issuer": "adriano-dev",
+    "id": "<uuid-1>",
     "namespaces": [
       {
         "id": "open",
@@ -18,8 +18,7 @@
     "roles": [
       "nobody"
     ],
-    "signed_in": true,
-    "subject": "nobody"
+    "signed_in": true
   },
   "headers": {
     "content-type": "application/json"

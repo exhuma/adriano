@@ -2,7 +2,7 @@
 The error handlers: bodies, and the sign-in hint of hidden objects.
 
 A small app raises each kind of error, with and without the anonymous
-mark that :func:`app.auth.deps.get_principal` sets.
+mark that :func:`app.auth.deps.get_identity` sets.
 """
 
 import pytest

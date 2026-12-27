@@ -30,8 +30,8 @@ like a dev/test/bench database unless the caller passes ``force=True``
 ``--force``.
 
 Public API: :class:`SeedConfig`, :class:`SeedSummary`,
-:data:`DEFAULT_BATCH_SIZE`, :data:`SYNTHETIC_REVIEWER_ISSUER`,
-:data:`SYNTHETIC_REVIEWER_SUBJECT`, :func:`looks_like_dev_database`,
+:data:`DEFAULT_BATCH_SIZE`, :data:`SYNTHETIC_REVIEWER_ID`,
+:func:`looks_like_dev_database`,
 :func:`resolve_source`, :func:`seed_catalog`.
 """
 
@@ -70,8 +70,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_BATCH_SIZE",
-    "SYNTHETIC_REVIEWER_ISSUER",
-    "SYNTHETIC_REVIEWER_SUBJECT",
+    "SYNTHETIC_REVIEWER_ID",
     "SeedConfig",
     "SeedSummary",
     "looks_like_dev_database",
@@ -84,8 +83,7 @@ DEFAULT_BATCH_SIZE = 500
 
 #: Identity asserted for seeded decision events. Never a real token's
 #: issuer/subject, so it can never collide with an actual reviewer.
-SYNTHETIC_REVIEWER_ISSUER = "adriano-synthetic"
-SYNTHETIC_REVIEWER_SUBJECT = "synthetic-reviewer"
+SYNTHETIC_REVIEWER_ID = "synthetic-reviewer"
 
 #: Fallback policy used only when the target registration's namespace
 #: has no valid policy in ``catalog.yaml``. A deviation of convenience
@@ -331,8 +329,7 @@ def _append_decisions(
                     adr_uuid=item.adr_uuid,
                     digest=item.digest,
                     action=item.action,
-                    actor_issuer=SYNTHETIC_REVIEWER_ISSUER,
-                    actor_subject=SYNTHETIC_REVIEWER_SUBJECT,
+                    actor_id=SYNTHETIC_REVIEWER_ID,
                     actor_display="Synthetic Reviewer",
                     actor_email=None,
                     comment="seeded synthetic decision",

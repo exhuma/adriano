@@ -6,9 +6,8 @@ from the env var **names** listed in ``push_tokens_env``
 (:class:`~app.source_config.SourceRegistration.push_tokens`). They
 authorize exactly one thing: writing candidates to that registration
 through ``PUT``/``POST /api/v1/candidates``. They grant no catalog
-read access (user routes accept only the session cookie and ignore
-``Authorization``), and a session is never accepted for intake (intake
-reads only the bearer push token).
+read access (user routes refuse them as unknown tokens), and neither a
+session nor an agent's token is accepted for intake.
 
 Comparison is constant-time: both sides are hashed with SHA-256 first
 (so token length does not leak either) and compared with

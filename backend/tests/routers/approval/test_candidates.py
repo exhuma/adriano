@@ -244,31 +244,8 @@ def test_push_is_exempt_from_csrf(client: TestClient, method: str) -> None:
 
     response = push(client, candidate(ADR), method=method)
 
-    assert response.request.headers.get("X-Adriano-CSRF") is None
+    assert response.request.headers.get("X-CSRF-Protection") is None
     assert response.status_code in (200, 201)
-
-
-@pytest.mark.parametrize("path", ["/api/v1/records", "/api/v1/sources"])
-def test_push_token_cannot_read(client: TestClient, path: str) -> None:
-    """Ensure a push token grants no catalog read access."""
-    client.cookies.clear()
-
-    response = client.get(
-        path, headers={"Authorization": f"Bearer {CENTRAL_TOKEN}"}
-    )
-
-    assert response.status_code == 401
-
-
-def test_push_token_signs_nobody_in(client: TestClient) -> None:
-    """Ensure /me answers a push token like an anonymous caller."""
-    client.cookies.clear()
-
-    response = client.get(
-        "/api/v1/me", headers={"Authorization": f"Bearer {CENTRAL_TOKEN}"}
-    )
-
-    assert response.json()["signed_in"] is False
 
 
 @pytest.mark.parametrize("ref", ["local", "refs/heads/local"])

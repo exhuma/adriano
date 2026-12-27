@@ -58,7 +58,8 @@ class RouteClass(enum.StrEnum):
     SESSION = "session"
     #: Needs a CI push token; a session is never accepted.
     PUSH = "push"
-    #: Health, schema and sign-in flows: reachable by everybody.
+    #: Health, schema, sign-in and the caller's own agent tokens: no
+    #: route of the catalog.
     AUTH_HEALTH = "auth/health"
     #: ``/me``: no guard, so every caller gets 200, even one who sees
     #: no namespace.
@@ -106,7 +107,6 @@ RECORD = "/api/v1/ns/{namespace}/records/{adr_uuid}"
 CANDIDATE = f"{RECORD}/candidates/{{ref}}"
 DIFF = f"{RECORD}/diff"
 DECISIONS = f"{RECORD}/decisions"
-DEV_ROLES = "/auth/dev/roles"
 JOBS = "/api/v1/ns/{namespace}/sources/jobs"
 JOB = f"{JOBS}/{{job_id}}"
 
@@ -218,19 +218,37 @@ def _single(kind: RouteClass, method: str, path: str, **extra: Any) -> Route:
 ANON, SESSION = RouteClass.ANONYMOUS_READ, RouteClass.SESSION
 AUTH, PUSH = RouteClass.AUTH_HEALTH, RouteClass.PUSH
 WHO_AM_I = RouteClass.WHO_AM_I
+OWN_TOKENS = Statuses("401", "200", "200", "200")
 NAMESPACES = tuple(namespace for namespace, _ in RECORDS)
 
-#: Every OpenAPI operation. Sign-in answers 404 because the tests run
-#: without OIDC, and the dev login 422 because it gets no body.
+TOKEN = "/auth/tokens/{token_id}"
+
+#: Every OpenAPI operation. ``/auth/login`` answers 503 because the
+#: provider of the tests does not exist, and the callback 400 because
+#: nobody started a sign-in. The token routes are about the caller's
+#: own tokens, so they need a session but no grant.
 ROUTES: tuple[Route, ...] = (
     _single(AUTH, "GET", "/healthz", expected=every(200)),
-    _single(AUTH, "GET", "/auth/login", expected=every(404)),
-    _single(AUTH, "GET", "/auth/callback", expected=every(404)),
+    _single(AUTH, "GET", "/auth/login", expected=every(503)),
+    _single(AUTH, "GET", "/auth/callback", expected=every(400)),
     _single(AUTH, "GET", "/auth/landing.js", expected=every(200)),
     _single(AUTH, "GET", "/auth/session", expected=every(200)),
     _single(AUTH, "POST", "/auth/logout", expected=every(200), signs_out=True),
-    _single(AUTH, "POST", "/auth/dev/login", expected=every(422)),
-    _single(AUTH, "GET", DEV_ROLES, expected=every(200)),
+    _single(AUTH, "GET", "/auth/tokens", expected=OWN_TOKENS),
+    _single(
+        AUTH,
+        "POST",
+        "/auth/tokens",
+        body={"name": " "},
+        expected=Statuses("401", "422", "422", "422"),
+    ),
+    Route(
+        "DELETE",
+        TOKEN,
+        AUTH,
+        (TOKEN.format(token_id=UNKNOWN),),
+        Statuses("401", "404", "404", "404"),
+    ),
     _single(WHO_AM_I, "GET", "/api/v1/me", expected=every(200)),
     Route(
         "GET",

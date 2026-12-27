@@ -8,11 +8,11 @@ the built ``dist/``). Routing, with the API keeping precedence:
 - every API route (``/api/...``, ``/healthz``, ``/openapi.json``,
   ``/api/docs``, ``/auth/...``) is matched first and behaves as
   without the SPA;
-- ``GET /config.js`` is rendered once from :class:`~app.config.Settings`
+- ``GET /config.js`` is rendered once
   (module-runtime-config-spa): ``window.__APP_CONFIG__ = {...};`` with
   exactly the keys of ``frontend/src/config.ts``'s ``RuntimeConfig``
-  (``apiBaseUrl``, ``oidcEnabled``). It carries no OIDC client
-  settings -- the backend signs users in -- and never a dev-auth flag;
+  (``apiBaseUrl``). It carries no setting of the sign-in: the backend
+  signs users in;
 - ``/assets/*`` (content-hashed bundle files) are served with a
   one-year ``immutable`` cache;
 - any other ``GET``/``HEAD`` that matches no route serves an existing
@@ -96,24 +96,18 @@ CONTENT_SECURITY_POLICY = (
 )
 
 
-def render_config_js(settings: Settings) -> str:
+def render_config_js() -> str:
     """
-    Render ``/config.js`` from the settings.
+    Render ``/config.js``.
 
     The object is JSON-encoded (no template substitution, so no
     injection), and every ``<`` is escaped so no value can close a
     ``<script>`` element even if the file is ever inlined.
     ``apiBaseUrl`` is always ``""``: the API is same-origin.
-    ``oidcEnabled`` tells the SPA whether ``/auth/login`` is available.
 
-    :param settings: Application settings.
     :returns: The JavaScript source.
     """
-    config: dict[str, object] = {
-        "apiBaseUrl": "",
-        "oidcEnabled": settings.oidc_authority is not None,
-    }
-    encoded = json.dumps(config, indent=2).replace("<", "\\u003c")
+    encoded = json.dumps({"apiBaseUrl": ""}, indent=2).replace("<", "\\u003c")
     return f"window.__APP_CONFIG__ = {encoded};\n"
 
 
@@ -260,7 +254,7 @@ def mount_spa(app: FastAPI, settings: Settings) -> None:
         raise ConfigurationError("mount_spa needs ADRIANO_STATIC_DIR")
     static_dir = settings.static_dir
     index = _check_static_dir(static_dir)
-    config_js = render_config_js(settings)
+    config_js = render_config_js()
 
     @app.get("/config.js", include_in_schema=False)
     def config_script() -> Response:

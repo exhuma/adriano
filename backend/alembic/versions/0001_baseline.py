@@ -30,6 +30,9 @@ per namespace and source by the partial unique index
 request counts once) and ``ingest_runner`` (one row per namespace
 runner) have no foreign keys, like ``intake_run``.
 
+The tables of the sign-in (``turnstile_*``) belong to the ``turnstile``
+library, which creates them itself.
+
 shortcut: longer than 500 lines, because a baseline is one listing of
 the schema; a later change of the schema is a migration of its own.
 
@@ -196,8 +199,10 @@ _COMMENTS: dict[str, str] = {
     "COLUMN decision_event.namespace": "Namespace of the decided ADR.",
     "COLUMN decision_event.digest": "Digest of the decided content.",
     "COLUMN decision_event.action": "Decision: accepted or rejected.",
-    "COLUMN decision_event.actor_issuer": "Reviewer token issuer.",
-    "COLUMN decision_event.actor_subject": "Reviewer token subject.",
+    "COLUMN decision_event.actor_id": (
+        "Id of the reviewer, as turnstile_account.id; not a foreign key, so "
+        "the history outlives the account."
+    ),
     "COLUMN decision_event.policy_id": "Approval policy id applied.",
     "COLUMN decision_event.policy_version": "Approval policy version applied.",
     "COLUMN decision_event.provenance": (
@@ -236,47 +241,6 @@ _COMMENTS: dict[str, str] = {
     ),
     "COLUMN intake_run.status": "running, ok, partial or failed.",
     "COLUMN intake_run.counts": "Outcome counters of the run.",
-    "TABLE auth_session": (
-        "Server-side sign-in sessions (BFF); the browser holds only the opaque "
-        "cookie value."
-    ),
-    "COLUMN auth_session.id": (
-        "Hex SHA-256 of the session cookie value; never the raw value."
-    ),
-    "COLUMN auth_session.kind": (
-        "oidc (IdP sign-in) or dev (dev login, accepted only while dev auth is "
-        "enabled)."
-    ),
-    "COLUMN auth_session.claims": (
-        "Fernet token (ADRIANO_SESSION_KEY) of the validated access-token "
-        "claims as JSON."
-    ),
-    "COLUMN auth_session.access_token": (
-        "Fernet token of the IdP access token; NULL for dev sessions."
-    ),
-    "COLUMN auth_session.refresh_token": (
-        "Fernet token of the current (rotated) refresh token; NULL for dev "
-        "sessions or without one."
-    ),
-    "COLUMN auth_session.id_token": (
-        "Fernet token of the ID token (id_token_hint at logout); NULL for dev "
-        "sessions."
-    ),
-    "COLUMN auth_session.idle_expires_at": (
-        "Sliding expiry, extended by activity; never after absolute_expires_at."
-    ),
-    "COLUMN auth_session.absolute_expires_at": (
-        "Hard end of the session (sign-in time + ADRIANO_SESSION_MAX_HOURS)."
-    ),
-    "TABLE auth_login": (
-        "Pending OIDC sign-ins; a row is deleted when its callback consumes it "
-        "(single-use state)."
-    ),
-    "COLUMN auth_login.id": "Hex SHA-256 of the sign-in state.",
-    "COLUMN auth_login.payload": (
-        "Fernet token of the PKCE verifier, nonce, return path and redirect URI"
-        " as JSON."
-    ),
     "TABLE poll_job": (
         "Poll requests for a namespace's ingest runner; finished jobs are "
         "pruned after 7 days."
@@ -497,8 +461,7 @@ def _create_decision_event() -> None:
         sa.Column("adr_uuid", UUID(as_uuid=True), nullable=False),
         sa.Column("digest", sa.Text, nullable=False),
         sa.Column("action", sa.Text, nullable=False),
-        sa.Column("actor_issuer", sa.Text, nullable=False),
-        sa.Column("actor_subject", sa.Text, nullable=False),
+        sa.Column("actor_id", sa.Text, nullable=False),
         sa.Column("actor_display", sa.Text),
         sa.Column("actor_email", sa.Text),
         sa.Column("comment", sa.Text),
@@ -577,50 +540,6 @@ def _create_intake_run() -> None:
         unique=True,
         postgresql_where=sa.text("delivery_id IS NOT NULL"),
     )
-
-
-def _create_auth_tables() -> None:
-    op.create_table(
-        "auth_session",
-        sa.Column("id", sa.Text),
-        sa.Column("kind", sa.Text, nullable=False),
-        sa.Column("subject", sa.Text, nullable=False),
-        sa.Column("claims", sa.Text, nullable=False),
-        sa.Column("access_token", sa.Text),
-        sa.Column("refresh_token", sa.Text),
-        sa.Column("id_token", sa.Text),
-        _ts("access_expires_at", nullable=True),
-        _ts("created_at"),
-        _ts("last_seen_at"),
-        _ts("idle_expires_at"),
-        _ts("absolute_expires_at"),
-        sa.PrimaryKeyConstraint("id", name="pk_auth_session"),
-        sa.CheckConstraint(
-            "kind IN ('oidc', 'dev')", name="ck_auth_session_kind"
-        ),
-        sa.CheckConstraint(
-            "idle_expires_at <= absolute_expires_at",
-            name="ck_auth_session_idle_within_absolute",
-        ),
-        sa.CheckConstraint(
-            "(kind = 'oidc' AND access_token IS NOT NULL "
-            "AND access_expires_at IS NOT NULL) OR (kind = 'dev' "
-            "AND access_token IS NULL AND refresh_token IS NULL "
-            "AND id_token IS NULL AND access_expires_at IS NULL)",
-            name="ck_auth_session_tokens",
-        ),
-    )
-    op.create_index(
-        "ix_auth_session_idle_expires_at", "auth_session", ["idle_expires_at"]
-    )
-    op.create_table(
-        "auth_login",
-        sa.Column("id", sa.Text),
-        sa.Column("payload", sa.Text, nullable=False),
-        _ts("expires_at"),
-        sa.PrimaryKeyConstraint("id", name="pk_auth_login"),
-    )
-    op.create_index("ix_auth_login_expires_at", "auth_login", ["expires_at"])
 
 
 def _create_poll_job() -> None:
@@ -728,7 +647,6 @@ def upgrade() -> None:
     _create_decision_event()
     _create_not_indexed()
     _create_intake_run()
-    _create_auth_tables()
     _create_poll_job()
     _create_ingest_runner()
     _create_triggers()
@@ -740,8 +658,6 @@ def downgrade() -> None:
     for table in (
         "ingest_runner",
         "poll_job",
-        "auth_login",
-        "auth_session",
         "intake_run",
         "not_indexed",
         "decision_event",

@@ -1,7 +1,7 @@
 """
 ``GET /api/v1/me``: who the caller is and what they may do per namespace.
 
-Needs no permission and no session (ADR 0028): a signed-in user without
+Needs no permission and no sign-in (ADR 0028): a signed-in user without
 any grant can still see why they cannot browse, and a signed-out
 visitor learns which namespaces are public. It lists the namespaces the
 caller has a grant on and the public ones, in configuration order, each
@@ -43,7 +43,7 @@ def _namespace(
         permissions=list(caller.access.permissions_on(namespace.id)),
         reviewer=ReviewerOut.model_validate(
             reviewer_eligibility(
-                config, namespace.id, caller.principal, caller.access
+                config, namespace.id, caller.decider, caller.access
             )
         ),
     )
@@ -88,8 +88,7 @@ def get_me(
     if principal is None:
         return MeOut(
             signed_in=False,
-            issuer=None,
-            subject=None,
+            id=None,
             display=None,
             email=None,
             roles=[],
@@ -97,10 +96,9 @@ def get_me(
         )
     return MeOut(
         signed_in=True,
-        issuer=principal.issuer,
-        subject=principal.subject,
-        display=principal.display,
-        email=principal.email,
-        roles=list(principal.roles),
+        id=principal.id,
+        display=principal.display_name,
+        email=principal.email or None,
+        roles=sorted(principal.roles),
         namespaces=namespaces,
     )

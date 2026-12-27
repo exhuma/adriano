@@ -59,8 +59,7 @@ class NewDecision(DecisionFacts):
     """
     A decision to append.
 
-    :param actor_issuer: Reviewer token issuer.
-    :param actor_subject: Reviewer token subject.
+    :param actor_id: Id of the reviewer.
     :param actor_display: Reviewer display name, if known.
     :param actor_email: Reviewer verified email, if known.
     :param comment: Optional reviewer comment.
@@ -68,8 +67,7 @@ class NewDecision(DecisionFacts):
         source, project, ref, path and source URL at decision time.
     """
 
-    actor_issuer: str
-    actor_subject: str
+    actor_id: str
     actor_display: str | None
     actor_email: str | None
     comment: str | None
@@ -87,9 +85,7 @@ class DecisionEvent(DecisionFacts):
 
     :param id: Stable event id.
     :param created_at: Server timestamp.
-    :param actor_issuer: Reviewer token issuer; ``None`` when redacted.
-    :param actor_subject: Reviewer token subject; ``None`` when
-        redacted.
+    :param actor_id: Id of the reviewer; ``None`` when redacted.
     :param actor_display: Reviewer display name, if known and not
         redacted.
     :param actor_email: Reviewer verified email, if known and not
@@ -101,8 +97,7 @@ class DecisionEvent(DecisionFacts):
 
     id: uuid.UUID
     created_at: datetime.datetime
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     actor_email: str | None
     comment: str | None

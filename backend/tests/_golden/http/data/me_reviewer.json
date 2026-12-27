@@ -2,7 +2,7 @@
   "body": {
     "display": "Rita",
     "email": "rita@example.com",
-    "issuer": "adriano-dev",
+    "id": "<uuid-1>",
     "namespaces": [
       {
         "id": "test",
@@ -31,8 +31,7 @@
       "adr-reviewer",
       "reader-a"
     ],
-    "signed_in": true,
-    "subject": "rita"
+    "signed_in": true
   },
   "headers": {
     "content-type": "application/json"

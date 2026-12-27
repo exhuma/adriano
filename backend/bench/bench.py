@@ -2,10 +2,8 @@
 """
 HTTP latency benchmark for the adriano search/browse API (phase 09).
 
-stdlib + httpx only. Signs in through the dev login
-(``POST /auth/dev/login``, so the backend must run with dev auth
-enabled) unless ``--session`` gives a session cookie value, and sends
-the session cookie explicitly on every request (the cookie is
+stdlib + httpx only. ``--session`` is the value of the session cookie of
+a signed-in user, sent explicitly on every request (the cookie is
 ``Secure``, so an http cookie jar would drop it). Run against a backend
 already started by
 ``task bench`` (see ``Taskfile.yml``) or by hand; see
@@ -32,7 +30,6 @@ import argparse
 import json
 import random
 import statistics
-import sys
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -132,32 +129,6 @@ def _percentile(sorted_values: Sequence[float], pct: float) -> float:
     """
     index = min(int(pct / 100 * len(sorted_values)), len(sorted_values) - 1)
     return sorted_values[index]
-
-
-def dev_session(base_url: str, sub: str, roles: Sequence[str]) -> str:
-    """
-    Sign in through the dev login and return the session cookie value.
-
-    :param base_url: Backend base URL.
-    :param sub: Session subject.
-    :param roles: Role names.
-    :returns: The session cookie value.
-    :raises ValueError: If the dev login is not available or fails.
-    """
-    response = httpx.post(
-        f"{base_url}/auth/dev/login",
-        json={"sub": sub, "roles": list(roles)},
-        headers={"X-Adriano-CSRF": "1"},
-        timeout=30.0,
-    )
-    value = response.cookies.get(SESSION_COOKIE)
-    if response.status_code != 204 or not value:
-        raise ValueError(
-            f"dev login failed (HTTP {response.status_code}); start the "
-            "backend with ADRIANO_DEV_AUTH_ENABLED, ADRIANO_DEV_SHARED_SECRET "
-            "and ADRIANO_SESSION_KEY, or pass --session"
-        )
-    return value
 
 
 def _request(
@@ -346,10 +317,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:8100")
     parser.add_argument(
-        "--session", help="session cookie value (else a dev login)"
+        "--session", required=True, help="value of the session cookie"
     )
-    parser.add_argument("--login-sub", default="bench")
-    parser.add_argument("--login-roles", default="bench-reader")
     parser.add_argument("--source-id", default="synthetic")
     parser.add_argument("--project", default=None)
     parser.add_argument("--requests", type=int, default=400)
@@ -360,38 +329,19 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_session(args: argparse.Namespace) -> str:
-    """
-    Return the session cookie value to use: given, or a dev login.
-
-    :param args: Parsed arguments.
-    :returns: The cookie value.
-    :raises ValueError: If no session is given and the dev login fails.
-    """
-    if args.session:
-        return args.session
-    roles = [r.strip() for r in args.login_roles.split(",") if r.strip()]
-    return dev_session(args.base_url, args.login_sub, roles)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     """
     Run the benchmark and print/write its results.
 
     :param argv: Arguments without the program name (default: argv).
-    :returns: Process exit code (0, or 1 on a setup failure).
+    :returns: Process exit code (0).
     """
     args = _parser().parse_args(argv)
-    try:
-        session = _resolve_session(args)
-    except (ValueError, httpx.HTTPError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
     concurrencies = [int(c) for c in args.concurrency.split(",") if c]
     results: list[ScenarioStats] = []
     with httpx.Client(
         base_url=args.base_url,
-        headers={"Cookie": f"{SESSION_COOKIE}={session}"},
+        headers={"Cookie": f"{SESSION_COOKIE}={args.session}"},
         timeout=30.0,
     ) as client:
         scenarios = build_scenarios(

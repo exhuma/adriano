@@ -17,6 +17,15 @@ from app.storage.postgres.models import Base
 
 target_metadata = Base.metadata
 
+#: Tables of libraries, which have migrations of their own.
+_FOREIGN_TABLES = ("turnstile_", "purveyor_")
+
+
+def _include_name(name, type_, _parent_names):
+    """Leave the tables of libraries out of autogenerate."""
+    return type_ != "table" or not name.startswith(_FOREIGN_TABLES)
+
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
@@ -65,6 +74,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_name=_include_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -88,7 +98,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            include_name=_include_name,
         )
 
         with context.begin_transaction():

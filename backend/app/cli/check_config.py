@@ -6,8 +6,7 @@ number of sources, their approval policy, the roles granted each
 permission on them, top-level grants included, and whether they are
 public), the top-level access
 grants, the approval policies, the registrations (with their
-namespace), the sign-in mechanisms (``oidc``, ``dev``, ``oidc+dev`` or
-``unconfigured``) and every problem. Needs no database. Exit code 0
+namespace) and every problem. Needs no database. Exit code 0
 without errors (warnings allowed), 1 otherwise.
 
 ``--namespace X`` checks what a runner of namespace ``X`` needs: its
@@ -25,7 +24,6 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import TextIO
 
-from app.auth.status import auth_status
 from app.catalog_config import (
     CatalogConfig,
     ConfigProblem,
@@ -291,5 +289,4 @@ def check_config(
         return _check_namespace(settings, namespace, out, os.environ)
     config = load_catalog(settings)
     _print_config(config, out)
-    print(f"Authentication: {auth_status(settings)}", file=out)
     return EXIT_PROBLEMS if config.has_errors else EXIT_OK

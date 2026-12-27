@@ -40,7 +40,7 @@ from app.storage.port import CatalogStoreProvider, NotIndexedFilters
 router = APIRouter(
     prefix="/api/v1",
     tags=["not-indexed"],
-    dependencies=[Depends(require_any(Permission.READ))],
+    dependencies=[Depends(require_any([Permission.READ]))],
 )
 
 

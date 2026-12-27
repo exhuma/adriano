@@ -309,8 +309,7 @@ class DecisionSummaryOut(BaseModel):
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     comment: str | None
     policy_id: str

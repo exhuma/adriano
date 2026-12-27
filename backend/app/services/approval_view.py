@@ -83,8 +83,8 @@ class ApprovalViewer:
     """
     Who views a record's approval block, and how much they may see.
 
-    :param reviewer: The signed-in caller; ``None`` when anonymous
-        (then nobody can decide).
+    :param reviewer: The signed-in person; ``None`` for a visitor or an
+        agent (then nobody can decide).
     :param full: Whether the caller sees the record's namespace fully;
         ``False`` at the published level, where the block is redacted
         and nobody decides.
@@ -156,8 +156,7 @@ def decision_summary(
         digest=event.digest,
         current_digest=event.digest == current_digest,
         action=event.action,
-        actor_issuer=event.actor_issuer,
-        actor_subject=event.actor_subject,
+        actor_id=event.actor_id,
         actor_display=event.actor_display,
         comment=event.comment,
         policy_id=event.policy_id,

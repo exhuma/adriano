@@ -1,7 +1,7 @@
 {
   "body": {
-    "code": "not_authenticated",
-    "detail": "authentication required: sign in first"
+    "code": "unauthorized",
+    "detail": "sign in first"
   },
   "headers": {
     "content-type": "application/json",

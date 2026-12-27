@@ -9,7 +9,7 @@ directly through the storage port
 (:func:`app.services.ingest.ingest_document`), exactly like the phase
 04 ingest/polling tests, then exercise the HTTP routes.
 
-The ``client`` holds a dev session for an ``admin`` (read + operate) by
+The ``client`` is signed in as an ``admin`` (read + operate) by
 default; tests sign in again (:func:`tests.auth_helpers.sign_in`) or
 drop the cookie to check authentication and permissions.
 """

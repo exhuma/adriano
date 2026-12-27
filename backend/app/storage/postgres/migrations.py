@@ -9,6 +9,9 @@ one first takes the session-level advisory lock
 afterwards. A process that waits for the lock finds the schema already
 at head and upgrades nothing.
 
+The tables of the sign-in library come first, with the library's own
+migrations (:func:`turnstile.migrate.upgrade`) and version table.
+
 A database at a revision these scripts do not know (one of another,
 incompatible version of Adriano) is refused before anything changes.
 
@@ -18,6 +21,7 @@ Ingest runners do not migrate; they wait until :func:`schema_at_head`.
 import logging
 from pathlib import Path
 
+import turnstile.migrate
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
@@ -139,6 +143,7 @@ def upgrade_to_head(database_url: str) -> None:
             try:
                 _refuse_unknown_revision(engine, config)
                 logger.info("migration lock held: upgrading to head")
+                turnstile.migrate.upgrade(engine)
                 command.upgrade(config, "head")
             finally:
                 lock_connection.execute(

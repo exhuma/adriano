@@ -1,21 +1,12 @@
 """
-FastAPI dependencies: sessions, callers and the guards of the routes.
+FastAPI dependencies: who calls, and the guards of the routes.
 
-Users authenticate **only** with the ``__Host-adriano-session`` cookie
-(Backend-for-Frontend, ADR 0022); an ``Authorization`` header is
-ignored on user routes (CI push tokens are a separate scheme,
-:mod:`app.auth.push`). :func:`get_principal` resolves the cookie
-through :class:`~app.services.auth_sessions.SessionService` (which
-refreshes OIDC tokens inline) and maps the session's verified claims
-with :func:`app.auth.claims.principal_from_claims`.
-Cookie-authenticated requests with an unsafe method must pass
-:func:`app.auth.csrf.check_csrf` (HTTP 403).
-
-A ``GET`` or ``HEAD`` request without a session cookie is anonymous
-(ADR 0028): its :class:`Caller` has no principal. Any other request
-without a session answers 401, and so does a request with an expired,
-unknown or malformed cookie, whatever its method, so the web UI can
-sign in again.
+:mod:`turnstile` tells who sends a request (:mod:`app.auth.sign_in`): a
+person with the session cookie of a browser, or an agent with a bearer
+token that acts for its owner. A request with neither is anonymous (ADR
+0028): its :class:`Caller` has no principal. An invalid cookie or token
+answers 401, whatever the method, so the web UI can sign in again. CI
+push tokens are a separate scheme (:mod:`app.auth.push`).
 
 Permissions are granted per namespace by the ``access`` blocks loaded
 at startup (:mod:`app.config_access`); no configuration means no
@@ -27,11 +18,14 @@ included. Every route that reads the catalog has one guard:
 
 - :func:`require_visible` on the anonymous read routes: a caller who
   sees no namespace gets 401 when anonymous and 403 when signed in;
-- :func:`require_session` on the session-only routes: 401 for an
-  anonymous caller, before anything else;
-- :func:`require_any` on the session-only routes that need a
-  permission: :func:`require_session`, then 403 for a caller who holds
-  it on no namespace;
+- :func:`require_session` on the read routes for signed-in callers: 401
+  for an anonymous caller, before anything else;
+- :func:`require_person` on every route that decides or changes
+  something: also 403 for an agent, and for a request that another
+  website may have sent;
+- :func:`require_any` on the routes that need a permission:
+  :func:`require_session` or :func:`require_person` first, then 403 for
+  a caller who holds it on no namespace;
 - :func:`require_comparable` on the diff route: :func:`require_visible`,
   then 401 for an anonymous caller and 403 for one who sees the
   addressed namespace only at the published level, before the record
@@ -41,59 +35,34 @@ The other checks per namespace happen where the addressed object is
 known.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Path, Request
+from turnstile.errors import UnauthorizedError
+from turnstile.identity import Caller as Identity
+from turnstile.identity import Principal
+from turnstile.web import SignIn
 
 from app.auth.access import CallerAccess, caller_access
-from app.auth.cipher import SessionCipher
-from app.auth.claims import Principal, principal_from_claims
-from app.auth.cookies import SESSION_COOKIE, read_cookie
-from app.auth.csrf import UNSAFE_METHODS, check_csrf
-from app.auth.idp import IdpClient
-from app.auth.oidc import OidcValidator, cached_oidc_validator
-from app.auth.status import dev_auth_active, ensure_configured
-from app.composition import (
-    CatalogRuntime,
-    get_catalog_runtime,
-    get_session_store_provider,
-)
-from app.config import Settings, get_settings
+from app.composition import CatalogRuntime, get_catalog_runtime
 from app.config_access import Permission
-from app.errors import (
-    AuthenticationError,
-    AuthUnavailableError,
-    ForbiddenError,
-    NotFoundError,
-    mark_anonymous,
-)
-from app.services.auth_sessions import SessionPolicy, SessionService
-from app.services.oidc_login import LoginService
-from app.storage.session_port import SessionKind, SessionStoreProvider
-from app.tls import ssl_context_from_settings
+from app.errors import ForbiddenError, mark_anonymous
 
 __all__ = [
-    "ANONYMOUS_METHODS",
     "Caller",
     "SignedInCaller",
     "get_access",
     "get_caller",
-    "get_idp_client",
-    "get_login_service",
-    "get_oidc_validator",
-    "get_principal",
-    "get_session_service",
+    "get_identity",
+    "get_sign_in",
     "require_any",
     "require_comparable",
+    "require_person",
     "require_session",
     "require_visible",
 ]
-
-#: Methods of anonymous requests: without a session cookie, only these
-#: read, and only what is public.
-ANONYMOUS_METHODS = frozenset({"GET", "HEAD"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,16 +74,19 @@ class Caller:
         caller.
     :param access: The namespaces the caller may read and operate, and
         the public ones they see at the published level.
+    :param decider: The caller if they may decide at all: a person,
+        never an agent.
     """
 
     principal: Principal | None
     access: CallerAccess
+    decider: Principal | None
 
 
 @dataclass(frozen=True, slots=True)
 class SignedInCaller:
     """
-    A caller with a session, as the session-only routes get them.
+    A signed-in caller, as the routes that need one get them.
 
     :param principal: Who the caller is.
     :param access: What the caller may see and do.
@@ -122,137 +94,6 @@ class SignedInCaller:
 
     principal: Principal
     access: CallerAccess
-
-
-def get_oidc_validator(
-    settings: Settings = Depends(get_settings),
-) -> OidcValidator | None:
-    """
-    FastAPI dependency: the OIDC validator, if OIDC is configured.
-
-    Tests override this to inject mocked discovery and keys.
-
-    :param settings: Application settings.
-    :returns: The cached validator, or ``None``.
-    """
-    if not settings.oidc_authority:
-        return None
-    return cached_oidc_validator(
-        settings.oidc_authority,
-        settings.oidc_issuer,
-        settings.oidc_audience,
-        settings.tls_verify,
-        settings.extra_ca_certs or (),
-    )
-
-
-def get_idp_client(
-    settings: Settings = Depends(get_settings),
-    oidc: OidcValidator | None = Depends(get_oidc_validator),
-) -> IdpClient | None:
-    """
-    FastAPI dependency: the confidential OIDC client, if configured.
-
-    Tests override this to inject a mocked token endpoint.
-
-    :param settings: Application settings.
-    :param oidc: The validator of the same provider.
-    :returns: The client, or ``None`` without OIDC.
-    """
-    if (
-        oidc is None
-        or settings.oidc_client_id is None
-        or settings.oidc_client_secret is None
-    ):
-        return None
-    return IdpClient(
-        oidc,
-        client_id=settings.oidc_client_id,
-        client_secret=settings.oidc_client_secret,
-        scope=settings.oidc_scope,
-        ssl_context=ssl_context_from_settings(settings),
-    )
-
-
-def _accepted_kinds(
-    settings: Settings, idp: IdpClient | None
-) -> set[SessionKind]:
-    """
-    List the session kinds the current configuration accepts.
-
-    :param settings: Application settings.
-    :param idp: The OIDC client, if configured.
-    :returns: The kinds.
-    """
-    kinds: set[SessionKind] = set()
-    if idp is not None:
-        kinds.add(SessionKind.OIDC)
-    if dev_auth_active(settings):
-        kinds.add(SessionKind.DEV)
-    return kinds
-
-
-def get_session_service(
-    settings: Settings = Depends(get_settings),
-    provider: SessionStoreProvider = Depends(get_session_store_provider),
-    idp: IdpClient | None = Depends(get_idp_client),
-) -> SessionService | None:
-    """
-    FastAPI dependency: the session service, if sessions are configured.
-
-    :param settings: Application settings.
-    :param provider: Session storage.
-    :param idp: The OIDC client, if configured.
-    :returns: The service, or ``None`` without ``ADRIANO_SESSION_KEY``.
-    """
-    if settings.session_key is None:
-        return None
-    return SessionService(
-        provider,
-        SessionCipher(settings.session_key),
-        SessionPolicy.from_settings(settings),
-        accepted=_accepted_kinds(settings, idp),
-        idp=idp,
-    )
-
-
-def get_login_service(
-    settings: Settings = Depends(get_settings),
-    provider: SessionStoreProvider = Depends(get_session_store_provider),
-    idp: IdpClient | None = Depends(get_idp_client),
-    sessions: SessionService | None = Depends(get_session_service),
-) -> LoginService:
-    """
-    FastAPI dependency: the OIDC sign-in flow.
-
-    :param settings: Application settings.
-    :param provider: Session storage.
-    :param idp: The OIDC client.
-    :param sessions: The session service.
-    :returns: The service.
-    :raises NotFoundError: If OIDC is not configured (HTTP 404).
-    """
-    if idp is None or sessions is None or settings.session_key is None:
-        raise NotFoundError(
-            "OIDC sign-in is not configured", code="oidc_not_configured"
-        )
-    return LoginService(
-        provider, SessionCipher(settings.session_key), idp, sessions
-    )
-
-
-def _not_authenticated(
-    detail: str = "authentication required: sign in first",
-) -> AuthenticationError:
-    """
-    Build the 401 of a request that needs a session and has none.
-
-    :param detail: What the caller is told; by default to sign in.
-    :returns: The error (code ``not_authenticated``).
-    """
-    return AuthenticationError(
-        detail, code="not_authenticated", token_presented=False
-    )
 
 
 def _permission_required(
@@ -275,76 +116,48 @@ def _permission_required(
     )
 
 
-def _is_anonymous(request: Request) -> bool:
+def get_sign_in(request: Request) -> SignIn:
     """
-    Tell whether a request is anonymous.
+    FastAPI dependency: the sign-in built at startup.
 
     :param request: The request.
-    :returns: ``True`` for a ``GET`` or ``HEAD`` that sends no session
-        cookie at all; a malformed one still counts as sent.
+    :returns: The sign-in of the application.
     """
-    return (
-        request.method in ANONYMOUS_METHODS
-        and SESSION_COOKIE not in request.cookies
-    )
+    return request.app.state.sign_in
 
 
-def get_principal(
-    request: Request,
-    settings: Settings = Depends(get_settings),
-    sessions: SessionService | None = Depends(get_session_service),
-) -> Principal | None:
+def get_identity(
+    request: Request, sign_in: SignIn = Depends(get_sign_in)
+) -> Identity | None:
     """
-    FastAPI dependency: authenticate the session cookie.
+    FastAPI dependency: who sends the request.
 
     Synchronous on purpose: FastAPI runs it in a worker thread, so the
-    database lookup and a (rare) token refresh or discovery/JWKS fetch
-    never block the event loop.
+    database lookup and a (rare) token refresh never block the event
+    loop.
 
-    :param request: The request (cookie, method, CSRF headers).
-    :param settings: Application settings.
-    :param sessions: The session service.
-    :returns: The principal; ``None`` for an anonymous request (see
-        :data:`ANONYMOUS_METHODS`), which is marked so that its hidden
-        objects' 404s tell the caller to sign in
-        (:func:`app.errors.mark_anonymous`).
-    :raises AuthUnavailableError: If authentication is not configured
-        or the IdP is unreachable (HTTP 503).
-    :raises AuthenticationError: If a request that is not anonymous
-        has no usable session (HTTP 401).
-    :raises ForbiddenError: If an unsafe request fails the CSRF check
-        (HTTP 403, code ``csrf_failed``).
+    :param request: The request.
+    :param sign_in: The sign-in.
+    :returns: The person or agent; ``None`` for an anonymous request,
+        which is marked so that its hidden objects' 404s tell the
+        caller to sign in (:func:`app.errors.mark_anonymous`).
+    :raises turnstile.errors.UnauthorizedError: If the cookie or token
+        is not valid (HTTP 401).
     """
-    ensure_configured(settings)
-    cookie = read_cookie(request, SESSION_COOKIE)
-    if cookie is None:
-        if _is_anonymous(request):
-            mark_anonymous(request)
-            return None
-        raise _not_authenticated()
-    if request.method in UNSAFE_METHODS:
-        check_csrf(request)
-    if sessions is None:
-        raise AuthUnavailableError(
-            "sessions are not configured; set ADRIANO_SESSION_KEY",
-            code="auth_unconfigured",
-        )
-    active = sessions.authenticate(cookie)
-    return principal_from_claims(
-        active.claims, roles_claim=settings.oidc_roles_claim
-    )
+    identity = sign_in.identify(request)
+    if identity is None:
+        mark_anonymous(request)
+    return identity
 
 
-def get_access(
-    principal: Principal | None = Depends(get_principal),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+def _access(
+    runtime: CatalogRuntime | None, principal: Principal | None
 ) -> CallerAccess:
     """
-    FastAPI dependency: what the caller may read and operate.
+    Collect what the caller may read and operate.
 
-    :param principal: The authenticated caller, ``None`` when
-        anonymous.
     :param runtime: Startup state (the loaded configuration).
+    :param principal: The caller, ``None`` when anonymous.
     :returns: The caller's access (nothing without configuration).
     """
     config = runtime.config if runtime is not None else None
@@ -354,21 +167,35 @@ def get_access(
 
 
 def get_caller(
-    principal: Principal | None = Depends(get_principal),
-    access: CallerAccess = Depends(get_access),
+    identity: Identity | None = Depends(get_identity),
+    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
 ) -> Caller:
     """
     FastAPI dependency: the caller, signed in or anonymous, and access.
 
-    Requires nothing; :func:`require_visible`, :func:`require_session`
-    and :func:`require_any` refuse callers.
+    Requires nothing; the ``require_*`` dependencies refuse callers.
 
-    :param principal: The authenticated caller, ``None`` when
-        anonymous.
-    :param access: What the caller may read and operate.
+    :param identity: Who sends the request, ``None`` when anonymous.
+    :param runtime: Startup state (the loaded configuration).
     :returns: The caller.
     """
-    return Caller(principal, access)
+    principal = identity.user if identity is not None else None
+    in_person = identity is not None and identity.in_person
+    return Caller(
+        principal,
+        _access(runtime, principal),
+        decider=principal if in_person else None,
+    )
+
+
+def get_access(caller: Caller = Depends(get_caller)) -> CallerAccess:
+    """
+    FastAPI dependency: what the caller may read and operate.
+
+    :param caller: The caller, signed in or anonymous.
+    :returns: Their access.
+    """
+    return caller.access
 
 
 def require_visible(caller: Caller = Depends(get_caller)) -> Caller:
@@ -380,15 +207,15 @@ def require_visible(caller: Caller = Depends(get_caller)) -> Caller:
 
     :param caller: The caller and their access.
     :returns: The caller.
-    :raises AuthenticationError: If an anonymous caller sees nothing
-        (HTTP 401 ``not_authenticated``).
+    :raises turnstile.errors.UnauthorizedError: If an anonymous caller
+        sees nothing (HTTP 401).
     :raises ForbiddenError: If a signed-in caller sees nothing (HTTP
         403 ``permission_required``).
     """
     if caller.access.visibility.namespaces:
         return caller
     if caller.principal is None:
-        raise _not_authenticated()
+        raise UnauthorizedError("sign in first")
     raise _permission_required(Permission.READ)
 
 
@@ -396,34 +223,64 @@ def require_session(caller: Caller = Depends(get_caller)) -> SignedInCaller:
     """
     FastAPI dependency: refuse anonymous callers.
 
-    Guards the session-only routes, before anything else they check.
+    Guards the read routes that show nothing to visitors, before
+    anything else they check. An agent passes: it reads what its owner
+    may read.
 
     :param caller: The caller and their access.
     :returns: The signed-in caller.
-    :raises AuthenticationError: If the caller is anonymous (HTTP 401
-        ``not_authenticated``).
+    :raises turnstile.errors.UnauthorizedError: If the caller is
+        anonymous (HTTP 401).
     """
     if caller.principal is None:
-        raise _not_authenticated()
+        raise UnauthorizedError("sign in first")
     return SignedInCaller(caller.principal, caller.access)
 
 
-def require_any(*permissions: Permission) -> Callable[..., SignedInCaller]:
+def require_person(
+    request: Request,
+    sign_in: SignIn = Depends(get_sign_in),
+    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+) -> SignedInCaller:
     """
-    Build a dependency that requires a session and a permission.
+    FastAPI dependency: refuse everyone but people in a browser.
 
-    Session-only: an anonymous caller gets 401 first
-    (:func:`require_session`). The caller then passes with any of the
-    permissions on at least one namespace. Use as
-    ``Depends(require_any(Permission.READ))``; what the caller may do
-    in a given namespace is checked where that namespace is known.
+    Guards every route that decides or changes something, before
+    anything else it checks.
+
+    :param request: The request.
+    :param sign_in: The sign-in.
+    :param runtime: Startup state (the loaded configuration).
+    :returns: The signed-in person.
+    :raises turnstile.errors.UnauthorizedError: If nobody is signed in
+        (HTTP 401).
+    :raises turnstile.errors.ForbiddenError: If the caller is an agent,
+        or the request may come from another website (HTTP 403).
+    """
+    principal = sign_in.person(request).user
+    return SignedInCaller(principal, _access(runtime, principal))
+
+
+def require_any(
+    permissions: Collection[Permission],
+    guard: Callable[..., SignedInCaller] = require_session,
+) -> Callable[..., SignedInCaller]:
+    """
+    Build a dependency that requires a signed-in caller and a permission.
+
+    The caller passes with any of the permissions on at least one
+    namespace. Use as ``Depends(require_any([Permission.READ]))``; what
+    the caller may do in a given namespace is checked where that
+    namespace is known.
 
     :param permissions: The accepted permissions.
+    :param guard: Who may call at all, checked first:
+        :func:`require_session` or :func:`require_person`.
     :returns: A dependency returning the signed-in caller.
     """
 
     def _check(
-        caller: SignedInCaller = Depends(require_session),
+        caller: SignedInCaller = Depends(guard),
     ) -> SignedInCaller:
         """
         Refuse callers who hold none of the permissions anywhere.
@@ -456,8 +313,8 @@ def require_comparable(
         route's address documents.
     :param caller: The caller and their access.
     :returns: The caller.
-    :raises AuthenticationError: If the caller is anonymous (HTTP 401
-        ``not_authenticated``, telling them to sign in to compare).
+    :raises turnstile.errors.UnauthorizedError: If the caller is
+        anonymous (HTTP 401, telling them to sign in to compare).
     :raises ForbiddenError: If the caller sees the namespace only at
         the published level (HTTP 403 ``permission_required``).
     """
@@ -465,7 +322,7 @@ def require_comparable(
     if access.can_read(namespace):
         return caller
     if caller.principal is None:
-        raise _not_authenticated("sign in to compare revisions")
+        raise UnauthorizedError("sign in to compare revisions")
     if access.visibility.can_read(namespace):
         raise _permission_required(
             Permission.READ,

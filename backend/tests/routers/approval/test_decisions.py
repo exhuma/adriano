@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
-from app.auth.dev import DEV_ISSUER
 from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
@@ -62,8 +61,7 @@ def test_reviewer_role_accepts(
     event = response.json()
     assert event["digest"] == pushed["digest"]
     assert event["action"] == "accepted"
-    assert event["actor_issuer"] == DEV_ISSUER
-    assert event["actor_subject"] == "rita"
+    assert event["actor_id"] == client.get("/api/v1/me").json()["id"]
     assert event["comment"] == "Looks right."
     assert (event["policy_id"], event["policy_version"]) == ("global", 3)
     assert "record_id" not in event["provenance"]

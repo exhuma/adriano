@@ -20,8 +20,7 @@ from app.domain.approval import NO_READ_REASON, NOT_SIGNED_IN_REASON
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
-    P_ACTOR_ISSUER,
-    P_ACTOR_SUBJECT,
+    P_ACTOR_ID,
     P_COMMENT,
     P_PROVENANCE,
     P_PUB,
@@ -33,8 +32,7 @@ from tests.routers.conftest import adr, get_detail, record_path, seed
 
 #: The members of a history item that say who decided and why.
 REDACTED = (
-    "actor_issuer",
-    "actor_subject",
+    "actor_id",
     "actor_display",
     "comment",
     "provenance",
@@ -89,14 +87,12 @@ def test_reader_sees_who_decided_and_why(anonymous: TestClient) -> None:
     [event] = approval["history"]
     assert (approval["state"], approval["redacted"]) == ("accepted", False)
     assert (
-        event["actor_issuer"],
-        event["actor_subject"],
+        event["actor_id"],
         event["actor_display"],
         event["comment"],
         event["provenance"]["ref"],
     ) == (
-        P_ACTOR_ISSUER,
-        P_ACTOR_SUBJECT,
+        P_ACTOR_ID,
         P_ACTOR_DISPLAY,
         P_COMMENT,
         P_PROVENANCE,

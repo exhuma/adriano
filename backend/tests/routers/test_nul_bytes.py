@@ -43,7 +43,7 @@ def test_nul_is_an_invalid_parameter(client: TestClient, url: str) -> None:
     assert (
         response.headers["cache-control"],
         response.headers["vary"],
-    ) == ("no-store", "Cookie")
+    ) == ("no-store", "Cookie, Authorization")
 
 
 def test_request_without_nul_is_unaffected(client: TestClient) -> None:

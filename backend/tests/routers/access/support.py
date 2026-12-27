@@ -133,7 +133,7 @@ def seed_records(provider: PostgresStoreProvider) -> None:
         accept_published(
             store,
             AdrId(B, B_PUB),
-            actor_subject=B_REVIEWER,
+            actor_id=B_REVIEWER,
             actor_display=B_REVIEWER_NAME,
             comment=B_COMMENT,
         )

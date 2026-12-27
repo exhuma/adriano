@@ -90,9 +90,7 @@ class DecisionSummary:
     :param current_digest: Whether *digest* is the viewed record's
         current digest.
     :param action: Accepted or rejected.
-    :param actor_issuer: Reviewer token issuer; ``None`` when redacted.
-    :param actor_subject: Reviewer token subject; ``None`` when
-        redacted.
+    :param actor_id: Id of the reviewer; ``None`` when redacted.
     :param actor_display: Reviewer display name, if known and not
         redacted.
     :param comment: Reviewer comment, if any and not redacted.
@@ -107,8 +105,7 @@ class DecisionSummary:
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     comment: str | None
     policy_id: str

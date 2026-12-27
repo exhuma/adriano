@@ -14,7 +14,6 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.dev import DEV_ISSUER
 from tests.auth_helpers import sign_in
 
 type AsRoles = Callable[..., None]
@@ -23,7 +22,7 @@ type AsRoles = Callable[..., None]
 @pytest.fixture
 def as_roles(client: TestClient) -> AsRoles:
     """
-    Switch the client to a dev session with other roles.
+    Sign the client in with other roles.
 
     :param client: The test client.
     :returns: ``as_roles(*roles)``.
@@ -94,8 +93,7 @@ def test_me_describes_the_caller(client: TestClient) -> None:
     reason = body["namespaces"][0]["reviewer"]["reason"]
     assert body == {
         "signed_in": True,
-        "issuer": DEV_ISSUER,
-        "subject": "tester",
+        "id": body["id"],
         "display": "Test User",
         "email": "tester@example.com",
         "roles": ["admin"],
@@ -109,6 +107,7 @@ def test_me_describes_the_caller(client: TestClient) -> None:
             }
         ],
     }
+    assert body["id"]
     assert "not a reviewer" in reason
 
 

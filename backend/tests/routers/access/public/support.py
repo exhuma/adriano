@@ -68,15 +68,13 @@ P_ENTRY = NotIndexedKey(
 P_SOURCE_URL = "/srv/OPEN-SOURCE-ROOT/doc/decisions/2024-01-01-a.md"
 
 #: Who accepted P's record and why: hidden at the published level.
-P_ACTOR_ISSUER = "https://open-actor-issuer.example.com"
-P_ACTOR_SUBJECT = "OPEN-ACTOR-SUBJECT"
+P_ACTOR_ID = "OPEN-ACTOR-ID"
 P_ACTOR_DISPLAY = "OPEN-ACTOR-DISPLAY"
 P_ACTOR_EMAIL = "open-actor-email@example.com"
 P_COMMENT = "OPEN-COMMENT"
 P_PROVENANCE = "OPEN-PROVENANCE"
 DECISION_CANARIES = (
-    P_ACTOR_ISSUER,
-    P_ACTOR_SUBJECT,
+    P_ACTOR_ID,
     P_ACTOR_DISPLAY,
     P_ACTOR_EMAIL,
     P_COMMENT,
@@ -195,8 +193,7 @@ def seed_open(provider: PostgresStoreProvider) -> None:
         accept_published(
             store,
             AdrId(P, P_PUB),
-            actor_issuer=P_ACTOR_ISSUER,
-            actor_subject=P_ACTOR_SUBJECT,
+            actor_id=P_ACTOR_ID,
             actor_display=P_ACTOR_DISPLAY,
             actor_email=P_ACTOR_EMAIL,
             comment=P_COMMENT,

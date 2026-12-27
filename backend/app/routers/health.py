@@ -7,10 +7,7 @@ configuration state loaded at startup: ``config`` (file ``ok``,
 namespaces), ``policies`` (``problems`` when some namespace has no
 configured approval policy, else ``ok``) and ``registrations`` (sync
 ``synced``, ``skipped`` or ``failed``; a failed startup sync turns
-``synced`` when a push retries it). ``auth`` reports the
-configured token validators (``oidc``, ``dev``, ``oidc+dev`` or
-``unconfigured``; with ``unconfigured`` every protected route answers
-503).
+``synced`` when a push retries it).
 ``runners`` sums up the namespaces' ingest runners
 (:func:`app.services.poll_jobs.runners_health`): ``ok`` when every
 namespace with a pollable registration has a live runner (also when
@@ -30,7 +27,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.auth.status import auth_status
 from app.catalog_config import CatalogConfig, ConfigFileStatus
 from app.composition import (
     CatalogRuntime,
@@ -144,18 +140,17 @@ def healthz(
     :param response: Outgoing response, used to set the status code.
     :param db: Request-scoped database session.
     :param runtime: Startup state of the catalog.
-    :param settings: Application settings (auth status).
+    :param settings: Application settings (version).
     :param provider: Storage provider (runner rows).
     :returns: A mapping with ``status``, ``database``, ``config``,
-        ``namespaces``, ``policies``, ``registrations``, ``runners``,
-        ``auth`` and ``version`` keys.
+        ``namespaces``, ``policies``, ``registrations``, ``runners``
+        and ``version`` keys.
     """
     reachable = _database_reachable(db)
     details = _config_status(runtime)
     details["runners"] = (
         _runners_status(runtime, provider) if reachable else None
     )
-    details["auth"] = auth_status(settings).value
     details["version"] = settings.version
     if not reachable:
         response.status_code = 503

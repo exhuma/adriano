@@ -1,7 +1,8 @@
 """
 ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``: decide content.
 
-Session-only (401 for an anonymous caller), and needs ``read`` on the
+Only for people in a browser (401 for an anonymous caller, 403 for an
+agent), and needs ``read`` on the
 ADR's namespace: the published level of a public namespace never
 decides. Reviewing itself is decided by the approval policy of the
 ADR's namespace, not by a permission. All checks and error codes live
@@ -14,9 +15,9 @@ record (404 ``record_not_found``).
 """
 
 from fastapi import APIRouter, Depends
+from turnstile.identity import Principal
 
-from app.auth.claims import Principal
-from app.auth.deps import SignedInCaller, require_any
+from app.auth.deps import SignedInCaller, require_any, require_person
 from app.composition import (
     CatalogRuntime,
     get_catalog_runtime,
@@ -33,7 +34,7 @@ from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["decisions"])
 
-_read = require_any(Permission.READ)
+_read = require_any([Permission.READ], guard=require_person)
 
 _RESPONSES = error_responses(403, 404, 409)
 
@@ -46,10 +47,9 @@ def reviewer_from(principal: Principal) -> Reviewer:
     :returns: The reviewer value used by the services.
     """
     return Reviewer(
-        issuer=principal.issuer,
-        subject=principal.subject,
-        display=principal.display,
-        email=principal.email,
+        id=principal.id,
+        display=principal.display_name,
+        email=principal.email or None,
         roles=principal.roles,
     )
 

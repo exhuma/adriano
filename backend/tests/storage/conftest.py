@@ -20,7 +20,6 @@ import pytest
 from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, text
 
-from alembic import command
 from app.database import _make_engine_url
 from app.domain.approval import DecisionAction
 from app.domain.hashing import content_digest
@@ -35,13 +34,15 @@ from app.storage.port import (
     RecordWrite,
     RegistrationConfig,
 )
+from app.storage.postgres.migrations import upgrade_to_head
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.conftest import TEST_DATABASE_URL
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "intake_run, decision_event, record, not_indexed, revision, "
-    "source_registration, auth_session, auth_login, poll_job, ingest_runner"
+    "source_registration, poll_job, ingest_runner, turnstile_agent_token, "
+    "turnstile_browser_session, turnstile_started_sign_in, turnstile_account"
 )
 SOURCES = ("central", "other")
 
@@ -131,7 +132,7 @@ def migrated_engine() -> Iterator[Engine]:
     """
     engine = make_engine()
     empty_database(engine)
-    command.upgrade(alembic_config(), "head")
+    upgrade_to_head(database_url_for_tests())
     yield engine
     engine.dispose()
 
@@ -293,8 +294,7 @@ class DecisionOverrides(TypedDict, total=False):
     must not reach a caller who sees the decision redacted.
     """
 
-    actor_issuer: str
-    actor_subject: str
+    actor_id: str
     actor_display: str | None
     actor_email: str | None
     comment: str | None
@@ -309,7 +309,7 @@ def new_decision(
     **overrides: Unpack[DecisionOverrides],
 ) -> NewDecision:
     """
-    Build a decision by ``iss``/``sub`` under policy ``global`` v1.
+    Build a decision by ``reviewer-1`` under policy ``global`` v1.
 
     :param adr: Decided ADR.
     :param digest: Decided digest.
@@ -323,8 +323,7 @@ def new_decision(
         adr_uuid=adr.uuid,
         digest=digest,
         action=action,
-        actor_issuer="iss",
-        actor_subject="sub",
+        actor_id="reviewer-1",
         actor_display=None,
         actor_email=None,
         comment=None,

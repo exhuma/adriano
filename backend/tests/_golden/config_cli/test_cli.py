@@ -190,7 +190,6 @@ Registrations (2):
 Problems (2):
   warning: sources[1] (gl): push token env var PT is not set
   warning: sources[1] (gl): push intake is enabled but no push token is set; every push is refused
-Authentication: dev
 """
     )
 
@@ -217,7 +216,6 @@ Problems (3):
   error: approval_policies: no approval policies are configured; every record needs approval and decisions are refused
   error: namespaces: no namespaces are configured; no source can be registered
   warning: sources: no sources are configured
-Authentication: dev
 """
     )
 
@@ -243,7 +241,6 @@ Approval policies (0):
 Registrations (0):
 Problems (1):
   error: {path}: configuration file {path} not found; copy catalog.example.yaml or set ADRIANO_CONFIG_FILE
-Authentication: dev
 """
     )
 

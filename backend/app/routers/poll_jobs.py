@@ -2,8 +2,8 @@
 HTTP routes of the poll jobs and the namespaces' ingest runners.
 
 "Poll now" asks a namespace's ingest runner to poll: the web itself
-never polls. Every route here is session-only: an anonymous caller gets
-401 ``not_authenticated`` before anything else.
+never polls. An anonymous caller gets 401 on every route here before
+anything else; asking for a poll also needs a person, not an agent.
 
 ``POST /api/v1/ns/{namespace}/sources/jobs`` (body ``{"source_id":
 ...}``, CSRF header) enqueues a poll job of the namespace, or of one of
@@ -37,7 +37,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Path, Response
 
-from app.auth.deps import SignedInCaller, require_session
+from app.auth.deps import SignedInCaller, require_person
 from app.catalog_config import CatalogConfig
 from app.composition import (
     CatalogRuntime,
@@ -107,7 +107,7 @@ def request_poll(
     namespace: _NamespacePath,
     body: PollJobIn,
     response: Response,
-    caller: SignedInCaller = Depends(require_session),
+    caller: SignedInCaller = Depends(require_person),
     jobs: _Jobs = Depends(_jobs),
 ) -> PollJobOut:
     """
@@ -125,7 +125,7 @@ def request_poll(
     :returns: The pending job (HTTP 202).
     """
     request = poll_jobs.PollRequest(
-        namespace, body.source_id, caller.principal.display
+        namespace, body.source_id, caller.principal.display_name
     )
     job = poll_jobs.request_poll(
         jobs.provider, jobs.config, caller.access, request

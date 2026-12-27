@@ -42,8 +42,7 @@ MIXED = Visibility(full=frozenset({"test"}), published=frozenset({SECOND}))
 
 #: A canary in every column that is redacted, under policy version 2.
 CANARIED = DecisionOverrides(
-    actor_issuer=f"https://{CANARY}.example.com",
-    actor_subject=f"{CANARY}-subject",
+    actor_id=f"{CANARY}-id",
     actor_display=f"{CANARY} display",
     actor_email=f"{CANARY}@example.com",
     comment=f"{CANARY} comment",
@@ -157,13 +156,12 @@ def test_published_level_keeps_the_outcome(
     assert (event.policy_id, event.policy_version) == ("global", 2)
     assert event.as_view() == original.as_view()
     assert (
-        event.actor_issuer,
-        event.actor_subject,
+        event.actor_id,
         event.actor_display,
         event.actor_email,
         event.comment,
         event.provenance,
-    ) == (None, None, None, None, None, None)
+    ) == (None, None, None, None, None)
 
 
 def test_redaction_follows_the_level_of_each_namespace(
