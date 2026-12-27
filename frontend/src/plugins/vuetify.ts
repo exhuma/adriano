@@ -85,6 +85,14 @@ export const dark: ThemeDefinition = {
   },
 };
 
+/** Look of a field in a form. */
+const FORM_FIELD = {
+  variant: "outlined",
+  density: "comfortable",
+  hideDetails: "auto",
+  persistentHint: true,
+} as const;
+
 export default createVuetify({
   theme: {
     // Follow the OS by default; the
@@ -134,6 +142,18 @@ export default createVuetify({
     },
     VSelect: {
       hideDetails: "auto",
+    },
+    // The fields of a form that is sent as a whole (`FormDialog` and the
+    // settings of a space). The hint stays visible: it carries the
+    // example. `VSelect` and `VTextField` repeat `hideDetails`, because
+    // this bucket replaces theirs. The filters are not in a form.
+    VForm: {
+      VTextField: FORM_FIELD,
+      VTextarea: FORM_FIELD,
+      VSelect: FORM_FIELD,
+      VCombobox: FORM_FIELD,
+      VCheckbox: { density: "comfortable", hideDetails: "auto", persistentHint: true },
+      VRadioGroup: { hideDetails: "auto" },
     },
     // one page width for every route.
     // Task 2 wires the app bar into the same container (`App.vue`)

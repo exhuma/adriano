@@ -97,6 +97,8 @@ describe("api client", () => {
 
   it.each([
     ["POST", () => api.post("/x", {})],
+    ["PUT", () => api.put("/x", {})],
+    ["DELETE", () => api.delete("/x")],
   ])("sends the CSRF header on %s", async (method, call) => {
     const fetchMock = mockFetch();
 

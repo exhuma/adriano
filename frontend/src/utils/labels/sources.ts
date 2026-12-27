@@ -1,7 +1,12 @@
 /**
  * How a source is doing, in words. See `index.ts`.
  */
-import type { SourceOut } from "@/types/sources";
+import type {
+  ManagedSourceOut,
+  RunnerOut,
+  SourceOut,
+} from "@/types/sources";
+import { formatRelativeTime } from "@/utils/dates";
 
 import type { StatusLabel } from "./shared";
 
@@ -59,4 +64,51 @@ export function sourceActivityText(source: SourceOut): string | null {
     case "idle":
       return source.stale && source.last_success_at ? "Not up to date" : null;
   }
+}
+
+/**
+ * Say where a source is read from.
+ *
+ * :param source: A source as its managers see it.
+ * :returns: For example "https://git.example.org/app.git, main,
+ *     subfolder doc".
+ */
+export function sourceAddress(source: ManagedSourceOut): string {
+  const { url, groups, projects, folder, ref, path } = source.settings as {
+    url?: string;
+    groups?: string[];
+    projects?: string[];
+    folder?: string;
+    ref?: string | null;
+    path?: string;
+  };
+  return [
+    url ?? folder,
+    ...(groups ?? []),
+    ...(projects ?? []),
+    ref,
+    path && `subfolder ${path}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Say whether a runner is there to work.
+ *
+ * :param runner: The runner.
+ * :returns: Icon, label text and colour.
+ */
+export function runnerStatusLabel(runner: RunnerOut): StatusLabel {
+  if (runner.online) {
+    return { icon: "mdi-check-circle", text: "Online", color: "success" };
+  }
+  if (runner.last_seen_at === null) {
+    return { icon: "mdi-timer-sand", text: "Never connected" };
+  }
+  return {
+    icon: "mdi-close-circle",
+    text: `Offline, last seen ${formatRelativeTime(runner.last_seen_at)}`,
+    color: "warning",
+  };
 }

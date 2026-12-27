@@ -8,7 +8,7 @@
  * Split by domain into sibling modules
  * (module-code-structure-limits: the single `labels.ts` file grew
  * past the 500-line module limit) -- `approval.ts`, `records.ts`,
- * `errata.ts`, `search.ts`, `sources.ts`, `issues.ts`, with shared
+ * `errata.ts`, `search.ts`, `sources.ts`, `spaces.ts`, `issues.ts`, with shared
  * types/constants in `shared.ts`. This file re-exports every public
  * symbol, making `@/utils/labels` the single import path.
  */
@@ -49,9 +49,13 @@ export {
 
 export {
   adapterLabel,
+  runnerStatusLabel,
   sourceActivityText,
+  sourceAddress,
   sourceStatusLabel,
 } from "./sources";
+
+export { permissionText, VISIBILITIES } from "./spaces";
 
 export {
   issueCodeLabel,

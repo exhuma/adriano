@@ -1,8 +1,7 @@
 /**
  * Central fetch-based HTTP client (module-vue-vuetify "HTTP client").
  *
- * Every API call in the application goes through `api.get` /
- * `api.post` so that the session cookie, the CSRF header, the 401
+ * Every API call in the application goes through `api.*` so that the session cookie, the CSRF header, the 401
  * handler, and error shaping live in exactly one place. No component
  * calls `fetch` directly.
  *
@@ -69,7 +68,7 @@ async function parseBody(response: Response): Promise<unknown> {
 }
 
 /** HTTP methods that change state and so need the CSRF header. */
-const UNSAFE_METHODS = new Set(["POST"]);
+const UNSAFE_METHODS = new Set(["POST", "PUT", "DELETE"]);
 
 /** Custom header the backend requires on unsafe requests. A
  *  cross-site form or "simple" request cannot set it. */
@@ -160,4 +159,23 @@ export const api = {
     body?: unknown,
     options?: RequestOptions,
   ): Promise<T> => request<T>("POST", path, body, options),
+
+  /**
+   * Issue a PUT request.
+   *
+   * :param path: Request path, appended to the configured API base
+   *     URL.
+   * :param body: JSON-serializable request body.
+   * :returns: The parsed JSON (or text) response body.
+   */
+  put: <T>(path: string, body: unknown): Promise<T> =>
+    request<T>("PUT", path, body),
+
+  /**
+   * Issue a DELETE request.
+   *
+   * :param path: Request path, appended to the configured API base
+   *     URL.
+   */
+  delete: (path: string): Promise<void> => request<void>("DELETE", path),
 };
