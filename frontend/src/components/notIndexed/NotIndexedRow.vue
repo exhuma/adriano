@@ -18,7 +18,7 @@ defineProps<{
   /** The entry to render. */
   item: NotIndexedItem;
   /** Title of the entry's space, shown before the source. */
-  spaceTitle: string;
+  spaceName: string;
 }>();
 </script>
 
@@ -28,7 +28,7 @@ defineProps<{
       {{ item.path }}
     </v-card-title>
     <v-card-subtitle class="text-wrap">
-      {{ spaceTitle }} · {{ item.source_id }} / {{ item.project }} @
+      {{ spaceName }} · {{ item.source }} / {{ item.project }} @
       {{ item.ref }}
     </v-card-subtitle>
     <v-card-text class="d-flex flex-column ga-2">

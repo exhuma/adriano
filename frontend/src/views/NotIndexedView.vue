@@ -8,11 +8,11 @@
  *
  * The filters and the page live in the URL (`useNotIndexedQuery`),
  * so a filtered list is shareable and the Sources page can link here
- * per registration. Results are fetched whenever the URL query
+ * per source. Results are fetched whenever the URL query
  * changes. The filter bar and one entry are their own components
  * (`NotIndexedFilterBar`, `NotIndexedRow`).
  */
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { listNotIndexed } from "@/api/notIndexed";
@@ -29,6 +29,7 @@ import {
   readOrigin,
   useNotIndexedQuery,
 } from "@/composables/useNotIndexedQuery";
+import type { SelectOption } from "@/types/ui";
 import type { NotIndexedPage, NotIndexedParams } from "@/types/notIndexed";
 import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
 import { notIndexedReasonOptions } from "@/utils/labels";
@@ -40,31 +41,29 @@ type LoadState = "loading" | "loaded" | "error";
 const route = useRoute();
 const { spaces, source, project, reason, origin, page, clearFilters } =
   useNotIndexedQuery();
-const { readableSpaces, spaceTitle } = useMe();
+const { readableSpaces, spaceName } = useMe();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load the not-indexed list");
 const results = ref<NotIndexedPage | null>(null);
-// `shallowRef`: replaced wholesale; `SourceOut.last_error` is the
-// recursive `JsonValue` type that Vue's deep unwrapping cannot handle.
-const sourceIds = shallowRef<string[]>([]);
+const sourceOptions = ref<SelectOption<string>[]>([]);
 
 onMounted(async () => {
   try {
-    sourceIds.value = (await listSources()).map((entry) => entry.id);
+    sourceOptions.value = (await listSources()).map(({ id, name }) => ({
+      title: name,
+      value: id,
+    }));
   } catch {
     // The source filter just offers nothing; the list still works.
   }
 });
 
-const sourceOptions = computed(() =>
-  sourceIds.value.map((id) => ({ title: id, value: id })),
-);
 // The entries are only visible to readers of their space, so those
 // are the spaces on offer.
 const spaceOptions = computed(() =>
-  readableSpaces().map(({ id, title }) => ({ title, value: id })),
+  readableSpaces().map(({ slug, name }) => ({ title: name, value: slug })),
 );
 const reasonOptions = notIndexedReasonOptions();
 
@@ -207,7 +206,7 @@ const resultSummary = computed(() => {
           v-for="item in results.items"
           :key="`${item.source_id}|${item.project}|${item.path}|${item.ref}`"
           :item="item"
-          :space-title="spaceTitle(item.space)"
+          :space-name="spaceName(item.space)"
         />
 
         <v-pagination

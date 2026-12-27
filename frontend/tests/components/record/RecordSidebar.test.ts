@@ -25,9 +25,6 @@ function approval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     needs_approval: false,
     digest: "sha256-v1:abc",
     policy: {
-      status: "configured",
-      id: "global",
-      version: 1,
       required: true,
       allow_self_approval: false,
     },
@@ -58,6 +55,7 @@ function baseProps(): SidebarProps {
     decisionDateInferred: false,
     provenance: {
       source_id: "central",
+      source: "central",
       project: "platform",
       path: "doc/decisions/2024-12-24-use-postgres.md",
       ref: "main",
@@ -69,8 +67,7 @@ function baseProps(): SidebarProps {
       last_success_at: "2026-01-01T00:00:00Z",
       last_status: "ok",
       stale: false,
-      intake: ["poll"],
-    },
+          },
     outboundLinks: [],
     inboundLinks: [
       {
@@ -88,6 +85,7 @@ function baseProps(): SidebarProps {
         adr_uuid: "eee",
         kind: "candidate",
         source_id: "central",
+        source: "central",
         project: "platform",
         path: "doc/decisions/2024-12-24-use-postgres.md",
         ref: "feature/x",

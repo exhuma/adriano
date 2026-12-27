@@ -82,7 +82,7 @@ describe("golden: App shell", () => {
   });
 
   it("signed in: nav links, page, and user menu with Sign out", async () => {
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     const wrapper = await mountApp(true);
     expect(wrapper.text()).toContain("catalog page");
     for (const label of ["Catalog", "Sources", "Not indexed", "Alice"]) {
@@ -100,14 +100,5 @@ describe("golden: App shell", () => {
     signOutItem.click();
     await flushPromises();
     expect(signOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("degraded backend config shows the configuration issue link to operators", async () => {
-    healthPayload.value = { status: "degraded", database: "ok", config: "invalid" };
-    meRef.value = meGranted(["read", "operate"], "platform");
-    const wrapper = await mountApp();
-    expect(
-      wrapper.find("[aria-label^='Configuration issue']").exists(),
-    ).toBe(true);
   });
 });

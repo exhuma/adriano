@@ -54,8 +54,6 @@ function publishedDetail(): RecordDetail {
           actor_id: null,
           actor_display: null,
           comment: null,
-          policy_id: "global",
-          policy_version: 1,
           provenance: null,
           created_at: "2026-01-01T00:00:00Z",
         },

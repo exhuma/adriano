@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The two places an entry can be followed to: the file in its
- * repository (`source_url`, shown only when the registration knows
+ * repository (`source_url`, shown only when the source knows
  * it) and, for a duplicate UUID, the ADR that holds the UUID
  * (`/spaces/{space}/records/{holder_uuid}`).
  */

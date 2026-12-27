@@ -28,6 +28,7 @@ function detail(overrides: Partial<NotIndexedDetail> = {}): NotIndexedDetail {
   return {
     space: "platform",
     source_id: "central",
+    source: "central",
     project: "group/platform",
     path: "doc/adr/0001.md",
     ref: "feature/x",

@@ -57,6 +57,7 @@ function hit(uuid: string, title: string) {
     decision_date: "2024-01-02",
     project: "platform",
     source_id: "central",
+    source: "central",
     path: "doc/x.md",
     ref: "main",
     approval_state: "accepted",
@@ -179,7 +180,7 @@ describe("golden: SearchView", () => {
     expect(searchRecords.mock.calls[0][0]).toMatchObject({
       q: "db",
       space: ["platform", "payments"],
-      source: "central",
+      source_id: "central",
       project: "p",
       state: "candidate",
       needs_approval: true,

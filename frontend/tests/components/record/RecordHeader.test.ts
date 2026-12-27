@@ -16,7 +16,7 @@ import RecordHeader from "@/components/record/RecordHeader.vue";
 function mountHeader(overrides: Partial<Record<string, unknown>> = {}) {
   return mount(RecordHeader, {
     props: {
-      spaceTitle: "Platform engineering",
+      spaceName: "Platform engineering",
       title: "Use PostgreSQL",
       subtitle: null,
       recordKind: "decision",
@@ -107,7 +107,7 @@ describe("RecordHeader", () => {
   });
 
   it("shows the record's space as a chip", () => {
-    const wrapper = mountHeader({ spaceTitle: "Payments" });
+    const wrapper = mountHeader({ spaceName: "Payments" });
 
     const chip = wrapper.find("[aria-label='Space: Payments']");
     expect(chip.exists()).toBe(true);

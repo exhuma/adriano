@@ -187,7 +187,7 @@ def test_an_entry_without_content_and_an_unknown_one(
                 ),
                 space="test",
                 origin=IntakeKind.SYNC,
-                reasons=(error(IssueCode.FETCH_FAILED, "unreadable"),),
+                reasons=(error(IssueCode.CONTENT_TOO_LARGE, "too large"),),
             )
         )
     location = {

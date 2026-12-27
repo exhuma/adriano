@@ -34,7 +34,7 @@ import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
 import { useThemePreference } from "@/composables/useThemePreference";
 
-const { state: healthState, payload: healthPayload } = useHealth();
+const { state: healthState } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
  *  inline; on xs/sm everything but the product name and the pages
@@ -78,12 +78,6 @@ const needsSession = computed(
   () => route.meta.requiresSession === true && !signedIn.value,
 );
 
-/** Sources needs `read` or `operate` on some space; a signed-in
- *  caller with only public spaces would land on "No access". */
-const showSources = computed(
-  () => canAnywhere("read") || canAnywhere("operate"),
-);
-
 /** The pages to link in the app bar: none without a catalog to show,
  *  the catalog alone for a signed-out visitor. */
 const pages = computed(() => {
@@ -91,31 +85,13 @@ const pages = computed(() => {
     return [];
   }
   const links = [{ title: "Catalog", to: "/" }];
-  if (signedIn.value && showSources.value) {
-    links.push({ title: "Sources", to: "/sources" });
-  }
-  // Not indexed needs `read` on some space.
+  // Both need `read` somewhere: with only public spaces they would
+  // answer "No access".
   if (signedIn.value && canAnywhere("read")) {
+    links.push({ title: "Sources", to: "/sources" });
     links.push({ title: "Not indexed", to: "/not-indexed" });
   }
   return links;
-});
-
-/** Whether the config-problem chip is worth showing: it links to
- *  Sources, so it follows the same rule as that link. */
-const showConfigProblem = computed(
-  () => signedIn.value && showSources.value && hasConfigProblem.value,
-);
-
-const hasConfigProblem = computed(() => {
-  const payload = healthPayload.value;
-  if (!payload) {
-    return false;
-  }
-  const configProblem = payload.config !== undefined && payload.config !== "ok";
-  const policyProblem =
-    payload.policies !== undefined && payload.policies !== "ok";
-  return configProblem || policyProblem;
 });
 
 const healthChip = computed(() => {
@@ -181,19 +157,6 @@ async function handleSignOut(): Promise<void> {
         <v-spacer v-else />
 
         <template v-if="mdAndUp">
-          <router-link
-            v-if="showConfigProblem"
-            to="/sources"
-            class="mr-4 text-decoration-none"
-            aria-label="Configuration issue detected; go to Sources for details"
-          >
-            <StatusChip
-              icon="mdi-cog-outline"
-              text="Configuration issue"
-              color="warning"
-            />
-          </router-link>
-
           <!--
             the chip only carries
             information when the backend is not OK, so the wrapper
@@ -227,7 +190,6 @@ async function handleSignOut(): Promise<void> {
         <AppBarMenu
           v-else
           :can-sign-in="!signedIn && showCatalog"
-          :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"
           @sign-out="handleSignOut"
@@ -279,8 +241,8 @@ async function handleSignOut(): Promise<void> {
         <SignInScreen
           v-else-if="needsSession"
           heading="Sign in to see this page"
-          text="This page shows source configuration and indexing
-            problems, which are not part of the public catalog."
+          text="This page shows how the sources are doing, which is
+            not part of the public catalog."
         />
 
         <router-view v-else />
@@ -318,8 +280,7 @@ async function handleSignOut(): Promise<void> {
    markup rendered by other components, not just this file's own
    template (text fields/selects already show a border change on
    focus, and the app uses no tabs component, so neither needs this).
-   `.tooltip-activator` (SourcesView's relative-date spans and the
-   runner chips' wrappers, made focusable with `tabindex="0"` so
+   `.tooltip-activator` (SourceDate's relative dates, made focusable with `tabindex="0"` so
    keyboard users can reveal their `v-tooltip`, P11-R-21) is a plain `<span>`,
    not a Vuetify component, so it needs the same treatment. */
 .v-btn:focus-visible,

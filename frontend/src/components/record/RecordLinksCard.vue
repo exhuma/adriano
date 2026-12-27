@@ -69,7 +69,7 @@ defineProps<{
   draft: boolean;
 }>();
 
-const { spaceTitle } = useMe();
+const { spaceName } = useMe();
 
 /**
  * Inline style for a link row's subtitle: full opacity when the row
@@ -124,7 +124,7 @@ function linkSubtitleStyle(link: {
                 v-if="link.target_space !== space"
                 class="text-medium-emphasis"
               >
-                in {{ spaceTitle(link.target_space) }}
+                in {{ spaceName(link.target_space) }}
               </span>
               <StatusChip v-if="draft" v-bind="DRAFT_LINK_LABEL" />
             </span>
@@ -175,7 +175,7 @@ function linkSubtitleStyle(link: {
               v-if="link.source_space !== space"
               class="text-medium-emphasis"
             >
-              in {{ spaceTitle(link.source_space) }}
+              in {{ spaceName(link.source_space) }}
             </span>
             <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
           </span>

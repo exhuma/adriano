@@ -1,23 +1,19 @@
 /**
- * Ensure "Poll all"/"Poll now" render only for callers with the
- * `operate` permission, list errors are shown with actionable text,
- * and the table shows one status chip per row, the problem/recovery
- * sub-row, accessible absolute dates and the operator hint below the
- * table. Also covers the columns folding below the `sm` breakpoint
- * (P11-R-11/R-21). Poll jobs and runners are in
- * `SourcesView.polling.test.ts`.
+ * Ensure the Sources page tells readers how the sources are doing, and
+ * lets managers start a sync and see what is wrong.
  */
+import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api";
-import StatusChip from "@/components/StatusChip.vue";
 import type { SourceOut } from "@/types/sources";
 
-import { baseSource, mountView } from "../support/mountSourcesView";
+import { baseSource, clickButton, mountView } from "../support/mountSourcesView";
 import {
   listSources,
   resetSourcesMocks,
   smAndDownRef,
+  syncSource,
   viewState,
 } from "../support/sourcesViewMocks";
 
@@ -33,343 +29,175 @@ vi.mock("vuetify", async (importOriginal) =>
   ),
 );
 
+/** The page with one source that differs from `baseSource`. */
+async function mountWith(...changes: Partial<SourceOut>[]) {
+  listSources.mockResolvedValue(changes.map((c) => ({ ...baseSource, ...c })));
+  return mountView();
+}
+
+const NOT_ANSWERING = {
+  code: "unreachable",
+  subject: "",
+  message: "git.example does not answer",
+};
+
 describe("SourcesView", () => {
   beforeEach(() => {
     resetSourcesMocks();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
-
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
-  it("shows Poll all and per-row Poll now for an operator", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain("Poll all");
-    expect(wrapper.text()).toContain("Poll now");
-    expect(wrapper.text()).not.toContain("Only operators can trigger polling");
-  });
-
-  it("hides poll controls and explains who can poll for a reader", async () => {
-    viewState.canOperate = false;
-    listSources.mockResolvedValue([baseSource]);
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).not.toContain("Poll all");
-    expect(wrapper.text()).not.toContain("Poll now");
-    expect(wrapper.text()).toContain("Only operators can trigger polling");
-  });
-
-  describe("the action cell", () => {
-    const manual: SourceOut = {
-      ...baseSource,
-      id: "manual",
-      intake: ["push"],
-    };
-
-    it("shows Poll now, and not Not pollable, for a pollable row " +
-        "without a job", async () => {
-      listSources.mockResolvedValue([baseSource]);
-      const wrapper = await mountView();
-
-      expect(wrapper.text()).toContain("Poll now");
-      expect(wrapper.text()).not.toContain("Not pollable");
+  it("shows a source with its space, kind, status and dates", async () => {
+    const wrapper = await mountWith({
+      last_status: "ok",
+      stale: false,
+      last_success_at: "2026-01-01T12:00:00Z",
+      not_indexed_count: 2,
     });
 
-    it("says Not pollable for an operator on a row that is not polled",
-      async () => {
-        listSources.mockResolvedValue([manual]);
-        const wrapper = await mountView();
-
-        expect(wrapper.text()).toContain("Not pollable");
-        expect(wrapper.text()).not.toContain("Poll now");
-      });
-
-    it("shows a dash for a caller who cannot operate the row", async () => {
-      viewState.readOnlySpaces = ["platform"];
-      listSources.mockResolvedValue([baseSource, manual]);
-      const wrapper = await mountView();
-
-      const cells = wrapper.findAll("tbody tr").map((tr) => tr.findAll("td").at(-1)!.text());
-      expect(cells).toEqual(["—", "—"]);
-    });
+    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
+      "Source",
+      "Space",
+      "Kind",
+      "Status",
+      "Last sync",
+      "Last success",
+      "Not indexed",
+      "Action",
+    ]);
+    const cells = wrapper.findAll("tbody td").map((td) => td.text());
+    expect(wrapper.find("tbody th").text()).toBe("central");
+    expect(cells.slice(0, 4)).toEqual([
+      "Platform engineering",
+      "GitLab",
+      "OK",
+      "Never",
+    ]);
+    expect(cells[4]).toContain("2026");
+    expect(wrapper.find("tbody a").attributes("href")).toContain(baseSource.id);
   });
 
-  it("shows a friendly no-access message on a 403 from the list request", async () => {
-    listSources.mockRejectedValue(
-      new ApiError(403, {
-        detail: "the 'read' permission is required; ask an administrator",
-        code: "permission_required",
-      }),
+  it("moves space and kind below the name on a narrow screen", async () => {
+    smAndDownRef.value = true;
+    const wrapper = await mountWith({});
+
+    expect(wrapper.findAll("thead th")).toHaveLength(6);
+    expect(wrapper.find("tbody th").text()).toContain(
+      "Platform engineering · GitLab",
     );
-    const wrapper = await mountView();
-
-    expect(wrapper.text()).toContain("No access");
-    expect(wrapper.text()).toContain("ask an administrator");
+    expect(wrapper.text()).toContain("Sync now");
   });
 
-  it("shows exactly one status chip per row, with staleness as " +
-    "secondary text rather than a second chip (O-01)", async () => {
+  it("offers a sync only in the spaces the caller manages", async () => {
+    viewState.readOnlySpaces = ["payments"];
+    const wrapper = await mountWith({}, { id: "2", space: "payments" });
+
+    const rows = wrapper.findAll("tbody tr");
+    expect(rows[0].text()).toContain("Sync now");
+    expect(rows[1].text()).not.toContain("Sync now");
+  });
+
+  it("follows a sync until it is done", async () => {
+    const wrapper = await mountWith({});
+    syncSource.mockResolvedValue(undefined);
+    listSources.mockResolvedValue([{ ...baseSource, activity: "queued" }]);
+
+    await clickButton(wrapper, "Sync now");
+    const queued = wrapper.text();
     listSources.mockResolvedValue([
-      { ...baseSource, enabled: false, last_status: "disabled", stale: true },
+      { ...baseSource, last_status: "ok", stale: false },
     ]);
-    const wrapper = await mountView();
+    await vi.advanceTimersByTimeAsync(3000);
+    await flushPromises();
+    const calls = listSources.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(wrapper.findAllComponents(StatusChip)).toHaveLength(1);
-    const chipText = wrapper.findComponent(StatusChip).text();
-    expect(chipText).toBe("Disabled");
-    expect(chipText).not.toContain("stale");
-    expect(wrapper.text()).toContain("Stale");
+    expect(syncSource).toHaveBeenCalledWith(
+      expect.objectContaining({ space: "platform", id: baseSource.id }),
+    );
+    expect(queued).toContain("Sync queued");
+    expect(wrapper.text()).toContain("OK");
+    expect(wrapper.text()).not.toContain("Sync queued");
+    expect(listSources).toHaveBeenCalledTimes(calls);
   });
 
-  it("renders the problem/recovery detail as a full-width sub-row " +
-    "under the failing source, not a same-row column (O-03)", async () => {
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        stale: false,
-        last_error: {
-          problems: [{ code: "source_error", message: "fake source is down" }],
-        },
-      },
-    ]);
-    const wrapper = await mountView();
+  it("says when a sync can't be started, until dismissed", async () => {
+    const wrapper = await mountWith({});
+    syncSource.mockRejectedValue(new ApiError(500, null));
 
-    const rows = wrapper.findAll("tbody > tr");
-    expect(rows.length).toBe(2);
-    expect(rows[0].text()).not.toContain("fake source is down");
-    expect(rows[1].text()).toContain("fake source is down");
-    const subRowCell = rows[1].find("td");
-    expect(subRowCell.attributes("colspan")).toBe("10");
+    await clickButton(wrapper, "Sync now");
+    const text = document.body.textContent;
+
+    expect(text).toContain("The sync of central could not be started");
   });
 
-  it("does not add a problem sub-row for a healthy source", async () => {
+  it("says when no runner takes the sync", async () => {
+    const wrapper = await mountWith({
+      activity: "queued",
+      waiting_for_runner: true,
+    });
+
+    expect(wrapper.text()).toContain("Waiting for a runner");
+  });
+
+  it("shows managers what is wrong", async () => {
+    const wrapper = await mountWith({
+      last_status: "failed",
+      problems: [
+        NOT_ANSWERING,
+        ...Array.from({ length: 6 }, (_, n) => ({
+          code: "bad_yaml",
+          subject: `platform/${n}.md`,
+          message: "not readable",
+        })),
+      ],
+    });
+
+    const items = wrapper.findAll("li").map((li) => li.text());
+    expect(items).toHaveLength(6);
+    expect(items[0]).toBe("git.example does not answer");
+    expect(items[1]).toBe("platform/0.md: not readable");
+    expect(items[5]).toBe("and 2 more");
+  });
+
+  it("tells readers only that there is a problem", async () => {
+    viewState.canManage = false;
+    const wrapper = await mountWith({ last_status: "failed", problems: null });
+
+    expect(wrapper.text()).toContain("Failed");
+    expect(wrapper.text()).toContain("The managers of this space can see");
+    expect(wrapper.text()).not.toContain("Sync now");
+  });
+
+  it("says when there are no sources", async () => {
+    const wrapper = await mountWith();
+
+    expect(wrapper.text()).toContain("No sources yet");
+  });
+
+  it.each([
+    [new ApiError(403, { detail: "need read" }), ["No access", "need read"]],
+    [
+      new ApiError(502, null),
+      [
+        "Couldn't load the sources",
+        "The sources could not be loaded (status 502).",
+      ],
+    ],
+  ])("says why the page can't be loaded, and tries again", async (error, texts) => {
+    listSources.mockRejectedValueOnce(error);
     listSources.mockResolvedValue([baseSource]);
     const wrapper = await mountView();
+    for (const text of texts) {
+      expect(wrapper.text()).toContain(text);
+    }
 
-    expect(wrapper.findAll("tbody > tr")).toHaveLength(1);
-  });
+    await clickButton(wrapper, "Retry");
 
-  it("shows the absolute date in a tooltip and to screen readers, " +
-    "not as a second visible line (O-03)", async () => {
-    listSources.mockResolvedValue([
-      { ...baseSource, last_attempt_at: "2026-01-01T00:00:00Z" },
-    ]);
-    const wrapper = await mountView();
-
-    const srOnly = wrapper.find(".d-sr-only");
-    expect(srOnly.exists()).toBe(true);
-    expect(srOnly.text()).toContain("2026");
-    const tooltip = wrapper.findComponent({ name: "VTooltip" });
-    expect(tooltip.exists()).toBe(true);
-    expect(tooltip.props("text")).toContain("2026");
-  });
-
-  it("renders Poll now at the default size with the primary colour (O-02)", async () => {
-    listSources.mockResolvedValue([baseSource]);
-    const wrapper = await mountView();
-
-    const pollNowButton = wrapper
-      .findAllComponents({ name: "VBtn" })
-      .find((btn) => btn.text().includes("Poll now"));
-    expect(pollNowButton!.props("size")).toBe("default");
-    expect(pollNowButton!.props("color")).toBe("primary");
-  });
-
-  it("shows the operator hint below the table, not above it (O-04)", async () => {
-    viewState.canOperate = false;
-    listSources.mockResolvedValue([baseSource]);
-    const wrapper = await mountView();
-
-    const html = wrapper.html();
-    const tableIndex = html.indexOf("Registration");
-    const hintIndex = html.indexOf("Only operators can trigger polling");
-    expect(tableIndex).toBeGreaterThan(-1);
-    expect(hintIndex).toBeGreaterThan(tableIndex);
-  });
-
-  it("makes the date-tooltip spans keyboard-focusable (P11-R-21)", async () => {
-    listSources.mockResolvedValue([
-      { ...baseSource, last_attempt_at: "2026-01-01T00:00:00Z" },
-    ]);
-    const wrapper = await mountView();
-
-    const activator = wrapper.find(".tooltip-activator");
-    expect(activator.exists()).toBe(true);
-    expect(activator.attributes("tabindex")).toBe("0");
-  });
-
-  it("folds Type/Intake/Published ref into the Registration cell and " +
-    "keeps Action reachable below the sm breakpoint (P11-R-11)", async () => {
-    smAndDownRef.value = true;
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        type: "filesystem",
-        intake: ["poll"],
-        published_ref: "local",
-      },
-    ]);
-    const wrapper = await mountView();
-
-    const headers = wrapper.findAll("th[scope='col']").map((h) => h.text());
-    expect(headers).not.toContain("Type");
-    expect(headers).not.toContain("Intake");
-    expect(headers).not.toContain("Published ref");
-    expect(headers).toContain("Registration");
-    expect(headers).toContain("Status");
-
-    const registrationCell = wrapper.find("th[scope='row']");
-    expect(registrationCell.text()).toContain("filesystem");
-    expect(registrationCell.text()).toContain("poll");
-    expect(registrationCell.text()).toContain("local");
-
-    const pollNowButton = wrapper
-      .findAll("button")
-      .find((btn) => btn.text().includes("Poll now"));
-    expect(pollNowButton).toBeDefined();
-    expect(pollNowButton!.exists()).toBe(true);
-  });
-
-  it("shows the normal Type/Intake/Published ref columns at md " +
-    "and up", async () => {
-    smAndDownRef.value = false;
-    listSources.mockResolvedValue([baseSource]);
-    const wrapper = await mountView();
-
-    const headers = wrapper.findAll("th[scope='col']").map((h) => h.text());
-    expect(headers).toContain("Type");
-    expect(headers).toContain("Intake");
-    expect(headers).toContain("Published ref");
-  });
-
-  it("spans the problem sub-row across every visible column when " +
-    "columns are folded (sm)", async () => {
-    smAndDownRef.value = true;
-    listSources.mockResolvedValue([
-      {
-        ...baseSource,
-        last_status: "failed",
-        stale: false,
-        last_error: {
-          problems: [{ code: "source_error", message: "fake source is down" }],
-        },
-      },
-    ]);
-    const wrapper = await mountView();
-
-    const rows = wrapper.findAll("tbody > tr");
-    expect(rows.length).toBe(2);
-    const subRowCell = rows[1].find("td");
-    // Registration, Status, Last attempt, Last success, Not indexed,
-    // Action.
-    expect(subRowCell.attributes("colspan")).toBe("6");
-  });
-
-  it("shows the not-indexed count per registration, linking to the list filtered by that source", async () => {
-    listSources.mockResolvedValue([
-      { ...baseSource, id: "central", not_indexed_count: 3 },
-      { ...baseSource, id: "quiet", not_indexed_count: 0 },
-    ]);
-    const wrapper = await mountView();
-
-    const link = wrapper.find("a[href='/not-indexed?source=central']");
-    expect(link.exists()).toBe(true);
-    expect(link.text()).toBe("3 not indexed");
-    expect(wrapper.findAll("a[href^='/not-indexed']").length).toBe(1);
-    expect(wrapper.text()).toContain("None");
-  });
-
-  describe("spaces", () => {
-    const payments: SourceOut = {
-      ...baseSource,
-      id: "ledger",
-      space: "payments",
-    };
-
-    it("shows each registration's space by title in its own column", async () => {
-      listSources.mockResolvedValue([baseSource, payments]);
-      const wrapper = await mountView();
-
-      const headers = wrapper.findAll("thead th").map((th) => th.text());
-      expect(headers).toContain("Space");
-      const rows = wrapper.findAll("tbody tr");
-      expect(rows[0].text()).toContain("Platform engineering");
-      expect(rows[1].text()).toContain("Payments");
-    });
-
-    it("folds the space into the registration cell on a narrow screen", async () => {
-      smAndDownRef.value = true;
-      listSources.mockResolvedValue([payments]);
-      const wrapper = await mountView();
-
-      expect(wrapper.findAll("thead th").map((th) => th.text())).not.toContain(
-        "Space",
-      );
-      expect(wrapper.find("tbody th").text()).toContain("Payments");
-    });
-
-    it("offers Poll now only on rows of a space the caller operates", async () => {
-      viewState.readOnlySpaces = ["payments"];
-      listSources.mockResolvedValue([baseSource, payments]);
-      const wrapper = await mountView();
-
-      expect(wrapper.text()).toContain("Poll all");
-      const rows = wrapper.findAll("tbody tr");
-      expect(rows[0].text()).toContain("Poll now");
-      expect(rows[1].text()).not.toContain("Poll now");
-    });
-
-    it("says the details are withheld for a failed row the caller does not operate", async () => {
-      viewState.readOnlySpaces = ["payments"];
-      listSources.mockResolvedValue([
-        {
-          ...payments,
-          last_status: "failed",
-          last_attempt_at: "2026-01-01T00:00:00Z",
-          config_error: null,
-          last_error: null,
-        },
-      ]);
-      const wrapper = await mountView();
-
-      expect(wrapper.text()).toContain("Failed");
-      expect(wrapper.text()).toContain(
-        "Problem details are shown to operators of this space.",
-      );
-      expect(wrapper.find("li").exists()).toBe(false);
-    });
-
-    it("adds no note for a healthy row the caller does not operate", async () => {
-      viewState.readOnlySpaces = ["payments"];
-      listSources.mockResolvedValue([
-        { ...payments, last_status: "success", stale: false },
-      ]);
-      const wrapper = await mountView();
-
-      expect(wrapper.text()).not.toContain("Problem details");
-      expect(wrapper.findAll("tbody tr")).toHaveLength(1);
-    });
-
-    it("still shows an operated row's problem next to a withheld one", async () => {
-      viewState.readOnlySpaces = ["payments"];
-      listSources.mockResolvedValue([
-        {
-          ...baseSource,
-          last_status: "failed",
-          last_error: { source_error: "connection refused" },
-        },
-        { ...payments, last_status: "failed" },
-      ]);
-      const wrapper = await mountView();
-
-      expect(wrapper.text()).toContain("connection refused");
-      expect(wrapper.text()).toContain("Problem details are shown to operators");
-    });
+    expect(wrapper.text()).toContain("central");
   });
 });

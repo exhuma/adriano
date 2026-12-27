@@ -3,45 +3,14 @@
  * "Business-object typing"). Mirrors the backend's
  * `app/routers/health.py` response shape.
  */
-
-/** Overall application health status. */
-type HealthStatus = "ok" | "degraded";
-
-/** Database connectivity status as reported by `/healthz`. */
-type DatabaseStatus = "ok" | "unavailable";
-
-/** Catalog configuration file status, as loaded at startup. */
-type ConfigFileStatus = "ok" | "missing" | "invalid" | "unknown";
-
-/** Approval policy status across spaces, as loaded at startup:
- *  `"problems"` when some space has no usable policy;
- *  `"unknown"` before start-up has finished. */
-type PolicyConfigStatus = "ok" | "problems" | "unknown";
-
-/** Source registration sync status, as performed at startup. */
-type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
-
-/** Liveness of the ingest runners, summed over the spaces that
- *  need one; `null` when it cannot be computed. */
-type RunnersStatus = "ok" | "stale" | "none";
-
-/** Response body of `GET /healthz`. */
 export interface HealthPayload {
   /** `"ok"` when the app and its dependencies are healthy. */
-  status: HealthStatus;
+  status: "ok" | "degraded";
   /** `"ok"` when the database is reachable. */
-  database: DatabaseStatus;
-  /** Status of the `catalog.yaml` file loaded at startup. */
-  config?: ConfigFileStatus;
-  /** Number of spaces configured (never their ids); `"unknown"`
-   *  before start-up has finished. */
-  spaces?: number | "unknown";
-  /** Whether every space has a usable approval policy. */
-  policies?: PolicyConfigStatus;
-  /** Outcome of syncing source registrations at startup. */
-  registrations?: RegistrationsSyncStatus;
-  /** Liveness of the spaces' ingest runners. */
-  runners?: RunnersStatus | null;
+  database: "ok" | "unavailable";
+  /** `"waiting"` when a sync has been waiting for a runner for
+   *  minutes; `null` without a database. */
+  runners?: "ok" | "waiting" | null;
   /** Running application version (`ADRIANO_VERSION`; `"dev"` when
    *  not set by the image build). */
   version?: string;

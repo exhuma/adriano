@@ -70,10 +70,11 @@ async function mountEntry() {
 const item = {
   space: "platform",
   source_id: "central",
+  source: "central",
   project: "p",
   path: "doc/0001-broken.md",
   ref: "main",
-  origin: "poll",
+  origin: "sync",
   reasons: [{ severity: "error", code: "missing_uuid", message: "no uuid" }],
   holder_uuid: null,
   source_url: null,

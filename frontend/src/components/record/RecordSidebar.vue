@@ -69,7 +69,7 @@ defineProps<{
   decisionDateInferred: boolean;
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration; `null` when the caller may
+  /** How the source is doing; `null` when the caller may
    *  not see source state (the published level). */
   freshness: FreshnessOut | null;
   /** Outbound `updates`/`obsoletes` links. An erratum's own

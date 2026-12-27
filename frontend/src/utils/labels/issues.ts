@@ -59,7 +59,6 @@ export function issueCodeLabel(code: IssueCode): string {
     unknown_field: "The front matter has a field the catalog does not use",
     bad_field_type: "A front-matter field has an unexpected value",
     duplicate_uuid: "Another file already holds this UUID",
-    fetch_failed: "The file could not be read from its repository",
     uuid_mismatch:
       "The UUID in the file is not the UUID that was submitted for it",
     published_ref_not_allowed:

@@ -10,14 +10,12 @@ import { ref } from "vue";
 import { vi } from "vitest";
 
 export const listSources = vi.fn();
-export const requestPoll = vi.fn();
-export const getPollJob = vi.fn();
-export const listRunners = vi.fn();
+export const syncSource = vi.fn();
 
 /** What the mocked `useAuth` lets the caller do. */
 export const viewState = {
-  canOperate: true,
-  /** Spaces the caller reads but does not operate. */
+  canManage: true,
+  /** Spaces the caller reads but does not manage. */
   readOnlySpaces: [] as string[],
 };
 
@@ -28,9 +26,7 @@ export const smAndDownRef = ref(false);
 export function sourcesApiMock() {
   return {
     listSources: (...args: unknown[]) => listSources(...args),
-    requestPoll: (...args: unknown[]) => requestPoll(...args),
-    getPollJob: (...args: unknown[]) => getPollJob(...args),
-    listRunners: (...args: unknown[]) => listRunners(...args),
+    syncSource: (...args: unknown[]) => syncSource(...args),
   };
 }
 
@@ -39,12 +35,12 @@ export function authMock() {
   return {
     useAuth: () => ({
       can: (permission: string, space: string) =>
-        permission === "operate" &&
-        viewState.canOperate &&
+        permission === "manage" &&
+        viewState.canManage &&
         !viewState.readOnlySpaces.includes(space),
       canAnywhere: (permission: string) =>
-        permission === "operate" && viewState.canOperate,
-      spaceTitle: (space: string) =>
+        permission === "manage" && viewState.canManage,
+      spaceName: (space: string) =>
         ({ platform: "Platform engineering", payments: "Payments" })[
           space
         ] ?? space,
@@ -64,12 +60,9 @@ export function vuetifyMock(actual: Record<string, unknown>) {
 
 /** Put every mock and the caller's permissions back to the defaults. */
 export function resetSourcesMocks(): void {
-  viewState.canOperate = true;
+  viewState.canManage = true;
   viewState.readOnlySpaces = [];
   smAndDownRef.value = false;
   listSources.mockReset();
-  requestPoll.mockReset();
-  getPollJob.mockReset();
-  listRunners.mockReset();
-  listRunners.mockResolvedValue([]);
+  syncSource.mockReset();
 }

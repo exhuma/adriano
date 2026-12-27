@@ -15,7 +15,7 @@ import type { OriginFilter } from "@/composables/useNotIndexedQuery";
 const props = defineProps<{
   /** Current `space` filter ids; empty for all spaces. */
   spaces: string[];
-  /** Current `source` filter, `""` for all registrations. */
+  /** Current `source` filter, the id, `""` for all. */
   source: string;
   /** Current `project` filter, `""` for all projects. */
   project: string;
@@ -25,7 +25,7 @@ const props = defineProps<{
   origin: OriginFilter;
   /** Spaces to offer; the select is hidden unless more than one. */
   spaceOptions: SelectOption<string>[];
-  /** Registrations to offer. */
+  /** Sources to offer. */
   sourceOptions: SelectOption<string>[];
   /** Reasons to offer. */
   reasonOptions: SelectOption<string>[];
@@ -94,8 +94,8 @@ const filterBarDefaults = {
       <v-select
         v-model="origin"
         :items="[
-          { title: 'Polled or pushed', value: '' },
-          { title: 'Polled', value: 'poll' },
+          { title: 'Synced or pushed', value: '' },
+          { title: 'Synced', value: 'sync' },
           { title: 'Pushed', value: 'push' },
         ]"
         label="Found by"

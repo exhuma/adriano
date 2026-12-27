@@ -37,11 +37,12 @@ const HOLDER = "11111111-1111-1111-1111-111111111111";
 function item(overrides: Partial<NotIndexedItem> = {}): NotIndexedItem {
   return {
     space: "platform",
-    source_id: "central",
+    source_id: "id-of-central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/0001-broken.md",
     ref: "main",
-    origin: "poll",
+    origin: "sync",
     reasons: [
       { severity: "error", code: "missing_uuid", message: "no uuid in the front matter" },
     ],
@@ -95,7 +96,7 @@ describe("NotIndexedView", () => {
 
     expect(wrapper.text()).toContain("doc/decisions/0001-broken.md");
     expect(wrapper.text()).toContain("central / platform @ main");
-    expect(wrapper.text()).toContain("Polled");
+    expect(wrapper.text()).toContain("Synced");
     expect(wrapper.text()).toContain("The record has no UUID — no uuid in the front matter");
     expect(wrapper.text()).toContain("First seen");
     expect(wrapper.text()).toContain("last seen");
@@ -114,7 +115,7 @@ describe("NotIndexedView", () => {
     expect(wrapper.text()).toContain("Pushed");
     const detail = wrapper.find("a[href^='/not-indexed/entry']");
     expect(detail.attributes("href")).toBe(
-      "/not-indexed/entry?source_id=central&project=platform" +
+      "/not-indexed/entry?source_id=id-of-central&project=platform" +
         "&path=doc/decisions/0001-broken.md&ref=feature/x",
     );
   });

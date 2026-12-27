@@ -22,10 +22,10 @@ import {
 const KEYS = ["space", "source", "project", "reason", "origin", "page"] as const;
 
 /** The origin filter: one intake, or `""` for both. */
-export type OriginFilter = "poll" | "push" | "";
+export type OriginFilter = "sync" | "push" | "";
 
 function readOrigin(value: unknown): OriginFilter {
-  return value === "poll" || value === "push" ? value : "";
+  return value === "sync" || value === "push" ? value : "";
 }
 
 /** Reactive filters kept in sync with the URL query string. */

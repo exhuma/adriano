@@ -79,8 +79,7 @@ const {
  *  wrapping it across source lines never leaks a literal newline or
  *  indentation into the rendered (and announced) text. */
 const needsApprovalHint =
-  "pending, rejected, changed since acceptance, or no approval " +
-  "policy configured";
+  "pending, rejected or changed since acceptance";
 
 /** The "Sort by" select's options: "Relevance" is only offered once a
  *  query is set (S-08; it ranks by text match, which is meaningless
@@ -99,13 +98,14 @@ const {
   facetsFailed,
   spaceOptions,
   sourceOptions,
+  sourceName,
   projectOptions,
 } = useSearchFacets(
   source,
   project,
 );
 
-const { visibleSpaces, spaceTitle } = useMe();
+const { visibleSpaces, spaceName } = useMe();
 
 /** A hit's space is only worth a line when the caller can see
  *  more than one space; otherwise it would repeat on every row. */
@@ -137,7 +137,7 @@ const committedParams = computed<SearchParams>(() => {
   return {
     q: rawQ,
     space: readOptionalList(query.space),
-    source: typeof query.source === "string" ? query.source : undefined,
+    source_id: typeof query.source === "string" ? query.source : undefined,
     project: typeof query.project === "string" ? query.project : undefined,
     state: (rawState as RecordState | undefined) ?? undefined,
     needs_approval: query.needs_approval === "true" ? true : undefined,
@@ -157,7 +157,7 @@ const hasActiveFilters = computed(
   () =>
     Boolean(committedParams.value.q) ||
     (committedParams.value.space?.length ?? 0) > 0 ||
-    Boolean(committedParams.value.source) ||
+    Boolean(committedParams.value.source_id) ||
     Boolean(committedParams.value.project) ||
     Boolean(committedParams.value.state) ||
     Boolean(committedParams.value.needs_approval) ||
@@ -177,8 +177,8 @@ const hasActiveFilters = computed(
 const activeChips = computed<ActiveFilterChip[]>(() =>
   activeFilterChips({
     needsApproval: needsApproval.value,
-    spaces: spaces.value.map(spaceTitle),
-    source: source.value,
+    spaces: spaces.value.map(spaceName),
+    source: source.value && sourceName(source.value),
     project: project.value,
     state: state.value,
     recordType: recordType.value,
@@ -376,7 +376,7 @@ const clearActionLabel = computed(() =>
         icon="mdi-file-document-outline"
         title="No indexed records yet"
         text="This catalog has not indexed any decision records yet. Once a
-          source is configured and polled, records will appear here."
+          source was synced, records will appear here."
       />
       <EmptyState
         v-else-if="results.total === 0"
@@ -411,7 +411,7 @@ const clearActionLabel = computed(() =>
             v-for="(item, index) in results.items"
             :key="`${item.space}:${item.adr_uuid}`"
             :item="item"
-            :space-title="showSpaces ? spaceTitle(item.space) : null"
+            :space-name="showSpaces ? spaceName(item.space) : null"
             :divided="index > 0"
           />
         </ul>

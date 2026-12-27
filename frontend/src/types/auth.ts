@@ -4,7 +4,7 @@
  */
 import type { components } from "@/types/openapi";
 
-/** A permission granted on a space by an `access` block of `catalog.yaml`. */
+/** What somebody may do in a space. */
 export type Permission = components["schemas"]["Permission"];
 /** `GET /api/v1/me`: the caller and what they may do. */
 export type MeOut = components["schemas"]["MeOut"];

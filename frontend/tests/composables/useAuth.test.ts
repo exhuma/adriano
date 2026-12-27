@@ -53,7 +53,7 @@ const alice = {
       id: "platform",
       title: "Platform",
       public: false,
-      permissions: ["read", "operate"],
+      permissions: ["read", "manage"],
       reviewer: { eligible: false, reason: "n/a" },
     },
   ],
@@ -129,7 +129,7 @@ describe("useAuth", () => {
 
       expect(getMe).toHaveBeenCalledOnce();
       expect(auth.signedIn.value).toBe(false);
-      expect(auth.me.value?.spaces.map((ns) => ns.id)).toEqual(["docs"]);
+      expect(auth.me.value?.spaces.map((ns) => ns.slug)).toEqual(["docs"]);
     });
 
     it("is signed in when the session check finds a session", async () => {

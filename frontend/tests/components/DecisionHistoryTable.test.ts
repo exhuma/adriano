@@ -23,11 +23,9 @@ function decisionEvent(
     actor_id: "user-1",
     actor_display: "Jane Reviewer",
     comment: null,
-    policy_id: "global",
-    policy_version: 1,
     provenance: {
       kind: "published",
-      source_id: null,
+      source: null,
       project: null,
       ref: null,
       path: null,

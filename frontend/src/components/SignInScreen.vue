@@ -19,8 +19,8 @@ defineProps<{
 {
   heading: "Sign in to browse the decision catalog",
   text:
-    "This catalog asks you to sign in to view decision records, " +
-    "trigger polling, or record approvals.",
+    "This catalog asks you to sign in to view decision records " +
+    "or approve them.",
 },
 );
 </script>

@@ -51,7 +51,6 @@ describe("issueCodeLabel", () => {
     "bad_field_type",
     "duplicate_uuid",
     "missing_target",
-    "fetch_failed",
     "uuid_mismatch",
     "published_ref_not_allowed",
     "content_too_large",

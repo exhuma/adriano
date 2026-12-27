@@ -24,7 +24,7 @@ defineProps<{
   item: SearchItem;
   /** Title of the record's space, shown on the second line; `null`
    *  hides it (the caller sees only one space, so it adds nothing). */
-  spaceTitle?: string | null;
+  spaceName?: string | null;
   /** Whether a divider renders above this row (every row but the
    *  first in the list). */
   divided: boolean;
@@ -65,8 +65,8 @@ function rowTitle(item: SearchItem): string {
       </span>
       <div class="d-flex flex-wrap align-center ga-2 mt-1">
         <span class="text-body-medium text-medium-emphasis">
-          <template v-if="spaceTitle">{{ spaceTitle }} · </template>
-          {{ item.source_id }} / {{ item.project }}
+          <template v-if="spaceName">{{ spaceName }} · </template>
+          {{ item.source }} / {{ item.project }}
           <template v-if="candidateBranchText(item.kind, item.ref)">
             · {{ candidateBranchText(item.kind, item.ref) }}
           </template>

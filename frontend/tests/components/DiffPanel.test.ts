@@ -24,7 +24,7 @@ const baseProps = {
   candidateRef: null,
   currentDigest: "sha256-v1:current",
   previousDigest: null,
-  sourceId: "central",
+  source: "central",
   project: "platform",
   refName: "main",
   lastIndexedAt: "2026-01-01T00:00:00Z",

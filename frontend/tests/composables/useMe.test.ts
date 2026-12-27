@@ -1,7 +1,7 @@
 /**
  * Ensure `useMe` answers permission checks per space: a grant on
  * one space says nothing about another, `canAnywhere` asks about
- * any space, and a space's title falls back to its id.
+ * any space, and a space's name falls back to its short name.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,30 +12,22 @@ vi.mock("@/api/auth", () => ({
 }));
 
 import { useMe } from "@/composables/useMe";
-import type { MeOut } from "@/types/auth";
-import { anonymousMe } from "../support/me";
+import type { MeOut, Permission } from "@/types/auth";
+import { anonymousMe, meWith } from "../support/me";
+
+function space(
+  slug: string,
+  name: string,
+  permissions: Permission[],
+): MeOut["spaces"][number] {
+  return { ...meWith("x").spaces[0], slug, name, permissions };
+}
 
 const ME: MeOut = {
-  signed_in: true,
-  id: "alice",
-  display: "Alice",
-  email: null,
-  roles: ["dev"],
+  ...meWith(),
   spaces: [
-    {
-      id: "platform",
-      title: "Platform engineering",
-      public: false,
-      permissions: ["read", "operate"],
-      reviewer: { eligible: true, reason: "listed" },
-    },
-    {
-      id: "payments",
-      title: "Payments",
-      public: false,
-      permissions: ["read"],
-      reviewer: { eligible: false, reason: "not listed" },
-    },
+    space("platform", "Platform engineering", ["manage", "read"]),
+    space("payments", "Payments", ["read"]),
   ],
 };
 
@@ -57,8 +49,8 @@ describe("useMe permissions", () => {
     const { load, can } = useMe();
     await load();
 
-    expect(can("operate", "platform")).toBe(true);
-    expect(can("operate", "payments")).toBe(false);
+    expect(can("manage", "platform")).toBe(true);
+    expect(can("manage", "payments")).toBe(false);
     expect(can("read", "payments")).toBe(true);
   });
 
@@ -79,16 +71,16 @@ describe("useMe permissions", () => {
     await load();
 
     expect(canAnywhere("read")).toBe(true);
-    expect(canAnywhere("operate")).toBe(false);
+    expect(canAnywhere("manage")).toBe(false);
   });
 
-  it("names a space by its title, else by its id", async () => {
+  it("names a space by its name, else by its short name", async () => {
     getMe.mockResolvedValue(ME);
-    const { load, spaceTitle } = useMe();
+    const { load, spaceName } = useMe();
     await load();
 
-    expect(spaceTitle("platform")).toBe("Platform engineering");
-    expect(spaceTitle("elsewhere")).toBe("elsewhere");
+    expect(spaceName("platform")).toBe("Platform engineering");
+    expect(spaceName("elsewhere")).toBe("elsewhere");
   });
 
   it("lists the spaces the caller can see: read or public", async () => {
@@ -96,36 +88,21 @@ describe("useMe permissions", () => {
       ...ME,
       spaces: [
         ...ME.spaces,
-        {
-          id: "docs",
-          title: "Docs",
-          public: true,
-          permissions: [],
-          reviewer: { eligible: false, reason: "not listed" },
-        },
-        {
-          id: "wiki",
-          title: "Wiki",
-          public: true,
-          permissions: ["read"],
-          reviewer: { eligible: false, reason: "not listed" },
-        },
+        space("docs", "Docs", []),
       ],
     });
     const { load, visibleSpaces, readableSpaces } = useMe();
     await load();
 
     expect(visibleSpaces()).toEqual([
-      { id: "platform", title: "Platform engineering", publicOnly: false },
-      { id: "payments", title: "Payments", publicOnly: false },
-      { id: "docs", title: "Docs", publicOnly: true },
-      { id: "wiki", title: "Wiki", publicOnly: false },
+      { slug: "platform", name: "Platform engineering", publicOnly: false },
+      { slug: "payments", name: "Payments", publicOnly: false },
+      { slug: "docs", name: "Docs", publicOnly: true },
     ]);
     // Reading in full is a narrower question than seeing.
-    expect(readableSpaces().map((ns) => ns.id)).toEqual([
+    expect(readableSpaces().map((entry) => entry.slug)).toEqual([
       "platform",
       "payments",
-      "wiki",
     ]);
   });
 
@@ -137,6 +114,6 @@ describe("useMe permissions", () => {
     expect(signedIn.value).toBe(false);
     expect(visibleSpaces()).toHaveLength(1);
     expect(can("read", "docs")).toBe(false);
-    expect(canAnywhere("operate")).toBe(false);
+    expect(canAnywhere("manage")).toBe(false);
   });
 });

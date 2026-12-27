@@ -167,7 +167,7 @@ export function useRecordDetailView(
   );
 
   /** The stale/failed freshness banner's text, or `null` when no
-   *  banner should show (candidate, push-only registration, fresh
+   *  banner should show (candidate, fresh
    *  content -- see `utils/freshness.ts` -- or no source state for
    *  this caller). */
   const freshnessBanner = computed(() =>

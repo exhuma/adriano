@@ -89,64 +89,52 @@ export function useMe() {
   }
 
   /**
-   * Whether the signed-in caller holds *permission* on *space*.
+   * Whether the caller holds *permission* in *space*.
    *
-   * :param permission: Permission to check (`"read"` or
-   *     `"operate"`).
-   * :param space: The space id the object belongs to.
+   * :param permission: The permission.
+   * :param space: Short name of the space.
    * :returns: `true` if granted there.
    */
   function can(permission: Permission, space: string): boolean {
     return (
       me.value?.spaces.some(
-        (ns) => ns.id === space && ns.permissions.includes(permission),
+        (entry) =>
+          entry.slug === space && entry.permissions.includes(permission),
       ) ?? false
     );
   }
 
-  /**
-   * Whether the caller holds *permission* on at least one space
-   * (for page-level controls, such as "Poll all").
-   */
+  /** Whether the caller holds *permission* in at least one space. */
   function canAnywhere(permission: Permission): boolean {
     return (
-      me.value?.spaces.some((ns) => ns.permissions.includes(permission)) ??
+      me.value?.spaces.some((entry) => entry.permissions.includes(permission)) ??
       false
     );
   }
 
-  /** The spaces the caller can read in full, in the order `/me`
-   *  lists them: the ones whose candidates, Not indexed entries and
-   *  reviewers they can see. */
-  function readableSpaces(): { id: string; title: string }[] {
-    return (me.value?.spaces ?? [])
-      .filter((ns) => ns.permissions.includes("read"))
-      .map(({ id, title }) => ({ id, title }));
-  }
-
-  /**
-   * The spaces the caller can see at all: the ones they can read
-   * and the public ones, in the order `/me` lists them. A public
-   * space the caller cannot read (`publicOnly`) shows its
-   * published records only.
-   */
+  /** The spaces the caller can see, in the order `/me` lists them. One
+   *  they can't read (`publicOnly`) shows its published records only:
+   *  no candidates, Not indexed entries or reviewers. */
   function visibleSpaces(): {
-    id: string;
-    title: string;
+    slug: string;
+    name: string;
     publicOnly: boolean;
   }[] {
-    return (me.value?.spaces ?? [])
-      .filter((ns) => ns.public || ns.permissions.includes("read"))
-      .map(({ id, title, public: isPublic, permissions }) => ({
-        id,
-        title,
-        publicOnly: isPublic && !permissions.includes("read"),
-      }));
+    return (me.value?.spaces ?? []).map(({ slug, name, permissions }) => ({
+      slug,
+      name,
+      publicOnly: !permissions.includes("read"),
+    }));
   }
 
-  /** Title of a space `/me` lists (a grant or public), else its id. */
-  function spaceTitle(space: string): string {
-    return me.value?.spaces.find((ns) => ns.id === space)?.title ?? space;
+  /** The spaces the caller can read in full. */
+  function readableSpaces(): { slug: string; name: string }[] {
+    return visibleSpaces().filter((entry) => !entry.publicOnly);
+  }
+
+  /** Name of a space `/me` lists, else its short name. */
+  function spaceName(space: string): string {
+    return me.value?.spaces.find((entry) => entry.slug === space)?.name ?? space;
   }
 
   return {
@@ -160,6 +148,6 @@ export function useMe() {
     canAnywhere,
     readableSpaces,
     visibleSpaces,
-    spaceTitle,
+    spaceName,
   };
 }

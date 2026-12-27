@@ -66,7 +66,7 @@ const props = defineProps<{
 
 type LoadState = "loading" | "loaded" | "not-found" | "error";
 
-const { spaceTitle, signedIn } = useAuth();
+const { spaceName, signedIn } = useAuth();
 
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
@@ -241,7 +241,7 @@ async function onDigestChanged(): Promise<void> {
 
     <template v-else-if="detail">
       <RecordHeader
-        :space-title="spaceTitle(detail.metadata.space)"
+        :space-name="spaceName(detail.metadata.space)"
         :title="pageTitle"
         :subtitle="pageSubtitle"
         :record-kind="detail.metadata.record_kind"
@@ -329,7 +329,7 @@ async function onDigestChanged(): Promise<void> {
             :candidate-ref="decidedRef"
             :current-digest="detail.metadata.digest"
             :previous-digest="detail.metadata.previous_digest"
-            :source-id="detail.provenance.source_id"
+            :source="detail.provenance.source"
             :project="detail.provenance.project"
             :ref-name="detail.provenance.ref"
             :last-indexed-at="detail.freshness?.last_success_at ?? null"

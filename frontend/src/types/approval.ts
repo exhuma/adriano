@@ -13,7 +13,6 @@ import type {
   ApprovalStateCode,
   DecisionAction,
   DecisionSummaryOut,
-  PolicyStatus,
   PolicySummaryOut,
 } from "@/types/records";
 
@@ -22,7 +21,6 @@ export type {
   ApprovalStateCode,
   DecisionAction,
   DecisionSummaryOut,
-  PolicyStatus,
   PolicySummaryOut,
 };
 
@@ -43,7 +41,6 @@ export type RecordDiffOut = components["schemas"]["RecordDiffOut"];
  * `approval.decide_blocked_code` on the record detail.
  */
 export type DecideBlockedCode =
-  | "policy_missing"
   | "approval_not_required"
   | "not_eligible"
   | "not_approvable"

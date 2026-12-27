@@ -161,7 +161,7 @@ export function useAuth() {
     meError: meState.error,
     can: meState.can,
     canAnywhere: meState.canAnywhere,
-    spaceTitle: meState.spaceTitle,
+    spaceName: meState.spaceName,
     authError: readonly(authError),
     sessionChecked: readonly(sessionChecked),
     initAuth,

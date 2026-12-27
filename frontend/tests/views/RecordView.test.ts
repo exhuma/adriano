@@ -110,29 +110,6 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer to decide");
   });
 
-  it("explains an unconfigured policy distinctly from a pending review", async () => {
-    const detail = baseDetail();
-    detail.approval.state = "policy_missing";
-    detail.approval.policy = {
-      status: "missing",
-      id: null,
-      version: null,
-      required: null,
-      allow_self_approval: null,
-    };
-    detail.approval.can_decide = false;
-    detail.approval.decide_blocked_code = "policy_missing";
-    detail.approval.decide_blocked_reason =
-      "the approval policy is not configured or invalid; decisions are refused";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain(
-      "No approval policy is configured — an operator must configure one.",
-    );
-  });
-
   it("distinguishes candidate provenance and labels an accepted candidate", async () => {
     const detail = baseDetail();
     detail.approval.state = "accepted";
@@ -157,62 +134,16 @@ describe("RecordView freshness banner", () => {
     vi.resetAllMocks();
   });
 
-  it("never shows a polling-freshness banner for a candidate", async () => {
-    const detail = baseDetail();
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "failed";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).not.toContain("may not be the current published");
-    expect(wrapper.text()).not.toContain("older than the freshness threshold");
-  });
-
-  it("describes a failed poll distinctly from merely old content for a published record", async () => {
+  it("warns above a published record whose source failed to sync", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
     detail.freshness!.stale = true;
     detail.freshness!.last_status = "failed";
-    detail.freshness!.last_attempt_at = "2026-03-01T12:00:00Z";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
 
-    expect(wrapper.text()).toContain("The last poll of central failed");
-    expect(wrapper.text()).toContain(
-      "this is the last successfully indexed revision and may not be " +
-        "the current published revision.",
-    );
-    expect(wrapper.text()).not.toContain("could not be refreshed");
-  });
-
-  it("describes stale-by-age content without claiming the poll failed", async () => {
-    const detail = baseDetail();
-    detail.metadata.kind = "published";
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "ok";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("older than the freshness threshold");
-    expect(wrapper.text()).toContain("the source may have changed since");
-    expect(wrapper.text()).not.toContain("the last poll of");
-  });
-
-  it("shows no polling-freshness banner for a push-only registration", async () => {
-    const detail = baseDetail();
-    detail.metadata.kind = "published";
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "ok";
-    detail.freshness!.intake = ["push"];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).not.toContain("older than the freshness threshold");
-    expect(wrapper.text()).not.toContain("the last poll of");
+    expect(wrapper.text()).toContain("The last sync of central failed");
   });
 });
 
@@ -317,6 +248,7 @@ describe("RecordView status banners and layout", () => {
         kind: "published",
         ref: "main",
         source_id: "central",
+        source: "central",
         project: "platform",
         path: "doc/decisions/errata/2025-05-01-fix.md",
         title: "Erratum: Consequences",
@@ -440,11 +372,9 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
       actor_id: "user-1",
       actor_display: "Jane Reviewer",
       comment: null,
-      policy_id: "global",
-      policy_version: 1,
       provenance: {
         kind: "published",
-        source_id: null,
+        source: null,
         project: null,
         ref: null,
         path: null,

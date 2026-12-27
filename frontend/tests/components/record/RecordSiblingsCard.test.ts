@@ -17,6 +17,7 @@ function sibling(overrides: Partial<SiblingOut> = {}): SiblingOut {
     adr_uuid: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
     kind: "candidate",
     source_id: "central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/2024-12-24-use-postgres.md",
     ref: "feature/x",

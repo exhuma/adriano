@@ -26,11 +26,9 @@ const event: DecisionSummaryOut = {
   actor_id: "sub-1",
   actor_display: "Alice",
   comment: null,
-  policy_id: "global",
-  policy_version: 1,
   provenance: {
     kind: "candidate",
-    source_id: "central",
+    source: "central",
     project: "platform",
     ref: "feature/x",
     path: "doc/decisions/x.md",

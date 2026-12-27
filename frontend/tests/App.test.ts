@@ -150,7 +150,7 @@ describe("App", () => {
   it("renders the app, not the sign-in screen, when startup restores a session", async () => {
     sessionCheckedRef.value = false;
     const { wrapper } = await mountApp();
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     sessionCheckedRef.value = true;
     await flushPromises();
 
@@ -170,7 +170,7 @@ describe("App", () => {
   });
 
   it("shows the normal shell once signed in", async () => {
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     // The display name/Sign-out pair now lives behind the `UserMenu`
     // activator (Task 2); attach to the document so its teleported
     // `v-menu` content can be found and opened.
@@ -189,7 +189,7 @@ describe("App", () => {
   });
 
   describe("backend health chip", () => {
-    const alice: MeOut = meGranted(["read", "operate"], "platform");
+    const alice: MeOut = meGranted(["read", "manage"], "platform");
 
     it("hides the health chip while the backend is healthy (decision 1)", async () => {
       meRef.value = alice;
@@ -219,7 +219,7 @@ describe("App", () => {
   });
 
   it("puts the brand before the nav links, left-aligned after it", async () => {
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     const { wrapper } = await mountApp();
 
     const text = wrapper.text();
@@ -230,7 +230,7 @@ describe("App", () => {
     expect(brandIndex).toBeGreaterThanOrEqual(0);
     expect(catalogIndex).toBeGreaterThan(brandIndex);
     expect(sourcesIndex).toBeGreaterThan(catalogIndex);
-    // Visible to every signed-in user, not only operators.
+    // Visible to every signed-in user, not only managers.
     expect(text.indexOf("Not indexed")).toBeGreaterThan(sourcesIndex);
   });
 
@@ -238,17 +238,8 @@ describe("App", () => {
     const cases = [
       { name: "no grant", me: meWithPublic([], ["docs"]), sources: false, notIndexed: false },
       { name: "read only", me: meGranted(["read"], "docs"), sources: true, notIndexed: true },
-      { name: "operate only", me: meGranted(["operate"], "docs"), sources: true, notIndexed: false },
-      { name: "read and operate", me: meGranted(["read", "operate"], "docs"), sources: true, notIndexed: true },
+      { name: "manager", me: meGranted(["read", "manage"], "docs"), sources: true, notIndexed: true },
     ];
-
-    beforeEach(() => {
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        config: "invalid",
-      };
-    });
 
     it.each(cases)("app bar links for $name", async (c) => {
       meRef.value = c.me;
@@ -257,7 +248,6 @@ describe("App", () => {
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text().includes("Sources")).toBe(c.sources);
       expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
-      expect(wrapper.text().includes("Configuration issue")).toBe(c.sources);
     });
 
     it.each(cases)("app bar and collapsed menu on a phone for $name", async (c) => {
@@ -271,9 +261,6 @@ describe("App", () => {
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text().includes("Sources")).toBe(c.sources);
       expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
-      expect(
-        (document.body.textContent ?? "").includes("Configuration issue"),
-      ).toBe(c.sources);
     });
   });
 
@@ -282,11 +269,6 @@ describe("App", () => {
 
     beforeEach(() => {
       meRef.value = visitor;
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        config: "invalid",
-      };
     });
 
     it("shows the catalog with a Sign in button, not the sign-in screen", async () => {
@@ -300,14 +282,12 @@ describe("App", () => {
       expect(signIn).toHaveBeenCalledOnce();
     });
 
-    it("links only the catalog, and hides the config-problem chip", async () => {
+    it("links only the catalog", async () => {
       const { wrapper } = await mountApp();
 
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text()).not.toContain("Sources");
       expect(wrapper.text()).not.toContain("Not indexed");
-      expect(wrapper.text()).not.toContain("Configuration issue");
-      expect(wrapper.find("[aria-label^='Configuration issue']").exists()).toBe(false);
     });
 
     it("shows a sign-in prompt, not the page, on a route that needs a session", async () => {
@@ -335,7 +315,6 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Catalog");
       expect(document.body.textContent).toContain("Sign in");
       expect(document.body.textContent).not.toContain("Sources");
-      expect(document.body.textContent).not.toContain("Configuration issue");
     });
 
     it("falls back to the sign-in screen when no space is public", async () => {
@@ -356,7 +335,7 @@ describe("App", () => {
   });
 
   describe("small-screen app bar (xs/sm)", () => {
-    const alice: MeOut = meGranted(["read", "operate"], "platform");
+    const alice: MeOut = meGranted(["read", "manage"], "platform");
 
     beforeEach(() => {
       mdAndUpRef.value = false;
@@ -395,15 +374,10 @@ describe("App", () => {
       ).not.toBeNull();
     });
 
-    it("opens to reveal backend status, the configuration warning, the theme choice, and the signed-in user's name/Sign out", async () => {
+    it("opens to reveal backend status, the theme choice, and the signed-in user's name/Sign out", async () => {
       // Degraded, not "ok": decision 1 hides the health row entirely
       // while healthy, so a non-default state is needed to see it.
       healthState.value = "degraded";
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        config: "invalid",
-      };
       meRef.value = alice;
       await mountApp(document.body);
 
@@ -414,7 +388,6 @@ describe("App", () => {
       await flushPromises();
 
       expect(document.body.textContent).toContain("Backend degraded");
-      expect(document.body.textContent).toContain("Configuration issue");
       expect(document.body.textContent).toContain("Alice");
       // The theme choice (Task 2, decision 6) merges into the
       // collapsed menu instead of duplicating a second control.

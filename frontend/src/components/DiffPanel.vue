@@ -35,13 +35,13 @@ const props = defineProps<{
   currentDigest: string;
   /** The record's previous stored digest, if any. */
   previousDigest: string | null;
-  /** Owning source/registration id, for the header. */
-  sourceId: string;
+  /** Name of the source, for the header. */
+  source: string;
   /** Project path within the source, for the header. */
   project: string;
   /** Branch/ref the content came from, for the header. */
   refName: string;
-  /** When the owning registration last indexed successfully, for the
+  /** When the source last indexed successfully, for the
    *  header (`null` if it never has). */
   lastIndexedAt: string | null;
   /** Decision history of the ADR, for the digest selector. */
@@ -140,7 +140,7 @@ watch([fromDigest, toDigest], load);
   <v-card class="mb-4">
     <v-card-title tag="h2" class="text-title-large">Diff</v-card-title>
     <v-card-subtitle class="text-wrap">
-      {{ sourceId }} / {{ project }} @ {{ refName }} — last indexed
+      {{ source }} / {{ project }} @ {{ refName }} — last indexed
       <span :title="formatDateTime(lastIndexedAt) ?? undefined">
         {{ formatRelativeTime(lastIndexedAt) ?? "never" }}
       </span>

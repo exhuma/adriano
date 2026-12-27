@@ -21,7 +21,6 @@ export const NOT_INDEXED_REASON_CODES: IssueCode[] = [
   "bad_uuid",
   "bad_encoding",
   "duplicate_uuid",
-  "fetch_failed",
   "uuid_mismatch",
   "published_ref_not_allowed",
   "content_too_large",
@@ -38,10 +37,10 @@ export function notIndexedReasonOptions(): { title: string; value: IssueCode }[]
 /**
  * Describe how an entry was found.
  *
- * :param origin: `"poll"` (listed from the repository) or `"push"`
+ * :param origin: `"sync"` (read from the source) or `"push"`
  *     (submitted by a CI job).
  * :returns: A short label.
  */
 export function originLabel(origin: NotIndexedItem["origin"]): string {
-  return origin === "push" ? "Pushed" : "Polled";
+  return origin === "push" ? "Pushed" : "Synced";
 }

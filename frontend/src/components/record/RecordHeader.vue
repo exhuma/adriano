@@ -26,7 +26,7 @@ import type { StatusLabel } from "@/utils/labels";
 defineProps<{
   /** Title of the record's space (its id when the caller's
    *  identity does not name it), shown as a chip. */
-  spaceTitle: string;
+  spaceName: string;
   /** Record title, shown as the page's `h1`. For a resolved erratum
    *  this is "Erratum for <target title>", computed by the caller
    *  (`useRecordDetailView`), not the erratum's own stored title. */
@@ -74,9 +74,9 @@ defineProps<{
         size="small"
         variant="outlined"
         label
-        :aria-label="`Space: ${spaceTitle}`"
+        :aria-label="`Space: ${spaceName}`"
       >
-        {{ spaceTitle }}
+        {{ spaceName }}
       </v-chip>
       <StatusChip v-if="recordKindLabel" v-bind="recordKindLabel" />
       <StatusChip v-if="recordTypeLabel" v-bind="recordTypeLabel" />

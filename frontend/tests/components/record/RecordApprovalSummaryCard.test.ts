@@ -19,9 +19,6 @@ function baseApproval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     needs_approval: true,
     digest: "sha256-v1:abc",
     policy: {
-      status: "configured",
-      id: "global",
-      version: 1,
       required: true,
       allow_self_approval: false,
     },

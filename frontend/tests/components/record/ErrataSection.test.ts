@@ -20,6 +20,7 @@ function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
     kind: "published",
     ref: "main",
     source_id: "central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/errata/2025-05-01-fix.md",
     title: "Erratum: Consequences",

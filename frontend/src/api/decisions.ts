@@ -24,7 +24,7 @@ export type { DecisionIn, DecisionSummaryOut };
  *     row.
  * :returns: The stored decision event.
  * :throws ApiError: 409 (`draft`, `digest_changed`, `already_decided`,
- *     `policy_missing`, `approval_not_required`, `not_approvable`),
+ *     `approval_not_required`, `not_approvable`),
  *     403 (`not_eligible`, `self_approval`), or 404
  *     (`record_not_found`).
  */

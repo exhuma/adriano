@@ -6,22 +6,20 @@ import vuetify from "@/plugins/vuetify";
 import type { SourceOut } from "@/types/sources";
 import SourcesView from "@/views/SourcesView.vue";
 
-/** A healthy, pollable registration in the `platform` space. */
+/** A source in the `platform` space that was never read. */
 export const baseSource: SourceOut = {
-  id: "central",
+  id: "5e5e5e5e-0000-4000-8000-000000000001",
   space: "platform",
-  not_indexed_count: 0,
-  type: "filesystem",
-  intake: ["poll"],
-  published_ref: "local",
-  enabled: true,
-  config_error: null,
-  config_error_code: null,
+  name: "central",
+  adapter: "gitlab",
+  activity: "idle",
+  waiting_for_runner: false,
   last_attempt_at: null,
   last_success_at: null,
   last_status: "never",
-  last_error: null,
+  problems: [],
   stale: true,
+  not_indexed_count: 0,
 };
 
 /**

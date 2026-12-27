@@ -33,8 +33,6 @@ class IssueCode(StrEnum):
     BAD_FIELD_TYPE = "bad_field_type"
     #: Not-indexed reason: another file already holds the UUID.
     DUPLICATE_UUID = "duplicate_uuid"
-    #: Not-indexed reason: the document could not be read at its source.
-    FETCH_FAILED = "fetch_failed"
     #: Not-indexed reason (push): the document's UUID is not the pushed one.
     UUID_MISMATCH = "uuid_mismatch"
     #: Not-indexed reason (push): the push named the published ref.

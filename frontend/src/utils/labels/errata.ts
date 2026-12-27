@@ -35,7 +35,6 @@ export function erratumStatusLabel(
       case "draft":
         return DRAFT_STATUS_LABEL;
       case "pending":
-      case "policy_missing":
         return {
           icon: "mdi-clock-outline",
           text: "Reported",

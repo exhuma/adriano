@@ -59,7 +59,6 @@ describe("searchApprovalStateLabel", () => {
     expect(searchApprovalStateLabel("changed_since_acceptance").color).toBe(
       "warning",
     );
-    expect(searchApprovalStateLabel("policy_missing").color).toBe("warning");
   });
 
   it("drops the candidate/published suffix kept by approvalStateLabel", () => {
@@ -72,7 +71,6 @@ describe("searchApprovalStateLabel", () => {
     ["rejected", "Rejected"],
     ["changed_since_acceptance", "Changed"],
     ["not_required", "Not required"],
-    ["policy_missing", "No policy"],
   ] as [ApprovalStateCode, string][])(
     "keeps every chip's visible text to 1-2 words: %s -> %s",
     (state, expected) => {
@@ -89,14 +87,11 @@ describe("searchApprovalStateLabel", () => {
     expect(searchApprovalStateLabel("not_required").ariaLabel).toBe(
       "Approval not required",
     );
-    expect(searchApprovalStateLabel("policy_missing").ariaLabel).toBe(
-      "Approval policy not configured",
-    );
   });
 
   it("shows the same neutral 'Blocked' as the record page when the " +
     "content is not approvable (R-02)", () => {
-    const states: ApprovalStateCode[] = ["pending", "policy_missing"];
+    const states: ApprovalStateCode[] = ["pending", "rejected"];
     for (const state of states) {
       const label = searchApprovalStateLabel(state, false);
       expect(label).toEqual(

@@ -32,7 +32,7 @@ import { notIndexedListLocation } from "@/utils/notIndexedPaths";
 type LoadState = "loading" | "loaded" | "cleared" | "error";
 
 const route = useRoute();
-const { spaceTitle } = useMe();
+const { spaceName } = useMe();
 const loadState = ref<LoadState>("loading");
 const errorText = ref<string | null>(null);
 const errorTitle = ref("Couldn't load this entry");
@@ -107,7 +107,7 @@ watch(location, load, { immediate: true });
         {{ entry.path }}
       </h1>
       <p class="text-body-medium text-medium-emphasis mb-2">
-        {{ spaceTitle(entry.space) }} · {{ entry.source_id }} /
+        {{ spaceName(entry.space) }} · {{ entry.source }} /
         {{ entry.project }} @ {{ entry.ref }}
       </p>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">

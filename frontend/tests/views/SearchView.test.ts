@@ -36,8 +36,8 @@ const emptyFacets: FacetsOut = { spaces: [], sources: [] };
 
 const TWO_SPACES: FacetsOut = {
   spaces: [
-    { id: "platform", title: "Platform engineering", count: 3 },
-    { id: "payments", title: "Payments", count: 1 },
+    { slug: "platform", name: "Platform engineering", count: 3 },
+    { slug: "payments", name: "Payments", count: 1 },
   ],
   sources: [],
 };
@@ -379,10 +379,10 @@ describe("SearchView", () => {
       .find((btn) => (btn.attributes("aria-label") ?? "").includes("Needs approval"));
     expect(infoButton).toBeDefined();
     expect(infoButton!.attributes("aria-label")).toContain(
-      "pending, rejected, changed since acceptance",
+      "pending, rejected or changed since acceptance",
     );
     expect(wrapper.text()).not.toContain(
-      "Pending, rejected, changed since acceptance, or no approval policy",
+      "rejected or changed since acceptance",
     );
     // Regression check: nesting `<v-tooltip activator="parent">`
     // inside a `<v-btn icon="...">` makes Vuetify treat the button as
@@ -415,6 +415,7 @@ describe("SearchView", () => {
       sources: [
         {
           source_id: "central",
+          source: "central",
           count: 1,
           projects: [{ project: "platform", count: 1 }],
         },
@@ -710,7 +711,7 @@ describe("SearchView", () => {
       getMe.mockResolvedValue(meWith("platform", "payments"));
       await useMe().load();
       getFacets.mockResolvedValue({
-        spaces: [{ id: "platform", title: "Other title", count: 3 }],
+        spaces: [{ slug: "platform", name: "Other title", count: 3 }],
         sources: [],
       });
 
