@@ -229,6 +229,13 @@ A sync fails with ``credential_missing``
 
    *Check:* the environment of the container, then recreate it.
 
+A sync fails with ``credential_unreadable``
+   *Cause:* :envvar:`ADRIANO_ENCRYPTION_KEY` is not the key with which
+   the access token was stored.
+
+   *Check:* that the key did not change by mistake.
+   If it is lost, a manager enters the access token again.
+
 A sync fails with a certificate verification error
    *Cause:* the server uses a certificate from an authority Adriano
    does not trust.
