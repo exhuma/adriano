@@ -95,12 +95,9 @@ jobs:
         run: npm run typecheck
 
       - name: Run the tests
-        # Same as `task test:frontend`: the unit tests must not depend
-        # on a dev-login flag.
-        run: env -u VITE_DEV_AUTH npm run test
+        run: npm run test
 
       - name: Build
-        # Also fails if dev-login code leaked into dist/.
         run: npm run build
 
   scripts:

@@ -3,8 +3,8 @@
  * (P11-R-15: a plain, non-interactive `<span>` by default, on which
  * `aria-label` has no defined accessibility mapping -- axe's
  * `aria-prohibited-attr` rule). When `ariaLabel` differs from the
- * visible `text` (the shortened-for-space case, e.g. "DEV" standing
- * in for "DEV LOGIN"), the short text is hidden from assistive tech
+ * visible `text` (the shortened-for-space case, e.g. "Changed"
+ * for "Changed since acceptance"), the short text is hidden from assistive tech
  * and the full text is exposed through ordinary, visually hidden
  * content instead. When no `ariaLabel` is given, or it matches
  * `text` exactly, the chip renders the plain text with no hidden
@@ -20,9 +20,9 @@ describe("StatusChip", () => {
   it("never sets aria-label on the chip element", () => {
     const wrapper = mount(StatusChip, {
       props: {
-        icon: "mdi-flask-outline",
-        text: "DEV",
-        ariaLabel: "DEV LOGIN: development login mode is active",
+        icon: "mdi-alert-circle",
+        text: "Changed",
+        ariaLabel: "Changed since acceptance",
       },
       global: { plugins: [vuetify] },
     });
@@ -33,27 +33,27 @@ describe("StatusChip", () => {
   it("hides the short text from assistive tech and exposes the full text", () => {
     const wrapper = mount(StatusChip, {
       props: {
-        icon: "mdi-flask-outline",
-        text: "DEV",
-        ariaLabel: "DEV LOGIN: development login mode is active",
+        icon: "mdi-alert-circle",
+        text: "Changed",
+        ariaLabel: "Changed since acceptance",
       },
       global: { plugins: [vuetify] },
     });
 
     const visible = wrapper
       .findAll("span")
-      .find((span) => span.text() === "DEV");
+      .find((span) => span.text() === "Changed");
     expect(visible?.attributes("aria-hidden")).toBe("true");
 
     const full = wrapper.find(".d-sr-only");
     expect(full.exists()).toBe(true);
-    expect(full.text()).toBe("DEV LOGIN: development login mode is active");
+    expect(full.text()).toBe("Changed since acceptance");
 
     // Still visible to a sighted user, and findable in the hover
     // title, regardless of the assistive-tech wiring above.
-    expect(wrapper.text()).toContain("DEV");
+    expect(wrapper.text()).toContain("Changed");
     expect(wrapper.find(".v-chip").attributes("title")).toBe(
-      "DEV LOGIN: development login mode is active",
+      "Changed since acceptance",
     );
   });
 

@@ -21,11 +21,6 @@ type PolicyConfigStatus = "ok" | "problems" | "unknown";
 /** Source registration sync status, as performed at startup. */
 type RegistrationsSyncStatus = "synced" | "skipped" | "failed" | "unknown";
 
-/** Which token validators the backend has configured.
- *  `"unconfigured"`: every protected route answers 503 -- nobody can
- *  sign in at all. */
-type AuthStatus = "oidc" | "dev" | "oidc+dev" | "unconfigured" | "unknown";
-
 /** Liveness of the ingest runners, summed over the namespaces that
  *  need one; `null` when it cannot be computed. */
 type RunnersStatus = "ok" | "stale" | "none";
@@ -47,10 +42,6 @@ export interface HealthPayload {
   registrations?: RegistrationsSyncStatus;
   /** Liveness of the namespaces' ingest runners. */
   runners?: RunnersStatus | null;
-  /** Which token validators are configured. `"unconfigured"` means
-   *  no one can authenticate; the app shell shows a blocking
-   *  explanation rather than a sign-in screen in that case. */
-  auth?: AuthStatus;
   /** Running application version (`ADRIANO_VERSION`; `"dev"` when
    *  not set by the image build). */
   version?: string;

@@ -73,7 +73,7 @@ const UNSAFE_METHODS = new Set(["POST"]);
 
 /** Custom header the backend requires on unsafe requests. A
  *  cross-site form or "simple" request cannot set it. */
-const CSRF_HEADER = "X-Adriano-CSRF";
+const CSRF_HEADER = "X-CSRF-Protection";
 
 /** Per-request options. */
 export interface RequestOptions {
@@ -123,7 +123,7 @@ async function request<T>(
     }
   }
 
-  // A 403 `csrf_failed` is deliberately not special-cased: it means
+  // A 403 `cross_site` is deliberately not special-cased: it means
   // this client forgot the header (a bug), so it surfaces as an
   // ordinary `ApiError` instead of triggering a sign-in redirect.
   const data = await parseBody(response);

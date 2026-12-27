@@ -20,8 +20,7 @@ function decisionEvent(
     digest: "sha256-v1:abc",
     current_digest: true,
     action,
-    actor_issuer: "https://idp.example",
-    actor_subject: "user-1",
+    actor_id: "user-1",
     actor_display: "Jane Reviewer",
     comment: null,
     policy_id: "global",
@@ -112,8 +111,7 @@ describe("DecisionHistoryTable", () => {
   it("leaves out the redacted columns and tolerates null fields", () => {
     const event: DecisionSummaryOut = {
       ...decisionEvent("rejected"),
-      actor_issuer: null,
-      actor_subject: null,
+      actor_id: null,
       actor_display: null,
       provenance: null,
     };

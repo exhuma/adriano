@@ -31,8 +31,7 @@ function namespaceEntry(
 export function meGranted(permissions: Permission[], ...ids: string[]): MeOut {
   return {
     signed_in: true,
-    issuer: "adriano-dev",
-    subject: "alice",
+    id: "alice",
     display: "Alice",
     email: null,
     roles: [],
@@ -85,8 +84,7 @@ export function meWithPublic(readable: string[], publicOnly: string[]): MeOut {
 export function anonymousMe(...publicIds: string[]): MeOut {
   return {
     signed_in: false,
-    issuer: null,
-    subject: null,
+    id: null,
     display: null,
     email: null,
     roles: [],

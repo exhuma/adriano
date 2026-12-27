@@ -1,14 +1,12 @@
 /**
  * Ensure the app shell shows the right top-level state: the sign-in
- * screen when signed out (never a dev-login entry point while the
- * build-time gate is off, which it is under the default test
- * environment), the blocking "auth not configured" screen on
- * `/healthz` `auth: "unconfigured"`, and the normal shell once
- * `/api/v1/me` resolves, and a neutral loading state (never the
+ * screen when signed out, the blocking screen while the identity
+ * provider is unreachable, the normal shell once `/api/v1/me`
+ * resolves, and a neutral loading state (never the
  * sign-in screen) while the startup session check is pending. Also
- * covers the xs/sm app-bar layout: the product name, the pages and the
- * DEV LOGIN mode chip stay inline while everything else collapses into
- * `AppBarMenu` (module-ux-principles "UI modes" + "Fitt's/Hick's law").
+ * covers the xs/sm app-bar layout: the product name and the pages stay
+ * inline while everything else collapses into `AppBarMenu`
+ * (module-ux-principles "Fitt's/Hick's law").
  */
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
@@ -42,14 +40,13 @@ const healthState = ref<"checking" | "ok" | "degraded" | "error">("ok");
 const healthPayload = ref<HealthPayload | null>(null);
 const meRef = ref<MeOut | null>(null);
 const meErrorRef = ref<{ kind: string; detail: string } | null>(null);
-const authModeRef = ref<"oidc" | "dev" | null>(null);
 const authErrorRef = ref<string | null>(null);
 const sessionCheckedRef = ref(true);
 
-const devDialogOpenRef = ref(false);
-const signInWithOidc = vi.fn();
+const signIn = vi.fn();
 const signOut = vi.fn();
 const initAuth = vi.fn();
+const restoreSession = vi.fn();
 
 vi.mock("@/composables/useHealth", () => ({
   useHealth: () => ({
@@ -68,16 +65,12 @@ vi.mock("@/composables/useAuth", () => ({
         (ns.permissions as string[]).includes(permission),
       ) ?? false,
     meError: meErrorRef,
-    authMode: authModeRef,
     authError: authErrorRef,
     sessionChecked: sessionCheckedRef,
-    oidcEnabled: true,
-    devAuthEnabled: false,
-    devDialogOpen: devDialogOpenRef,
     initAuth,
-    signInWithOidc,
-    openDevLogin: vi.fn(),
+    signIn,
     signOut,
+    restoreSession,
   }),
 }));
 
@@ -114,14 +107,13 @@ async function mountApp(
 describe("App", () => {
   beforeEach(() => {
     healthState.value = "ok";
-    healthPayload.value = { status: "ok", database: "ok", auth: "dev" };
+    healthPayload.value = { status: "ok", database: "ok" };
     meRef.value = null;
     meErrorRef.value = null;
-    authModeRef.value = null;
     authErrorRef.value = null;
     sessionCheckedRef.value = true;
     mdAndUpRef.value = true;
-    signInWithOidc.mockReset();
+    signIn.mockReset();
     signOut.mockReset();
   });
 
@@ -130,15 +122,10 @@ describe("App", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the sign-in screen when signed out, with no dev-login entry point", async () => {
+  it("shows the sign-in screen when signed out", async () => {
     const { wrapper } = await mountApp();
 
     expect(wrapper.text()).toContain("Sign in to browse the decision catalog");
-    // The build-time dev-auth gate is off under the default test
-    // environment (VITE_DEV_AUTH is unset), so no dev-login button
-    // or dialog markup is rendered at all.
-    expect(wrapper.text()).not.toContain("Dev sign-in");
-    expect(wrapper.findComponent({ name: "DevLoginDialog" }).exists()).toBe(false);
   });
 
   it("shows a loading state, not the sign-in screen, while the session check is pending", async () => {
@@ -172,12 +159,14 @@ describe("App", () => {
     expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
   });
 
-  it("shows a blocking screen when /healthz reports auth is unconfigured", async () => {
-    healthPayload.value = { status: "ok", database: "ok", auth: "unconfigured" };
+  it("blocks while the identity provider is unreachable, and checks again", async () => {
+    meErrorRef.value = { kind: "unavailable", detail: "No provider." };
     const { wrapper } = await mountApp();
 
-    expect(wrapper.text()).toContain("Authentication is not configured");
+    expect(wrapper.text()).toContain("No provider.");
     expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
+    await wrapper.findAll("button").find((b) => b.text() === "Check again")!.trigger("click");
+    expect(restoreSession).toHaveBeenCalledOnce();
   });
 
   it("shows the normal shell once signed in", async () => {
@@ -257,7 +246,6 @@ describe("App", () => {
       healthPayload.value = {
         status: "degraded",
         database: "ok",
-        auth: "dev",
         config: "invalid",
       };
     });
@@ -297,7 +285,6 @@ describe("App", () => {
       healthPayload.value = {
         status: "degraded",
         database: "ok",
-        auth: "dev",
         config: "invalid",
       };
     });
@@ -307,10 +294,10 @@ describe("App", () => {
 
       expect(wrapper.text()).toContain("catalog");
       expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
-      const signIn = wrapper.findAll("button").find((b) => b.text() === "Sign in");
-      expect(signIn).toBeDefined();
-      await signIn!.trigger("click");
-      expect(signInWithOidc).toHaveBeenCalledOnce();
+      const button = wrapper.findAll("button").find((b) => b.text() === "Sign in");
+      expect(button).toBeDefined();
+      await button!.trigger("click");
+      expect(signIn).toHaveBeenCalledOnce();
     });
 
     it("links only the catalog, and hides the config-problem chip", async () => {
@@ -395,30 +382,13 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Sign out");
     });
 
-    it("keeps the product name, the pages and a shortened DEV chip visible, collapsing the rest behind 'Open menu'", async () => {
-      authModeRef.value = "dev";
+    it("keeps the product name and the pages visible, collapsing the rest behind 'Open menu'", async () => {
       meRef.value = alice;
       const { wrapper } = await mountApp(document.body);
 
       expect(wrapper.text()).toContain("adriano");
-      expect(wrapper.text()).toContain("DEV");
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text()).not.toContain("Sign out");
-
-      // StatusChip no longer puts `aria-label` on the chip itself
-      // (P11-R-15: not a valid attribute on its generic `<span>`
-      // root). The short "DEV" text is what a sighted user sees
-      // (hidden from assistive tech via `aria-hidden`); the full
-      // "DEV LOGIN" meaning lives in a separate, visually hidden
-      // (`d-sr-only`) span instead -- present in `textContent`
-      // either way, so `wrapper.text()` above only asserts "DEV",
-      // not its absence.
-      const devChip = document.querySelector(".v-chip")!;
-      expect(devChip.getAttribute("aria-label")).toBeNull();
-      const visibleText = devChip.querySelector("span[aria-hidden='true']");
-      expect(visibleText?.textContent).toBe("DEV");
-      const fullText = devChip.querySelector(".d-sr-only");
-      expect(fullText?.textContent).toContain("DEV LOGIN");
 
       expect(
         document.querySelector('button[aria-label="Open menu"]'),
@@ -432,7 +402,6 @@ describe("App", () => {
       healthPayload.value = {
         status: "degraded",
         database: "ok",
-        auth: "dev",
         config: "invalid",
       };
       meRef.value = alice;

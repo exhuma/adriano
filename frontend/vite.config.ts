@@ -33,7 +33,7 @@ export default defineConfig({
       "/api": backend,
       "/healthz": backend,
       // Backend-for-Frontend auth routes: sign-in redirect and
-      // callback, session check, sign-out, and (dev only) dev login.
+      // callback, session check, and sign-out.
       // The backend is the OIDC client; the SPA has no
       // `/auth/callback` route of its own.
       "/auth": backend,

@@ -37,7 +37,7 @@ const signedIn = computed(() => me.value?.signed_in === true);
 export function useMe() {
   /**
    * Fetch and cache the caller's identity. Call after a sign-in
-   * (OIDC or dev) and whenever a check against the policy is
+   * and whenever a check against the policy is
    * needed; a 401 is left to the global re-auth guard (see
    * `src/auth/reauthGuard.ts`), so it clears `me` without setting
    * `error`. Works without a session: the answer then lists the
@@ -63,7 +63,7 @@ export function useMe() {
             kind: "unavailable",
             detail:
               errorDetail(err) ??
-              "The backend cannot authenticate anyone right now.",
+              "The identity provider cannot be reached right now.",
           };
         } else if (err.status !== 401) {
           error.value = {

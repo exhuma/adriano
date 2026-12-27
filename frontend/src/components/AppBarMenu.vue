@@ -13,8 +13,8 @@
  *
  * Everything it shows comes from props, and the only side effect it
  * causes is emitting `signOut` for the parent to handle, apart from
- * the two signed-out entries: like `SignInButtons`, they read their
- * availability and actions from `useAuth` (and the theme choice goes
+ * the signed-out entry: like `SignInButton`, it takes its action from
+ * `useAuth` (and the theme choice goes
  * through the shared `useThemePreference` singleton `ThemeMenuItems`
  * calls directly). `v-menu`/`v-overlay` already
  * close on Escape and return focus to the activator button, so no
@@ -42,8 +42,7 @@ defineEmits<{
   signOut: [];
 }>();
 
-const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
-  useAuth();
+const { signIn } = useAuth();
 </script>
 
 <template>
@@ -76,20 +75,12 @@ const { oidcEnabled, devAuthEnabled, signInWithOidc, openDevLogin } =
         <v-list-item-title>{{ health.text }}</v-list-item-title>
       </v-list-item>
 
-      <template v-if="canSignIn">
-        <v-list-item
-          v-if="oidcEnabled"
-          prepend-icon="mdi-login"
-          title="Sign in"
-          @click="signInWithOidc"
-        />
-        <v-list-item
-          v-if="devAuthEnabled"
-          prepend-icon="mdi-flask-outline"
-          title="Dev sign-in"
-          @click="openDevLogin"
-        />
-      </template>
+      <v-list-item
+        v-if="canSignIn"
+        prepend-icon="mdi-login"
+        title="Sign in"
+        @click="signIn"
+      />
       <template v-if="userDisplay !== null">
         <v-divider v-if="hasConfigProblem || health" class="my-1" />
         <v-list-item :title="userDisplay" subtitle="Signed in" />

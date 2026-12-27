@@ -92,7 +92,7 @@ describe("api client", () => {
     await api.get("/api/v1/records");
 
     const headers = lastInit(fetchMock).headers as Record<string, string>;
-    expect(headers["X-Adriano-CSRF"]).toBeUndefined();
+    expect(headers["X-CSRF-Protection"]).toBeUndefined();
   });
 
   it.each([
@@ -105,7 +105,7 @@ describe("api client", () => {
     const init = lastInit(fetchMock);
     const headers = init.headers as Record<string, string>;
     expect(init.method).toBe(method);
-    expect(headers["X-Adriano-CSRF"]).toBe("1");
+    expect(headers["X-CSRF-Protection"]).toBe("1");
   });
 
   it("sends the CSRF header on a POST without a body", async () => {
@@ -114,24 +114,24 @@ describe("api client", () => {
     await api.post("/auth/logout");
 
     const headers = lastInit(fetchMock).headers as Record<string, string>;
-    expect(headers["X-Adriano-CSRF"]).toBe("1");
+    expect(headers["X-CSRF-Protection"]).toBe("1");
     expect(headers["Content-Type"]).toBeUndefined();
   });
 
-  it("surfaces a 403 csrf_failed as a plain error without redirecting", async () => {
+  it("surfaces a 403 cross_site as a plain error without redirecting", async () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
     globalThis.fetch = vi
       .fn()
       .mockResolvedValue(
-        new Response(JSON.stringify({ code: "csrf_failed" }), {
+        new Response(JSON.stringify({ code: "cross_site" }), {
           status: 403,
         }),
       );
 
     await expect(api.post("/x", {})).rejects.toMatchObject({
       status: 403,
-      data: { code: "csrf_failed" },
+      data: { code: "cross_site" },
     });
     expect(handler).not.toHaveBeenCalled();
   });

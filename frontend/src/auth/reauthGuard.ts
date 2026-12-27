@@ -26,17 +26,15 @@ const ATTEMPT_KEY = "adriano.reauthAttempts";
  *  currently blocking the app. */
 export const authError = ref<string | null>(null);
 
-// Collapses the burst of parallel 401s one failed request wave can
-// produce into a single redirect attempt.
+// Collapses the parallel 401s of one failed request wave into a
+// single redirect attempt. Never reset: the redirect leaves the page.
 let redirectInFlight = false;
 
 function attempts(): number {
   return Number(sessionStorage.getItem(ATTEMPT_KEY) ?? "0");
 }
 
-/** How the guard resolves a 401, supplied by the caller so this
- *  module stays independent of which auth mode (OIDC or dev login)
- *  is active. */
+/** How the guard resolves a 401, supplied by the caller. */
 export interface ReauthActions {
   /**
    * Whether the app believed the user was signed in when the 401
@@ -45,33 +43,22 @@ export interface ReauthActions {
    * session: it never starts a redirect.
    */
   signedIn: () => boolean;
-  /**
-   * Attempt to resolve the rejection, returning whether a redirect
-   * to the identity provider was actually initiated.
-   *
-   * :returns: `true` if a redirect was started (the page is about to
-   *     navigate away); `false` when there is no redirect target
-   *     (e.g. dev login, or OIDC not available) -- in which case the
-   *     caller already dropped the rejected session.
-   */
-  redirectToSignIn: () => Promise<boolean>;
+  /** Send the browser to the sign-in, which leaves the page. */
+  redirectToSignIn: () => void;
 }
 
 /**
  * Handle a 401 response from the API client.
  *
  * The first 401 in an episode tries one redirect to the identity
- * provider (if one is available). A second 401 without an
+ * provider. A second 401 without an
  * intervening success means re-authenticating did not help, so the
  * guard stops and surfaces `authError` instead of redirecting again.
- * When no redirect target exists at all (dev login, or already
- * signed out), there is no loop risk -- the caller already cleared
- * the session, so the app falls back to the sign-in screen.
  *
  * A 401 to a visitor the app believes is signed out is ignored here:
  * the caller shows the server's `detail` where the request was made.
  *
- * :param actions: Callbacks resolving the current auth mode.
+ * :param actions: Callbacks of the session owner.
  */
 export function handleUnauthorized(actions: ReauthActions): void {
   if (!actions.signedIn() || redirectInFlight) {
@@ -88,18 +75,7 @@ export function handleUnauthorized(actions: ReauthActions): void {
   }
   sessionStorage.setItem(ATTEMPT_KEY, String(attempts() + 1));
   redirectInFlight = true;
-  void actions
-    .redirectToSignIn()
-    .then((redirected) => {
-      if (!redirected) {
-        // No redirect target: nothing will retry on its own, so
-        // there is no loop to guard against.
-        sessionStorage.removeItem(ATTEMPT_KEY);
-      }
-    })
-    .finally(() => {
-      redirectInFlight = false;
-    });
+  actions.redirectToSignIn();
 }
 
 /**
@@ -112,7 +88,7 @@ export function notifyAuthSuccess(): void {
   authError.value = null;
 }
 
-/** Test-only reset of the module's internal in-flight flag. */
+/** Test-only reset of the module's state. */
 export function _resetReauthGuardForTests(): void {
   redirectInFlight = false;
   sessionStorage.removeItem(ATTEMPT_KEY);

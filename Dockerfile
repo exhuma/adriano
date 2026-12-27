@@ -32,9 +32,6 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
 
-# `npm run build` is `vite build` followed by
-# scripts/check-no-dev-auth.sh, which fails the build if any dev-login
-# code leaked into dist/. VITE_DEV_AUTH is never set here.
 COPY frontend/ ./
 RUN npm run build
 

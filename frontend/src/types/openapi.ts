@@ -29,13 +29,33 @@ export interface paths {
          *     :param response: Outgoing response, used to set the status code.
          *     :param db: Request-scoped database session.
          *     :param runtime: Startup state of the catalog.
-         *     :param settings: Application settings (auth status).
+         *     :param settings: Application settings (version).
          *     :param provider: Storage provider (runner rows).
          *     :returns: A mapping with ``status``, ``database``, ``config``,
-         *         ``namespaces``, ``policies``, ``registrations``, ``runners``,
-         *         ``auth`` and ``version`` keys.
+         *         ``namespaces``, ``policies``, ``registrations``, ``runners``
+         *         and ``version`` keys.
          */
         get: operations["healthz_healthz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session
+         * @description Tell whether somebody is signed in, and who.
+         */
+        get: operations["_session_auth_session_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -53,14 +73,9 @@ export interface paths {
         };
         /**
          * Login
-         * @description Start an OIDC sign-in.
-         *
-         *     :param request: The request (its origin builds the redirect URI).
-         *     :param return_to: Relative path to continue at after sign-in.
-         *     :param service: The sign-in flow.
-         *     :returns: A 302 to the IdP that sets the sign-in binding cookie.
+         * @description Send the browser to the identity provider.
          */
-        get: operations["login_auth_login_get"];
+        get: operations["_login_auth_login_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -77,18 +92,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Callback
-         * @description Complete an OIDC sign-in.
-         *
-         *     :param request: The request (sign-in binding cookie).
-         *     :param code: Authorization code.
-         *     :param state: Sign-in state.
-         *     :param error: Error code of a refused authorization.
-         *     :param service: The sign-in flow.
-         *     :returns: The landing page with the session cookie, or the error
-         *         page (status 400).
+         * Turnstile Sign In Callback
+         * @description Take the browser back in from the identity provider.
          */
-        get: operations["callback_auth_callback_get"];
+        get: operations["turnstile_sign_in_callback_auth_callback_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -106,36 +113,9 @@ export interface paths {
         };
         /**
          * Landing Script
-         * @description Serve the landing page's script.
-         *
-         *     :returns: The script (``no-store`` like every ``/auth`` answer, see
-         *         :mod:`app.http_headers`).
+         * @description Serve the script as a file, since many pages forbid scripts within them.
          */
-        get: operations["landing_script_auth_landing_js_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Session Status
-         * @description Tell the SPA whether it has a usable session.
-         *
-         *     :param request: The request (session cookie).
-         *     :param sessions: The session service.
-         *     :returns: The session state.
-         */
-        get: operations["session_status_auth_session_get"];
+        get: operations["_landing_script_auth_landing_js_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -155,16 +135,54 @@ export interface paths {
         put?: never;
         /**
          * Logout
-         * @description Sign out.
-         *
-         *     :param request: The request (session cookie, origin).
-         *     :param response: The response (clears the cookie).
-         *     :param sessions: The session service.
-         *     :param idp: The OIDC client, if configured.
-         *     :returns: The IdP's end-session URL, or ``null``.
+         * @description End the session. Return where to sign out at the provider, if at all.
          */
-        post: operations["logout_auth_logout_post"];
+        post: operations["_logout_auth_logout_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tokens
+         * @description List the agent tokens of the user; for admins, those of everyone.
+         */
+        get: operations["_list_tokens_auth_tokens_get"];
+        put?: never;
+        /**
+         * Create Token
+         * @description Create an agent token. This answer is the only one that contains it.
+         */
+        post: operations["_create_token_auth_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Token
+         * @description Delete an agent token.
+         */
+        delete: operations["_delete_token_auth_tokens__token_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -583,62 +601,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/dev/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dev Login
-         * @description Create a dev session for the requested identity.
-         *
-         *     :param body: Subject, name, email and roles.
-         *     :param settings: Application settings (issuer, roles claim path).
-         *     :param sessions: The session service.
-         *     :returns: 204 with the session cookie.
-         *     :raises AuthUnavailableError: If no session key is configured.
-         */
-        post: operations["dev_login_auth_dev_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/dev/roles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Dev Roles
-         * @description List the role names of the loaded catalog for dev sign-in presets.
-         *
-         *     Unauthenticated like the login route: the dev dialog calls it
-         *     before anyone is signed in. It exposes role names, the namespaces
-         *     they grant permissions on and the reviewer roles per namespace
-         *     only, never reviewer users.
-         *
-         *     :param runtime: Startup state (loaded configuration).
-         *     :returns: The roles granted access with their permissions per
-         *         namespace and, per namespace, the reviewer roles of its approval
-         *         policy.
-         */
-        get: operations["list_dev_roles_auth_dev_roles_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -748,8 +710,7 @@ export interface components {
          *       options or its ``scope`` failed validation (missing, wrong type,
          *       bad URL, unknown key, ...).
          *     - ``unknown_type`` -- the ``type`` is not a known source type.
-         *     - ``type_unavailable`` -- the type is known but has no adapter in
-         *       this build.
+         *     - ``type_unavailable`` -- reserved; no code path raises it now.
          *     - ``invalid_published_ref`` -- ``published_ref`` is not usable for
          *       the type.
          *     - ``removed_from_config`` -- the registration is stored but no
@@ -818,10 +779,8 @@ export interface components {
             /** Current Digest */
             current_digest: boolean;
             action: components["schemas"]["DecisionAction"];
-            /** Actor Issuer */
-            actor_issuer: string | null;
-            /** Actor Subject */
-            actor_subject: string | null;
+            /** Actor Id */
+            actor_id: string | null;
             /** Actor Display */
             actor_display: string | null;
             /** Comment */
@@ -836,68 +795,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-        };
-        /**
-         * DevLoginIn
-         * @description Identity of a dev session.
-         */
-        DevLoginIn: {
-            /** Sub */
-            sub: string;
-            /** Name */
-            name?: string | null;
-            /** Email */
-            email?: string | null;
-            /** Roles */
-            roles?: string[];
-        };
-        /**
-         * DevNamespaceReviewersOut
-         * @description The reviewer roles of one namespace's approval policy.
-         */
-        DevNamespaceReviewersOut: {
-            /** Id */
-            id: string;
-            /** Reviewer Roles */
-            reviewer_roles: string[];
-        };
-        /**
-         * DevRoleNamespaceOut
-         * @description What one role grants on one namespace.
-         */
-        DevRoleNamespaceOut: {
-            /** Id */
-            id: string;
-            /** Permissions */
-            permissions: components["schemas"]["Permission"][];
-        };
-        /**
-         * DevRoleOut
-         * @description One role granted access by the loaded catalog.
-         */
-        DevRoleOut: {
-            /** Name */
-            name: string;
-            /**
-             * Permissions
-             * @description Every permission the role grants on some namespace.
-             */
-            permissions: components["schemas"]["Permission"][];
-            /**
-             * Namespaces
-             * @description The namespaces it grants something on, in configuration order.
-             */
-            namespaces: components["schemas"]["DevRoleNamespaceOut"][];
-        };
-        /**
-         * DevRolesOut
-         * @description Role names of the loaded catalog, for dev sign-in presets.
-         */
-        DevRolesOut: {
-            /** Roles */
-            roles: components["schemas"]["DevRoleOut"][];
-            /** Namespaces */
-            namespaces: components["schemas"]["DevNamespaceReviewersOut"][];
         };
         /**
          * DiffEndpointOut
@@ -1223,14 +1120,6 @@ export interface components {
          */
         LinkType: "updates" | "obsoletes" | "corrects";
         /**
-         * LogoutOut
-         * @description Where to send the browser to end the IdP session too.
-         */
-        LogoutOut: {
-            /** End Session Url */
-            end_session_url: string | null;
-        };
-        /**
          * MeNamespaceOut
          * @description A namespace the caller has a grant on or that is public.
          */
@@ -1259,19 +1148,14 @@ export interface components {
         MeOut: {
             /**
              * Signed In
-             * @description False for an anonymous caller (no session): no identity, no roles, and only the public namespaces.
+             * @description False for an anonymous caller: no identity, no roles, and only the public namespaces.
              */
             signed_in: boolean;
             /**
-             * Issuer
-             * @description Null when not signed in.
+             * Id
+             * @description Adriano's own id of the user; null when not signed in.
              */
-            issuer: string | null;
-            /**
-             * Subject
-             * @description Null when not signed in.
-             */
-            subject: string | null;
+            id: string | null;
             /**
              * Display
              * @description Null when not signed in.
@@ -1773,19 +1657,6 @@ export interface components {
          */
         SearchSort: "relevance" | "title" | "recent";
         /**
-         * SessionOut
-         * @description Whether the browser has a usable session, and until when.
-         */
-        SessionOut: {
-            /** Authenticated */
-            authenticated: boolean;
-            /**
-             * Expires At
-             * @description When the session ends without further activity (never after its absolute expiry); omitted when not authenticated.
-             */
-            expires_at?: string | null;
-        };
-        /**
          * Severity
          * @description Severity of a validation issue.
          * @enum {string}
@@ -1881,6 +1752,41 @@ export interface components {
         };
         _Health: {
             [key: string]: string | number | null;
+        };
+        /** _NewToken */
+        _NewToken: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * _Page
+         * @description What the web interface needs to know about the user.
+         */
+        _Page: {
+            /** Signed In */
+            signed_in: boolean;
+            /**
+             * Fixed User
+             * @default false
+             */
+            fixed_user: boolean;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Is Admin
+             * @default false
+             */
+            is_admin: boolean;
+            /** Expires At */
+            expires_at?: string | null;
         };};
     responses: never;
     parameters: never;
@@ -1910,10 +1816,30 @@ export interface operations {
             };
         };
     };
-    login_auth_login_get: {
+    _session_auth_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_Page"];
+                };
+            };
+        };
+    };
+    _login_auth_login_get: {
         parameters: {
             query?: {
-                return_to?: string | null;
+                return_to?: string;
             };
             header?: never;
             path?: never;
@@ -1922,14 +1848,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description OIDC is not configured */
-            404: {
+            307: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1946,12 +1865,11 @@ export interface operations {
             };
         };
     };
-    callback_auth_callback_get: {
+    turnstile_sign_in_callback_auth_callback_get: {
         parameters: {
             query?: {
-                code?: string | null;
-                state?: string | null;
-                error?: string | null;
+                code?: string;
+                state?: string;
             };
             header?: never;
             path?: never;
@@ -1968,8 +1886,140 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description The sign-in failed (HTML page) */
-            400: {
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    _landing_script_auth_landing_js_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    _logout_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    _list_tokens_auth_tokens_get: {
+        parameters: {
+            query?: {
+                everyone?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    _create_token_auth_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["_NewToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    _delete_token_auth_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1983,71 +2033,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-        };
-    };
-    landing_script_auth_landing_js_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    session_status_auth_session_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionOut"];
-                };
-            };
-        };
-    };
-    logout_auth_logout_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LogoutOut"];
-                };
-            };
-            /** @description CSRF check failed (csrf_failed) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2760,64 +2745,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    dev_login_auth_dev_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DevLoginIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description CSRF check failed (csrf_failed) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_dev_roles_auth_dev_roles_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DevRolesOut"];
-                };
             };
         };
     };

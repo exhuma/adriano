@@ -26,11 +26,6 @@ vi.mock("@/api/records", () => ({
 
 vi.mock("@/api/auth", () => ({ getMe: (...args: unknown[]) => getMe(...args) }));
 
-vi.mock("@/config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/config")>()),
-  oidcEnabled: true,
-}));
-
 const visitor = anonymousMe("platform");
 
 /** The published level: an accepted decision with a redacted history,
@@ -56,8 +51,7 @@ function publishedDetail(): RecordDetail {
           digest: "sha256-v1:abc",
           current_digest: true,
           action: "accepted",
-          actor_issuer: null,
-          actor_subject: null,
+          actor_id: null,
           actor_display: null,
           comment: null,
           policy_id: "global",

@@ -17,8 +17,7 @@ import { anonymousMe } from "../support/me";
 
 const ME: MeOut = {
   signed_in: true,
-  issuer: "adriano-dev",
-  subject: "alice",
+  id: "alice",
   display: "Alice",
   email: null,
   roles: ["dev"],

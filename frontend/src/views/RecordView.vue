@@ -33,7 +33,7 @@ import DivergenceBanner from "@/components/DivergenceBanner.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import NotFoundState from "@/components/NotFoundState.vue";
-import SignInButtons from "@/components/SignInButtons.vue";
+import SignInButton from "@/components/SignInButton.vue";
 import ErrataSection from "@/components/record/ErrataSection.vue";
 import ErratumBody from "@/components/record/ErratumBody.vue";
 import RecordDecisionCard from "@/components/record/RecordDecisionCard.vue";
@@ -318,7 +318,7 @@ async function onDigestChanged(): Promise<void> {
           >
             Sign in to compare revisions.
             <template #append>
-              <SignInButtons variant="tonal" />
+              <SignInButton variant="tonal" />
             </template>
           </v-alert>
 

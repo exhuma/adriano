@@ -17,7 +17,7 @@
  * loading state is shown, so a signed-in user never sees the sign-in
  * screen flash on reload.
  */
-import { computed, defineAsyncComponent } from "vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useDisplay } from "vuetify";
 
@@ -25,7 +25,7 @@ import AppBarMenu from "@/components/AppBarMenu.vue";
 import AuthBlockingScreen from "@/components/AuthBlockingScreen.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import MainNav from "@/components/MainNav.vue";
-import SignInButtons from "@/components/SignInButtons.vue";
+import SignInButton from "@/components/SignInButton.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
@@ -34,32 +34,11 @@ import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
 import { useThemePreference } from "@/composables/useThemePreference";
 
-// `DevLoginDialog` (and everything it pulls in: `src/auth/devAuth.ts`,
-// `src/api/devAuth.ts`, `src/auth/devPresets.ts`, and the
-// `/auth/dev/login` and `/auth/dev/roles` endpoint paths) is
-// loaded through a dynamic `import()` gated by the *same literal
-// expression* `src/config.ts` uses for `devAuthEnabled`, written out
-// again here rather than referencing that import: Vite/esbuild
-// replace `import.meta.env.DEV`/`import.meta.env.VITE_DEV_AUTH`
-// textually in *this* module at build time, so in a production build
-// the condition below is literally `false` and the bundler's
-// dead-code elimination drops the `import()` call -- and therefore
-// the whole dev-login chunk -- rather than merely leaving it
-// unreached at runtime (`module-dev-auth-bypass`). Relying on the
-// imported `devAuthEnabled` boolean here instead would require the
-// minifier to propagate that constant across a module boundary,
-// which is not guaranteed; `scripts/check-no-dev-auth.sh` proves
-// this works by grepping the built `dist/` for dev-login markers.
-const DevLoginDialog =
-  import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH === "true"
-    ? defineAsyncComponent(() => import("@/components/DevLoginDialog.vue"))
-    : null;
-
-const { state: healthState, payload: healthPayload, check: recheckHealth } = useHealth();
+const { state: healthState, payload: healthPayload } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
- *  inline; on xs/sm everything but the product name, the pages and
- *  the mode indicator collapses into `AppBarMenu`
+ *  inline; on xs/sm everything but the product name and the pages
+ *  collapses into `AppBarMenu`
  *  (module-ux-principles "Fitt's/Hick's law": fewer, larger targets
  *  on a narrow viewport instead of cramped, shrinking controls). */
 const { mdAndUp } = useDisplay();
@@ -75,26 +54,18 @@ useThemePreference();
 const {
   me,
   meError,
-  authMode,
   authError,
   sessionChecked,
   initAuth,
   signedIn,
   canAnywhere,
-  devDialogOpen,
   signOut,
+  restoreSession,
 } = useAuth();
 
 initAuth();
 
 const route = useRoute();
-
-/** `/healthz` reports the backend cannot authenticate anyone at all
- *  (no OIDC and no dev secret configured) -- distinct from "nobody
- *  has signed in yet": nobody *can*. */
-const authUnconfigured = computed(
-  () => healthState.value !== "checking" && healthPayload.value?.auth === "unconfigured",
-);
 
 /** A signed-out visitor can browse when `/me` lists a public
  *  namespace; a signed-in user always gets the app. */
@@ -134,15 +105,6 @@ const pages = computed(() => {
  *  Sources, so it follows the same rule as that link. */
 const showConfigProblem = computed(
   () => signedIn.value && showSources.value && hasConfigProblem.value,
-);
-
-const unconfiguredText = computed(() =>
-  meError.value?.kind === "unavailable"
-    ? meError.value.detail
-    : "This deployment has no identity provider and no dev-auth secret " +
-        "configured, so nobody can sign in. An administrator must set " +
-        "ADRIANO_OIDC_AUTHORITY or the dev-only ADRIANO_DEV_SHARED_SECRET " +
-        "(never in production).",
 );
 
 const hasConfigProblem = computed(() => {
@@ -218,36 +180,6 @@ async function handleSignOut(): Promise<void> {
         <MainNav v-if="pages.length" :pages="pages" />
         <v-spacer v-else />
 
-        <!--
-          Mode indicator for an active dev-login session
-          (module-ux-principles "UI modes"): always expanded, never
-          hidden behind a hover or an overflow menu, states what is in
-          effect, on every viewport -- including xs/sm, where it stays
-          outside `AppBarMenu` below, like the product name and the
-          pages. `role="status" aria-live="polite"` on the
-          wrapper so entering/leaving the mode is announced, not just
-          shown. Below md the label shortens to "DEV" to fit; the full
-          meaning moves to `aria-label`/`title` so it is never lost.
-          Colour is "info", not "warning": a dev login is a deliberate,
-          reversible mode, not a fault, so it should not read as an
-          alarm (module-ux-principles "UI modes" colour rule) -- "info"
-          still reaches 4.5:1 as chip text in
-          both themes (`tests/plugins/vuetify.test.ts`).
-        -->
-        <span
-          v-if="authMode === 'dev'"
-          role="status"
-          aria-live="polite"
-          class="mr-4"
-        >
-          <StatusChip
-            icon="mdi-flask-outline"
-            :text="mdAndUp ? 'DEV LOGIN' : 'DEV'"
-            color="info"
-            :aria-label="mdAndUp ? undefined : 'DEV LOGIN: development login mode is active'"
-          />
-        </span>
-
         <template v-if="mdAndUp">
           <router-link
             v-if="showConfigProblem"
@@ -283,12 +215,12 @@ async function handleSignOut(): Promise<void> {
             :display-name="me!.display ?? ''"
             @sign-out="handleSignOut"
           />
-          <SignInButtons v-else-if="showCatalog" />
+          <SignInButton v-else-if="showCatalog" />
         </template>
 
         <!--
-          xs/sm: everything above besides the product name, the pages
-          and the mode indicator collapses into one menu button, instead of shrinking
+          xs/sm: everything above besides the product name and the
+          pages collapses into one menu button, instead of shrinking
           or clipping (Fitt's/Hick's law: one large, edge-anchored
           target beats several cramped ones).
         -->
@@ -331,12 +263,12 @@ async function handleSignOut(): Promise<void> {
         />
 
         <AuthBlockingScreen
-          v-else-if="authUnconfigured || meError?.kind === 'unavailable'"
-          title="Authentication is not configured"
-          :text="unconfiguredText"
+          v-else-if="meError?.kind === 'unavailable'"
+          title="Sign-in is not available"
+          :text="meError.detail"
         >
           <template #actions>
-            <v-btn variant="tonal" prepend-icon="mdi-refresh" @click="recheckHealth">
+            <v-btn variant="tonal" prepend-icon="mdi-refresh" @click="restoreSession">
               Check again
             </v-btn>
           </template>
@@ -354,12 +286,6 @@ async function handleSignOut(): Promise<void> {
         <router-view v-else />
       </v-container>
     </v-main>
-
-    <component
-      :is="DevLoginDialog"
-      v-if="DevLoginDialog"
-      v-model="devDialogOpen"
-    />
   </v-app>
 </template>
 

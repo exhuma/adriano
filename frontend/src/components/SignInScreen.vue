@@ -1,14 +1,13 @@
 <script setup lang="ts">
 /**
  * Signed-out landing screen, shown instead of a broken/empty page
- * whenever there is no authenticated session yet
+ * whenever nobody is signed in
  * (module-ux-principles "Show explicit state"). It also stands in for
  * a page that needs a session (`meta.requiresSession`) when a
  * signed-out visitor opens it: the app shell passes a heading and a
  * sentence saying why.
  */
-import SignInButtons from "@/components/SignInButtons.vue";
-import { useAuth } from "@/composables/useAuth";
+import SignInButton from "@/components/SignInButton.vue";
 
 withDefaults(
 defineProps<{
@@ -20,12 +19,10 @@ defineProps<{
 {
   heading: "Sign in to browse the decision catalog",
   text:
-    "This catalog requires an authenticated identity to view decision " +
-    "records, trigger polling, or record approvals.",
+    "This catalog asks you to sign in to view decision records, " +
+    "trigger polling, or record approvals.",
 },
 );
-
-const { oidcEnabled, devAuthEnabled } = useAuth();
 </script>
 
 <template>
@@ -49,11 +46,6 @@ const { oidcEnabled, devAuthEnabled } = useAuth();
     </h1>
     <p class="text-body-medium text-medium-emphasis">{{ text }}</p>
 
-    <SignInButtons class="mt-4 justify-center" variant="flat" />
-
-    <p v-if="!oidcEnabled && !devAuthEnabled" class="text-body-medium mt-4">
-      No sign-in method is available in this build. Contact an
-      administrator to configure an identity provider.
-    </p>
+    <SignInButton class="mt-4" variant="flat" />
   </v-container>
 </template>

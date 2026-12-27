@@ -13,13 +13,15 @@ import {
   notifyAuthSuccess,
 } from "@/auth/reauthGuard";
 
-/** Let every pending microtask (including `.then()`/`.finally()`
- *  chains inside `handleUnauthorized`) settle before the next
- *  assertion or call -- a plain `await Promise.resolve()` only
- *  advances one microtask hop, which is not enough to observe
- *  `redirectInFlight` flip back to `false`. */
-function flush(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+const ATTEMPT_KEY = "adriano.reauthAttempts";
+
+/** What coming back from the sign-in does: a new page, same storage. */
+function comeBack(): void {
+  const attempts = sessionStorage.getItem(ATTEMPT_KEY);
+  _resetReauthGuardForTests();
+  if (attempts !== null) {
+    sessionStorage.setItem(ATTEMPT_KEY, attempts);
+  }
 }
 
 /** The app believes a session exists (so a 401 means "expired"). */
@@ -31,80 +33,52 @@ describe("reauthGuard", () => {
     sessionStorage.clear();
   });
 
-  it("redirects exactly once on the first 401 of an episode", async () => {
-    const redirectToSignIn = vi.fn().mockResolvedValue(true);
+  it("redirects exactly once for the 401s of one page", () => {
+    const redirectToSignIn = vi.fn();
 
     handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
+    handleUnauthorized({ redirectToSignIn, signedIn });
 
     expect(redirectToSignIn).toHaveBeenCalledOnce();
     expect(authError.value).toBeNull();
   });
 
-  it("does not redirect again and surfaces a blocking error on a second 401", async () => {
-    const redirectToSignIn = vi.fn().mockResolvedValue(true);
+  it("blocks instead of redirecting again when signing in did not help", () => {
+    const redirectToSignIn = vi.fn();
+    handleUnauthorized({ redirectToSignIn, signedIn });
+    comeBack();
 
     handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
-    expect(redirectToSignIn).toHaveBeenCalledOnce();
-
-    handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
 
     expect(redirectToSignIn).toHaveBeenCalledOnce();
-    expect(authError.value).not.toBeNull();
     expect(authError.value).toContain("Sign out");
   });
 
-  it("resets the attempt counter and any blocking error on success", async () => {
-    const redirectToSignIn = vi.fn().mockResolvedValue(true);
+  it("starts over after a success", () => {
+    const redirectToSignIn = vi.fn();
     handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
+    comeBack();
     handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
-    expect(authError.value).not.toBeNull();
 
     notifyAuthSuccess();
 
     expect(authError.value).toBeNull();
-    expect(sessionStorage.getItem("adriano.reauthAttempts")).toBeNull();
-
-    // A fresh episode after a success gets its own single redirect.
-    redirectToSignIn.mockClear();
+    comeBack();
     handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
-    expect(redirectToSignIn).toHaveBeenCalledOnce();
-  });
-
-  it("does not loop when there is no redirect target (dev login/signed out)", async () => {
-    const redirectToSignIn = vi.fn().mockResolvedValue(false);
-
-    handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
-
-    expect(redirectToSignIn).toHaveBeenCalledOnce();
-    expect(authError.value).toBeNull();
-    expect(sessionStorage.getItem("adriano.reauthAttempts")).toBeNull();
-
-    // No loop risk: a further 401 tries again rather than blocking.
-    handleUnauthorized({ redirectToSignIn, signedIn });
-    await flush();
     expect(redirectToSignIn).toHaveBeenCalledTimes(2);
-    expect(authError.value).toBeNull();
   });
 
-  it("ignores a 401 for a visitor the app believes is signed out", async () => {
-    const redirectToSignIn = vi.fn().mockResolvedValue(true);
+  it("ignores a 401 for a visitor the app believes is signed out", () => {
+    const redirectToSignIn = vi.fn();
 
     // However often it repeats, a signed-out 401 never redirects and
     // never surfaces the blocking error: no loop is possible.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       handleUnauthorized({ redirectToSignIn, signedIn: () => false });
-      await flush();
     }
 
     expect(redirectToSignIn).not.toHaveBeenCalled();
     expect(authError.value).toBeNull();
-    expect(sessionStorage.getItem("adriano.reauthAttempts")).toBeNull();
+    expect(sessionStorage.getItem(ATTEMPT_KEY)).toBeNull();
   });
 });

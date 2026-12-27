@@ -2,7 +2,7 @@
  * Ensure `useAuth` restores the session from the backend cookie on
  * startup, builds the sign-in URL with a safe `return_to`, resolves
  * 401s through the re-auth loop guard, and signs out by following the
- * IdP's end-session URL when there is one.
+ * IdP's sign-out URL when there is one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anonymousMe } from "../support/me";
@@ -13,7 +13,6 @@ const setUnauthorizedHandler = vi.fn();
 const setAuthSuccessHandler = vi.fn();
 const getMe = vi.fn();
 const assign = vi.fn();
-const oidc = vi.hoisted(() => ({ enabled: true }));
 
 // `useMe` (loaded transitively by `useAuth`) imports `ApiError` from
 // "@/api" too, so the mock must still provide it.
@@ -39,21 +38,13 @@ vi.mock("@/api", () => ({
   ApiError: MockApiError,
 }));
 
-vi.mock("@/config", () => ({
-  get oidcEnabled() {
-    return oidc.enabled;
-  },
-  devAuthEnabled: false,
-}));
-
 vi.mock("@/api/auth", () => ({
   getMe: (...args: unknown[]) => getMe(...args),
 }));
 
 const alice = {
   signed_in: true,
-  issuer: "adriano-dev",
-  subject: "alice",
+  id: "alice",
   display: "Alice",
   email: null,
   roles: ["admin"],
@@ -70,11 +61,11 @@ const alice = {
 
 const anonymous = anonymousMe("docs");
 
-/** Resolve `GET /auth/session` with the given authenticated flag. */
-function sessionIs(authenticated: boolean): void {
+/** Resolve `GET /auth/session` as signed in or not. */
+function sessionIs(signedIn: boolean): void {
   apiGet.mockImplementation(async (path: string) => {
     if (path === "/auth/session") {
-      return { authenticated };
+      return { signed_in: signedIn };
     }
     throw new Error(`unexpected GET ${path}`);
   });
@@ -95,7 +86,6 @@ describe("useAuth", () => {
     setAuthSuccessHandler.mockReset();
     getMe.mockReset().mockResolvedValue(alice);
     assign.mockReset();
-    oidc.enabled = true;
     sessionStorage.clear();
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -126,7 +116,6 @@ describe("useAuth", () => {
       });
       expect(getMe).toHaveBeenCalledOnce();
       expect(auth.me.value?.display).toBe("Alice");
-      expect(auth.authMode.value).toBe("oidc");
     });
 
     it("loads /me anonymously when there is no session", async () => {
@@ -141,7 +130,6 @@ describe("useAuth", () => {
       expect(getMe).toHaveBeenCalledOnce();
       expect(auth.signedIn.value).toBe(false);
       expect(auth.me.value?.namespaces.map((ns) => ns.id)).toEqual(["docs"]);
-      expect(auth.authMode.value).toBeNull();
     });
 
     it("is signed in when the session check finds a session", async () => {
@@ -191,22 +179,13 @@ describe("useAuth", () => {
 
   describe("sign-in", () => {
     it("navigates to /auth/login with the current path as return_to", async () => {
-      const { signInWithOidc } = await loadAuth();
+      const { signIn } = await loadAuth();
 
-      signInWithOidc();
+      signIn();
 
       expect(assign).toHaveBeenCalledWith(
         `/auth/login?return_to=${encodeURIComponent("/records/42?tab=diff")}`,
       );
-    });
-
-    it("does nothing when OIDC is not available", async () => {
-      oidc.enabled = false;
-      const { signInWithOidc } = await loadAuth();
-
-      signInWithOidc();
-
-      expect(assign).not.toHaveBeenCalled();
     });
   });
 
@@ -247,34 +226,22 @@ describe("useAuth", () => {
       expect(assign.mock.calls[0]?.[0]).toContain("/auth/login?return_to=");
     });
 
-    it("stops redirecting after one failed attempt and surfaces a blocking error", async () => {
-      const guard = await import("@/auth/reauthGuard");
-      guard._resetReauthGuardForTests();
+    it("surfaces a blocking error when signing in did not help", async () => {
       await unauthorized();
-      const handler = setUnauthorizedHandler.mock.calls[0]?.[0] as () => void;
-      // Let the first redirect settle, then a second 401 arrives
-      // without any intervening success.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      handler();
+      vi.resetModules(); // The sign-in leaves the page and comes back.
+      setUnauthorizedHandler.mockReset();
+      await unauthorized();
 
       expect(assign).toHaveBeenCalledOnce();
-      expect(guard.authError.value).not.toBeNull();
-    });
-
-    it("falls back to the sign-in screen when OIDC is not available", async () => {
-      oidc.enabled = false;
-      const guard = await import("@/auth/reauthGuard");
-      guard._resetReauthGuardForTests();
-      await unauthorized();
-
-      expect(assign).not.toHaveBeenCalled();
+      const { useAuth } = await loadAuth();
+      expect(useAuth().authError.value).not.toBeNull();
     });
   });
 
   describe("sign-out", () => {
-    it("posts the logout, clears the identity and follows end_session_url", async () => {
+    it("posts the logout, clears the identity and follows sign_out_url", async () => {
       sessionIs(true);
-      apiPost.mockResolvedValue({ end_session_url: "https://idp/logout?x=1" });
+      apiPost.mockResolvedValue({ sign_out_url: "https://idp/logout?x=1" });
       const { initAuth, signOut, useAuth } = await loadAuth();
       const auth = useAuth();
       initAuth();
@@ -290,9 +257,9 @@ describe("useAuth", () => {
       expect(assign).toHaveBeenCalledWith("https://idp/logout?x=1");
     });
 
-    it("stays on the app (sign-in screen) when end_session_url is null", async () => {
+    it("stays on the app (sign-in screen) when sign_out_url is null", async () => {
       sessionIs(true);
-      apiPost.mockResolvedValue({ end_session_url: null });
+      apiPost.mockResolvedValue({ sign_out_url: null });
       const { initAuth, signOut, useAuth } = await loadAuth();
       const auth = useAuth();
       initAuth();
@@ -318,52 +285,6 @@ describe("useAuth", () => {
 
       expect(auth.signedIn.value).toBe(false);
       expect(assign).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("dev session", () => {
-    it("setDevSession re-runs the session check, loads /me and marks the mode", async () => {
-      sessionIs(true);
-      const { setDevSession, useAuth } = await loadAuth();
-      const auth = useAuth();
-
-      await setDevSession();
-
-      expect(apiGet).toHaveBeenCalledWith("/auth/session", {
-        trackAuth: false,
-      });
-      expect(auth.me.value?.display).toBe("Alice");
-      expect(auth.authMode.value).toBe("dev");
-    });
-
-    it("remembers the dev mode across a reload", async () => {
-      sessionIs(true);
-      const first = await loadAuth();
-      await first.setDevSession();
-      vi.resetModules();
-
-      const second = await loadAuth();
-      second.initAuth();
-      await vi.waitFor(() =>
-        expect(second.useAuth().sessionChecked.value).toBe(true),
-      );
-
-      expect(second.useAuth().authMode.value).toBe("dev");
-    });
-
-    it("signs out of a dev session through the regular logout", async () => {
-      sessionIs(true);
-      apiPost.mockResolvedValue({ end_session_url: null });
-      const { setDevSession, signOut, useAuth } = await loadAuth();
-      await setDevSession();
-      getMe.mockResolvedValue(anonymous);
-
-      await signOut();
-
-      expect(apiPost).toHaveBeenCalledWith("/auth/logout", undefined, {
-        trackAuth: false,
-      });
-      expect(useAuth().authMode.value).toBeNull();
     });
   });
 });
