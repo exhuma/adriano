@@ -203,10 +203,10 @@ tasks:
 
   bench:
     desc: >-
-      End-to-end search/browse latency benchmark (P95 target): `task bench:seed` (20,000 records /
-      100 projects), start the backend (uvicorn, 4 workers like the
-      container default, port 8100), sign in as the
-      test user `reader` of the demo's identity provider, run
+      End-to-end search/browse latency benchmark (P95 target):
+      `task bench:seed` (20,000 records / 100 projects), start the
+      backend (uvicorn, 4 workers like the container default, port
+      8100), sign in as the test user `reader` of the demo's identity provider, run
       backend/bench/bench.py at concurrency 1 and 8, then stop the
       backend. Pass bench.py args after `--`, e.g.
       `task bench -- --requests 500` (to reseed a different size
@@ -346,6 +346,7 @@ tasks:
 
   demo:print-info:
     internal: true
+    silent: true
     cmds:
       - |
         port="${ADRIANO_PORT:-8180}"
