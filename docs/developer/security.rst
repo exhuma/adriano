@@ -14,15 +14,16 @@ Assets and actors
 What needs protecting
    The approval history (``decision_event``) and the content snapshots
    it refers to; the catalog content itself (internal decisions);
-   GitLab tokens and CI push tokens.
+   the access tokens of sources, runner tokens and CI push tokens.
 
 Who acts
    Anonymous visitors (browser, no cookie), who read the public
    spaces at the published level (``GET`` and ``HEAD`` only),
    readers and reviewers (browser, session cookie),
-   operators (session with ``operate``),
+   managers of a space (session with ``manage`` there),
+   administrators of the instance (session with an admin role),
    agents (bearer token of a user, read only),
-   CI pipelines (push token),
+   CI pipelines (push token), runners (runner token),
    and anyone on the network who can reach the frontend.
    An anonymous caller is an ordinary actor with no principal:
    :class:`~app.auth.deps.Caller` holds ``principal=None``, and its
@@ -30,7 +31,7 @@ Who acts
    (:doc:`decisions/0028-public-namespaces`).
 
 Trust boundaries
-   The browser, CI and the sources are untrusted input.
+   The browser, CI, the runners and the sources are untrusted input.
    The OIDC provider is trusted to authenticate people.
    PostgreSQL is trusted storage, but not tamper-evident
    (see `Audit integrity`_).
@@ -44,7 +45,9 @@ Authentication paths
      req(["request"])
      pub{"/healthz, /openapi.json<br/>or /api/docs?"}
      intake{"/api/v1/candidates?"}
-     push["push-token check<br/>app.auth.push"]
+     push["push-token check<br/>app.services.intake"]
+     runner{"/api/runner?"}
+     delivery["runner-token check<br/>purveyor"]
      bearer{"Authorization<br/>header?"}
      agent["agent<br/>acts for its owner"]
      cookie{"session cookie?"}
@@ -60,7 +63,9 @@ Authentication paths
      pub -- "yes" --> pubok["public, no record data"]
      pub -- "no" --> intake
      intake -- "yes" --> push
-     intake -- "no" --> bearer
+     intake -- "no" --> runner
+     runner -- "yes" --> delivery
+     runner -- "no" --> bearer
      bearer -- "valid token" --> agent
      bearer -- "invalid" --> deny
      bearer -- "none" --> cookie
@@ -105,25 +110,36 @@ People and agents
 
 What is stored
    The tables ``turnstile_*``: accounts (issuer and subject to user
-   id), sessions with their claims and provider tokens, encrypted
-   with ``ADRIANO_ENCRYPTION_KEY``, and hashes of the agent tokens.
+   id), sessions with their claims and provider tokens, encrypted, and
+   hashes of the agent tokens.
    The browser holds only an opaque ``__Host-`` cookie.
    Changing the key makes every stored session unreadable, which ends
    them.
 
 Push tokens (CI)
-   Per-registration shared secrets, resolved at startup from the env
-   var names in ``push_tokens_env``.
-   :mod:`app.auth.push` hashes both sides with SHA-256 and compares with
-   ``hmac.compare_digest``, checking every configured token without an
-   early exit, so neither content nor length leaks through timing.
-   A push token authorizes writing candidates to its own registration
-   and nothing else; intake refuses sessions, and every other route
+   Each belongs to one source.
+   A manager creates it; Adriano shows it once and stores its SHA-256
+   hash, its name and when it was last used
+   (:mod:`app.spaces.push_tokens`).
+   The tokens are long random values, so a fast hash is enough.
+   A push token authorizes writing candidates to its own source and
+   nothing else; intake refuses sessions, and every other route
    answers 401 to a push token.
    Push requests carry no cookie and are exempt from the CSRF check.
    Intake authenticates *before* it parses the body, so an
-   unauthenticated caller learns nothing about registrations or the
-   expected shape.
+   unauthenticated caller learns nothing about sources or the expected
+   shape.
+
+Runners
+   The library ``purveyor`` serves ``/api/runner`` and checks the token
+   of the runner, which it stores as a hash.
+   A runner of a space gets jobs of that space only, a shared one those
+   of every space that accepts shared runners.
+   With a job it gets the access token of the source, if that is stored
+   in Adriano, so a runner is trusted with the sources it may read.
+   The `interface
+   <https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner-interface.md>`__
+   is documented by the library.
 
 Frontend
    The SPA holds no tokens and talks only to its own origin.
@@ -134,35 +150,47 @@ Authorization
 
 Spaces
    The catalog is divided into spaces
-   (:doc:`decisions/0027-namespaces`).
-   An ADR is identified by ``(space, uuid)``, and every
-   registration belongs to exactly one space.
-   Nothing is visible without a grant, except what a public
-   space publishes.
+   (:doc:`decisions/0031-spaces-in-the-database`).
+   An ADR is identified by ``(space, uuid)``, and every source belongs
+   to exactly one space.
+   Nothing is visible without a permission, except what a space opens
+   to others.
 
-Grants
-   ``read`` and ``operate`` are granted to IdP roles per space,
-   by the top-level ``access`` block (every space) and the
-   ``access`` block of a space (``catalog.yaml``,
-   :mod:`app.config_access`).
-   A missing or invalid block grants nothing (deny by default).
-   ``operate`` does not imply ``read``.
-   The pseudo-role ``adriano:signed-in`` grants a permission to every
-   signed-in caller and never matches an anonymous one.
-   :func:`app.auth.access.caller_access` turns a caller's roles into a
-   :class:`~app.auth.access.CallerAccess`: the spaces the caller
-   can read and operate, and the public spaces it cannot read
-   (``published``).
+Permissions
+   ``read``, ``review`` and ``manage`` belong to a member, or to a role
+   that the space links to them; the library ``purveyor`` stores them.
+   ``review`` and ``manage`` include ``read``; ``manage`` does not
+   include ``review``.
+   :func:`app.auth.access.space_access` combines them with the
+   visibility of the space, and
+   :func:`app.spaces.settings.load_access` collects the result in a
+   :class:`~app.auth.access.CallerAccess`: the spaces the caller can
+   read, review and manage, and the public spaces it cannot read.
+   The visibility ``signed_in`` gives ``read`` to every signed-in
+   caller and never to an anonymous one.
+
+Managing
+   The routes that manage a space need a person
+   (:func:`~app.auth.deps.require_person`), and the library checks
+   ``manage`` in the space.
+   Somebody who is not a member gets 404 there, also in a public space.
+   Whoever may create spaces is set by ``ADRIANO_SPACE_CREATOR_ROLES``.
+
+Administrators
+   Whoever holds a role of ``ADRIANO_OIDC_ADMIN_ROLES`` manages the
+   shared runners and can appoint a manager of a space.
+   This gives no access to content.
+   An administrator could appoint themselves; the list of members then
+   shows it to the other managers.
 
 Published level
-   A space with ``public: true`` in its own ``access`` block
-   (an error at the top level) is visible to every caller who cannot
-   read it, anonymous or not, at the *published level*
+   A space with the visibility ``public`` is visible to every caller who
+   cannot read it, anonymous or not, at the *published level*
    (:attr:`Visibility.published
    <app.domain.visibility.Visibility.published>`).
    At that level a caller sees the published rows of ADRs and errata,
    their links and their approval outcomes.
-   It never sees candidates, Not indexed entries, registrations,
+   It never sees candidates, Not indexed entries, sources,
    source state and location (``freshness`` and the provenance's
    ``source_url`` are null) or what authors did not publish: the
    actor, comment and provenance of a decision.
@@ -177,7 +205,7 @@ Published level
    (``diff_available``).
 
 Route classes
-   Every ``/api/v1`` route but ``/api/v1/me`` has one of three classes,
+   Every ``/api/v1`` route but ``/api/v1/me`` has one of four classes,
    and a guard that enforces it (:mod:`app.auth.deps`):
 
    * *Anonymous read*: :func:`~app.auth.deps.require_visible`.
@@ -187,11 +215,12 @@ Route classes
      Search, facets, and the record, candidate and diff routes.
    * *Session only*: :func:`~app.auth.deps.require_session`, or
      :func:`~app.auth.deps.require_any` which builds on it and then
-     needs ``read`` or ``operate`` on some space (403
-     ``permission_required``).
+     needs ``read`` on some space (403 ``permission_required``).
      An anonymous caller gets 401 before anything else.
-     Sources, poll jobs and runners, Not indexed, and recording a
-     decision.
+     Sources and Not indexed.
+   * *Person only*: :func:`~app.auth.deps.require_person`, which also
+     refuses agents (403 ``forbidden``).
+     Recording a decision and everything that manages a space.
    * *Push*: the push-token check, no session.
 
    ``/api/v1/me`` has no guard: it depends only on
@@ -200,7 +229,7 @@ Route classes
    Only the session check that every route shares refuses it: an
    expired or unknown cookie answers 401.
 
-   The grant on the addressed object's space is enforced in the
+   The permission on the addressed object's space is enforced in the
    storage port, as below.
    ``tests/routers/test_access_matrix.py`` classifies every route.
 
@@ -217,10 +246,9 @@ The access choke point
    An empty visibility matches nothing.
    Services receive a visibility derived from the caller's access
    (:attr:`~app.auth.access.CallerAccess.visibility`,
-   :attr:`~app.auth.access.CallerAccess.sources_visibility`,
    :attr:`~app.auth.access.CallerAccess.read_visibility`) and
    never build one themselves.
-   Only system callers (ingest, polls, push intake, seeding, the CLI)
+   Only system callers (ingest, syncs, push intake, seeding)
    use :meth:`Visibility.internal
    <app.domain.visibility.Visibility.internal>`.
 
@@ -236,7 +264,7 @@ The guard test
    exempted with a reason.
 
 Uniform 404
-   A record, candidate, diff, registration or Not indexed entry the
+   A record, candidate, diff, source or Not indexed entry the
    caller cannot read answers 404 with the same code and body as one
    that does not exist, as does an unknown space in a path.
    An answer must never tell the two apart.
@@ -247,7 +275,7 @@ Uniform 404
    Signed-in callers get no hint.
 
 Hidden linkers
-   A hidden ADR in a configured space that updates or obsoletes a
+   A hidden ADR that updates or obsoletes a
    visible one changes the visible one's display status, because
    hiding it would show a replaced decision as current.
    The storage returns such a linker **redacted in SQL**
@@ -262,18 +290,11 @@ Hidden linkers
    A published linker of a public space is not hidden: it is a
    visible row.
    A draft linker is dormant and not listed at all.
-   The storage does not know the configuration, so it also returns
-   linkers of spaces that are no longer configured.
-   Rows of such a space are invisible to everyone: these linkers
-   change nothing and are not listed, for every reader including
-   administrators
-   (:meth:`LinkScope.admits
-   <app.domain.relationships.LinkScope.admits>`).
    An outbound link into a space the reader cannot read is a
-   placeholder too, whether that space is configured or not.
+   placeholder too, whether that space exists or not.
    It is never resolved and never reported missing, so it reveals
    neither whether the target exists nor whether the space does;
-   only a reader of every configured space gets the
+   only a reader of every space gets the
    ``unknown_space`` issue.
    The published level does not count as reading, or the issue would
    tell an anonymous caller whether a hidden space exists.
@@ -291,7 +312,7 @@ Decisions at the published level
    The approval state is derived exactly as for readers, because
    the outcome and the digest are public; the approval block says
    ``redacted: true``.
-   The policy summary names no reviewer, neither user nor role.
+   The policy summary names no reviewer.
 
 Revisions
    Content snapshots are addressed by digest and shared across
@@ -304,47 +325,28 @@ Revisions
    above).
 
 Sources
-   Registrations are listed to callers who read or operate their
-   space; ``config_error``, ``last_error`` and poll problems are
-   returned only for spaces the caller operates, and are ``null``
-   otherwise.
-   The web never polls: ``POST /api/v1/spaces/{space}/sources/jobs``
-   only queues a poll job for the space's ingest runner.
-   It answers 404 when the caller can neither read nor operate the
-   space, the same as for an unknown one, and 403 when they can
-   only read it; a job of a space the caller can neither read nor
-   operate answers 404 like an unknown job.
-   The runner checks the job against its own registration sync.
-   A job's ``outcome`` holds statuses only and its ``error`` a code
-   with a fixed message, never a registration's configuration error:
-   everyone who reads the space sees its jobs.
-   Pushes act only on the configuration of a successful registration
-   sync, which keeps each registration in the space it was stored
-   with; until one has succeeded they answer 503
-   ``registrations_not_synced``.
-   The next push retries a failed sync, and so does the next restart
-   (:class:`~app.composition.CatalogState`).
+   Sources are listed to callers who read their space, with a coarse
+   status.
+   The problems of the last sync are returned only to the managers of
+   the space and are ``null`` for others, because they can name servers
+   and paths.
+   The access token of a source is never returned.
 
 Reviewing
-   Not a permission.
-   Eligibility comes only from the approval policy of the record's
-   space (by role), and deciding needs
-   ``read`` on that space as well; ``read`` never implies
-   eligibility.
+   Needs the permission ``review`` in the space of the record.
    See :doc:`domain/approval` for the decision checks, including
    self-approval and its limits.
 
 Known limits
-   All registrations share one database login, so isolation between
+   All spaces share one database login, so isolation between
    spaces is enforced by the application, not by the database.
    A cross-space link reveals that a link exists and which
    space it points to, except to a caller at the published level,
    whose placeholder for an inbound link names no space.
-   ``/api/v1/me`` and ``/healthz`` together tell an anonymous visitor
-   how many spaces are configured and which are public, so how
-   many are private, but not their ids.
-   ``/healthz`` also tells whether the ingest runners are live, as one
-   value for all spaces.
+   ``/healthz`` tells everybody whether some sync has been waiting for
+   a runner, as one value for all spaces.
+   The names of the members and of the linked roles of a space are
+   visible to all its members.
 
 Untrusted content
 -----------------
@@ -353,8 +355,9 @@ ADR files come from sources and CI and are untrusted.
 
 Parsing
    YAML is loaded with ``yaml.safe_load``.
-   Parsing never raises for content, so a hostile file cannot stop a
-   poll or affect other records.
+   Parsing never raises for content, and a file that fails anyway is
+   skipped on its own, so a hostile file cannot stop a sync or affect
+   other records.
 
 Rendering
    Markdown is rendered with markdown-it-py and sanitized with nh3 at
@@ -417,28 +420,19 @@ public, so nothing in that folder may ever serve real data.
 Secrets
 -------
 
-* ``catalog.yaml`` holds env var **names** (``token_env``,
-  ``push_tokens_env``), never values.
-  Push tokens are resolved once at startup by :mod:`app.composition`
-  and held as ``pydantic.SecretStr``.
-  A GitLab token is read by the runner of its space when it opens
-  an adapter, never when the catalog loads; a missing or empty value
-  is the poll problem ``token_env_missing``.
-* The web process loads the catalog without adapter openers
-  (:func:`app.composition.start_catalog`): it never opens a source and
-  never reads a source token.
-  Only the ingest runners and ``adriano poll`` do, each for its own
-  space: they keep the adapter openers of their space's
-  registrations only, and no push tokens
-  (:func:`app.runner_composition.load_runner_catalog`), even when
-  another space's secrets are in their environment.
-* Secrets never appear in log lines, error messages, stored
-  ``config`` JSON or ``intake_run`` rows;
-  secret-looking keys in ``config`` are redacted defensively.
-* The GitLab token is sent only in the ``PRIVATE-TOKEN`` header,
-  over HTTPS with certificate verification, without following
-  redirects; pagination links outside the API root are refused,
-  so the token is never sent to another origin.
+* ``ADRIANO_ENCRYPTION_KEY`` is not used directly.
+  Each library gets a key derived from it (:mod:`app.keys`), so what
+  one of them encrypted means nothing to the other.
+* An access token that a manager enters with a source is stored
+  encrypted.
+  A token in the configuration of a runner never reaches Adriano: a
+  source only names it, and the configuration says which spaces may use
+  it and to which servers it may be sent.
+* The built-in runner is a separate process with the same user and
+  network as the web.
+  Unless its configuration lists ``[hosts]``, every manager of a space
+  can make it read from any server that Adriano reaches.
+* Secrets never appear in log lines or error messages.
 
 Audit integrity
 ---------------
@@ -455,14 +449,12 @@ Neither is cryptographic; a signed audit export is the deferred answer
 Known gaps
 ----------
 
-* No rate limiting on push intake; every request, including refused
-  ones, writes an ``intake_run`` row.
+* No rate limiting on push intake.
 * A repeated ``delivery_id`` returns the earlier result without
   comparing the body; it is retry protection, not a content check.
 * Sessions are not listed or revocable per user from the UI; deleting
   rows of ``turnstile_browser_session`` is the only lever.
-* The routes for agent tokens have no page in the web UI.
 * Roles are fixed at sign-in and when the access token is refreshed;
   a role change at the IdP applies at the next refresh or sign-in.
-* Self-approval cannot be detected for polled records, which have no
-  author.
+* Self-approval cannot be detected for records read from a source,
+  because the runners deliver no author.

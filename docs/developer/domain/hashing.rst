@@ -21,7 +21,7 @@ Starting from the exact bytes that were fetched or pushed:
 
 The input is the complete file: frontmatter and body together.
 Nothing else enters the hash: no path, ref, commit, project or
-registration id.
+source.
 The algorithm label is stored with every digest,
 so the canonicalisation can change later under a new label without
 making old evidence ambiguous.
@@ -79,11 +79,11 @@ and a BOM added:
 Why paths and refs are excluded
 -------------------------------
 
-Branch names, commit ids, registration ids and paths are provenance,
+Branch names, commit ids, sources and paths are provenance,
 stored separately on the row.
 Keeping them out of the hash has three effects:
 
-* The same bytes pushed from a feature branch and later polled from the
+* The same bytes pushed from a feature branch and later read from the
   published ref have the same digest, so the acceptance carries over
   (promotion, see :doc:`approval`).
 * Moving a file, or committing the same bytes in another commit,

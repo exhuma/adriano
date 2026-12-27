@@ -112,8 +112,9 @@ tasks:
       Start the ephemeral DB and the identity provider with the test
       users (deploy/demo/identity-provider.yaml), apply migrations,
       then run the backend (8100) and frontend (5173) dev servers in
-      parallel and create the demo spaces with the samples. Ctrl-C stops both servers; the containers keep running
-      until `task db:down` and `task dev:idp:down`.
+      parallel and create the demo spaces with the samples. Ctrl-C
+      stops both servers; the containers keep running until
+      `task db:down` and `task dev:idp:down`.
     cmds:
       - task: db:up
       - task: dev:idp

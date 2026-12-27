@@ -19,7 +19,7 @@ Authentication
 --------------
 
 The settings of the sign-in library, who calls and what they may do per
-space, and push tokens.
+space.
 
 .. toctree::
    :maxdepth: 1
@@ -81,8 +81,7 @@ Pydantic request and response models of the HTTP API.
 Services
 --------
 
-Business orchestration over the domain, the source ports and the
-storage port.
+Business orchestration over the domain and the storage port.
 
 .. toctree::
    :maxdepth: 1
@@ -91,18 +90,18 @@ storage port.
    /_generated/api/app.services
    /_generated/api/app.services.*
 
-Sources
--------
+Spaces
+------
 
-The provider-neutral source port and its filesystem and GitLab
-adapters.
+Adriano's side of the library for spaces and sources: settings, push
+tokens and runners.
 
 .. toctree::
    :maxdepth: 1
    :glob:
 
-   /_generated/api/app.sources
-   /_generated/api/app.sources.*
+   /_generated/api/app.spaces
+   /_generated/api/app.spaces.*
 
 Storage
 -------

@@ -1,7 +1,10 @@
 0012: Per-registration push tokens for CI
 =========================================
 
-:Status: Accepted
+:Status: Accepted.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   the tokens are created in Adriano and stored as
+   hashes, and the token names the source.
 :Date: 2026-10-19
 
 Context

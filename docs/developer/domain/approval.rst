@@ -9,60 +9,24 @@ The rules live in :mod:`app.domain.approval` (pure),
 :mod:`app.services.decisions` (the write path) and
 :mod:`app.services.approval_view` (the detail page's approval block).
 
-The policy
-----------
+The settings of a space
+-----------------------
 
-Approval policies are declared once, in the top-level
-``approval_policies`` list of ``catalog.yaml``.
-Every space names exactly one of them
-(``spaces[].approval_policy``), and several spaces may share
-one.
-There is no default policy: each record is decided under the policy of
-its own space.
+The managers of a space decide two things
+(:class:`app.domain.approval.Policy`):
 
-.. code-block:: yaml
+``approval_required`` (default ``true``)
+   ``false`` means approval is not needed in this space
+   (state ``not_required``).
 
-   approval_policies:
-     - id: architecture-board
-       version: 1
-       required: true
-       reviewers:
-         roles: [adr-reviewer]
-       allow_self_approval: false
-
-   spaces:
-     - id: platform
-       title: Platform engineering
-       approval_policy: architecture-board
-
-``id`` and ``version``
-   Recorded with every decision, together with its space, so
-   history shows which policy applied.
-
-``required``
-   ``false`` means approval is not needed in the spaces that use
-   the policy (state ``not_required``).
-
-``reviewers``
-   A caller is eligible when one of their roles is listed in ``roles``
-   (:py:obj:`app.domain.approval.is_eligible`).
-   Eligibility is independent of the grants:
-   ``read`` never implies review,
-   and being a reviewer grants no ``read`` or ``operate``.
-   Deciding needs both: eligibility under the policy of the
-   record's space, and ``read`` on that space.
-   A caller without ``read`` sees the record as unknown (404).
-
-``allow_self_approval``
+``allow_self_approval`` (default ``false``)
    When ``false``, a reviewer may not decide a record they authored;
    see `Self-approval`_.
 
-A space whose policy is missing or invalid does not stop startup.
-Every record of that space gets the state ``policy_missing``,
-the problem is reported by ``check-config``, ``/healthz``
-(``policies: problems``) and the UI,
-and every decision in it is refused until it is fixed.
-It is never treated as "approval not required".
+Whoever holds the permission ``review`` in the space may decide there.
+``review`` includes ``read``; neither ``read`` nor ``manage`` includes
+``review``.
+A caller who can't read the space sees the record as unknown (404).
 
 States
 ------
@@ -76,12 +40,10 @@ evaluated from all decision events of its ADR (space and UUID).
    flowchart TD
      start(["record with current digest"])
      d{"draft?"}
-     p{"policy of the space<br/>configured and valid?"}
-     r{"policy required?"}
+     r{"approval required<br/>in the space?"}
      e{"decision for this space,<br/>UUID and digest?"}
      a{"that decision<br/>is accepted?"}
      o{"any acceptance of<br/>another digest?"}
-     pm["policy_missing<br/>needs approval"]
      nr["not_required<br/>no approval needed"]
      ac["accepted<br/>no approval needed"]
      rj["rejected<br/>needs approval"]
@@ -91,9 +53,7 @@ evaluated from all decision events of its ADR (space and UUID).
 
      start --> d
      d -- "yes" --> dr
-     d -- "no" --> p
-     p -- "no" --> pm
-     p -- "yes" --> r
+     d -- "no" --> r
      r -- "no" --> nr
      r -- "yes" --> e
      e -- "yes" --> a
@@ -106,7 +66,7 @@ evaluated from all decision events of its ADR (space and UUID).
 The "Needs approval" filter returns every state except ``draft``,
 ``accepted`` and ``not_required``.
 :py:obj:`app.storage.postgres.approval_sql.approval_join`
-mirrors the same rules in SQL, with the policy of each space
+mirrors the same rules in SQL, with the settings of each space
 (a ``CASE`` on the row's space), so the filter paginates correctly;
 ``tests/storage/test_approval_parity.py`` keeps the two in step.
 
@@ -114,8 +74,7 @@ A draft is content whose header says ``draft: true``
 (:doc:`/developer/decisions/0026-draft-flag`).
 The flag is read when the content is stored (``record.draft``),
 so the SQL rule is a ``CASE`` on that column.
-It wins over every other rule, also over a missing policy:
-nobody can decide a draft, so it never needs approval.
+It wins over every other rule: nobody can decide a draft, so it never needs approval.
 Removing the flag changes the digest,
 and the content without it is evaluated by the usual rules.
 
@@ -129,7 +88,7 @@ Candidates, published rows and promotion
 ----------------------------------------
 
 Approval always evaluates a stored revision, never a live source read.
-For a published row that is the latest successfully polled content,
+For a published row that is the content of the latest sync,
 so the UI shows its freshness next to the state
 (see `Freshness`_).
 
@@ -140,7 +99,7 @@ Acceptance before publication
 
 Promotion
    Decisions are keyed by space, UUID and digest, not by row.
-   When a poll later finds the same digest on the published ref,
+   When a sync later finds the same digest on the published branch,
    the published row is ``accepted`` ("Accepted — published") with the
    full history.
    Nothing is copied or re-decided.
@@ -161,9 +120,8 @@ Competing candidates
 
 Moves
    A space and UUID are one ADR wherever its file lives.
-   When the file moves to another path, project or registration of the
-   space, the
-   published row keeps its decisions, so the state does not change
+   When the file moves to another path, project or source of the
+   space, the published row keeps its decisions, so the state does not change
    (:doc:`records`).
 
 Recording a decision
@@ -183,24 +141,22 @@ and reason:
    the published row is decided, or the newest candidate when there is
    no published row);
 2. the record is not a draft, else 409 ``draft``;
-3. the space's policy is configured, else 409 ``policy_missing``;
-4. that policy requires approval, else 409 ``approval_not_required``;
-5. the caller is eligible under it, else 403 ``not_eligible``;
-6. the record is approvable, else 409 ``not_approvable``;
-7. it is not a self-approval, else 403 ``self_approval``;
-8. ``expected_digest``, when sent, equals the current digest,
+3. the space requires approval, else 409 ``approval_not_required``;
+4. the caller may review there, else 403 ``not_eligible``;
+5. the record is approvable, else 409 ``not_approvable``;
+6. it is not a self-approval, else 403 ``self_approval``;
+7. ``expected_digest``, when sent, equals the current digest,
    else 409 ``digest_changed`` (a reviewer never decides content they
    did not see);
-9. no decision exists yet for this space, UUID and digest,
+8. no decision exists yet for this space, UUID and digest,
    else 409 ``already_decided``.
 
 The event is appended with ``ON CONFLICT DO NOTHING`` against
 ``uq_decision_event_space_uuid_digest``, so two concurrent decisions on
 one digest produce exactly one event and one 409.
 The server sets the event id and ``created_at``;
-the event also stores the actor's ``issuer``, ``subject``,
-display name and email, the space, the policy id and version,
-and provenance (kind, source, project, ref, path and source URL at
+the event also stores the actor's id, display name and email, the
+space, and provenance (kind, source, project, ref, path and source URL at
 decision time).
 
 One decision per digest means a rejection is final for that content.
@@ -215,12 +171,10 @@ record's ``author`` equals the reviewer's verified email
 (case-insensitive).
 
 ``author`` is known only for candidates whose CI push supplied it.
-Neither source adapter provides one:
-the filesystem has no such concept,
-and the GitLab adapter does not fetch per-file commit authors
-(it would cost one slow request per changed file).
-The check therefore cannot block self-approval of polled records.
-This is a documented limit of the policy, not a security guarantee.
+The runners deliver no author.
+The check therefore cannot block self-approval of records read from a
+source.
+This is a documented limit, not a security guarantee.
 
 Diffs
 -----
@@ -240,11 +194,9 @@ so the endpoint cannot read arbitrary snapshots.
 Freshness
 ---------
 
-A registration is stale when it has never polled successfully,
-its last poll failed or was partial,
-or its last successful poll is older than
-``ADRIANO_STALE_AFTER_MINUTES`` (default 120)
-(:py:obj:`app.services.sources_view.is_stale`).
+A source is stale when it was never synced successfully, when its last
+sync failed, or when the last success is older than two intervals and
+five minutes (:py:obj:`app.services.sources_view.is_stale`).
 The UI then shows a banner next to a published record's state and never
 claims that the indexed revision is the current published content.
 The approval state itself is still evaluated normally against what was
@@ -254,11 +206,11 @@ Errata
 ------
 
 An erratum is approved exactly like a decision, on its own space,
-UUID and digest, under its space's policy;
+UUID and digest;
 the corrected decision is never touched.
 The UI words the states as a report:
 
-* ``pending`` and ``policy_missing``: Reported
+* ``pending``: Reported
 * ``accepted``: Verified
 * ``rejected``: Rejected
 * ``changed_since_acceptance``: Changed since verification

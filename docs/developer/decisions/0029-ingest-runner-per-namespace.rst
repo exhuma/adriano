@@ -1,10 +1,7 @@
 0029: One ingest runner per namespace
 =====================================
 
-:Status: Accepted; supersedes :doc:`0008-external-poll-job` and amends
-   :doc:`0009-single-config-file`, :doc:`0020-single-image`,
-   :doc:`0022-backend-for-frontend-session` and
-   :doc:`0024-not-indexed-list`.
+:Status: Superseded by :doc:`0031-spaces-in-the-database`.
 :Date: 2026-12-14
 
 Context

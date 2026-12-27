@@ -26,13 +26,14 @@ these images predate spaces and no longer match the UI.
 - The search images (``search-*.png`` and ``mobile-search.png``) show
   the filter bar without the **Drafts** select and without the
   **Space** filter.
-- The Sources images (``sources-*.png``) show the table without the
-  **Space** column and without the runner chips, the job chips
-  and the "No runner" alert.
-- ``sources-operator-config-problem.png`` shows a missing access
-  token as a configuration problem that disables the source.
-  A missing token is a failed poll, and the source stays enabled;
-  no page uses the image.
+- The Sources images (``sources-*.png``) show another table: the page
+  has no "Registration", "Intake" and "Published ref" columns, no
+  "Poll now" and "Poll all" buttons (there is one "Sync now" per
+  source) and no "Disabled" status.
+  ``sources-operator-config-problem.png`` shows a problem that no
+  longer exists; no page uses it.
+- ``record-stale-banner.png`` shows a banner about a failed poll; the
+  text now speaks of a sync.
 - No kept image shows the **Not indexed** list; one captured now shows
   the space before each entry's source and a **Space** filter.
 - The app bar of every kept image predates public spaces: a

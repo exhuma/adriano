@@ -26,8 +26,8 @@ they are missing, checks out the git submodule, and runs ``uv sync``
 in ``backend/`` and ``npm ci`` in ``frontend/``.
 It forwards the ports 8100 (backend), 5173 (frontend dev server) and
 55432 (database).
-Inside the container only the environment file and the catalog below
-still need to be created.
+Inside the container only the environment file below still needs to be
+created.
 
 Set up the environment
 ----------------------
@@ -36,15 +36,12 @@ Set up the environment
 
    cp .env.example .env
 
-   # A configured catalog to poll: the bundled demo catalog.
-   cp catalog.demo.yaml catalog.yaml
-
    # Backend dependencies.
    cd backend && uv sync && cd ..
 
 ``.env.example`` documents every ``ADRIANO_`` setting; the defaults
 already point at the ephemeral database on port 55432.
-``catalog.yaml`` is gitignored, as is ``.env``.
+``.env`` is gitignored.
 
 Run the application
 -------------------
@@ -56,6 +53,7 @@ Run the application
 starts the ephemeral Postgres container and an identity provider with
 test users, applies the database migrations and runs the
 backend on port 8100 and the Vite dev server on port 5173.
+It also creates the demo spaces with the samples, unless they exist.
 Ctrl-C stops both servers; the containers keep running until
 ``task db:down`` and ``task dev:idp:down``.
 Open http://localhost:5173 and sign in as one of the
@@ -70,30 +68,14 @@ To run the steps separately, use one terminal each:
    task migrate        # apply migrations
    task dev:backend    # backend with reload, port 8100
    task dev:frontend   # frontend, port 5173
+   # the demo spaces; push tokens go to .demo-tokens.env
+   scripts/demo_setup.py http://localhost:8100 .demo-tokens.env
 
-Index the sample ADRs from ``samples/adr-root`` in another terminal,
-one space at a time:
+The backend starts the built-in runner, which reads the samples of this
+folder (``deploy/demo/runner.toml``).
 
-.. code-block:: sh
-
-   task poll -- --space platform
-   task poll -- --space payments
-
-"Poll now" in the dev UI queues a job that only a runner works off.
-Start one per space, each in its own terminal:
-
-.. code-block:: sh
-
-   task runner -- --space platform
-   task runner -- --space payments
-
-``task poll`` is the one-shot way to index the samples; ``task dev``
-starts no runner.
-
-Open http://localhost:5173.
 The backend answers on http://localhost:8100; with it running,
-``curl -fsS localhost:8100/healthz`` reports the state of each
-subsystem.
+``curl -fsS localhost:8100/healthz`` reports how it is doing.
 
 Sample data
 ^^^^^^^^^^^
@@ -104,13 +86,12 @@ finding, which makes it the quickest way to see how the indexer
 reacts.
 Each entry below names a file under ``samples/adr-root`` unless
 stated otherwise.
-The demo catalog (``catalog.demo.yaml``) has two spaces:
-``platform`` holds the ``platform`` and ``central`` projects
-(registration ``central``) and ``payments`` holds the ``payments``
-project (registration ``payments``).
-The role ``reader`` reads ``platform`` only, ``adr-reviewer`` reads
-both and ``admin`` reads and operates both, so signing in as the
-Reader shows placeholders for everything linked into ``payments``.
+``scripts/demo_setup.py`` creates two spaces:
+``platform`` with the sources ``central`` and ``platform``, and
+``payments`` with the source ``payments``.
+The role ``reader`` may read ``platform`` only and ``adr-reviewer`` may
+read and review both, so signing in as the Reader shows placeholders
+for everything linked into ``payments``.
 ``platform`` is public and ``payments`` is private.
 A signed-out visitor therefore sees the published ``platform`` ADRs
 with their outcomes but no reviewer names, and a placeholder
@@ -179,19 +160,17 @@ Not indexed
      the UUID of
      ``central/doc/decisions/2025-07-01-duplicate-uuid-central.md``
      (``duplicate_uuid``).
-     Both projects are in the ``platform`` space.
-     The central file is indexed first, because projects are applied
-     in name order, so it holds the UUID.
-     Give the platform file a new UUID and poll again to see its entry
+     Both sources are in the ``platform`` space.
+     The central one is read first, so its file holds the UUID.
+     Give the platform file a new UUID and sync again to see its entry
      clear and the file appear in the catalog.
 
 Candidate pushes
    ``samples/candidates/`` holds push bodies, including an erratum
    candidate for a published decision.
-   ``samples/push-candidate.sh`` sends them, through the registration
-   whose space holds the ADRs they link to: the erratum candidate
-   goes through ``payments``, the others through ``central``; see
-   :doc:`/operator/ci-push`.
+   ``samples/push-candidate.sh`` sends them with a push token of
+   ``.demo-tokens.env``: the erratum candidate goes to ``payments``, the
+   others to ``platform``; see :doc:`/operator/ci-push`.
 
 .. _test-users:
 
@@ -212,9 +191,9 @@ Everybody's password is ``password``:
    * - ``reviewer@example.com``
      - read both spaces and decide
    * - ``operator@example.com``
-     - read both spaces and poll the sources
+     - read and manage both spaces
    * - ``admin@example.com``
-     - the same as the operator, and is an administrator
+     - administer the instance; reads no space
 
 The users and their roles are in
 ``deploy/demo/identity-provider.yaml``, the settings that connect
@@ -242,21 +221,16 @@ Demo stack
 ----------
 
 ``task demo`` builds and starts the containerised stack (the database,
-the ``adriano`` image with the production web UI and one ingest runner
-per demo space), waits for it to become healthy and for the
-runners to poll the sample ADRs, and prints how to sign in.
-It generates a gitignored ``.env.demo`` with a push token for each
-registration, and an empty env file for each
-runner (``.env.runner-platform`` and ``.env.runner-payments``); never
-reuse those values outside a throwaway local demo.
+and the ``adriano`` image with the production web UI), waits for it to
+become healthy, creates the demo spaces, waits until the samples are
+indexed, and prints how to sign in.
+It writes the push tokens to the gitignored ``.demo-tokens.env``.
 
 The stack publishes Adriano on http://localhost:8180.
 Sign in as one of the :ref:`test users <test-users>`.
 ``deploy/demo/docker-compose.yml`` adds their identity provider to the
 stack.
-``task demo:poll`` smoke-tests poll jobs against the running stack
-(it stops and restarts the payments runner) and ``task demo:down``
-discards the stack and its volumes.
+``task demo:down`` discards the stack and its volumes.
 Set ``COMPOSE="podman compose"`` to use Podman.
 
 For production deployments, see :doc:`/operator/index`.
@@ -290,7 +264,8 @@ Pass extra arguments to the underlying command after ``--``.
 
 ``task dev``
    Start the database and the identity provider, migrate, then run
-   backend and frontend dev servers in parallel.
+   backend and frontend dev servers in parallel and create the demo
+   spaces.
 
 ``task dev:idp``
    Start the identity provider with the test users as the container
@@ -300,20 +275,11 @@ Pass extra arguments to the underlying command after ``--``.
    Stop it.
 
 ``task dev:backend``
-   Run the FastAPI dev server with reload on port 8100.
-   A relative ``ADRIANO_CONFIG_FILE`` is resolved against the
-   repository root.
+   Run the FastAPI dev server with reload on port 8100, with the
+   built-in runner.
 
 ``task dev:frontend``
    Run the Vite dev server on port 5173.
-
-``task poll -- --space ID``
-   Poll one space's source registrations into the dev database.
-   ``task poll -- --space ID --source ID`` polls one registration.
-
-``task check-config``
-   Validate ``catalog.yaml`` and print the spaces, approval
-   policies, registrations and any problems.
 
 ``task bench:seed``
    Reset and migrate the dev database (never the test database) and
@@ -346,10 +312,6 @@ Pass extra arguments to the underlying command after ``--``.
 
 ``task demo``
    Build and start the demo stack described above.
-
-``task demo:poll``
-   Check poll jobs and runners on the demo stack
-   (``scripts/smoke_poll_jobs.sh``).
 
 ``task demo:down``
    Stop and discard the demo stack.

@@ -6,6 +6,9 @@
    Published rows are unique per UUID, candidates per UUID and ref, and
    a push is refused when another project or registration holds the
    UUID.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   a runner delivers the files, and a sync takes the
+   place of the poll.
 :Date: 2026-10-19
 
 Context

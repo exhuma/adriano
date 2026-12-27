@@ -1,11 +1,10 @@
 Backup, restore and retention
 =============================
 
-Everything Adriano knows that cannot be rebuilt from the sources is
-in its PostgreSQL database: the approval history, the content of
-every reviewed revision, and the candidates pushed by CI.
-Published records can be indexed again by a poll, but decisions
-cannot.
+Everything Adriano knows is in its PostgreSQL database: the spaces
+with their members, settings and sources, the approval history, the
+content of every reviewed revision, and the candidates pushed by CI.
+Only the published records can be read again from the sources.
 Back the database up.
 
 Backup
@@ -28,23 +27,24 @@ For a managed PostgreSQL, use your provider's backups or run the same
 Keep backups away from the Docker host, and test a restore now and
 then.
 
-The catalog file and ``.env`` are not in the database;
-keep them in your configuration management.
+The settings (``.env``) and the configuration file of the runner are
+not in the database; keep them in your configuration management.
+Without the same :envvar:`ADRIANO_ENCRYPTION_KEY`, the access tokens
+of sources in a backup are lost.
 
 Restore
 -------
 
-Stop everything that writes to the database first:
-Adriano and the ingest runners.
+Stop Adriano first.
 A write during the restore can corrupt it or be lost.
 
-#. Stop Adriano and the runners:
+#. Stop Adriano:
 
    .. code-block:: sh
 
-      docker compose stop adriano runner-platform runner-payments
+      docker compose stop adriano
 
-   On Kubernetes, scale the web and every runner Deployment to zero.
+   On Kubernetes, scale the Deployment to zero.
 
 #. Restore the dump:
 
@@ -65,40 +65,23 @@ A write during the restore can corrupt it or be lost.
    On Kubernetes, scale the Deployment to zero first and run
    ``adriano migrate`` as a one-off job with the same image.
 
-#. Start Adriano and the runners:
+#. Start Adriano:
 
    .. code-block:: sh
 
       docker compose up -d
 
-#. Each runner polls its space when it starts, so published
-   records catch up with the sources.
+#. The published records catch up with the next sync of each source.
 
 Never restore a backup taken by a *newer* release into an older one.
 
 Retention
 ---------
 
-Kept forever
-   The approval history and the stored content of each revision are
-   the audit trail.
-   Adriano never deletes them, and you should not either.
-May be pruned
-   The log of poll and push runs grows with every poll and push and
-   holds no approval evidence.
-   Adriano does not prune it.
-   When it grows too large, delete old finished runs, for example
-   everything older than 90 days:
-
-   .. code-block:: sql
-
-      DELETE FROM intake_run
-      WHERE finished_at IS NOT NULL
-        AND finished_at < now() - interval '90 days';
-
-   Never delete runs that have not finished.
-   Deleting a run also forgets its ``delivery_id``, so a CI retry
-   older than your retention would be accepted again as a new push.
+The approval history and the stored content of each revision are the
+audit trail.
+Adriano never deletes them, and you should not either.
+A space with approval history can't be deleted.
 
 Database roles and tamper resistance
 ------------------------------------
@@ -125,8 +108,9 @@ Create the application user once, as the owner:
    GRANT CONNECT ON DATABASE adriano TO adriano_app;
    GRANT USAGE ON SCHEMA public TO adriano_app;
    GRANT SELECT, INSERT, UPDATE, DELETE
-     ON source_registration, record, intake_run TO adriano_app;
-   GRANT SELECT, INSERT ON revision, decision_event TO adriano_app;
+     ON ALL TABLES IN SCHEMA public TO adriano_app;
+   REVOKE UPDATE, DELETE, TRUNCATE
+     ON revision, decision_event FROM adriano_app;
 
 Then give the running container the application user, set
 :envvar:`ADRIANO_MIGRATE_ON_START` to ``false`` and run

@@ -33,12 +33,11 @@ decision that moves to another folder or project keeps its address
 and its approvals.
 
 Spaces
-----------
+------
 
-You see the decisions of the spaces your role may read, plus the
+You see the decisions of the spaces you may read, plus the
 published decisions of public spaces, and nothing else.
-In a public space, signed-out visitors and signed-in users
-without a role there see the outcome of each decision, but not who
+In a public space, everybody without a permission there sees the outcome of each decision, but not who
 decided it or why.
 A decision in any other space does not exist for you:
 it is not in search results, and its address answers "not found",
@@ -50,10 +49,8 @@ space ... (no access)", that names the space and nothing
 else: no title, no status.
 See :doc:`reading-a-record`.
 
-Each space has its own approval policy, so its own reviewers.
-A reviewer decides only in spaces they may read and where the
-policy names them.
-See :doc:`reviewing`.
+Each space has its own managers, readers and reviewers.
+See :doc:`signing-in`.
 
 A file the catalog cannot identify, for example because it has no
 valid UUID, is not a decision in the catalog.
@@ -114,7 +111,7 @@ Blocked
    it cannot be decided until the author fixes it.
 
 Approval not required
-   Your administrators turned approval off for this space.
+   The managers turned approval off for this space.
 
 .. md-mermaid::
 
@@ -159,8 +156,7 @@ In search results the chips are shortened: "Accepted",
 On the decision page you see the full wording.
 
 The filter **Needs approval** shows every decision that is not
-accepted: pending, rejected, changed since acceptance, and, in a space
-whose approval is not set up yet, all of them.
+accepted: pending, rejected or changed since acceptance.
 Drafts are not in it, because nobody can decide them yet.
 See :doc:`searching`.
 

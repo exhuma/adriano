@@ -31,11 +31,11 @@ Find out why a file is missing
    says why.
 
 Check that decisions are being collected
-   :doc:`sources-page` is for operators and shows whether each
-   source was read successfully.
+   :doc:`sources-page` shows whether each source was read
+   successfully.
 
 Sign in or change the theme
-   :doc:`signing-in` covers roles and the menu.
+   :doc:`signing-in` covers permissions and the menu.
 
 .. toctree::
    :maxdepth: 2

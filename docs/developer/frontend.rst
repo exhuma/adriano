@@ -27,7 +27,7 @@ Everything below is under ``frontend/src``.
    ``/spaces/:ns/records/:uuid/candidates/:ref``
       A candidate of that record; ``:ref`` may contain slashes.
    ``/sources``
-      Registration status.
+      Status of the sources.
    ``/not-indexed`` and ``/not-indexed/entry``
       Documents that cannot be indexed.
 
@@ -101,31 +101,31 @@ The hand-written modules in ``types/`` re-export or narrow the
 generated types.
 
 Spaces and permissions
---------------------------
+----------------------
 
-``useMe`` holds the caller's ``GET /api/v1/me`` answer: the
-spaces the caller has a grant on and the public ones, with
-the caller's permissions and reviewer eligibility there.
-A public space without a grant has ``public: true`` and no
-permissions; a signed-out visitor gets only those (``signed_in`` is
-false and the identity fields are ``null``).
+``useMe`` holds the caller's ``GET /api/v1/me`` answer: the spaces the
+caller sees, with the caller's permissions and reviewer eligibility
+there.
+A public space the caller can't read has no permissions; a signed-out
+visitor gets only those (``signed_in`` is false and the identity fields
+are ``null``).
 Components ask ``can(permission, space)`` for an object of one
-space (for example the "Poll now" button of a registration) and
-``canAnywhere(permission)`` for page-level controls (for example
-"Poll all").
+space (for example the "Sync now" button of a source) and
+``canAnywhere(permission)`` for page-level controls (for example the
+column of these buttons).
 Two lists answer "which spaces":
 ``visibleSpaces()`` holds the spaces the caller can read and
 the public ones, and feeds the search filter; ``readableSpaces()``
 holds only those the caller can read in full, and feeds the Not
 indexed filter, whose entries are never public.
-``spaceTitle(id)`` names every space.
+``spaceName(slug)`` names every space.
 Each page shows its filter when its list holds more than one
 space.
 The search filter marks a public space the caller cannot read
 with the subtitle "Public" in its options (the ``props.subtitle`` of
 the option), since only its published records can match.
 The search filter adds the facet count to the options the facets list;
-the facets never decide which options or titles appear.
+the facets never decide which options or names appear.
 These checks only decide what to show; the backend enforces access
 (:doc:`security`).
 
@@ -133,20 +133,14 @@ Links into a space the caller cannot read arrive as
 ``restricted`` placeholders without a title.
 An outbound placeholder carries the UUID the visible document already
 names; an inbound one has no UUID.
-The record page shows them as a lock icon and the space id, never
-as a link; where the API withholds the id (the caller sees the
-record's space only at the published level), the text says
+The record page shows them as a lock icon and the short name of the
+space, never as a link; where the API withholds the name (the caller
+sees the record's space only at the published level), the text says
 "another space".
-The Sources page shows problem details only for registrations of
-spaces the caller operates, and otherwise the text "Problem
-details are shown to operators of this space."
 
-"Poll now" and "Poll all" request poll jobs (``usePollJobs``): the
-request answers 202 and the page follows the job, with a growing delay
-between reads, until it is ``done`` or ``failed``.
-``GET /api/v1/sources/runners`` feeds one chip per space with a
-pollable source (``RunnerStatus``) and the warning that a pending
-poll waits for a runner that is not checked in.
+A source is identified by its id (a UUID) and shown by its name.
+"Sync now" only asks for a sync, so ``useSources`` reads the list again
+every few seconds while a sync is queued or running.
 
 State management
 ----------------

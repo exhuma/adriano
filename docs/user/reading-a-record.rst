@@ -48,7 +48,7 @@ Banners
    shows "ADR in space ... (no access)" instead of a
    link; see `Decisions in other spaces`_.
    A visitor who sees this decision only at the published level
-   (`What you see without a grant`_) gets the placeholder without a
+   (`What you see without a permission`_) gets the placeholder without a
    space.
 
 "This decision was updated, see ..."
@@ -58,15 +58,10 @@ Banners
 "This is an erratum for ..."
    Shown on a correction's own page; see :doc:`errata`.
 
-"The last poll of ... failed ..."
+"The last sync of ... failed", "... was last synced ..."
    The catalog could not refresh this decision from its source, so
-   you are reading the last copy it successfully collected.
-   It may be out of date.
-
-"Last indexed ... (older than the freshness threshold)"
-   The catalog has not refreshed this decision for a while.
-   It is probably still right, but it has not been confirmed
-   recently.
+   you are reading the last copy it collected.
+   It may have changed since.
 
 "A different revision of this ADR was accepted"
    An earlier version was accepted, but the text changed since.
@@ -88,8 +83,8 @@ Banners
    An obsolete decision, with a link to its replacement.
 
 .. figure:: /_static/screenshots/record-stale-banner.png
-   :alt: A record page with a warning banner saying the last poll of
-      the source failed and the content may be out of date.
+   :alt: A record page with a warning banner saying that the source is
+      not up to date.
 
    A warning that the catalog could not refresh this decision.
 
@@ -155,7 +150,7 @@ It names the space and nothing else, no title and no status, and
 it is not a link.
 The placeholder looks the same when no space of that name
 exists, for example after a typo in the space id, or because the
-space was removed from the catalog file.
+space was deleted.
 Such a link changes nothing: no status of the page depends on it.
 Only someone who can read every space sees a warning about an
 unknown space under **Validation issues**.
@@ -173,11 +168,11 @@ If you see the decision only at the published level, the placeholder
 reads "ADR in another space (no access)" and does not say which
 space the newer decision is in.
 
-What you see without a grant
-----------------------------
+What you see without a permission
+---------------------------------
 
 In a public space everybody sees the published level of each
-decision, signed in or not, unless a role of theirs grants more.
+decision, signed in or not, unless they may read the space.
 At that level the page shows:
 
 * the document, its errata, its links and its status;
@@ -191,7 +186,7 @@ It does not show:
 
 * candidates, other proposals, or the notice about competing
   candidates;
-* when the catalog last refreshed the decision, or any poll problems;
+* when the catalog last refreshed the decision;
 * buttons to decide, or the comparison of revisions.
   Signed out, where revisions can be compared, the page says "Sign in
   to compare revisions" instead.

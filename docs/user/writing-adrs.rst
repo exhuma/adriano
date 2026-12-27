@@ -40,8 +40,8 @@ Where to put the file
 
 Save the file in your team's source under ``doc/decisions/``
 (subfolders are fine).
-This is the default folder; an operator may configure another one,
-so ask if your team uses a different location.
+A source can also read another folder; the managers of your space know
+which one.
 The name must start with the date, then a short description:
 
 .. code-block:: text

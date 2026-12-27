@@ -11,14 +11,14 @@ load balancer.
 What is safe
 ------------
 
-Concurrent polls
-   Two polls of the same registration never corrupt it: the second one
-   waits until the first has written its result.
-   Polls of different registrations run independently.
-"Poll now"
-   Any replica accepts the request and stores it as a job; the
-   space's runner runs it, whichever replica received it.
-   A replica that restarts loses no request.
+Syncs
+   Every replica starts its own built-in runners, and they share the
+   work: one runner takes a sync, the others take the next.
+   When a replica stops during a sync, another runner starts it over.
+   Syncs of the same space wait for each other when they write.
+"Sync now"
+   Any replica accepts the request and stores it; it survives a
+   restart.
 Concurrent decisions
    If two reviewers decide the same revision at the same moment,
    the first decision is recorded and the second reviewer gets an
@@ -34,23 +34,10 @@ What you must take care of
   (:doc:`upgrades`).
   On Kubernetes the example runs them in an init container of the
   Deployment (:doc:`deploy/kubernetes`).
-- Every replica reads the catalog file at start-up.
-  Give all replicas the same file and the same secrets, and restart
-  all of them after a change; otherwise replicas disagree about
-  sources, spaces and grants.
+- Give all replicas the same settings, and the same configuration file
+  and folders of the runner.
 - Each replica runs :envvar:`ADRIANO_WORKERS` worker processes
   (and needs memory for each),
   and each worker keeps its own database connections.
   Keep replicas times workers within your database's connection
   limit.
-- Run one ingest runner per space, not one per replica
-  (:doc:`polling`).
-  A second runner of a space only waits as a standby.
-  Runners are a separate scaling dimension: adding web replicas does
-  not add polling capacity, and a runner needs a direct or
-  session-mode database connection.
-- Restarting a runner during a poll stops the poll at the end of its
-  stop timeout; the registration keeps its previous content, the job
-  is recorded as ``runner_lost``, and the next poll catches up.
-- Give every runner a restart policy for processes that exit: a
-  runner whose loop hangs exits with code 1 by itself.

@@ -1,20 +1,15 @@
 Configuration reference
 =======================
 
-Adriano is configured in two places:
-
-- **Environment settings**, listed on this page.
-- **The catalog file**, which lists the spaces, the sources, the
-  approval policies, the roles that may read and operate each
-  space, and which spaces are public (:doc:`catalog-file`).
+Adriano is configured with the environment settings on this page.
+The built-in runner takes an optional file for folders, servers and
+access tokens (:envvar:`ADRIANO_RUNNER_CONFIG`).
+Spaces, their members and their sources are not configuration: people
+manage them in Adriano (:doc:`authentication`, :doc:`sources`).
 
 Settings take effect when the container starts.
 Change a value, then recreate the container
 (``docker compose up -d``, or ``kubectl rollout restart``).
-The web and each ingest runner (:doc:`polling`) have their own
-environment: a setting meant for a runner, such as a source access
-token or :envvar:`ADRIANO_POLL_INTERVAL_MINUTES`, goes into that
-runner's environment only.
 
 Where to put settings
 ---------------------
@@ -23,16 +18,12 @@ Docker Compose
    Put every setting in the ``.env`` file next to
    ``docker-compose.yml``.
    It overrides the defaults shipped in
-   ``deploy/compose.defaults.env`` (the bundled database address and
-   the catalog path inside the container).
-   The push tokens of :ref:`catalog-secrets` belong in the same file.
-   Each runner has its own file, ``.env.runner-<space>``, with
-   its database address, its source access tokens and its poll
-   interval.
+   ``deploy/compose.defaults.env`` (the address of the bundled
+   database).
 Kubernetes
    Put non-secret settings in a ConfigMap and secrets in a Secret,
-   both passed to the container as environment variables, one pair
-   for the web and one for each runner (:doc:`deploy/kubernetes`).
+   both passed to the container as environment variables
+   (:doc:`deploy/kubernetes`).
 ``docker run``
    Pass each setting with ``-e``.
 
@@ -57,19 +48,6 @@ Application settings
    but ``/healthz`` answers HTTP 503 and every page fails to load.
    With the bundled Compose stack the default points at the ``db``
    service; set this variable in ``.env`` to use another database.
-
-.. envvar:: ADRIANO_CONFIG_FILE
-
-   :Required: yes, outside the bundled Compose stack
-   :Default: ``catalog.yaml`` in the working directory
-   :Example: ``/etc/adriano/catalog.yaml``
-
-   Path of the catalog file inside the container.
-   The bundled Compose stack sets it for you; use
-   :envvar:`ADRIANO_CATALOG_FILE_HOST` instead.
-   A missing or unreadable file does not stop Adriano:
-   no source is indexed, decisions are refused, and ``/healthz``
-   reports ``config: missing`` or ``config: invalid``.
 
 .. envvar:: ADRIANO_MIGRATE_ON_START
 
@@ -97,9 +75,17 @@ Application settings
 
    Number of worker processes in each container; at least ``1``.
    Raise it for more concurrent users.
-   Each worker holds its own database connections and roughly 100 to
-   150 MiB of memory, so check your database connection limit and the
+   Each worker holds its own database connections and roughly 200 MiB
+   of memory, with the built-in runner it starts, so check your database connection limit and the
    container's memory limit.
+
+.. envvar:: ADRIANO_SERVE_PORT
+
+   :Required: no
+   :Default: ``8000``
+
+   Port on which Adriano listens inside the container.
+   The health check of the image and the examples expect ``8000``.
 
 .. envvar:: ADRIANO_FORWARDED_ALLOW_IPS
 
@@ -141,31 +127,36 @@ Application settings
    The version that ``/healthz`` reports.
    The image sets it; it only helps you confirm which release runs.
 
-.. envvar:: ADRIANO_STALE_AFTER_MINUTES
+.. envvar:: ADRIANO_SPACE_CREATOR_ROLES
 
    :Required: no
-   :Default: ``120``
-   :Example: ``45`` (when you poll every 15 minutes)
+   :Default: none (everybody who is signed in)
+   :Example: ``architect,team-lead``
 
-   How long after a source's last successful poll its content is
-   flagged as possibly out of date (on the Sources page and on record
-   pages).
-   Set it to a few poll intervals.
-   A source whose last poll failed or was partial, or that was never
-   polled successfully, is always flagged, whatever this value.
+   Roles whose holders may create spaces, separated by commas.
 
-.. envvar:: ADRIANO_POLL_INTERVAL_MINUTES
+.. envvar:: ADRIANO_BUILT_IN_RUNNER
 
-   :Required: no; set it on an ingest runner, not on the web
-   :Default: ``15``
-   :Example: ``30``
+   :Required: no
+   :Default: ``true``
 
-   Minutes between two scheduled polls of a space, counted from
-   the end of the last poll of the whole space.
-   ``0`` polls on request only ("Poll now"), plus the poll when the
-   runner starts.
-   Each runner reads its own value, so spaces can poll at
-   different rates (:doc:`polling`).
+   Whether Adriano starts a runner of its own that reads the sources.
+   With ``false``, sources are only read by runners you run yourself
+   (:doc:`sources`).
+
+.. envvar:: ADRIANO_RUNNER_CONFIG
+
+   :Required: no
+   :Default: none
+   :Example: ``/etc/adriano/runner.toml``
+
+   Path inside the container of the configuration file of the built-in
+   runner: the servers, folders and access tokens it may use, and for
+   which spaces (:doc:`sources`).
+   Without it, the runner reads every repository that needs no access
+   token.
+   A missing or wrong file stops the container at start, with a
+   message that names the mistake.
 
 .. envvar:: SSL_CERT_FILE
 
@@ -174,8 +165,7 @@ Application settings
    :Example: ``/etc/adriano/ca-bundle.pem``
 
    Path inside the container of a PEM file with the certificate
-   authorities to trust for the identity provider and for network
-   sources (such as GitLab).
+   authorities to trust for the identity provider.
    It *replaces* the standard set, so include the public authorities
    too if you still need them.
    Mount the file read-only.
@@ -196,12 +186,9 @@ Application settings
    ``*.crt`` files.
    Adriano trusts these certificates **in addition to** the standard
    set, so public endpoints keep working.
-   They apply to every outbound HTTPS call: the identity provider's
-   discovery document and signing keys, and network sources such as
-   GitLab.
-   This is the way to trust an internal certificate authority;
-   Sign-in has no other: it always verifies certificates.
-   For sources, prefer it over :envvar:`ADRIANO_TLS_VERIFY`.
+   They apply to the identity provider and to the sources that the
+   built-in runner reads, unless its configuration has a ``ca_file``.
+   Adriano always verifies certificates.
    If :envvar:`SSL_CERT_FILE` (or ``SSL_CERT_DIR``) is set, it
    replaces the standard set and these certificates are added to it.
 
@@ -211,29 +198,9 @@ Application settings
    A file that cannot be read, holds no PEM certificate, or a folder
    without ``*.pem`` or ``*.crt`` files stops the container too, with
    exit code 2 and a message that names the file.
-   ``adriano check-config`` reports the same problems and logs the
-   subject of every certificate it added.
    The certificates are public, so a ConfigMap is fine; mount them
    read-only.
    See :doc:`deploy/docker-compose` and :doc:`deploy/kubernetes`.
-
-.. envvar:: ADRIANO_TLS_VERIFY
-
-   :Required: no
-   :Default: ``true``
-   :Example: ``false`` (a non-production instance only)
-
-   Whether Adriano verifies the server certificate when it calls
-   network sources (such as GitLab).
-   ``false`` turns these checks off: anyone who can intercept that
-   traffic can then feed false content into the catalog and read the
-   source's access token.
-   Use it only as a stop-gap on a test or staging instance, never in
-   production; trust your certificate authority with
-   :envvar:`ADRIANO_EXTRA_CA_CERTS` instead.
-   While it is ``false``, :envvar:`ADRIANO_EXTRA_CA_CERTS` is ignored
-   for sources and Adriano logs a warning.
-   Sign-in always verifies the certificate of the identity provider.
 
 Sign-in settings
 ----------------
@@ -243,8 +210,7 @@ Adriano signs users in as a confidential OIDC client.
 :envvar:`ADRIANO_OIDC_CLIENT_ID`, :envvar:`ADRIANO_OIDC_CLIENT_SECRET`
 and :envvar:`ADRIANO_ENCRYPTION_KEY` are required: the web refuses to
 start without them, and names the missing ones.
-``adriano migrate``, ``adriano runner`` and ``adriano poll`` need none
-of the settings in this section.
+``adriano migrate`` needs none of the settings in this section.
 
 .. envvar:: ADRIANO_OIDC_ISSUER
 
@@ -301,11 +267,12 @@ of the settings in this section.
       ``python -c "from cryptography.fernet import Fernet;
       print(Fernet.generate_key().decode())"``
 
-   Fernet key that encrypts the secrets in the database, such as the
-   provider tokens of the sessions.
+   Fernet key that encrypts the secrets in the database: the provider
+   tokens of the sessions and the access tokens of sources.
    It is a secret.
    Every replica must use the same key.
-   Changing it signs every user out.
+   Changing it signs every user out, and managers have to enter the
+   access tokens of their sources again.
    A value that is not a valid key stops the container at start-up.
 
 .. envvar:: ADRIANO_SESSION_IDLE_MINUTES
@@ -347,11 +314,10 @@ of the settings in this section.
 
    Where in the access token the user's role names are, as a dotted
    path to a list of strings.
-   The catalog file maps these role names to grants per space.
-   If the path is missing from a token, that user has no roles and
-   therefore no grant of their own; they still see the public
-   spaces and those that grant ``adriano:signed-in``
-   (:ref:`catalog-public`, :ref:`catalog-signed-in`).
+   Spaces can link these role names to permissions
+   (:ref:`space-permissions`).
+   If the path is missing from a token, that user has no roles; the
+   permissions they hold as a member are not affected.
 
 .. envvar:: ADRIANO_OIDC_ADMIN_ROLES
 
@@ -361,10 +327,10 @@ of the settings in this section.
 
    Roles whose holders are administrators of the instance, separated
    by commas.
-   An administrator can list and delete the agent tokens of every user
-   (:ref:`agents`).
-   It grants nothing in a space; that is what the catalog file does
-   (:ref:`catalog-access`).
+   An administrator manages the shared runners, can appoint a manager
+   for a space that has none left, and can list and delete the agent
+   tokens of every user (:ref:`agents`).
+   It gives no access to the content of a space.
 
 Docker Compose settings
 -----------------------
@@ -394,17 +360,6 @@ They have no meaning on other platforms.
    listens on 8000).
    Point your ingress or load balancer at it.
 
-.. envvar:: ADRIANO_CATALOG_FILE_HOST
-
-   :Required: yes, for any real deployment
-   :Default: ``./catalog.demo.yaml`` (the demo catalog)
-   :Example: ``./catalog.yaml``
-
-   Path of your catalog file on the Docker host.
-   It is mounted read-only into the container.
-   If you leave the default, Adriano indexes the bundled sample
-   records instead of yours.
-
 .. envvar:: ADRIANO_BACKEND_ENV_FILE
 
    :Required: no
@@ -414,8 +369,7 @@ They have no meaning on other platforms.
    File on the Docker host whose variables are passed into the
    container, on top of the shipped defaults.
    Because the stack passes no other settings, this file is the single
-   source of all of them, secrets included
-   (see :ref:`catalog-secrets`).
+   source of all of them, secrets included.
    A missing file is not an error; the settings are then simply unset.
 
 .. envvar:: ADRIANO_DB_USER
@@ -448,48 +402,3 @@ They have no meaning on other platforms.
    Database name of the bundled ``db`` service.
    Set it before the first start.
    Update :envvar:`ADRIANO_DATABASE_URL` to match.
-
-.. _catalog-secrets:
-
-Secrets named by the catalog file
----------------------------------
-
-The catalog file never contains secret values.
-It names environment variables instead,
-for source access tokens (``token_env``, used by the ``gitlab``
-type) and CI push tokens (``push_tokens_env``).
-A source access token belongs to the runner of the source's
-space, a push token to the web.
-You choose those names; by convention they start with
-``ADRIANO_GITLAB_TOKEN_`` and ``ADRIANO_PUSH_TOKEN_``.
-
-.. code-block:: sh
-
-   # in the runner's env file (.env.runner-platform), gitlab only
-   ADRIANO_GITLAB_TOKEN_PLATFORM=<GitLab access token>
-   # in the web's .env
-   ADRIANO_PUSH_TOKEN_PLATFORM=<long random token>
-
-- Define each named variable in the environment of the process that
-  reads it: a source access token in the runner of the space
-  (its ``.env.runner-<space>`` file with Compose, its Secret on
-  Kubernetes), a push token in the web's.
-  Adding a source needs a change to the deployment files only for a
-  new variable.
-- A push token is read once, when the web starts.
-  A source access token is read when a runner opens the source, so a
-  new value reaches a running runner only after it restarts.
-  After changing or rotating one, recreate the container
-  (``docker compose up -d runner-platform``, or
-  ``kubectl rollout restart deployment/adriano-runner-default``; a
-  plain Compose restart keeps the old values).
-- A missing source token (``token_env``) fails the polls of that
-  source with the problem ``token_env_missing`` and leaves it enabled;
-  a missing push token makes that source refuse every push.
-  ``adriano check-config --space <id>`` names the missing
-  variables of one space.
-- Secret values are never logged or shown; messages only name the
-  variable.
-
-Generate push tokens as long random strings, for example with
-``openssl rand -hex 32``.

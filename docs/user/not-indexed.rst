@@ -36,10 +36,6 @@ Another file already holds this UUID
    This usually happens when a file is copied without changing its
    ``uuid``.
 
-The file could not be read from its repository
-   The source failed to hand the file over.
-   The catalog tries again at the next read.
-
 A pushed file was refused
    A pipeline sent the file as a candidate and the catalog refused it
    for a reason that concerns the file: for example its UUID differs
@@ -60,7 +56,7 @@ link.
 Each entry shows:
 
 * the file's path, with its space, source, project and ref;
-* **Polled** if the catalog found it by reading the source, or
+* **Synced** if the catalog found it by reading the source, or
   **Pushed** if a pipeline sent it;
 * the reasons, in plain words;
 * when the file was first and last seen;
@@ -69,8 +65,8 @@ Each entry shows:
 
 Select **Show details** to see the content the catalog rejected,
 read-only and exactly as it was received.
-For a file that could not be read, the page says the content was not
-stored.
+If the file was too large or not valid text, the page says the content
+was not stored.
 
 Everyone who may read the space sees this content, so do not put
 anything in a decision file that should not be seen in the catalog.

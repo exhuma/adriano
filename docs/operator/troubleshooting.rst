@@ -1,12 +1,12 @@
 Troubleshooting
 ===============
 
-Start with two commands; they explain most problems:
+Start with the health endpoint and the log:
 
 .. code-block:: sh
 
    curl -fsS https://adriano.example.com/healthz
-   docker compose run --rm --no-deps adriano adriano check-config
+   docker compose logs adriano
 
 Each entry below gives the symptom, the likely cause and what to
 check.
@@ -39,6 +39,9 @@ The container exits right after start (or restarts in a loop)
       Generate one with
       ``python -c "from cryptography.fernet import Fernet;
       print(Fernet.generate_key().decode())"``.
+   ``ADRIANO_RUNNER_CONFIG: ...``
+      The configuration file of the built-in runner is missing or has
+      a mistake, which the message names (:doc:`sources`).
    ``ADRIANO_STATIC_DIR=... has no index.html``
       :envvar:`ADRIANO_STATIC_DIR` points at a folder that is not the
       web UI.
@@ -61,7 +64,6 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    *Check:* the volume is mounted in every container that runs
    Adriano, including the init container, and the message names the
    file to fix.
-   ``adriano check-config`` lists the certificates it added.
 
 ``/healthz`` answers 503
    *Cause:* the database is unreachable.
@@ -70,69 +72,27 @@ The container exits and the log names :envvar:`ADRIANO_EXTRA_CA_CERTS`
    the database address, user and password
    (:doc:`configuration`).
 
-Pushes answer 503 ``registrations_not_synced``
-   *Cause:* ``/healthz`` shows ``registrations: failed`` (the database
-   was unreachable when Adriano started) or ``registrations: skipped``
-   (the catalog file could not be loaded).
-   Adriano refuses CI pushes until it has stored the sources of the
-   catalog file.
-   After ``failed``, the next push tries again, at most every 30
-   seconds, and goes through once the database is reachable; a
-   restart tries again too.
-   After ``skipped``, only a restart reads the file again; until then
-   **Poll now** answers 503 ``config_unavailable`` as well.
-   The ingest runners and ``adriano poll`` are not affected: they
-   store the sources of their space themselves.
-
-   *Check:* ``/healthz`` answers 200 (the database is reachable).
-   For ``failed``, restart the container, or wait for the next CI
-   push; then ``/healthz`` shows ``registrations: synced``.
-   For ``skipped``, fix the file until ``adriano check-config`` loads
-   it, restart the container and check that ``/healthz`` shows
-   ``registrations: synced``.
-
-``/healthz`` shows ``config: missing``
-   *Cause:* the catalog file is not where Adriano expects it.
-
-   *Check:* :envvar:`ADRIANO_CATALOG_FILE_HOST` points at an existing
-   file on the Docker host; recreate the container after fixing it.
-
-The catalog shows the sample records instead of yours
-   *Cause:* :envvar:`ADRIANO_CATALOG_FILE_HOST` is unset, so the demo
-   catalog is used.
-
-   *Check:* set it in ``.env`` and recreate the container.
-   Records already indexed from the samples stay in the catalog
-   (removed registrations are only disabled).
-   If this happened before going live, start over with an empty
-   database: ``docker compose down -v`` deletes **all** data.
-
 Sign-in and access
 ------------------
 
 Signed-out visitors see the sign-in screen only
    *Cause:* no space is public, so there is nothing for an
    anonymous caller to read.
-   This is how Adriano behaves until you mark one
-   (:ref:`catalog-public`).
+   This is how Adriano behaves until the managers of a space make it
+   public (:ref:`space-permissions`).
 
-   *Check:* ``adriano check-config`` prints ``public=true`` for the
-   spaces that are public.
+   *Check:* ``curl https://<your Adriano address>/api/v1/me`` lists the
+   public spaces.
 
 A space does not show up for signed-out visitors
    *Cause:* it is not public, or the visitor sees something else
    than they expect: a signed-out visitor sees only the published ADRs
    and errata, never candidates, the Not indexed list or sources.
-   ``public`` in the top-level ``access`` block is an error and opens
-   nothing.
 
-   *Check:* ``check-config`` for ``public=true`` on that space;
-   ``curl https://<your Adriano address>/api/v1/me`` lists the public
-   spaces the server knows (``signed_in`` is ``false``).
-   If the space is there but its ADRs are not, no registration has
-   published records in it yet: look at the Sources page as an
-   operator.
-   If you changed the file, restart the container.
+   *Check:* ``curl https://<your Adriano address>/api/v1/me`` lists the
+   public spaces (``signed_in`` is ``false``).
+   If the space is there but its ADRs are not, it has no published
+   records yet: a manager looks at the Sources page.
    If a proxy or CDN sits in front, check it does not cache ``/api/``
    (:doc:`authentication`).
 
@@ -167,22 +127,29 @@ Requests answer 503 ``unavailable``
    authority, :envvar:`ADRIANO_EXTRA_CA_CERTS`.
 
 Signed in, but every page says "permission required" (403)
-   *Cause:* none of the user's roles grants ``read`` on any
-   space, or the roles are not where
-   :envvar:`ADRIANO_OIDC_ROLES_CLAIM` points.
+   *Cause:* the user can read no space: they are a member of none,
+   none is linked to one of their roles, and none is open to everybody
+   who is signed in.
 
-   *Check:* ``check-config`` lists the roles granted per space;
-   decode an access token and find the role list.
+   *Check:* ``GET /api/v1/me`` lists the user's roles and spaces.
+   If the roles are empty, they are not where
+   :envvar:`ADRIANO_OIDC_ROLES_CLAIM` points.
+   Otherwise a manager of a space lets the user in.
 
 A record or page answers "not found" for a user who should see it
-   *Cause:* the user's roles do not grant ``read`` on the record's
-   space.
-   Adriano answers 404 for anything in a space the caller cannot
-   read, exactly as for something that does not exist.
+   *Cause:* the user may not read the space of the record.
+   Adriano answers 404 for anything in such a space, exactly as for
+   something that does not exist.
 
-   *Check:* the roles under the space in ``check-config``, and
-   ``GET /api/v1/me``, which lists the spaces the user has a grant
-   on.
+   *Check:* ``GET /api/v1/me``, which lists the spaces the user can
+   read.
+
+A space has no manager any more
+   *Cause:* the last manager left the organisation, or a role that
+   gave the permission is gone.
+
+   *Check:* a holder of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` appoints
+   one (:doc:`authentication`).
 
 Sign-in fails with a "redirect URI mismatch" at the provider
    *Cause:* Adriano builds the redirect address from the request's
@@ -227,113 +194,79 @@ Users are asked to sign in again (401 ``unauthorized``)
    If it happens sooner, check the provider's session and refresh
    token lifetimes (rotation, ``offline_access``).
 
-Sources and polls
------------------
+Sources and runners
+-------------------
 
-A source shows "Disabled" with a configuration problem
-   *Cause:* its catalog entry is invalid.
+A manager finds the last sync of a source and its problems on the
+Sources page.
 
-   *Check:* ``check-config`` prints the exact problem.
-   Fix it, then restart the web and the runner of its space.
+A source waits for a runner
+   *Cause:* no runner is running, or none of them can read this source:
+   the runner that reads it needs its type, server, folder and token in
+   its configuration, and permission for this space.
+   ``/healthz`` shows ``runners: waiting``.
 
-Poll now stays queued and the Sources page says no runner is checked in
-   *Cause:* the space's ingest runner is not running, is stuck, or
-   cannot reach the database.
-   The request is not lost; it runs as soon as a runner starts.
+   *Check:* :envvar:`ADRIANO_BUILT_IN_RUNNER`; the list of runners of
+   the space, which shows what each one offers and when it was last
+   seen; whether the space accepts shared runners; the configuration of
+   the runner (:doc:`sources`).
 
-   *Check:* the runner's state on the Sources page (stopped, not
-   responding, none) and ``runners`` in ``/healthz``; then the
-   runner's container (``docker compose ps``, ``kubectl get pods``)
-   and its log.
-   Start or restart it (:doc:`polling`).
+A sync fails with ``access_denied``
+   *Cause:* the server refuses the token, or the repository does not
+   exist or is not public.
 
-A runner exits with code 2
-   *Cause:* the catalog file did not load, or the space is not
-   in it (for example it was removed or renamed).
+   *Check:* the address of the source; the expiry date and the scopes
+   of the token.
 
-   *Check:* its log names which, and ``adriano check-config
-   --space <id>`` repeats it.
-   A space removed from the file has no runner; remove the
-   runner too.
+A sync fails with ``credential_refused``
+   *Cause:* the configuration of the runner does not allow the token
+   for this server.
 
-A runner exits with code 1 or restarts repeatedly
-   *Cause:* it lost its database connection, or the connection goes
-   through a pooler in transaction mode, which breaks the lock and the
-   notification the runner relies on; or its loop got stuck (a
-   critical ``runner loop is stuck`` message), for example on a
-   database that does not answer.
+   *Check:* ``hosts`` of the credential, and that an ``ssh://`` address
+   uses a key and an ``https://`` address a token.
 
-   *Check:* its log, and that its database address reaches PostgreSQL
-   directly or through a pooler in session mode.
+A sync fails with ``credential_missing``
+   *Cause:* the environment variable or file that the configuration of
+   the runner names for the token does not exist, or is empty.
 
-A job ends ``failed`` with ``runner_lost``
-   *Cause:* the runner stopped or died while it ran the job, or one
-   poll ran longer than 30 minutes and the runner exited (its log has
-   a critical ``runner loop is stuck`` message) and was restarted.
+   *Check:* the environment of the container, then recreate it.
 
-   *Check:* the stop timeout of the runner (a poll longer than it is
-   killed) and the runner's log.
-   Poll again.
+A sync fails with a certificate verification error
+   *Cause:* the server uses a certificate from an authority Adriano
+   does not trust.
 
-A poll ends ``failed`` with the problem ``token_env_missing``
-   *Cause:* the environment variable named by the source's
-   ``token_env`` is not set, or is empty, in the environment of the
-   space's runner.
-   The source stays enabled and push intake keeps working.
+   *Check:* the certificate of the authority is in
+   :envvar:`ADRIANO_EXTRA_CA_CERTS`, or in the ``ca_file`` of the
+   runner's configuration.
 
-   *Check:* ``adriano check-config --space <id>`` lists the
-   variables the space needs and marks each ``set`` or
-   ``NOT SET`` (names only, never values); run it in the runner's
-   container.
-   Set the variable in the runner's environment (not the web's),
-   restart the runner, then poll again.
+A sync fails with ``folder_unreadable``
+   *Cause:* the folder is not mounted, or the container's user (10001)
+   may not read it.
 
-A poll ends ``failed``
-   *Cause:* the source could not be listed:
+A source shows "Problems"
+   *Cause:* one of several projects could not be read, or a file could
+   not be processed.
+   The records of the others are up to date.
 
-   - GitLab sources: GitLab unreachable, or the token expired or
-     lacking access (401/403).
-   - Folder sources: the folder ``root`` missing or unreadable.
-
-   *Check:* the problem shown on the Sources page or, for a space
-   without a running runner, printed by
-   ``adriano poll --space <space> --source <id>``.
-   Previously indexed records are kept; poll again after fixing it.
-
-A poll ends ``failed`` with a certificate verification error
-   *Cause:* GitLab (or another network source) uses a certificate
-   from an authority Adriano does not trust.
-
-   *Check:* the authority's certificate is listed in
-   :envvar:`ADRIANO_EXTRA_CA_CERTS`; ``adriano check-config`` prints
-   the certificates that were added.
-   On a non-production instance only, :envvar:`ADRIANO_TLS_VERIFY`
-   turns the checks off.
-
-A poll ends ``partial``
-   *Cause:* some projects or files could not be listed or read.
-
-   *Check:* the problem list of the poll; for GitLab, groups or
-   projects that no longer exist or that the token cannot see.
+   *Check:* the problems of the source; each names its project or
+   file.
 
 Record pages say the content may be out of date
-   *Cause:* the last poll failed or was partial, or the last success
-   is older than :envvar:`ADRIANO_STALE_AFTER_MINUTES`.
+   *Cause:* the last sync of the source failed, or there was none for a
+   long time.
 
-   *Check:* that the space's runner is running and polls
-   (``runners`` in ``/healthz``, the chip on the Sources page, the
-   runner's log), and the Sources page.
+   *Check:* the source on the Sources page.
 
 A file is missing from the catalog
    *Cause:* the file is not indexed. Its name does not start with a
    date, or it is listed on the **Not indexed** page: it has no valid
    ``uuid``, its header is not valid YAML, another file already holds
-   its UUID, or the source could not deliver it.
+   its UUID.
 
    *Check:* the **Not indexed** page, or the **Not indexed** count of
-   the registration on the Sources page.
+   the source on the Sources page.
    The entry names the reason.
-   Fix the file and poll again; the entry clears by itself.
+   Fix the file and sync again; the entry clears by itself.
    See :doc:`not-indexed`.
 
 A file appears on the Not indexed page with ``duplicate_uuid``
@@ -348,63 +281,43 @@ A file appears on the Not indexed page with ``duplicate_uuid``
    Give the copy a new UUID.
 
 A moved file did not move its record
-   *Cause:* the old file is still in the source or its listing was
-   incomplete, so it still holds the UUID; the new file is listed as a
-   duplicate.
+   *Cause:* the old file is still in the source, or the project could
+   not be read completely, so the old file still holds the UUID; the
+   new file is listed as a duplicate.
 
-   *Check:* the poll result of the registration
-   (``partial`` means a listing was incomplete) and the old location.
-   Once a complete listing no longer has the old file, the next poll
-   moves the record.
+   *Check:* the problems of the source and the old location.
+   Once a sync no longer finds the old file, it moves the record.
 
 Approval
 --------
 
-Every record of a space says the approval policy is missing
-   *Cause:* the space has no ``approval_policy``, or it names a
-   policy that is not in ``approval_policies`` or is invalid;
-   ``/healthz`` shows ``policies: problems``.
-
-   *Check:* ``check-config`` names the space and the reason; fix
-   the policy and restart the container.
-
-A registration is disabled with "its space changed"
-   *Cause:* the catalog file gives a stored registration another
-   space than the one it was stored with
-   (``space_changed``).
-   The registration keeps its stored space and its records.
-   The log names both spaces ("space changed from A to B").
-
-   *Check:* put the registration back into its space, or give it a
-   new ``id`` to register the project in the new space.
-
 A reviewer cannot decide
-   *Cause:* they hold no role in ``reviewers.roles``; or the record's
+   *Cause:* they lack the permission ``review`` in the space; or the record's
    file is not valid UTF-8; or they are the recorded author and
    self-approval is off.
 
-   *Check:* their roles against the policy of the record's space,
-   and that they have ``read`` on that space: deciding needs it.
+   *Check:* the members and roles of the space, and whether it lets
+   authors approve their own work.
 
 CI pushes
 ---------
 
 Push answers 401 ``invalid_push_token``
-   *Cause:* wrong or rotated token, unknown or disabled
-   ``source_id``, or the token variable is not set in the container.
+   *Cause:* the token was deleted or is another one, or its source was
+   removed.
 
-   *Check:* ``check-config`` warns about unset push token variables;
-   compare the CI variable with the container's value.
+   *Check:* the push tokens of the source; when in doubt, create a new
+   one and replace the CI variable.
 
-Push answers 403 ``push_disabled`` or ``project_out_of_scope``
-   *Cause:* the registration lacks ``push`` in ``intake``, or the
-   project is not in its ``scope``.
+Push answers 403 ``project_out_of_scope``
+   *Cause:* the source of the token does not read this project.
 
-   *Check:* the registration in the catalog file.
+   *Check:* that the token belongs to the right source; for a new
+   ``git`` or ``folder`` source, that it was synced once.
 
 Push answers 409 ``duplicate_uuid``
    *Cause:* the ``adr_uuid`` is held by a published record, or by a
-   candidate of the same ref, in another project or registration.
+   candidate of the same ref, in another project or source.
 
    *Check:* that the file has its own UUID and that ``project`` is the
    project the record lives in.

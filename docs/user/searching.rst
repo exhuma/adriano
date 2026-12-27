@@ -130,7 +130,7 @@ Nothing found?
 If the list is empty, the page says "No matches for your filters".
 Remove a filter or shorten your words.
 If the catalog says "No indexed records yet", nothing has been
-collected yet; ask an operator to check the
+collected yet; ask a manager of the space to check the
 :doc:`sources-page`.
 
 On a phone

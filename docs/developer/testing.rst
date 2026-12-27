@@ -16,18 +16,16 @@ application:
    Pure unit tests of parsing, hashing, validation and approval rules.
    No database, no I/O.
 
-``tests/sources``
-   The filesystem and GitLab source adapters.
-
 ``tests/services``
-   Polling, ingest, search and the other service-layer behaviour.
+   Ingest, search and the other service-layer behaviour.
 
 ``tests/storage``
    Integration tests of the PostgreSQL store.
 
 ``tests/routers``
-   HTTP tests through FastAPI's ``TestClient``, including permissions
-   and the approval workflow.
+   HTTP tests through FastAPI's ``TestClient``, including permissions,
+   the approval workflow, the management of spaces, and syncs over the
+   interface that real runners use.
 
 ``tests/auth``
    The per-space access rules and the sign-in settings.
@@ -37,19 +35,18 @@ application:
    provider, the CSRF check, agent tokens and invalid credentials.
    The library tests the flow itself.
 
+``tests/test_built_in_runner.py``
+   The real runner program reads a folder and follows its changes.
+
 Test doubles
 ^^^^^^^^^^^^
 
 Nothing in the suite talks to the network or to a real provider.
 
-``tests/fakes.py``
-   ``FakeSource``, an in-memory implementation of the source port.
-   It records every call and scripts failures and incomplete listings.
-
-``tests/gitlab_fake.py``
-   ``FakeGitLab``, a GitLab REST API v4 served through
-   ``httpx.MockTransport`` with realistic pagination and scripted
-   failures.
+``tests/support``
+   Builders for spaces, sources and documents, and ``TestRunner``, a client
+   of the runner interface that delivers files over HTTP like the real
+   program.
 
 ``tests/auth_helpers.py``
    Throwaway sign-in settings and the client helpers.

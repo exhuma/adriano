@@ -13,8 +13,7 @@ how users read it is described in :doc:`/user/not-indexed`.
 What is listed
 --------------
 
-Each entry names the file's space, registration, project, path and
-ref and
+Each entry names the file's space, source, project, path and ref, and
 shows when it was first and last seen, a link to the file at its
 source and the content that was rejected.
 The reasons are:
@@ -34,21 +33,17 @@ Duplicate UUID
    The same UUID in another space is another ADR and no
    duplicate.
 
-File could not be read
-   The source failed to deliver the file (``fetch_failed``).
-   The next poll tries again.
-
 Rejected push
    A CI push was refused for a reason about the document: it has no
    usable header or UUID, its UUID differs from ``adr_uuid``, it names
    the published ref, it is too large or not valid UTF-8, or its UUID
-   is held by another project or registration of the space
+   is held by another project or source of the space
    (``published_ref_not_allowed``, ``content_too_large``,
    ``bad_encoding``, ``uuid_mismatch``, ``duplicate_uuid``).
    Refusals that say nothing about the document, such as a bad token
-   or a project outside the ``scope``, are not listed.
+   or a project of another source, are not listed.
 
-An entry made by a poll shows the origin "Polled", one made by a push
+An entry made by a sync shows the origin "Synced", one made by a push
 "Pushed".
 
 When an entry goes away
@@ -57,17 +52,15 @@ When an entry goes away
 Entries clear on their own; there is no button to dismiss one.
 An entry is removed when:
 
-* a poll indexes a document at that location, for example after the
+* a sync indexes a document at that location, for example after the
   author fixed the file;
-* a complete listing no longer contains the file;
-* its registration is removed from the catalog file (pushed entries
-  too);
-* for a pushed entry, a later successful push or a poll indexes a
+* the file is gone from the source;
+* its source is removed (pushed entries too);
+* for a pushed entry, a later successful push or a sync indexes a
   document at the same file location, whatever the ref.
 
-A poll never clears a pushed entry just because the file is not in
-its listing, since a pushed branch is not part of the published
-listing.
+A sync never clears a pushed entry just because it does not find the
+file, since a source is read from its published branch only.
 
 An entry that does not clear means the cause still exists.
 Open the entry, read the reason and fix the file, or remove it.
@@ -75,18 +68,18 @@ Open the entry, read the reason and fix the file, or remove it.
 Counting entries
 ----------------
 
-The Sources page shows the number of entries per registration in the
+The Sources page shows the number of entries per source in the
 **Not indexed** column; the number links to the list filtered by that
-registration.
-Entries from a rejected push are counted with their registration.
+source.
+Entries from a rejected push are counted with their source.
 
 Read it from a script
 ---------------------
 
 ``GET /api/v1/not-indexed`` returns one page of entries, newest first,
 and takes the optional filters ``space`` (repeatable),
-``source_id``, ``project``, ``reason`` (a code from the list above)
-and ``origin`` (``poll`` or ``push``).
+``source_id`` (the id of a source), ``project``, ``reason`` (a code from the list above)
+and ``origin`` (``sync`` or ``push``).
 Each entry carries its ``space``.
 ``GET /api/v1/not-indexed/entry`` returns one entry with its rejected
 content; pass ``source_id``, ``project``, ``path`` and ``ref`` as

@@ -16,7 +16,7 @@ Model
 A file is an erratum because its frontmatter has ``erratum-for``,
 not because of where it lives
 (the recommended location is ``doc/decisions/errata/``).
-It goes through the same discovery, poll and push intake, hashing and
+It goes through the same discovery, sync and push intake, hashing and
 storage as a decision; ``record_kind`` is then ``erratum``.
 
 Frontmatter
@@ -68,7 +68,7 @@ Resolution is by space and UUID
    and the UUID.
    An erratum belongs to a decision when its link names that
    decision's identity, so it shows on the published row and on
-   candidate revisions alike, whichever project or registration of the
+   candidate revisions alike, whichever project or source of the
    space either file is in.
 
 Errata correct decisions only
@@ -95,7 +95,7 @@ approval state of each erratum's own UUID and digest:
 * ``verified``: ``accepted``, and also ``not_required``,
   because both stand as published without further action
   (the notice therefore reads "verified or not requiring review");
-* ``reported``: ``pending`` and ``policy_missing``;
+* ``reported``: ``pending``;
 * ``rejected``: ``rejected``;
 * ``changed``: ``changed_since_acceptance``.
 

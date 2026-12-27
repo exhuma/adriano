@@ -14,7 +14,6 @@ How people use Adriano is described in the :doc:`user guide
 
    deploy/index
    configuration
-   catalog-file
    authentication
    sources
    ci-push
@@ -23,7 +22,6 @@ How people use Adriano is described in the :doc:`user guide
    :maxdepth: 2
    :caption: Running
 
-   polling
    not-indexed
    health-and-logging
    backup-restore

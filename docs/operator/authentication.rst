@@ -7,7 +7,7 @@ Adriano itself is the OIDC client: it signs the user in, keeps the
 provider's tokens on the server, and gives the browser only a session
 cookie.
 The user's roles come from the access token.
-Signed-out visitors can read the spaces you mark public, and
+Signed-out visitors can read the spaces that are public, and
 nothing else (:ref:`signed-out-visitors`).
 Agents read with a token that belongs to a user (:ref:`agents`).
 CI jobs use separate *push tokens* that can only submit candidates.
@@ -34,7 +34,7 @@ How sign-in works
      API->>API: validate tokens,<br/>store encrypted session
      API-->>UI: session cookie
      UI->>API: requests with the cookie
-     API->>API: map roles to grants per space<br/>(catalog file)
+     API->>API: look up the permissions<br/>in each space
      API-->>UI: data, or 401 / 403
 
 The browser never sees a token.
@@ -164,7 +164,7 @@ Signed-out visitors
 -------------------
 
 A browser without a session cookie is not turned away, as long as
-one space is public (:ref:`catalog-public`).
+one space is public (:ref:`space-permissions`).
 Its ``GET`` and ``HEAD`` requests are *anonymous*: they read the
 public spaces at the published level, and nothing else.
 Every other request without a session answers 401
@@ -182,7 +182,7 @@ These routes answer anonymous callers, at the published level:
 These routes need a session, and answer an anonymous caller with 401
 before anything else:
 
-- the Sources page, its runners and its poll jobs;
+- the Sources page and everything that manages a space;
 - the Not indexed list and its entries;
 - recording a decision.
 
@@ -204,42 +204,62 @@ as a record that does not exist; for a signed-out visitor the answer
 carries the hint "sign in to see more", whichever the case.
 Neither answer tells a visitor whether a hidden space exists.
 
-Signed-out visitors can learn the id and title of each public
-space, and, through :doc:`health-and-logging`, how many
-spaces are configured.
-From that and ``/api/v1/me`` they can tell how many are private, but
-not what they are called.
+Signed-out visitors can learn the short name, name and description of
+each public space, and nothing about the others.
+
+.. _space-permissions:
 
 Who may do what
 ---------------
 
-Roles map to grants per space.
-The catalog file names, for every space, the roles that hold each
-permission there (see :ref:`catalog-access`).
-Three separate grants control access:
+People manage access in Adriano, for each space on its own.
+Everybody who is signed in may create a space, unless
+:envvar:`ADRIANO_SPACE_CREATOR_ROLES` limits it.
+Who creates a space holds every permission in it.
 
-``read`` on a space
-   Browse and search its records, and see its sources.
-   Without ``read`` on a space, its records, candidates,
-   decisions and Not indexed entries do not exist for the user:
-   every address answers 404, as for something that does not exist.
-   The exception is a public space, where everybody sees the
-   published records (:ref:`signed-out-visitors`).
-``operate`` on a space
-   Start polls of its registrations and see their problem details.
-Reviewer
-   Approve or reject records.
-   Comes from the ``reviewers`` of the approval policy of the
-   space, by individual user or by role.
+A person gets into a space as a member, through an invitation link, or
+through a role of the identity provider that the space links to
+permissions.
+These are the permissions:
 
-None of them implies another.
-``operate`` does not imply ``read``.
-A reviewer needs ``read`` on the space to decide there;
-a reviewer role without ``read`` cannot even open the record.
-A role that the catalog file does not list grants nothing.
-The pseudo-role ``adriano:signed-in`` stands for every signed-in
-user (:ref:`catalog-signed-in`).
-See :doc:`catalog-file` for the syntax.
+``read``
+   Browse and search the records, candidates and Not indexed entries
+   of the space, and see its sources.
+``review``
+   Accept or reject records.
+   Includes ``read``.
+``manage``
+   Change the space and its settings, its members, roles, invitations,
+   sources, runners and push tokens; start a sync; see why a sync
+   failed.
+   Includes ``read``, but not ``review``.
+
+The managers also decide who else may read the space:
+
+``members``
+   Nobody else (the default).
+``signed_in``
+   Everybody who is signed in reads all of it.
+``public``
+   Everybody, signed in or not, reads the published records and their
+   approval outcomes, and nothing else.
+
+For everybody else, the space, its records, candidates, decisions and
+Not indexed entries do not exist: every address answers 404, as for
+something that does not exist.
+
+The managers decide as well whether records need approval (they do by
+default) and whether authors may approve their own work (they may not
+by default).
+
+Administrators
+^^^^^^^^^^^^^^
+
+The holders of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` manage the shared
+runners and can appoint a manager for a space.
+They need the short name of the space and the user's id.
+They don't read a space unless it gives them a permission, too.
+Every manager sees an appointed manager in the list of members.
 
 .. _agents:
 
@@ -250,7 +270,7 @@ An agent, such as a coding assistant or a script, sends
 ``Authorization: Bearer <token>`` with every request to the API.
 It acts for the user the token belongs to and reads what that user may
 read.
-It can never record a decision, start a poll or manage tokens; these
+It can never record a decision or manage anything; these
 answer 403 ``forbidden``.
 Two kinds of token work:
 
@@ -272,11 +292,11 @@ The tokens would otherwise work until those 30 days are over.
 Push tokens for CI
 ------------------
 
-Push tokens are shared secrets, one set per source registration.
+Push tokens are secrets that belong to one source.
 A push token:
 
-- lets a CI job submit candidates for that one registration only,
-  which puts them in the registration's space;
+- lets a CI job submit candidates for that one source, which puts them
+  in the space of the source;
 - grants no read access and works on no other request;
 - is never accepted for sign-in, and a session is never accepted
   for pushes.
@@ -302,10 +322,11 @@ What the API answers
    Adriano checks this before the session, so a request with an
    unknown cookie and no header answers 403, not 401.
 ``403`` with ``forbidden``
-   An agent asked for something that only a person may do.
+   An agent asked for something that only a person may do, or a member
+   of a space for something that needs another permission.
 ``403`` with ``permission_required``
-   The user is signed in, but none of their roles grants the needed
-   permission on any space (reading counts public spaces).
+   The user is signed in, but can read no space at all, or lacks the
+   permission to decide.
    A record, source or Not indexed entry in a space the user
    cannot read answers ``404`` instead.
 ``422`` with ``invalid_parameter``

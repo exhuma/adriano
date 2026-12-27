@@ -3,6 +3,8 @@
 
 :Status: Accepted; amended by :doc:`0030-shared-sign-in`:
    ``ADRIANO_TLS_VERIFY`` no longer applies to sign-in.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   ``ADRIANO_TLS_VERIFY`` is gone.
 :Date: 2026-10-22
 
 Context
