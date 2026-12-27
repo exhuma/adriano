@@ -338,7 +338,7 @@ Decision path
      B->>R: POST /api/v1/spaces/{space}/records/{uuid}/decisions
      R->>D: record_decision(action, comment, expected_digest)
      D->>S: load record and the events of its space and UUID
-     D->>D: settings of the space, permission, approvable,<br/>self-approval, digest
+     D->>D: settings of the space, permission,<br/>approvable, self-approval, digest
      D->>S: append_decision() with ON CONFLICT DO NOTHING
      alt no earlier decision for space, UUID and digest
        S-->>D: event stored
@@ -441,12 +441,10 @@ using Vuetify 4 for components and theming
 (see :doc:`decisions/0017-vuetify-first`).
 
 Routes
-   ``/`` (search landing page), ``/spaces/:ns/records/:uuid`` (record or
-   erratum page), ``/spaces/:ns/records/:uuid/candidates/:ref`` (a
-   candidate of it),
-   ``/sources`` (status of the sources), ``/not-indexed`` and
-   ``/not-indexed/entry`` (documents that cannot be indexed; these two
-   need a session) and a not-found route.
+   Search, the record pages, the spaces with their people, sources and
+   runners, the status of all sources, the documents that cannot be
+   indexed, and the page for admins.
+   :doc:`frontend` lists them.
 
 State
    No global store.

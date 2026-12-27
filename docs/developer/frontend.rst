@@ -14,20 +14,32 @@ Structure
 Everything below is under ``frontend/src``.
 
 ``views/``
-   One component per route: ``SearchView`` (the landing page, with
-   search terms and filters kept in the query string so a result list
-   is shareable by URL), ``RecordView``, ``SourcesView``,
-   ``AuthCallbackView`` and ``NotFoundView``.
+   One component per route.
    Routes are declared in ``router/index.ts`` and load lazily:
 
    ``/``
-      Search.
+      Search, the landing page.
+      Search terms and filters are kept in the query string, so a result
+      list is shareable by URL.
    ``/spaces/:ns/records/:uuid``
-      A record or erratum page; ``:ns`` is the space id.
+      A record or erratum page; ``:ns`` is the short name of the space.
    ``/spaces/:ns/records/:uuid/candidates/:ref``
       A candidate of that record; ``:ref`` may contain slashes.
+   ``/spaces``
+      The spaces the caller sees.
+   ``/spaces/:slug`` and ``/spaces/:slug/:section``
+      A space, with a tab for its ``people``, ``sources`` and
+      ``runners``.
+   ``/spaces/:slug/sources/:sourceId/push-tokens``
+      The push tokens of a source.
+   ``/invitation``
+      Accepts an invitation.
+      Its link carries the token in the fragment, which the router
+      removes from the address at once.
+   ``/admin``
+      Shared runners and the appointment of managers.
    ``/sources``
-      Status of the sources.
+      Status of the sources of all spaces.
    ``/not-indexed`` and ``/not-indexed/entry``
       Documents that cannot be indexed.
 
@@ -37,8 +49,12 @@ Everything below is under ``frontend/src``.
 
 ``components/``
    Reusable pieces.
-   The ``record/`` and ``search/`` subfolders hold the parts of the
-   record page and the search page.
+   A subfolder holds the parts of one page or area: ``record/``,
+   ``search/``, ``spaces/``, ``sources/``, ``runners/`` and
+   ``notIndexed/``.
+   ``dialogs/`` holds the three dialogs that every form uses: one with
+   fields, one that asks for a confirmation, and one that shows a
+   secret once.
 
    Unstyled components shared with other applications come from the
    git submodule ``frontend/vendor/vue-trellis`` and are imported
@@ -78,8 +94,8 @@ API client and generated types
 ------------------------------
 
 Every request goes through the client in ``api/index.ts``, which
-sends the session cookie and CSRF header, shapes errors into ``ApiError`` and routes
-401 responses to the re-authentication guard.
+sends the session cookie and CSRF header, shapes errors into
+``ApiError`` and routes 401 responses to the re-authentication guard.
 Components never call ``fetch`` directly.
 
 ``src/types/openapi.ts`` is generated from the backend's OpenAPI
@@ -168,9 +184,7 @@ Signed-out visitors
    button (``SignInButton``) in the app bar where the user menu is
    for signed-in users; below ``md`` the collapsed menu holds the
    same entries.
-   The navigation lists only Catalog: there is no link to Sources or
-   Not indexed, and no configuration-problem chip, since that links to
-   Sources.
+   The navigation lists only Catalog and Spaces.
    When ``/me`` lists no space, ``SignInScreen`` is shown.
    A record page at the published level shows "Sign in to compare
    revisions" instead of the diff, and a Sign in button next to the
@@ -188,9 +202,9 @@ Session
    ``X-CSRF-Protection: 1`` header on unsafe methods.
 
 Pages that need a session (``meta.requiresSession``)
-   The routes Sources, Not indexed and a Not indexed entry carry
-   ``meta: { requiresSession: true }``: they show internal state that
-   is never public.
+   Every route except search, the record pages, ``/spaces`` and the
+   overview of a space carries ``meta: { requiresSession: true }``: it
+   shows internal state that is never public.
    The app shell does not mount them for a signed-out visitor but
    shows ``SignInScreen`` with a sentence on why, and the sign-in
    returns to the URL that was asked for (``return_to`` is the current

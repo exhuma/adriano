@@ -149,11 +149,10 @@ Issue codes
    erratum's space.
 
 ``unknown_space`` : warning
-   Computed when read: a link names a space that is not
-   configured.
+   Computed when read: a link names a space that does not exist.
    It replaces ``missing_target`` for such a link, and applies to the
    links of decisions as well (see :doc:`records`).
-   Only a reader of every configured space gets it.
+   Only a reader of every space gets it.
 
 None of these block a decision on the erratum;
 like any record, only bad encoding does.

@@ -410,8 +410,8 @@ the cache headers.
 Test users
 ----------
 
-There is no way to sign in without an identity provider, in development
-neither.
+There is no way to sign in without an identity provider, not even in
+development.
 ``task dev`` and ``task demo`` start one with test users, from
 ``deploy/demo``.
 Its client secret, its passwords and the demo's encryption key are

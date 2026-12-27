@@ -69,8 +69,9 @@ Commits follow
 ``type(scope): subject``, with an imperative subject and a body that
 explains why.
 Typical types are ``feat``, ``fix``, ``docs``, ``refactor``, ``test``,
-``build``, ``ci`` and ``chore``; the scope names the area, for example ``frontend``,
-``domain``, ``storage``, ``auth``, ``backend`` or ``developer``.
+``build``, ``ci`` and ``chore``; the scope names the area, for example
+``frontend``, ``domain``, ``storage``, ``auth``, ``backend`` or
+``developer``.
 Keep commits atomic: one logical change per commit, with the tests
 still green, and do not mix refactoring with behaviour changes.
-Never commit secrets; ``.env`` and ``.env.demo`` are gitignored.
+Never commit secrets; ``.env`` and ``.demo-tokens.env`` are gitignored.

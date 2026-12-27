@@ -464,9 +464,10 @@ A link never reveals which spaces exist
    A link into any space the reader cannot read is a placeholder,
    whether that space exists or not, and the two look
    alike.
-   ``unknown_space`` is reported only to a reader of every space, who knows the list anyway
-   (:class:`~app.domain.relationships.LinkScope`); the published
-   level does not count as reading.
+   ``unknown_space`` is reported only to a reader of every space, who
+   knows the list anyway
+   (:class:`~app.domain.relationships.LinkScope`); the published level
+   does not count as reading.
    At the published level the placeholder of an inbound hidden link
    carries no space, though it keeps its link type and effect;
    an outbound one keeps the target space, which the published

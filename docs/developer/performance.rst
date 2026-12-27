@@ -63,10 +63,11 @@ Method
 ------
 
 Dataset
-   ``python -m bench.seed_synthetic`` (the ``backend/bench/seed_synthetic``
-   package, outside the shipped ``app`` package) generates a deterministic corpus (seed 42) and
-   ingests it through ``prepare_document`` and ``ingest_document``,
-   the same path sync and push use, never raw SQL.
+   ``python -m bench.seed_synthetic`` (the package
+   ``backend/bench/seed_synthetic``, outside the shipped ``app``
+   package) generates a deterministic corpus (seed 42) and ingests it
+   through ``prepare_document`` and ``ingest_document``, the same path
+   that sync and push use, never raw SQL.
    Sizes: 2,000 and 20,000 published records over 100 projects.
    About 15 % of records link to an earlier one,
    about 5 % are errata,
@@ -190,9 +191,10 @@ Prerequisites: Docker, uv and go-task, as for local development.
    # 20,000 records / 100 projects, concurrency 1 and 8
    task bench -- --requests 400 --warmup 50
 
-``task bench`` reseeds the default size itself, starts the backend with
-four workers on port 8100 and a throwaway dev secret, runs
-``backend/bench/bench.py`` and stops the backend again.
+``task bench`` reseeds the default size itself, starts the identity
+provider of the demo and the backend with four workers on port 8100,
+runs ``backend/bench/bench.py`` as the test user ``reader`` and stops
+the backend again.
 Arguments after ``--`` go to ``bench.py``
 (``uv run --project backend python backend/bench/bench.py --help``).
 For another size, seed first and then run the client against a backend

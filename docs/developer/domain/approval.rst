@@ -74,7 +74,8 @@ A draft is content whose header says ``draft: true``
 (:doc:`/developer/decisions/0026-draft-flag`).
 The flag is read when the content is stored (``record.draft``),
 so the SQL rule is a ``CASE`` on that column.
-It wins over every other rule: nobody can decide a draft, so it never needs approval.
+It wins over every other rule: nobody can decide a draft, so it never
+needs approval.
 Removing the flag changes the digest,
 and the content without it is evaluated by the usual rules.
 
