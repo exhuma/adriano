@@ -115,7 +115,8 @@ async function move(index: number, by: 1 | -1): Promise<void> {
           v-if="sources.length > 1"
           class="text-body-medium text-medium-emphasis"
         >
-          If two sources hold an ADR with the same UUID, the first one wins.
+          If two sources hold an ADR with the same UUID, the one indexed first
+          is shown. When it goes away, this order decides which one follows.
         </span>
       </div>
       <SourceCard
@@ -148,9 +149,9 @@ async function move(index: number, by: 1 | -1): Promise<void> {
     :run="remove"
   >
     <p class="text-body-medium my-0">
-      Its records leave the catalog and its push tokens stop working. The
-      files stay where they are. Decisions about its ADRs are kept, and
-      count again if a source brings the same ADRs back.
+      Its records leave the catalog and its push tokens stop working. The files
+      stay where they are. Decisions about its ADRs are kept, and count again if
+      a source brings the same ADRs back.
     </p>
   </ConfirmDialog>
 
