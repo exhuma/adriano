@@ -128,6 +128,28 @@ describe("SourcesView", () => {
     expect(listSources).toHaveBeenCalledTimes(calls);
   });
 
+  it("blocks only the button of the source that is read", async () => {
+    const wrapper = await mountWith({}, { id: "2", name: "other" });
+    listSources.mockResolvedValue([
+      { ...baseSource, activity: "queued" },
+      { ...baseSource, id: "2", name: "other" },
+    ]);
+    const button = (name: string) =>
+      wrapper.get(`button[aria-label="Sync ${name} now"]`);
+
+    await clickButton(wrapper, "Sync now");
+    const atOnce = button("central").classes("v-btn--loading");
+    await button("central").trigger("click");
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(syncSource).toHaveBeenCalledTimes(1);
+    expect(button("central").attributes("aria-disabled")).toBe("true");
+    expect(button("central").attributes("disabled")).toBeUndefined();
+    expect(atOnce).toBe(false);
+    expect(button("central").classes("v-btn--loading")).toBe(true);
+    expect(button("other").attributes("aria-disabled")).toBeUndefined();
+  });
+
   it("says when a sync can't be started, until dismissed", async () => {
     const wrapper = await mountWith({});
     syncSource.mockRejectedValue(new ApiError(500, null));

@@ -8,6 +8,7 @@ import { computed } from "vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
 import SourceDate from "@/components/sources/SourceDate.vue";
 import SourceProblems from "@/components/sources/SourceProblems.vue";
+import SyncButton from "@/components/sources/SyncButton.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import type { ManagedSourceOut, SourceOut } from "@/types/sources";
 import {
@@ -123,16 +124,7 @@ function move(by: 1 | -1, blocked: boolean): void {
     </v-card-text>
 
     <v-card-actions v-if="manages" class="flex-wrap px-4 pb-4">
-      <v-btn
-        color="primary"
-        variant="tonal"
-        prepend-icon="mdi-cloud-sync-outline"
-        :aria-label="`Sync ${source.name} now`"
-        :loading="source.activity !== 'idle'"
-        @click="emit('sync')"
-      >
-        Sync now
-      </v-btn>
+      <SyncButton :source="source" @sync="emit('sync')" />
       <v-btn
         color="primary"
         variant="text"
