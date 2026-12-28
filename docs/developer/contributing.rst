@@ -220,7 +220,7 @@ Cutting a release
    ``cd backend && uv lock`` and
    ``cd frontend && npm install --package-lock-only``.
 #. Verify with ``scripts/check_version_sync.sh v2026.6.15``.
-#. Commit (``chore(release): 2026.6.15``) and merge to ``master``.
+#. Commit (``Release 2026.6.15``) and merge to ``master``.
 #. Tag the merge commit and push the tag:
 
    .. code-block:: sh

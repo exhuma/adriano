@@ -64,14 +64,15 @@ Colours and custom CSS follow the rules in :doc:`frontend`.
 Commits
 -------
 
-Commits follow
-`Conventional Commits <https://www.conventionalcommits.org/>`_:
-``type(scope): subject``, with an imperative subject and a body that
+A commit message has a plain imperative subject of at most 50
+characters, a blank line, and a body wrapped at 72 characters that
 explains why.
-Typical types are ``feat``, ``fix``, ``docs``, ``refactor``, ``test``,
-``build``, ``ci`` and ``chore``; the scope names the area, for example
-``frontend``, ``domain``, ``storage``, ``auth``, ``backend`` or
-``developer``.
+Do not use `Conventional Commits
+<https://www.conventionalcommits.org/>`_: a prefix such as ``feat:``
+takes up room in the subject line.
+Name the area first, as in ``frontend: ``, only where it helps the
+reader.
+Older commits with such prefixes are legacy and stay as they are.
 Keep commits atomic: one logical change per commit, with the tests
 still green, and do not mix refactoring with behaviour changes.
 Never commit secrets; ``.env`` and ``.demo-tokens.env`` are gitignored.
