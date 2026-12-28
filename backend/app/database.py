@@ -7,7 +7,6 @@ time so the configured DSN stays a portable, provider-neutral
 ``postgresql://`` URL.
 """
 
-from collections.abc import Generator
 from functools import lru_cache
 
 from fastapi import Depends
@@ -45,23 +44,13 @@ def get_engine(database_url: str) -> Engine:
     return create_engine(_make_engine_url(database_url))
 
 
-def get_db(
+def get_sessions(
     settings: Settings = Depends(get_settings),
-) -> Generator[Session]:
-    """Yield one request-scoped database session.
-
-    The session is closed in a ``finally`` block regardless of
-    whether the request raised an exception.
-
-    :param settings: Application settings, injected so tests can
-        override :func:`app.config.get_settings` with a different
-        DSN.
-    :returns: A generator yielding a single
-        :class:`~sqlalchemy.orm.Session`.
+) -> sessionmaker[Session]:
     """
-    engine = get_engine(str(settings.database_url))
-    session = sessionmaker(bind=engine, autoflush=False)()
-    try:
-        yield session
-    finally:
-        session.close()
+    FastAPI dependency: what opens the sessions of the database.
+
+    :param settings: Application settings, which tests override.
+    :returns: The session factory.
+    """
+    return sessionmaker(get_engine(str(settings.database_url)))

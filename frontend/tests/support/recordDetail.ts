@@ -11,7 +11,7 @@ import type { RecordDetail } from "@/types/records";
 export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail {
   return {
     metadata: {
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "22222222-2222-2222-2222-222222222222",
       decision_date: "2024-12-24",
       decision_date_inferred: false,
@@ -26,7 +26,8 @@ export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail 
     issues: [],
     rendered_html: "<p>Body</p>",
     provenance: {
-      source_id: "central",
+      source_id: "id-of-central",
+      source: "central",
       project: "platform",
       path: "doc/decisions/2024-12-24-use-postgres.md",
       ref: "feature/x",
@@ -38,8 +39,7 @@ export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail 
       last_success_at: "2026-01-01T00:00:00Z",
       last_status: "ok",
       stale: false,
-      intake: ["poll"],
-    },
+          },
     outbound_links: [],
     inbound_links: [],
     errata: [],
@@ -63,9 +63,6 @@ export function baseDetail(overrides: Partial<RecordDetail> = {}): RecordDetail 
       needs_approval: true,
       digest: "sha256-v1:abc",
       policy: {
-        status: "configured",
-        id: "global",
-        version: 1,
         required: true,
         allow_self_approval: false,
       },

@@ -20,15 +20,12 @@ function decisionEvent(
     digest: "sha256-v1:abc",
     current_digest: true,
     action,
-    actor_issuer: "https://idp.example",
-    actor_subject: "user-1",
+    actor_id: "user-1",
     actor_display: "Jane Reviewer",
     comment: null,
-    policy_id: "global",
-    policy_version: 1,
     provenance: {
       kind: "published",
-      source_id: null,
+      source: null,
       project: null,
       ref: null,
       path: null,
@@ -106,14 +103,13 @@ describe("DecisionHistoryTable", () => {
       "Provenance",
     ]);
     expect(wrapper.text()).toContain("Jane Reviewer");
-    expect(wrapper.text()).not.toContain("readers of the namespace");
+    expect(wrapper.text()).not.toContain("readers of the space");
   });
 
   it("leaves out the redacted columns and tolerates null fields", () => {
     const event: DecisionSummaryOut = {
       ...decisionEvent("rejected"),
-      actor_issuer: null,
-      actor_subject: null,
+      actor_id: null,
       actor_display: null,
       provenance: null,
     };
@@ -129,7 +125,7 @@ describe("DecisionHistoryTable", () => {
     ]);
     expect(wrapper.text()).toContain("Rejected");
     expect(wrapper.text()).toContain(
-      "Reviewer names and comments are shown to readers of the namespace.",
+      "Reviewer names and comments are shown to readers of the space.",
     );
   });
 

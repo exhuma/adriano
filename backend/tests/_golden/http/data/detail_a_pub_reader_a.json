@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
       "divergence": null,
       "history": [],
@@ -14,10 +14,7 @@
       "needs_approval": true,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "pending"
@@ -36,10 +33,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll",
-        "push"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -50,7 +43,7 @@
         "draft": false,
         "link_type": "obsoleted_by",
         "restricted": true,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": null,
         "source_uuid": null
       },
@@ -58,7 +51,7 @@
         "draft": false,
         "link_type": "updated_by",
         "restricted": true,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": null,
         "source_uuid": null
       }
@@ -72,9 +65,9 @@
       "digest": "sha256-v1:601c3f2d4bc675f01ffb230b9dec494f66d2f4bb069329948cece0d8aeaab8a2",
       "draft": false,
       "kind": "published",
-      "namespace": "test",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "test",
       "title": "Alpha",
       "title_source": "frontmatter"
     },
@@ -83,7 +76,7 @@
         "link_type": "updates",
         "resolved": false,
         "restricted": true,
-        "target_namespace": "second",
+        "target_space": "second",
         "target_title": null,
         "target_uuid": "b0b0b0b0-0000-4000-8000-000000000006"
       }
@@ -92,7 +85,8 @@
       "path": "doc/decisions/2024-01-01-a.md",
       "project": "platform",
       "ref": "local",
-      "source_id": "central",
+      "source": "central",
+      "source_id": "<uuid-1>",
       "source_url": null,
       "updated_at": "<timestamp>"
     },

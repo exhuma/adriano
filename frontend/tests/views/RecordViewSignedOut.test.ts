@@ -1,7 +1,7 @@
 /**
  * Ensure the record page at the published level -- what a signed-out
  * visitor (or a signed-in caller without read access) sees of a
- * public namespace: no reviewer, comment or provenance in the history,
+ * public space: no reviewer, comment or provenance in the history,
  * no freshness, no controls to decide, "Sign in to compare" instead of
  * the diff for a visitor and nothing for a signed-in caller, and the
  * server's hint on a 404.
@@ -25,11 +25,6 @@ vi.mock("@/api/records", () => ({
 }));
 
 vi.mock("@/api/auth", () => ({ getMe: (...args: unknown[]) => getMe(...args) }));
-
-vi.mock("@/config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/config")>()),
-  oidcEnabled: true,
-}));
 
 const visitor = anonymousMe("platform");
 
@@ -56,12 +51,9 @@ function publishedDetail(): RecordDetail {
           digest: "sha256-v1:abc",
           current_digest: true,
           action: "accepted",
-          actor_issuer: null,
-          actor_subject: null,
+          actor_id: null,
           actor_display: null,
           comment: null,
-          policy_id: "global",
-          policy_version: 1,
           provenance: null,
           created_at: "2026-01-01T00:00:00Z",
         },
@@ -93,7 +85,7 @@ describe("RecordView at the published level", () => {
 
     expect(headers).toEqual(["Action", "When", "Content"]);
     expect(wrapper.text()).toContain(
-      "Reviewer names and comments are shown to readers of the namespace.",
+      "Reviewer names and comments are shown to readers of the space.",
     );
     expect(wrapper.text()).toContain("Accepted");
   });
@@ -119,7 +111,7 @@ describe("RecordView at the published level", () => {
     expect(wrapper.text()).not.toContain("Sign in to compare");
     expect(buttons(wrapper)).not.toContain("Sign in");
     expect(wrapper.text()).toContain(
-      "Reviewer names and comments are shown to readers of the namespace.",
+      "Reviewer names and comments are shown to readers of the space.",
     );
     expect(getRecordDiff).not.toHaveBeenCalled();
   });
@@ -193,7 +185,7 @@ describe("RecordView with the diff available", () => {
     detail.metadata.previous_digest = "sha256-v1:old";
     getRecord.mockResolvedValue(detail);
     getRecordDiff.mockResolvedValue({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: detail.metadata.adr_uuid,
       base: null,
       target: { digest: "sha256-v1:abc", label: "current revision", decided_at: null },

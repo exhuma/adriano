@@ -2,7 +2,11 @@
 ============================================================
 
 :Status: Accepted; amends :doc:`0022-backend-for-frontend-session` and
-   :doc:`0027-namespaces`.
+   :doc:`0027-namespaces`; amended by :doc:`0030-shared-sign-in`:
+   agents, and other error codes.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   a manager makes a space public or opens it to
+   everybody signed in, instead of the operator.
 :Date: 2026-12-13
 
 Context

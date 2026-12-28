@@ -32,7 +32,7 @@ idp="https://idp.example.test"
 client_id="adriano-smoke"
 client_secret="adriano-smoke-secret"
 # A Fernet key is 32 random bytes, URL-safe base64-encoded.
-session_key="$(python3 -c \
+encryption_key="$(python3 -c \
   'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
 suffix="$$"
 network="adriano-smoke-net-$suffix"
@@ -41,8 +41,39 @@ app_name="adriano-smoke-app-$suffix"
 workdir="$(mktemp -d)"
 dsn="postgresql://adriano:adriano@$db_name:5432/adriano"
 
-# shellcheck source=smoke_lib.sh
-source "$(dirname "${BASH_SOURCE[0]}")/smoke_lib.sh"
+fail() {
+  echo "SMOKE FAIL: $*" >&2
+  exit 1
+}
+
+# header NAME -> value of the response header in $headers_file
+# (case-insensitive); fails when the header is absent.
+header() {
+  grep -i "^$1:" "$headers_file" | head -n 1 | cut -d: -f2- |
+    tr -d '\r' | sed -E 's/^ +//'
+}
+
+# json_field KEY -> the value of that key in $body_file, "" when absent.
+json_field() {
+  python3 -c '
+import json, sys
+
+value = json.load(open(sys.argv[1])).get(sys.argv[2])
+print("" if value is None else value)
+' "$body_file" "$1"
+}
+
+# wait_until SECONDS MESSAGE COMMAND... -> runs COMMAND once a second
+# until it succeeds; fails with "MESSAGE within SECONDSs" otherwise.
+wait_until() {
+  local seconds="$1" message="$2"
+  shift 2
+  local deadline=$((SECONDS + seconds))
+  until "$@"; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "$message within ${seconds}s"
+    sleep 1
+  done
+}
 
 cleanup() {
   status=$?
@@ -58,30 +89,6 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-
-# A minimal catalog: a policy, one namespace using it and granting
-# read to two roles, no sources.
-write_catalog() {
-  cat >"$workdir/catalog.yaml" <<'YAML'
-approval_policies:
-  - id: smoke
-    version: 1
-    required: true
-    reviewers:
-      users: []
-      roles: [reviewer]
-    allow_self_approval: false
-namespaces:
-  - id: smoke
-    title: Smoke test
-    approval_policy: smoke
-    access:
-      read: [reader, reviewer]
-sources: []
-YAML
-  # The container user (uid 10001) must be able to read the mount.
-  chmod 0644 "$workdir/catalog.yaml"
-}
 
 start_database() {
   docker network create "$network" >/dev/null
@@ -104,13 +111,12 @@ start_app() {
   docker rm -f "$app_name" >/dev/null 2>&1 || true
   docker run -d --name "$app_name" --network "$network" \
     -p "127.0.0.1:${host_port}:8000" \
-    -v "$workdir/catalog.yaml:/app/catalog.yaml:ro" \
     -e "ADRIANO_DATABASE_URL=$dsn" \
-    -e ADRIANO_CONFIG_FILE=/app/catalog.yaml \
-    -e "ADRIANO_OIDC_AUTHORITY=$idp/realms/x" \
+    -e "ADRIANO_OIDC_ISSUER=$idp/realms/x" \
+    -e ADRIANO_OIDC_AUDIENCE=adriano \
     -e "ADRIANO_OIDC_CLIENT_ID=$client_id" \
     -e "ADRIANO_OIDC_CLIENT_SECRET=$client_secret" \
-    -e "ADRIANO_SESSION_KEY=$session_key" \
+    -e "ADRIANO_ENCRYPTION_KEY=$encryption_key" \
     "$image" >/dev/null
 }
 
@@ -127,6 +133,11 @@ healthy() {
   return 1
 }
 
+# runner_ready -> succeeds once the built-in runner has registered itself.
+runner_ready() {
+  docker logs "$app_name" 2>&1 | grep -q "Registered purveyor.runner.id"
+}
+
 wait_healthy() {
   wait_until 60 "/healthz did not answer 200" healthy
 }
@@ -137,10 +148,6 @@ http_get() {
   body_file="$workdir/body"
   status="$(curl -sS -D "$headers_file" -o "$body_file" \
     -w '%{http_code}' "$base_url$1")"
-}
-
-json_field() {
-  json_get "$body_file" "$1"
 }
 
 check_endpoints() {
@@ -156,13 +163,8 @@ check_endpoints() {
 
   http_get /config.js
   [ "$status" = 200 ] || fail "/config.js returned $status, want 200"
-  grep -q '"oidcEnabled": true' "$body_file" ||
-    fail "/config.js does not enable OIDC login"
   if grep -q "$client_id" "$body_file"; then
     fail "/config.js leaks the OIDC client id (the backend runs the flow)"
-  fi
-  if grep -qi 'dev' "$body_file"; then
-    fail "/config.js mentions a dev key: $(grep -i dev "$body_file")"
   fi
 
   http_get /
@@ -220,7 +222,6 @@ if [ "${SMOKE_ASSERT_ONLY:-0}" = "1" ]; then
   exit 0
 fi
 
-write_catalog
 start_database
 
 echo "== first start (migrates an empty database)"
@@ -229,6 +230,12 @@ wait_healthy
 check_endpoints
 uid="$(docker exec "$app_name" id -u)"
 [ "$uid" = 10001 ] || fail "container runs as uid $uid, want 10001"
+docker exec "$app_name" sh -c 'git --version && command -v ssh' >/dev/null ||
+  fail "git or ssh is missing in the image"
+wait_until 60 "the built-in runner did not register" runner_ready
+docker stop --time 10 "$app_name" >/dev/null
+code="$(docker inspect -f '{{.State.ExitCode}}' "$app_name")"
+[ "$code" != 137 ] || fail "the container did not stop within 10s"
 
 echo "== second start (migrations already applied)"
 start_app

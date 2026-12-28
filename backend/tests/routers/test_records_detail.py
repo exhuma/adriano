@@ -1,4 +1,4 @@
-"""Tests for ``GET /api/v1/ns/{namespace}/records/{id}`` (the detail page)."""
+"""Tests for ``GET /api/v1/spaces/{space}/records/{id}`` (the detail page)."""
 
 import uuid
 
@@ -14,6 +14,7 @@ from app.storage.port import IntakeKind, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, get_detail, record_path, seed
 from tests.storage.conftest import EVERYTHING
+from tests.support.catalog import source_id as id_of
 
 U1 = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 U2 = uuid.UUID("1b0c2f4e-1a2b-4c3d-8e9f-001122334455")
@@ -33,7 +34,7 @@ def test_legacy_fields_and_a_missing_link_target(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure legacy sign-off/deprecates show and a broken link is flagged."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         record_id = seed(
             store,
             content=adr(
@@ -65,17 +66,17 @@ def test_legacy_fields_and_a_missing_link_target(
     assert outbound["target_title"] is None
     assert body["approval"]["state"] == "pending"
     assert body["approval"]["needs_approval"] is True
-    assert body["approval"]["policy"]["id"] == "global"
+    assert body["approval"]["policy"]["required"] is True
     assert body["approval"]["history"] == []
 
 
-def test_links_resolve_by_uuid_across_registrations(
+def test_links_resolve_by_uuid_across_sources(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure a link reaches its target in another registration."""
-    with provider.lock_registration("central") as store:
+    """Ensure a link reaches its target in another source."""
+    with provider.unit_of_work() as store:
         seed(store, content=adr(U1, title="Old"))
-    with provider.lock_registration("other") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="other",
@@ -88,12 +89,12 @@ def test_links_resolve_by_uuid_across_registrations(
 
     [inbound] = old["inbound_links"]
     assert (inbound["source_uuid"], inbound["source_title"]) == (str(U2), "New")
-    assert inbound["source_namespace"] == "test"
+    assert inbound["source_space"] == "test"
     assert old["status"] == "obsoleted"
     [outbound] = new["outbound_links"]
     assert outbound == {
         "link_type": "obsoletes",
-        "target_namespace": "test",
+        "target_space": "test",
         "target_uuid": str(U1),
         "resolved": True,
         "target_title": "Old",
@@ -106,7 +107,7 @@ def test_erratum_is_listed_on_the_corrected_record(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure an erratum shows up as errata on the decision it corrects."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         decision_id = seed(
             store,
             path="doc/decisions/2024-01-01-decision.md",
@@ -140,7 +141,7 @@ def test_inbound_obsoleted_by_and_derived_status(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure the obsoleted record shows the replacement and its status."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         old_id = seed(
             store,
             path="doc/decisions/2024-01-01-old.md",
@@ -173,24 +174,26 @@ def test_a_document_without_uuid_is_not_a_record(
     """Ensure bad frontmatter is not indexed and others are unaffected."""
     broken = prepare_document(
         IncomingDocument(
-            source_id="central",
-            namespace="test",
+            source_id=id_of("central"),
+            space="test",
             project="platform",
             path="doc/decisions/2024-01-02-broken.md",
             ref="local",
             content=b"not frontmatter at all",
         )
     )
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         valid_id = seed(
             store,
             path="doc/decisions/2024-01-01-valid.md",
             content=adr(uuid.uuid4(), title="Still fine"),
         )
         queue_document(
-            store, broken, not_indexed_entry(broken, IntakeKind.POLL)
+            store, broken, not_indexed_entry(broken, IntakeKind.SYNC)
         )
-        [entry] = store.list_not_indexed(visibility=EVERYTHING)
+        [entry] = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
 
     valid_response = client.get(record_path(valid_id))
     listing = client.get("/api/v1/records").json()
@@ -205,7 +208,7 @@ def test_candidate_detail_uses_identity_siblings_for_relationships(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a candidate's own identity row participates in its view."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         candidate_id = seed(
             store,
             ref="feature",
@@ -226,7 +229,7 @@ def test_detail_siblings_exclude_the_record_itself(
 ) -> None:
     """Ensure siblings list the other revisions, never the record itself."""
     adr_uuid = uuid.uuid4()
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         published_id = seed(store, content=adr(adr_uuid, title="Same"))
         candidate_id = seed(
             store,

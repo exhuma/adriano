@@ -5,37 +5,36 @@ Every OpenAPI operation has one row in
 :data:`~tests.routers.access_matrix.routes.ROUTES`, which gives its
 class (anonymous read, session, push, auth/health or who am I; ADR
 0028) and the status each caller gets in P (public), A and B (private)
-and an unknown namespace. It is the only table of routes: a route
+and an unknown space. It is the only table of routes: a route
 added without a row, or a row whose route is gone, fails
 :func:`test_every_operation_is_classified` and
 :func:`test_every_classified_route_exists`. The catalog, the callers
-and the two apps are built once (:mod:`tests.routers.access_matrix.world`).
+and the app are built once (:mod:`tests.routers.access_matrix.world`).
 
 For every case the matrix checks the status, the cache headers of the
 answers under ``/api/`` and ``/auth/`` (``/healthz`` and the schema keep
 their own, :mod:`app.http_headers`), and that no body or header holds a
 canary the caller may not see; a canary the request's own URL names may
 come back in its 404. Hidden records answer byte for byte like unknown
-ones, the job routes of a hidden namespace like those of an unknown
+ones, the routes that manage a hidden space like those of an unknown
 one, and only anonymous callers get the hint to sign in. With P
-private, anonymous callers and callers without a grant see nothing:
-the anonymous read routes refuse them, 401 and 403, while ``/me`` has
-no guard and answers 200. Sign-in routes are exempt from the session
-rule: they are how a caller gets a session.
+private, anonymous callers and callers without a permission see nothing:
+the anonymous read routes refuse them, 401 and 403, while ``/me`` and
+the spaces have no guard. The routes below ``/auth`` are exempt from
+the session rule: they are how a caller gets a session.
 """
 
 import re
 from collections.abc import Iterator, Mapping
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 from httpx import Response
 from sqlalchemy import Engine
 
-from app.auth.csrf import UNSAFE_METHODS
 from app.errors import SIGN_IN_HINT
 from app.http_headers import PRIVATE_PREFIXES, is_below
+from tests.auth_helpers import UNSAFE_METHODS
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
     P_COMMENT,
@@ -59,27 +58,25 @@ from tests.routers.access.support import (
 )
 from tests.routers.access_matrix.routes import (
     A_INDEX,
+    ADMIN_ONLY,
     CANDIDATE,
     CASES,
-    DEV_ROLES,
     DIFF,
     DRAFTS,
-    JOB,
-    JOBS,
     NOWHERE_INDEX,
     RECORD,
     RECORDS,
     ROUTES,
+    SPACE,
+    SPACES,
     Case,
     Route,
     RouteClass,
 )
 from tests.routers.access_matrix.world import (
-    A_REQUESTER,
     A_SECRETS,
-    B_REQUESTER,
     CANARIES_FOR,
-    P_REQUESTER,
+    MANAGED,
     PLACEHOLDER_KEYS_FOR,
     Caller,
     Catalog,
@@ -88,33 +85,24 @@ from tests.routers.access_matrix.world import (
     open_world,
 )
 from tests.routers.conftest import record_path
+from tests.support.catalog import source_id
 
 #: The code of each refusal of a caller without a session or a grant.
-REFUSALS = {401: "not_authenticated", 403: "permission_required"}
-UNAUTHENTICATED = {401: "not_authenticated"}
-
-#: Canaries that ``GET /auth/dev/roles`` shows on purpose: the route is
-#: mounted with dev auth only, to list the roles of the sign-in presets.
-DEV_ROLES_SHOWS = (
-    '"test"',
-    '"second"',
-    "adr-reviewer",
-)
+UNAUTHENTICATED = {401: "unauthorized"}
+REFUSALS = {**UNAUTHENTICATED, 403: "permission_required"}
+#: The code of a push without a push token, a scheme of its own.
+NO_PUSH_TOKEN = {401: "not_authenticated"}
 
 
 @pytest.fixture(scope="module")
-def world(
-    migrated_engine: Engine, tmp_path_factory: pytest.TempPathFactory
-) -> Iterator[World]:
+def world(migrated_engine: Engine) -> Iterator[World]:
     """
-    Build the catalog, the apps and the callers once for the module.
+    Build the catalog, the app and the callers once for the module.
 
     :param migrated_engine: Session-wide migrated engine.
-    :param tmp_path_factory: Pytest temporary directory factory.
     :returns: The world.
     """
-    directory: Path = tmp_path_factory.mktemp("access-matrix")
-    with open_world(migrated_engine, directory) as built:
+    with open_world(migrated_engine) as built:
         yield built
 
 
@@ -126,7 +114,7 @@ def _send(
 
     :param world: The world.
     :param case: The case.
-    :param catalog: The app that answers.
+    :param catalog: Whether P is public.
     :returns: The response.
     """
     return world.send(case.caller, case.request, catalog)
@@ -146,6 +134,18 @@ def _outcome(
     return status, response.json()["code"] if status in codes else None
 
 
+def _codes(route: Route) -> Mapping[int, str]:
+    """
+    Tell the code of a route's 401.
+
+    :param route: The route.
+    :returns: The code by status.
+    """
+    if route.kind is RouteClass.PUSH:
+        return NO_PUSH_TOKEN
+    return UNAUTHENTICATED
+
+
 def _operations(world: World) -> set[tuple[str, str]]:
     """
     List the operations of the OpenAPI schema.
@@ -155,13 +155,23 @@ def _operations(world: World) -> set[tuple[str, str]]:
     """
     schema = world.send(Caller.ANONYMOUS, Request("GET", "/openapi.json"))
     return {
-        (method.upper(), template)
+        (method.upper(), _shape(template))
         for template, operations in schema.json()["paths"].items()
         for method in operations
     }
 
 
-CLASSIFIED = {(route.method, route.template) for route in ROUTES}
+def _shape(template: str) -> str:
+    """
+    Drop the names of the path parameters of a template.
+
+    :param template: The template.
+    :returns: The template with ``{}`` for each parameter.
+    """
+    return re.sub(r"\{[^}]+\}", "{}", template)
+
+
+CLASSIFIED = {(route.method, _shape(route.template)) for route in ROUTES}
 
 
 def test_every_operation_is_classified(world: World) -> None:
@@ -221,8 +231,9 @@ def test_status(world: World, case: Case) -> None:
     """Ensure each caller gets the status the table pins."""
     response = _send(world, case)
 
-    expected = (case.expected, UNAUTHENTICATED.get(case.expected))
-    assert _outcome(response, UNAUTHENTICATED) == expected
+    codes = _codes(case.route)
+    expected = (case.expected, codes.get(case.expected))
+    assert _outcome(response, codes) == expected
 
 
 def _tokens(response: Response, name: str) -> set[str]:
@@ -267,19 +278,15 @@ def _scanned_canaries(case: Case) -> tuple[str, ...]:
     """
     List the canaries a case's response must not hold.
 
-    A canary the request's own URL names may come back in its 404. The
-    dev sign-in presets exist to list the namespace ids and reviewer
-    roles, and the route is mounted with dev auth only, so
-    ``GET /auth/dev/roles`` is exempt from those canaries alone.
+    A canary the request's own URL names may come back in its 404.
 
     :param case: The case.
     :returns: The canaries to look for.
     """
-    exempt = DEV_ROLES_SHOWS if case.route.template == DEV_ROLES else ()
     return tuple(
         canary
         for canary in CANARIES_FOR[case.caller]
-        if canary not in case.request.url and canary not in exempt
+        if canary not in case.request.url
     )
 
 
@@ -315,34 +322,41 @@ def test_only_anonymous_404s_say_to_sign_in(world: World, case: Case) -> None:
 )
 def test_hidden_404_is_an_unknown_404(world: World, case: Case) -> None:
     """Ensure a hidden record answers byte for byte like an unknown one."""
-    namespace, adr_uuid = (*RECORDS, *DRAFTS)[case.index]
+    space, adr_uuid = (*RECORDS, *DRAFTS)[case.index]
     unknown_url = case.route.urls[A_INDEX].replace(str(A_PUB), str(UNKNOWN))
 
     unknown = world.send(case.caller, Request("GET", unknown_url))
 
-    expected = swapped(unknown, UNKNOWN, f"{namespace}:{adr_uuid}")
+    expected = swapped(unknown, UNKNOWN, f"{space}:{adr_uuid}")
     assert _send(world, case).text == expected
 
 
 @pytest.mark.parametrize(
     "case",
-    [c for c in NOT_FOUND if c.route.template in (JOBS, JOB)],
+    [
+        case
+        for case in NOT_FOUND
+        if case.route.template.startswith(SPACE)
+        and not case.route.template.startswith(RECORD)
+        and case.caller is not Caller.MANAGER
+    ],
     ids=str,
 )
-def test_hidden_namespace_404_is_an_unknown_404(
-    world: World, case: Case
-) -> None:
-    """Ensure jobs of a hidden namespace answer like an unknown one's."""
+def test_hidden_space_404_is_an_unknown_404(world: World, case: Case) -> None:
+    """Ensure managing a hidden space answers like an unknown one."""
     route = case.route
     unknown = Request(route.method, route.urls[NOWHERE_INDEX], route.body)
 
+    space = SPACES[case.index]
     expected = world.send(case.caller, unknown).text
-    assert _send(world, case).text == expected
+    assert _send(world, case).text.replace(f"'{space}'", "'nowhere'") == (
+        expected
+    )
 
 
 def _blind_status(case: Case) -> int:
     """
-    Read the status of a caller who sees no namespace.
+    Read the status of a caller who sees no space.
 
     :param case: A case of an anonymous caller or one without a grant.
     :returns: The refusal on the anonymous read routes; on the other
@@ -350,20 +364,29 @@ def _blind_status(case: Case) -> int:
     """
     if case.route.kind is RouteClass.ANONYMOUS_READ:
         return 401 if case.caller is Caller.ANONYMOUS else 403
+    if case.route.template == SPACE and case.route.method == "GET":
+        return 404
     return case.expected
 
 
 @pytest.mark.parametrize(
     "case",
-    [c for c in CASES if c.caller in (Caller.ANONYMOUS, Caller.NOBODY)],
+    [
+        case
+        for case in CASES
+        if case.caller not in (Caller.READER_A, Caller.MANAGER)
+    ],
     ids=str,
 )
 def test_caller_who_sees_nothing(world: World, case: Case) -> None:
-    """Ensure the read routes refuse callers who see no namespace."""
+    """Ensure the read routes refuse callers who see no space."""
     response = _send(world, case, Catalog.PRIVATE)
 
     expected = _blind_status(case)
-    assert _outcome(response, REFUSALS) == (expected, REFUSALS.get(expected))
+    codes = REFUSALS | _codes(case.route)
+    if case.route.template in ADMIN_ONLY:
+        codes[403] = "forbidden"
+    assert _outcome(response, codes) == (expected, codes.get(expected))
 
 
 def _bare(route: Route) -> Request:
@@ -378,7 +401,7 @@ def _bare(route: Route) -> Request:
 
 #: Routes that answer 401 without a session before anything else: all
 #: but sign-in, health and ``/me``; the anonymous read routes only when
-#: the caller sees no namespace.
+#: the caller sees no space.
 NEED_SESSION = [
     route
     for route in ROUTES
@@ -404,30 +427,39 @@ def test_bare_requests_need_a_session(
     """Ensure a request without a session is refused before validation."""
     response = world.send(Caller.ANONYMOUS, _bare(route), catalog)
 
-    assert _outcome(response, REFUSALS) == (401, "not_authenticated")
+    codes = _codes(route)
+    assert _outcome(response, codes) == (401, codes[401])
 
 
-#: Answers to the admin that hold canaries: proof that the scans can
+#: Answers to the manager that hold canaries: proof that the scans can
 #: find them.
 CONTROLS = (
     ("/api/v1/sources", (P_HIDDEN, CANARY, A_ERROR)),
-    ("/api/v1/sources/runners", (P_REQUESTER, A_REQUESTER, B_REQUESTER)),
-    ("/api/v1/not-indexed?source_id=opensrc", (P_HIDDEN,)),
+    *(
+        (f"/api/v1/spaces/{space}/{what}", (canary,))
+        for space, (source, canary) in MANAGED.items()
+        for what in (
+            "runners",
+            "invitations",
+            f"sources/{source_id(source)}/push-tokens",
+        )
+    ),
+    (f"/api/v1/not-indexed?source_id={source_id('opensrc')}", (P_HIDDEN,)),
     (entry_path(P_ENTRY), (P_HIDDEN,)),
     (
-        record_path(P_PUB, namespace=P),
+        record_path(P_PUB, space=P),
         (P_ACTOR_DISPLAY, P_COMMENT, f"{P_HIDDEN} candidate"),
     ),
     (record_path(A_PUB), A_SECRETS),
-    (record_path(B_PUB, namespace=B), (B_REVIEWER, B_COMMENT)),
+    (record_path(B_PUB, space=B), (B_REVIEWER, B_COMMENT)),
 )
 
 
 @pytest.mark.parametrize(("url", "canaries"), CONTROLS)
-def test_admin_sees_the_canaries(
+def test_manager_sees_the_canaries(
     world: World, url: str, canaries: tuple[str, ...]
 ) -> None:
     """Ensure the canaries are in the answers to a reader (control)."""
-    response = world.send(Caller.ADMIN, Request("GET", url))
+    response = world.send(Caller.MANAGER, Request("GET", url))
 
     assert leaks(response, canaries) == list(canaries)

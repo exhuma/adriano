@@ -36,18 +36,19 @@ from tests.routers.access.support import (
 )
 from tests.routers.approval.support import as_user
 from tests.routers.conftest import get_detail, record_path
+from tests.support.catalog import source_id as id_of
 
 #: GET routes answered for the reader of A, with what B must not leak.
 VISIBLE_GETS = (
     "/api/v1/records",
-    f"/api/v1/records?namespace={B}",
+    f"/api/v1/records?space={B}",
     f"/api/v1/records?q={B_PUB}",
     f"/api/v1/records?q={CANARY}",
     "/api/v1/facets",
     "/api/v1/sources",
     "/api/v1/not-indexed",
-    f"/api/v1/not-indexed?namespace={B}",
-    "/api/v1/not-indexed?source_id=remote",
+    f"/api/v1/not-indexed?space={B}",
+    f"/api/v1/not-indexed?source_id={id_of('remote')}",
     "/api/v1/me",
     record_path(A_PUB),
     f"{record_path(A_PUB)}/diff",
@@ -72,7 +73,7 @@ def _hidden_linker(link_type: str) -> dict[str, object]:
     """
     return {
         "link_type": link_type,
-        "source_namespace": B,
+        "source_space": B,
         "source_uuid": None,
         "source_title": None,
         "draft": False,
@@ -87,7 +88,7 @@ def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
     assert detail["outbound_links"] == [
         {
             "link_type": "updates",
-            "target_namespace": B,
+            "target_space": B,
             "target_uuid": str(B_TARGET),
             "resolved": False,
             "target_title": None,
@@ -104,7 +105,7 @@ def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
 
 def test_admin_sees_the_links_with_b(seeded: TestClient) -> None:
     """Ensure the placeholders stand for real links (control)."""
-    as_user(seeded, sub="admin", roles=("admin",))
+    as_user(seeded, sub="manager", roles=("manager",))
 
     detail = get_detail(seeded, A_PUB)
 
@@ -129,9 +130,7 @@ def test_hidden_decision_target_is_an_unknown_record(
     """Ensure deciding on B's record answers like an unknown record."""
     body = {"action": "accepted"}
 
-    hidden = seeded.post(
-        f"{record_path(B_PUB, namespace=B)}/decisions", json=body
-    )
+    hidden = seeded.post(f"{record_path(B_PUB, space=B)}/decisions", json=body)
     unknown = seeded.post(f"{record_path(UNKNOWN)}/decisions", json=body)
 
     assert hidden.status_code == 404
@@ -152,7 +151,9 @@ def test_hidden_not_indexed_entry_is_an_unknown_entry(
     seeded: TestClient,
 ) -> None:
     """Ensure B's Not indexed entry answers like an unknown location."""
-    unknown_key = NotIndexedKey("central", "platform", "doc/none.md", "local")
+    unknown_key = NotIndexedKey(
+        id_of("central"), "platform", "doc/none.md", "local"
+    )
 
     hidden = seeded.get(entry_path(B_ENTRY))
     unknown = seeded.get(entry_path(unknown_key))
@@ -163,10 +164,10 @@ def test_hidden_not_indexed_entry_is_an_unknown_entry(
     assert own.status_code == 200
 
 
-def test_hidden_namespace_filter_matches_nothing(seeded: TestClient) -> None:
+def test_hidden_space_filter_matches_nothing(seeded: TestClient) -> None:
     """Ensure filtering on B lists nothing instead of failing."""
-    records = seeded.get(f"/api/v1/records?namespace={B}").json()
-    entries = seeded.get(f"/api/v1/not-indexed?namespace={B}").json()
+    records = seeded.get(f"/api/v1/records?space={B}").json()
+    entries = seeded.get(f"/api/v1/not-indexed?space={B}").json()
 
     assert (records["total"], records["items"]) == (0, [])
     assert (entries["total"], entries["items"]) == (0, [])
@@ -179,16 +180,16 @@ def test_reader_of_a_sees_a(seeded: TestClient) -> None:
     entries = seeded.get("/api/v1/not-indexed").json()
 
     assert [item["adr_uuid"] for item in records["items"]] == [str(A_PUB)]
-    assert [namespace["id"] for namespace in facets["namespaces"]] == [A]
+    assert [space["slug"] for space in facets["spaces"]] == [A]
     assert [entry["path"] for entry in entries["items"]] == [A_ENTRY.path]
 
 
-def test_admin_sees_both_namespaces(seeded: TestClient) -> None:
-    """Ensure the top-level grant reveals B (control for the scans)."""
-    as_user(seeded, sub="admin", roles=("admin",))
+def test_admin_sees_both_spaces(seeded: TestClient) -> None:
+    """Ensure a permission in B reveals it (control for the scans)."""
+    as_user(seeded, sub="manager", roles=("manager",))
 
     found = {path: leaks(seeded.get(path)) for path in VISIBLE_GETS}
-    detail = seeded.get(record_path(B_PUB, namespace=B))
+    detail = seeded.get(record_path(B_PUB, space=B))
 
     assert all(found[path] for path in VISIBLE_GETS[:4])
     assert found["/api/v1/sources"] and found["/api/v1/not-indexed"]
@@ -200,30 +201,30 @@ def test_admin_sees_both_namespaces(seeded: TestClient) -> None:
     ("role", "expected"),
     [
         ("reader-a", [(A, ["read"])]),
-        ("operator-a", [(A, ["operate"])]),
-        ("admin", [(A, ["operate", "read"]), (B, ["operate", "read"])]),
+        ("manager-a", [(A, ["manage", "read"])]),
+        ("manager", [(B, ["manage", "read"]), (A, ["manage", "read"])]),
         ("nobody", []),
     ],
 )
-def test_me_lists_only_granted_namespaces(
+def test_me_lists_only_granted_spaces(
     seeded: TestClient, role: str, expected: list[tuple[str, list[str]]]
 ) -> None:
-    """Ensure /me lists the namespaces the caller has a grant on."""
+    """Ensure /me lists the spaces the caller has a grant on."""
     as_user(seeded, sub=role, roles=(role,))
 
     body = seeded.get("/api/v1/me").json()
 
-    assert [(ns["id"], ns["permissions"]) for ns in body["namespaces"]] == (
+    assert [(ns["slug"], ns["permissions"]) for ns in body["spaces"]] == (
         expected
     )
 
 
-def test_me_answers_anonymous_without_public_namespace(
+def test_me_answers_anonymous_without_public_space(
     seeded: TestClient,
 ) -> None:
-    """Ensure /me answers an anonymous caller with no namespace."""
+    """Ensure /me answers an anonymous caller with no space."""
     seeded.cookies.clear()
 
     body = seeded.get("/api/v1/me").json()
 
-    assert (body["signed_in"], body["namespaces"]) == (False, [])
+    assert (body["signed_in"], body["spaces"]) == (False, [])

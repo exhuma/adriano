@@ -3,9 +3,9 @@ Value types crossing the storage port.
 
 Plain frozen dataclasses and enums, independent of any ORM. Import them
 through :mod:`app.storage.port`, which re-exports everything here.
-The search, approval and intake-run values live in
-:mod:`app.storage.search_values`, :mod:`app.storage.approval_values` and
-:mod:`app.storage.intake_values`.
+The search, approval, source and not-indexed values live in
+:mod:`app.storage.search_values`, :mod:`app.storage.approval_values`,
+:mod:`app.storage.source_values` and :mod:`app.storage.queue_values`.
 """
 
 import datetime
@@ -34,30 +34,11 @@ class RecordState(StrEnum):
     CANDIDATE = "candidate"
 
 
-class PollStatus(StrEnum):
-    """Outcome of the latest poll of a registration."""
-
-    NEVER = "never"
-    OK = "ok"
-    PARTIAL = "partial"
-    FAILED = "failed"
-    DISABLED = "disabled"
-
-
 class IntakeKind(StrEnum):
-    """How content entered the catalog."""
+    """How content entered the catalog: by a sync or pushed by CI."""
 
-    POLL = "poll"
+    SYNC = "sync"
     PUSH = "push"
-
-
-class IntakeStatus(StrEnum):
-    """Status of one intake run."""
-
-    RUNNING = "running"
-    OK = "ok"
-    PARTIAL = "partial"
-    FAILED = "failed"
 
 
 class SearchSort(StrEnum):
@@ -65,7 +46,7 @@ class SearchSort(StrEnum):
     Result order of :meth:`app.storage.port.CatalogStore.search`.
 
     Every order ends with the lower-cased title and the row key
-    (namespace, ADR UUID, state, ref), so pages are stable even when
+    (space, ADR UUID, state, ref), so pages are stable even when
     the leading key ties.
 
     - ``relevance``: text rank, best first; without a text query it
@@ -78,57 +59,6 @@ class SearchSort(StrEnum):
     RELEVANCE = "relevance"
     TITLE = "title"
     RECENT = "recent"
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RegistrationConfig:
-    """
-    One source registration as read from ``catalog.yaml``.
-
-    :param id: Stable registration id.
-    :param namespace: Namespace of the registration. Fixed once stored:
-        a sync never moves a stored registration to another one.
-    :param type: Source type (``filesystem`` or ``gitlab``).
-    :param config: Type-specific settings, secrets excluded.
-    :param enabled: ``False`` when the entry is invalid.
-    :param config_error: Readable reason why the entry is invalid.
-    """
-
-    id: str
-    namespace: str
-    type: str
-    config: JsonObject
-    enabled: bool = True
-    config_error: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Registration:
-    """
-    A stored source registration with its poll status.
-
-    :param id: Stable registration id.
-    :param namespace: Namespace of the registration.
-    :param type: Source type.
-    :param config: Type-specific settings, secrets excluded.
-    :param enabled: Whether the registration may be polled / pushed to.
-    :param config_error: Why the registration is disabled, if invalid.
-    :param last_attempt_at: Start of the latest poll attempt.
-    :param last_success_at: Start of the latest fully successful poll.
-    :param last_status: Outcome of the latest poll.
-    :param last_error: Error details of the latest poll, if any.
-    """
-
-    id: str
-    namespace: str
-    type: str
-    config: JsonObject
-    enabled: bool
-    config_error: str | None
-    last_attempt_at: datetime.datetime | None
-    last_success_at: datetime.datetime | None
-    last_status: PollStatus
-    last_error: JsonValue
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -149,17 +79,17 @@ class Revision:
 @dataclass(frozen=True, slots=True, order=True)
 class Location:
     """
-    Where a file lives: registration, project and path.
+    Where a file lives: source, project and path.
 
-    An attribute of an ADR, never its identity (that is the namespace
+    An attribute of an ADR, never its identity (that is the space
     and the UUID, :class:`~app.domain.identity.AdrId`).
 
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
     :param project: Project path.
     :param path: File path inside the project.
     """
 
-    source_id: str
+    source_id: uuid.UUID
     project: str
     path: str
 
@@ -180,15 +110,15 @@ class RecordWrite:
     The revision for :attr:`digest` must have been stored first
     (:meth:`app.storage.port.CatalogStore.put_revision`).
 
-    :param source_id: Registration the content comes from.
-    :param namespace: Namespace of that registration.
+    :param source_id: Source the content comes from.
+    :param space: Space of that source.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param adr_uuid: Authored UUID; with :attr:`namespace` the identity
+    :param adr_uuid: Authored UUID; with :attr:`space` the identity
         of the ADR (:attr:`id`).
     :param digest: Digest string of the current content.
-    :param change_token: Source change token (``None`` for pushes).
+    :param change_token: Hash of the synced file (``None`` for pushes).
     :param metadata: Parsed frontmatter.
     :param title: Display title.
     :param title_source: Where the title came from.
@@ -205,8 +135,8 @@ class RecordWrite:
     :param erratum: Rendered erratum content; ``None`` for decisions.
     """
 
-    source_id: str
-    namespace: str
+    source_id: uuid.UUID
+    space: str
     project: str
     path: str
     ref: str
@@ -232,9 +162,9 @@ class RecordWrite:
         """
         The identity of the row's ADR.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
     @property
     def location(self) -> Location:
@@ -251,10 +181,11 @@ class StoredRecord(RecordWrite):
     """
     A stored record row.
 
-    Keyed by ``(namespace, adr_uuid)`` (published) or
-    ``(namespace, adr_uuid, ref)`` (candidate).
+    Keyed by ``(space, adr_uuid)`` (published) or
+    ``(space, adr_uuid, ref)`` (candidate).
 
     :param kind: Published or candidate.
+    :param source: Name of the source.
     :param previous_digest: Digest before the latest content change.
     :param first_seen_at: When the row was created (kept by moves).
     :param updated_at: When the content digest last changed.
@@ -262,6 +193,7 @@ class StoredRecord(RecordWrite):
     """
 
     kind: RecordState
+    source: str
     previous_digest: str | None
     first_seen_at: datetime.datetime
     updated_at: datetime.datetime
@@ -287,8 +219,9 @@ class ErratumRow:
     One erratum row (published or candidate) correcting a decision.
 
     :param kind: Published or candidate.
-    :param source_id: Registration id.
-    :param namespace: Namespace of the erratum (and of the decision it
+    :param source_id: Id of the source.
+    :param source: Name of the source.
+    :param space: Space of the erratum (and of the decision it
         corrects).
     :param project: Project path.
     :param path: File path inside the project.
@@ -304,8 +237,9 @@ class ErratumRow:
     """
 
     kind: RecordState
-    source_id: str
-    namespace: str
+    source_id: uuid.UUID
+    source: str
+    space: str
     project: str
     path: str
     ref: str
@@ -322,9 +256,9 @@ class ErratumRow:
         """
         The identity of the erratum.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -336,7 +270,7 @@ class UpsertResult:
     :param digest_changed: ``True`` if an existing row got new content.
     :param previous_digest: The row's previous digest, if any.
     :param moved: ``True`` if an existing published row got a new
-        location (registration, project or path).
+        location (source, project or path).
     """
 
     created: bool
@@ -350,18 +284,18 @@ class ChangeTokenEntry:
     """
     Location and change state of one published ADR.
 
-    :param namespace: Namespace of the ADR (and of its registration).
+    :param space: Space of the ADR (and of its source).
     :param adr_uuid: UUID of the ADR.
-    :param source_id: Registration the file comes from.
+    :param source_id: Source the file comes from.
     :param project: Project path.
     :param path: File path inside the project.
-    :param change_token: Source change token, if known.
+    :param change_token: Hash of the synced file, if known.
     :param digest: Current digest.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
-    source_id: str
+    source_id: uuid.UUID
     project: str
     path: str
     change_token: str | None
@@ -372,9 +306,9 @@ class ChangeTokenEntry:
         """
         The identity of the ADR.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
     @property
     def location(self) -> Location:

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
  * The Sources table's "Not indexed" cell: how many documents of one
- * registration intake could not index, linking to the not-indexed
- * list filtered to that registration. A zero is plain text -- there
+ * source could not be indexed, linking to the not-indexed
+ * list filtered to that source. A zero is plain text -- there
  * is nothing to follow.
  */
 import { notIndexedListLocation } from "@/utils/notIndexedPaths";
 
 defineProps<{
-  /** The registration id. */
+  /** Id of the source. */
   sourceId: string;
-  /** Documents of this registration that could not be indexed. */
+  /** Documents of this source that could not be indexed. */
   count: number;
 }>();
 </script>

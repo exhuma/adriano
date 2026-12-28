@@ -6,7 +6,5 @@
 // proxies `/config.js` to the backend (`vite.config.ts`), so this
 // stub only applies when the backend is not running.
 //
-// Deliberately empty. The dev-login gate (`VITE_DEV_AUTH`) is never
-// part of this object (see `src/config.ts`): it is a build-time
-// literal, not runtime config.
+// Deliberately empty: the defaults of `src/config.ts` apply.
 window.__APP_CONFIG__ = {};

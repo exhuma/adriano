@@ -1,4 +1,4 @@
-"""Tests for addressing a record by namespace, ADR UUID and ref."""
+"""Tests for addressing a record by space, ADR UUID and ref."""
 
 import dataclasses
 import uuid
@@ -68,10 +68,10 @@ def test_unpublished_adr_shows_its_newest_candidate(
     assert nothing is None
 
 
-def test_other_namespace_does_not_find_the_record(
+def test_other_space_does_not_find_the_record(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure the same UUID under another namespace finds nothing."""
+    """Ensure the same UUID under another space finds nothing."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=X))
         store.upsert_candidate(put_record(store, adr_uuid=X, ref="feature"))
@@ -86,10 +86,10 @@ def test_other_namespace_does_not_find_the_record(
     assert (default, candidate) == (None, None)
 
 
-def test_hidden_namespace_finds_nothing(
+def test_hidden_space_finds_nothing(
     provider: PostgresStoreProvider,
 ) -> None:
-    """Ensure a caller who cannot see the namespace finds no row of it."""
+    """Ensure a caller who cannot see the space finds no row of it."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=X))
         store.upsert_candidate(put_record(store, adr_uuid=X, ref="feature"))

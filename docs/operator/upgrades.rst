@@ -12,57 +12,12 @@ Upgrade steps
 #. Read what changed in the release you upgrade to.
 #. **Back up the database** (:doc:`backup-restore`).
 #. Pick the new full version tag (:doc:`deploy/index`).
-#. Validate your catalog file against the new release:
-
-   .. code-block:: sh
-
-      docker compose run --rm --no-deps adriano adriano check-config
-
-#. Scale the runners to 0, so no poll runs during the schema update
-   (``docker compose stop runner-platform``, or
-   ``kubectl scale deployment/adriano-runner-default --replicas=0``,
-   for every runner).
 #. Roll out the new version, as described for your platform
    (:doc:`deploy/docker-compose` or :doc:`deploy/kubernetes`).
    While the schema update runs, the old release may keep serving;
    plan a short maintenance window anyway, since the old release may
    not work against the new schema.
-#. Verify as after a fresh deployment, then scale the runners back
-   to 1 (``docker compose start``, or ``kubectl scale
-   deployment/adriano-runner-default --replicas=1``).
-
-Upgrading to the BFF session
-----------------------------
-
-The release that introduced server-side sessions (ADR 0022) changes
-how people sign in.
-It is a breaking change; do these steps before rolling it out:
-
-#. Generate a session key and keep it secret:
-
-   .. code-block:: sh
-
-      python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-
-#. At your identity provider, switch the Adriano client to
-   **confidential** (client authentication on) and note its secret.
-   Make sure refresh tokens rotate and ``offline_access`` is allowed
-   (:doc:`authentication`).
-#. Set :envvar:`ADRIANO_SESSION_KEY` and
-   :envvar:`ADRIANO_OIDC_CLIENT_SECRET`.
-   Remove ``ADRIANO_OIDC_REDIRECT_URI`` and
-   ``ADRIANO_OIDC_POST_LOGOUT_REDIRECT_URI``; the addresses derive from
-   the request.
-#. Check that your proxy passes ``Host`` unchanged and that
-   :envvar:`ADRIANO_FORWARDED_ALLOW_IPS` trusts it.
-#. Roll out as usual.
-   The schema update adds the session tables.
-
-Every user signs in once after the upgrade.
-Scripts that called the user API with a bearer token stop working;
-CI push tokens are unaffected.
-The ``adriano mint-dev-token`` command and the ``/auth/dev/token``
-endpoint no longer exist.
+#. Verify as after a fresh deployment.
 
 How the schema update runs
 --------------------------
@@ -103,59 +58,110 @@ does not serve.
 #. If the release itself cannot be applied, restore the backup and
    go back to the previous version.
 
-Upgrading to public namespaces
-------------------------------
+Upgrading from a release with a catalog file
+--------------------------------------------
 
-The release that introduced public namespaces (ADR 0028) changes
-nothing until you mark a namespace public:
-without one, signed-out visitors still get the sign-in screen.
-Two things change for everyone:
+Releases up to ``2026.12.26-alpha.1`` read their namespaces and sources
+from a file, ``catalog.yaml``.
+Adriano now keeps them in the database, as *spaces* and *sources* that
+people manage in the web UI, and a built-in runner reads the sources
+(ADR 0030, ADR 0031).
 
-- Every response under ``/api/`` and ``/auth/`` now carries
-  ``Cache-Control: no-store`` and ``Vary: Cookie``, so the API is no
-  longer cacheable.
-  Check that a caching proxy in front of Adriano does not override
-  them (:doc:`authentication`).
-- ``adriano check-config`` prints ``public=`` for each namespace and
-  rejects ``public`` in the top-level ``access`` block.
-  Run it before rolling out (:doc:`catalog-file`).
+.. warning::
 
-To open a namespace, set ``public: true`` in its own ``access`` block
-and restart the container.
+   A database of an earlier release can't be upgraded, and Adriano
+   refuses to start on it.
+   The approval history and the candidates in it are not carried over.
 
-Upgrading to ingest runners
----------------------------
+Move to a new database
+~~~~~~~~~~~~~~~~~~~~~~
 
-The release that introduced one ingest runner per namespace (ADR
-0029) replaces cron and the Kubernetes ``CronJob``, and moves the
-source access tokens out of the web.
-It is a breaking change; do these steps before rolling it out:
+#. Stop Adriano and all runners, and keep a backup of the old
+   database (:doc:`backup-restore`).
+   Keep ``catalog.yaml`` too: you need its values below.
+#. Create an empty database and point :envvar:`ADRIANO_DATABASE_URL`
+   at it.
+   With the bundled ``db`` service, ``docker compose down -v`` deletes
+   the old one.
+#. Take ``docker-compose.yml`` or the manifests from the new release.
+   Remove the runner services, or the Deployments and Secrets of the
+   runners, and the mount of ``catalog.yaml``.
+#. Change the settings:
 
-#. Remove the poll schedule: the cron entries, systemd timers or the
-   ``CronJob`` (``kubectl delete cronjob adriano-poll``).
-#. Add one runner for every namespace that has a source with ``poll``
-   in its ``intake``: a ``runner-<namespace>`` service in Compose, a
-   Deployment and a Secret per namespace in Kubernetes
-   (:doc:`polling`).
-#. Move every source access token (``token_env`` of a ``gitlab``
-   source) from the web's ``.env`` or Secret to the env file or
-   Secret of the runner of the source's namespace.
-   The web needs none.
-   Give each runner its database address as well; a runner does not
-   read the web's ``.env``.
-#. Mount the folders of ``filesystem`` sources into the runner of
-   their namespace instead of the web.
-#. If the database goes through PgBouncer in transaction mode,
-   connect the runners to PostgreSQL directly or in session mode.
-#. Roll out as usual, and check that ``/healthz`` reports
-   ``runners: ok``.
+   .. list-table::
+      :header-rows: 1
 
-The routes ``POST /api/v1/sources/poll`` and
-``POST /api/v1/sources/{id}/poll`` no longer exist; scripts use
-``POST /api/v1/ns/<namespace>/sources/jobs`` instead
-(:doc:`/developer/http-api`).
-A missing access token no longer disables the source: it is a failed
-poll, and the source stays enabled.
-A namespace you remove from the catalog file keeps its rows, hidden.
-A database created by a development build from before this release
-has to be recreated, because the initial schema changed.
+      * - Old
+        - New
+      * - ``ADRIANO_OIDC_AUTHORITY``
+        - :envvar:`ADRIANO_OIDC_ISSUER`, exactly as the provider names
+          itself
+      * - ``ADRIANO_OIDC_AUDIENCE`` (optional)
+        - :envvar:`ADRIANO_OIDC_AUDIENCE` is required; the old default
+          was ``adr_viewer``
+      * - ``ADRIANO_SESSION_KEY``
+        - :envvar:`ADRIANO_ENCRYPTION_KEY`; the old key is fine
+      * - ``ADRIANO_TLS_VERIFY``
+        - remove; an internal certificate authority needs
+          :envvar:`ADRIANO_EXTRA_CA_CERTS`
+      * - ``ADRIANO_CONFIG_FILE``, ``ADRIANO_CATALOG_FILE_HOST``,
+          ``ADRIANO_POLL_INTERVAL_MINUTES``,
+          ``ADRIANO_STALE_AFTER_MINUTES``,
+          ``ADRIANO_DEV_AUTH_ENABLED``, ``ADRIANO_DEV_SHARED_SECRET``
+        - remove
+      * - the variables with push tokens
+        - remove
+      * - the variables with access tokens of sources
+        - keep them for the configuration file of the runner, or enter
+          the tokens in the web UI
+
+   :envvar:`ADRIANO_OIDC_ADMIN_ROLES` and
+   :envvar:`ADRIANO_SPACE_CREATOR_ROLES` are new and optional.
+   The client at the identity provider stays as it is.
+#. If sources are folders, or need access tokens that must not be
+   stored in Adriano, write the configuration file of the built-in
+   runner (:doc:`sources`) and name it in
+   :envvar:`ADRIANO_RUNNER_CONFIG`.
+   The folder of a source is the project itself, not the folder that
+   contains the projects: name one for each project.
+#. Start the new release.
+
+Recreate the spaces and sources
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+#. For every namespace in ``catalog.yaml``, create a space with the id
+   of the namespace as its short name, so that links between decisions
+   stay valid (:doc:`/user/spaces`).
+#. Choose who sees the space, and link the roles from ``access`` and
+   from the approval policy to permissions (:doc:`/user/people`).
+#. Add the sources (:doc:`/user/space-sources`).
+   GitLab tokens need the scope ``read_repository`` in addition to
+   ``read_api``.
+#. Reviewers accept the published decisions again.
+
+Change the CI jobs
+~~~~~~~~~~~~~~~~~~
+
+#. Create a push token for every source that CI pushes to, and replace
+   the token in CI (:doc:`/user/push-tokens`).
+#. Remove ``source_id`` from the body of the push: the token names the
+   source (:doc:`ci-push`).
+#. Push the open candidates again.
+
+Change the clients of the API
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Addresses changed from ``/ns/<id>/...`` to ``/spaces/<id>/...`` in
+  the web UI, and from ``/api/v1/ns/<id>/...`` to
+  ``/api/v1/spaces/<id>/...`` in the API (:doc:`/developer/http-api`).
+- The header of state-changing requests is ``X-CSRF-Protection: 1``
+  instead of ``X-Adriano-CSRF: 1``.
+- The error codes ``not_authenticated`` (except for pushes),
+  ``session_expired`` and ``invalid_token`` are now ``unauthorized``,
+  ``csrf_failed`` is ``cross_site`` and ``auth_unavailable`` is
+  ``unavailable``.
+- ``GET /api/v1/me`` and recorded decisions identify a user by one
+  ``id`` or ``actor_id`` instead of ``issuer`` and ``subject``.
+- ``/healthz`` has no ``auth`` field.
+- Scripts can read with an agent token, or an access token of the
+  identity provider (:ref:`agents`).

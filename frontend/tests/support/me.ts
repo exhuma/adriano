@@ -1,74 +1,79 @@
 /** Shared fixtures for tests that need the caller's `/me` answer. */
 import type { MeOut, Permission } from "@/types/auth";
 
-type NamespaceEntry = MeOut["namespaces"][number];
+type SpaceEntry = MeOut["spaces"][number];
 
-/** One namespace entry; "platform" is titled "Platform engineering",
- *  any other id "Payments". */
-function namespaceEntry(
-  id: string,
-  access: Pick<NamespaceEntry, "public" | "permissions"> & {
+/** One space entry; "platform" is named "Platform engineering",
+ *  any other "Payments". */
+function spaceEntry(
+  slug: string,
+  access: Pick<SpaceEntry, "visibility" | "permissions"> & {
     reason?: string;
   },
-): NamespaceEntry {
+): SpaceEntry {
   return {
-    id,
-    title: id === "platform" ? "Platform engineering" : "Payments",
-    public: access.public,
+    slug,
+    name: slug === "platform" ? "Platform engineering" : "Payments",
+    description: "",
+    visibility: access.visibility,
+    approval_required: true,
+    allow_self_approval: false,
+    accepts_shared_runners: null,
     permissions: access.permissions,
     reviewer: { eligible: false, reason: access.reason ?? "n/a" },
   };
 }
 
 /**
- * A signed-in caller holding *permissions* on the namespaces *ids*.
+ * A signed-in caller holding *permissions* on the spaces *slugs*.
  *
- * :param permissions: Permissions granted on each of the namespaces.
- * :param ids: Namespace ids; "platform" is titled "Platform
+ * :param permissions: Permissions granted on each of the spaces.
+ * :param slugs: Short names; "platform" is named "Platform
  *     engineering", any other "Payments".
  * :returns: The `/me` answer of that caller.
  */
-export function meGranted(permissions: Permission[], ...ids: string[]): MeOut {
+export function meGranted(permissions: Permission[], ...slugs: string[]): MeOut {
   return {
     signed_in: true,
-    issuer: "adriano-dev",
-    subject: "alice",
+    id: "alice",
     display: "Alice",
     email: null,
     roles: [],
-    namespaces: ids.map((id) =>
-      namespaceEntry(id, { public: false, permissions }),
+    is_admin: false,
+    may_create_spaces: false,
+    spaces: slugs.map((slug) =>
+      spaceEntry(slug, { visibility: "members", permissions }),
     ),
   };
 }
 
 /**
- * A caller who may read the namespaces *ids*.
+ * A caller who may read the spaces *slugs*.
  *
- * :param ids: Namespace ids; "platform" is titled "Platform
+ * :param slugs: Short names; "platform" is named "Platform
  *     engineering", any other "Payments".
  * :returns: The `/me` answer of that caller.
  */
-export function meWith(...ids: string[]): MeOut {
-  return meGranted(["read"], ...ids);
+export function meWith(...slugs: string[]): MeOut {
+  return meGranted(["read"], ...slugs);
 }
 
 /**
  * A caller who reads *readable* in full and sees *publicOnly* at the
- * published level only (public namespaces without a grant).
+ * published level only (public spaces without a grant).
  *
- * :param readable: Ids of the namespaces the caller may read.
- * :param publicOnly: Ids of public namespaces they hold no grant on.
+ * :param readable: Short names of the spaces the caller may read.
+ * :param publicOnly: Short names of public spaces they hold no grant on.
  * :returns: The `/me` answer of that caller.
  */
 export function meWithPublic(readable: string[], publicOnly: string[]): MeOut {
   const me = meWith(...readable);
   return {
     ...me,
-    namespaces: [
-      ...me.namespaces,
-      ...publicOnly.map((id) =>
-        namespaceEntry(id, { public: true, permissions: [] }),
+    spaces: [
+      ...me.spaces,
+      ...publicOnly.map((slug) =>
+        spaceEntry(slug, { visibility: "public", permissions: [] }),
       ),
     ],
   };
@@ -76,23 +81,24 @@ export function meWithPublic(readable: string[], publicOnly: string[]): MeOut {
 
 /**
  * What `/api/v1/me` answers a visitor without a session: no
- * identity, and the public namespaces *publicIds* without any
+ * identity, and the public spaces *publicSlugs* without any
  * permission.
  *
- * :param publicIds: Ids of the public namespaces.
+ * :param publicSlugs: Short names of the public spaces.
  * :returns: The `/me` answer of that visitor.
  */
-export function anonymousMe(...publicIds: string[]): MeOut {
+export function anonymousMe(...publicSlugs: string[]): MeOut {
   return {
     signed_in: false,
-    issuer: null,
-    subject: null,
+    id: null,
     display: null,
     email: null,
     roles: [],
-    namespaces: publicIds.map((id) =>
-      namespaceEntry(id, {
-        public: true,
+    is_admin: false,
+    may_create_spaces: false,
+    spaces: publicSlugs.map((slug) =>
+      spaceEntry(slug, {
+        visibility: "public",
         permissions: [],
         reason: "not signed in",
       }),

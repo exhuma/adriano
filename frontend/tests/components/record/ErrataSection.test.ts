@@ -15,11 +15,12 @@ import { stubRecordRouter } from "../../support/router";
 
 function erratum(overrides: Partial<ErratumOut> = {}): ErratumOut {
   return {
-    namespace: "platform",
+    space: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     kind: "published",
     ref: "main",
     source_id: "central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/errata/2025-05-01-fix.md",
     title: "Erratum: Consequences",
@@ -67,7 +68,7 @@ describe("ErrataSection", () => {
   it("counts only published errata in the heading, with proposed shown separately", async () => {
     const published = erratum({ adr_uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", kind: "published" });
     const candidate = erratum({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
       kind: "candidate",
       ref: "feature-x",
@@ -86,12 +87,12 @@ describe("ErrataSection", () => {
   it("groups draft errata apart, published or proposed", async () => {
     const final = erratum({ adr_uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" });
     const draft = erratum({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "cccccccc-cccc-cccc-cccc-cccccccccccc",
       approval_state: "draft",
     });
     const proposal = erratum({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "dddddddd-dddd-dddd-dddd-dddddddddddd",
       kind: "candidate",
       ref: "feature-x",
@@ -166,7 +167,7 @@ describe("ErrataSection", () => {
 
     expect(wrapper.text()).toContain("Content not indexed yet");
     expect(wrapper.text()).not.toContain("Corrected text — should say:");
-    expect(wrapper.find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
+    expect(wrapper.find("a[href='/spaces/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
       true,
     );
   });

@@ -13,10 +13,11 @@ import { stubRecordRouter } from "../../support/router";
 
 function sibling(overrides: Partial<SiblingOut> = {}): SiblingOut {
   return {
-    namespace: "platform",
+    space: "platform",
     adr_uuid: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
     kind: "candidate",
     source_id: "central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/2024-12-24-use-postgres.md",
     ref: "feature/x",
@@ -72,7 +73,7 @@ describe("RecordSiblingsCard", () => {
 
     expect(
       wrapper
-        .find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
+        .find("a[href='/spaces/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/candidates/feature/x']")
         .exists(),
     ).toBe(true);
   });
@@ -81,7 +82,7 @@ describe("RecordSiblingsCard", () => {
     const wrapper = await mountCard([sibling({ kind: "published", ref: "main" })]);
 
     expect(
-      wrapper.find("a[href='/ns/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
+      wrapper.find("a[href='/spaces/platform/records/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee']").exists(),
     ).toBe(true);
   });
 });

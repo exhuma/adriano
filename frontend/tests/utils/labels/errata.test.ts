@@ -35,7 +35,6 @@ function errataSummary(
 describe("erratumStatusLabel", () => {
   it.each([
     ["pending", "Reported"],
-    ["policy_missing", "Reported"],
     ["accepted", "Verified"],
     ["rejected", "Rejected"],
     ["changed_since_acceptance", "Changed since verification"],

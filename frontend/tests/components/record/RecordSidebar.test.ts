@@ -25,9 +25,6 @@ function approval(overrides: Partial<ApprovalOut> = {}): ApprovalOut {
     needs_approval: false,
     digest: "sha256-v1:abc",
     policy: {
-      status: "configured",
-      id: "global",
-      version: 1,
       required: true,
       allow_self_approval: false,
     },
@@ -49,7 +46,7 @@ function baseProps(): SidebarProps {
   return {
     recordKind: "decision",
     kind: "published",
-    namespace: "platform",
+    space: "platform",
     adrUuid: "22222222-2222-2222-2222-222222222222",
     candidateRef: null,
     recordTitle: "Adopt gRPC for internal APIs",
@@ -58,6 +55,7 @@ function baseProps(): SidebarProps {
     decisionDateInferred: false,
     provenance: {
       source_id: "central",
+      source: "central",
       project: "platform",
       path: "doc/decisions/2024-12-24-use-postgres.md",
       ref: "main",
@@ -69,13 +67,12 @@ function baseProps(): SidebarProps {
       last_success_at: "2026-01-01T00:00:00Z",
       last_status: "ok",
       stale: false,
-      intake: ["poll"],
-    },
+          },
     outboundLinks: [],
     inboundLinks: [
       {
         link_type: "updated_by",
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "ddd",
         source_title: "Use PostgreSQL v2",
@@ -84,10 +81,11 @@ function baseProps(): SidebarProps {
     ],
     siblings: [
       {
-        namespace: "platform",
+        space: "platform",
         adr_uuid: "eee",
         kind: "candidate",
         source_id: "central",
+        source: "central",
         project: "platform",
         path: "doc/decisions/2024-12-24-use-postgres.md",
         ref: "feature/x",

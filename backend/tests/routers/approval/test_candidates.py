@@ -1,9 +1,8 @@
 """
 Tests for CI push intake (``PUT``/``POST /api/v1/candidates``).
 
-Real HTTP through the app against the test database, with push tokens
-exported by :func:`tests.routers.approval.support.set_push_tokens`
-(criteria 7, 8, 12).
+Real HTTP through the app against the test database, with the push tokens
+of :func:`tests.routers.approval.support.token_of`.
 """
 
 import uuid
@@ -12,19 +11,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from app.config import Settings
 from app.domain.identity import AdrId
-from app.sources import filesystem
+from app.services import intake
+from app.services.ingest import IncomingDocument, PreparedDocument
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
     CENTRAL_TOKEN,
-    OTHER_TOKEN,
-    POLLONLY_TOKEN,
     adr_text,
-    as_user,
     candidate,
-    decide,
     push,
 )
 from tests.routers.conftest import get_detail, record_path, seed
@@ -55,9 +50,9 @@ def test_put_creates_then_is_idempotent(
     assert body["updated"] is False
     assert body["deduplicated"] is False
     assert body["digest"].startswith("sha256-v1:")
-    assert (body["namespace"], body["adr_uuid"]) == ("test", str(ADR))
+    assert (body["space"], body["adr_uuid"]) == ("test", str(ADR))
     assert body["catalog_path"] == (
-        f"/ns/test/records/{ADR}/candidates/feature/catalog"
+        f"/spaces/test/records/{ADR}/candidates/feature/catalog"
     )
     assert second.status_code == 200
     assert second.json() == {**body, "created": False}
@@ -145,7 +140,7 @@ def test_lone_surrogate_is_bad_encoding(client: TestClient) -> None:
     """Ensure content that is not encodable as UTF-8 is refused."""
     # Written by hand: json.dumps cannot emit a lone surrogate escape.
     raw = (
-        '{"source_id": "central", "project": "platform", '
+        '{"project": "platform", '
         f'"adr_uuid": "{ADR}", "ref": "feature/x", '
         '"content": "---\\nuuid: x\\n---\\n\\ud800"}'
     )
@@ -174,38 +169,22 @@ def test_oversized_content_is_413(client: TestClient) -> None:
 
 
 def test_out_of_scope_project_is_403(client: TestClient) -> None:
-    """Ensure a project outside the registration scope is refused."""
+    """Ensure a project the source does not read is refused."""
     response = push(client, candidate(ADR, project="elsewhere"))
 
     assert response.status_code == 403
     assert response.json()["code"] == "project_out_of_scope"
 
 
-def test_push_disabled_is_403(client: TestClient) -> None:
-    """Ensure a registration without push intake refuses pushes."""
-    response = push(
-        client, candidate(ADR, source_id="pollonly"), token=POLLONLY_TOKEN
-    )
-
-    assert response.status_code == 403
-    assert response.json()["code"] == "push_disabled"
-    assert "intake" in response.json()["hint"]
-
-
 @pytest.mark.parametrize(
-    ("source_id", "token", "code"),
-    [
-        ("central", None, "not_authenticated"),
-        ("central", "wrong-token", "invalid_push_token"),
-        ("central", OTHER_TOKEN, "invalid_push_token"),
-        ("no-such-source", CENTRAL_TOKEN, "invalid_push_token"),
-    ],
+    ("token", "code"),
+    [(None, "not_authenticated"), ("wrong-token", "invalid_push_token")],
 )
 def test_bad_tokens_are_401(
-    client: TestClient, source_id: str, token: str | None, code: str
+    client: TestClient, token: str | None, code: str
 ) -> None:
-    """Ensure tokens are checked per registration (401, no leak)."""
-    response = push(client, candidate(ADR, source_id=source_id), token=token)
+    """Ensure nobody pushes without a token of a source."""
+    response = push(client, candidate(ADR), token=token)
 
     assert response.status_code == 401
     assert response.json()["code"] == code
@@ -244,31 +223,8 @@ def test_push_is_exempt_from_csrf(client: TestClient, method: str) -> None:
 
     response = push(client, candidate(ADR), method=method)
 
-    assert response.request.headers.get("X-Adriano-CSRF") is None
+    assert response.request.headers.get("X-CSRF-Protection") is None
     assert response.status_code in (200, 201)
-
-
-@pytest.mark.parametrize("path", ["/api/v1/records", "/api/v1/sources"])
-def test_push_token_cannot_read(client: TestClient, path: str) -> None:
-    """Ensure a push token grants no catalog read access."""
-    client.cookies.clear()
-
-    response = client.get(
-        path, headers={"Authorization": f"Bearer {CENTRAL_TOKEN}"}
-    )
-
-    assert response.status_code == 401
-
-
-def test_push_token_signs_nobody_in(client: TestClient) -> None:
-    """Ensure /me answers a push token like an anonymous caller."""
-    client.cookies.clear()
-
-    response = client.get(
-        "/api/v1/me", headers={"Authorization": f"Bearer {CENTRAL_TOKEN}"}
-    )
-
-    assert response.json()["signed_in"] is False
 
 
 @pytest.mark.parametrize("ref", ["local", "refs/heads/local"])
@@ -286,7 +242,7 @@ def test_candidate_never_overwrites_published(
     """Ensure a candidate with a published row's UUID/path is separate."""
     path = "doc/decisions/2024-03-01-use-a-catalog.md"
     published_bytes = adr_text(ADR, body="Published text.").encode()
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         published_id = seed(store, path=path, content=published_bytes)
 
     response = push(client, candidate(ADR, path=path))
@@ -322,55 +278,39 @@ def test_delivery_id_is_deduplicated(client: TestClient) -> None:
     assert record.json()["metadata"]["digest"] == first.json()["digest"]
 
 
-def test_intake_runs_are_recorded_without_the_token(
-    client: TestClient, clean_engine: Engine
-) -> None:
-    """Ensure success, validation and auth failures all log a run."""
-    push(client, candidate(ADR))
-    push(client, candidate(ADR, content="# no frontmatter\n"))
-    push(client, candidate(ADR), token="wrong-token-value")
-    push(client, candidate(ADR), token=None)
+@pytest.mark.parametrize(
+    "field", ["project", "ref", "content", "path", "delivery_id", "author"]
+)
+def test_nul_in_the_body_is_refused(client: TestClient, field: str) -> None:
+    """Ensure a text the database cannot hold answers 422."""
+    refused = push(client, candidate(ADR, **{field: "a\0b.md"}))
 
-    with clean_engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                "SELECT source_id, status, identity::text, errors::text, "
-                "counts::text FROM intake_run WHERE kind = 'push' "
-                "ORDER BY started_at"
+    assert (refused.status_code, refused.json()["code"]) == (
+        422,
+        "invalid_request",
+    )
+    assert [error["loc"] for error in refused.json()["errors"]] == [[field]]
+
+
+def test_source_removed_during_a_push(
+    client: TestClient, clean_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure the token is refused when its source is gone meanwhile."""
+    real = intake.prepare_document
+
+    def remove_source(document: IncomingDocument) -> PreparedDocument:
+        with clean_engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM purveyor_source WHERE id = :id"),
+                {"id": document.source_id},
             )
-        ).all()
-    assert [(r[0], r[1]) for r in rows] == [
-        ("central", "ok"),
-        ("central", "failed"),
-        ("central", "failed"),
-        ("", "failed"),
-    ]
-    assert "invalid_document" in rows[1][3]
-    assert "invalid_push_token" in rows[2][3]
-    assert "not_authenticated" in rows[3][3]
-    dumped = " ".join(str(value) for row in rows for value in row)
-    assert "wrong-token-value" not in dumped
-    assert CENTRAL_TOKEN not in dumped
+        return real(document)
 
+    monkeypatch.setattr(intake, "prepare_document", remove_source)
 
-def test_intake_decisions_and_diff_never_open_an_adapter(
-    client: TestClient,
-    router_settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure push, decide, diff and filters make no source calls."""
+    refused = push(client, candidate(ADR))
 
-    def _refuse(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("intake/approval must never build an adapter")
-
-    monkeypatch.setattr(filesystem.FilesystemAdapter, "__init__", _refuse)
-
-    pushed = push(client, candidate(ADR)).json()
-    as_user(client)
-    decided = decide(client, pushed["adr_uuid"])
-    diff = client.get(f"{record_path(pushed['adr_uuid'])}/diff")
-    listed = client.get("/api/v1/records", params={"needs_approval": "true"})
-
-    assert decided.status_code == 201
-    assert diff.status_code == 200
-    assert listed.status_code == 200
+    assert (refused.status_code, refused.json()["code"]) == (
+        401,
+        "invalid_push_token",
+    )

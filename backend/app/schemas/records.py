@@ -14,13 +14,13 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict
 
-from app.domain.approval import ApprovalStateCode, DecisionAction, PolicyStatus
+from app.domain.approval import ApprovalStateCode, DecisionAction
 from app.domain.errata import ErratumType
 from app.domain.issues import IssueCode, Severity
 from app.domain.relationships import DisplayStatus, InboundType
 from app.domain.values import LinkType, RecordKind, TitleSource
 from app.services.approval_summary import DivergenceKind
-from app.storage.port import IntakeKind, PollStatus, RecordState
+from app.storage.port import RecordState, SyncStatus
 
 
 class IssueOut(BaseModel):
@@ -47,10 +47,11 @@ class SearchItemOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     title: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -78,7 +79,7 @@ class MetadataOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -102,7 +103,8 @@ class ProvenanceOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -111,15 +113,14 @@ class ProvenanceOut(BaseModel):
 
 
 class FreshnessOut(BaseModel):
-    """Freshness of a record's owning registration."""
+    """Whether a record still shows what its source holds."""
 
     model_config = ConfigDict(from_attributes=True)
 
     last_attempt_at: datetime.datetime | None
     last_success_at: datetime.datetime | None
-    last_status: PollStatus
+    last_status: SyncStatus
     stale: bool
-    intake: list[IntakeKind]
 
 
 class OutboundLinkOut(BaseModel):
@@ -127,7 +128,7 @@ class OutboundLinkOut(BaseModel):
     One outbound link and how it resolved.
 
     ``restricted`` is true when the caller cannot read the target's
-    namespace: the link is a placeholder with the target's namespace and
+    space: the link is a placeholder with the target's space and
     the authored UUID only; ``target_title`` is null and ``resolved`` is
     false, whether or not the target exists.
     """
@@ -135,7 +136,7 @@ class OutboundLinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     link_type: LinkType
-    target_namespace: str
+    target_space: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
@@ -150,17 +151,17 @@ class InboundLinkOut(BaseModel):
     listed but does not change ``status`` yet. ``restricted`` is true
     when the caller cannot read the linking record: the link still
     counts for ``status`` and only names its type and
-    ``source_namespace``; ``source_uuid`` and ``source_title`` are null
+    ``source_space``; ``source_uuid`` and ``source_title`` are null
     and ``draft`` is false (a dormant link the caller cannot read is not
-    listed). ``source_namespace`` is null too when the caller sees the
-    viewed record's namespace only at the published level: it names no
-    namespace the caller cannot read.
+    listed). ``source_space`` is null too when the caller sees the
+    viewed record's space only at the published level: it names no
+    space the caller cannot read.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     link_type: InboundType
-    source_namespace: str | None
+    source_space: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool
@@ -171,8 +172,8 @@ class ErratumOut(BaseModel):
     """
     One erratum (published or candidate) of the record being viewed.
 
-    ``approval_state`` is the erratum's own state: ``pending`` /
-    ``policy_missing`` = reported, ``accepted`` = verified,
+    ``approval_state`` is the erratum's own state: ``pending`` =
+    reported, ``accepted`` = verified,
     ``rejected``, ``changed_since_acceptance``; ``not_required`` means
     no review is required; ``draft`` means it is still being written.
     ``has_content`` is false (and the content fields empty) for a row
@@ -181,11 +182,12 @@ class ErratumOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     title: str
@@ -243,7 +245,7 @@ class ErratumForOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
@@ -254,10 +256,11 @@ class SiblingOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -270,15 +273,12 @@ class SiblingOut(BaseModel):
 
 
 class PolicySummaryOut(BaseModel):
-    """The approval policy of the record's namespace, or why it has none."""
+    """The approval policy of the record's space."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    status: PolicyStatus
-    id: str | None
-    version: int | None
-    required: bool | None
-    allow_self_approval: bool | None
+    required: bool
+    allow_self_approval: bool
 
 
 class DecisionProvenanceOut(BaseModel):
@@ -287,7 +287,7 @@ class DecisionProvenanceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     kind: str | None
-    source_id: str | None
+    source: str | None
     project: str | None
     ref: str | None
     path: str | None
@@ -299,7 +299,7 @@ class DecisionSummaryOut(BaseModel):
     One append-only decision event of the record's ADR.
 
     ``actor_*``, ``comment`` and ``provenance`` are ``null`` when the
-    caller sees the namespace only at the published level
+    caller sees the space only at the published level
     (``ApprovalOut.redacted``).
     """
 
@@ -309,12 +309,9 @@ class DecisionSummaryOut(BaseModel):
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     comment: str | None
-    policy_id: str
-    policy_version: int
     provenance: DecisionProvenanceOut | None
     created_at: datetime.datetime
 
@@ -324,7 +321,7 @@ class RecordRefOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -346,7 +343,7 @@ class CompetingCandidateOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -359,7 +356,7 @@ class ApprovalOut(BaseModel):
     """
     Approval state of a record's current content, for the caller.
 
-    ``redacted`` is true when the caller sees the record's namespace
+    ``redacted`` is true when the caller sees the record's space
     only at the published level: the history names no reviewer and
     holds no comment or provenance, and ``can_decide`` is false.
     """
@@ -386,7 +383,7 @@ class RecordDetailOut(BaseModel):
     """
     Everything the record detail page shows.
 
-    At the published level (the caller sees the namespace only there)
+    At the published level (the caller sees the space only there)
     ``freshness`` and ``provenance.source_url`` are ``null``, since
     source state and location are internal, and ``diff_available`` is
     false, since the diff route refuses them.
@@ -427,7 +424,7 @@ class RecordDiffOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     base: DiffEndpointOut | None
     target: DiffEndpointOut

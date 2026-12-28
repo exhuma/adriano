@@ -9,6 +9,7 @@ Every read takes the caller's :class:`~app.domain.visibility.Visibility`;
 entries are visible only where it is ``full``.
 """
 
+import uuid
 from collections.abc import Collection
 from typing import Protocol
 
@@ -39,16 +40,14 @@ class NotIndexedStore(Protocol):
 
     def list_not_indexed(
         self,
-        source_id: str | None = None,
-        origin: IntakeKind | None = None,
         *,
+        origin: IntakeKind,
         visibility: Visibility,
     ) -> list[NotIndexedEntry]:
         """
-        List not-indexed entries.
+        List the not-indexed entries of one origin.
 
-        :param source_id: Restrict to one registration; ``None`` = all.
-        :param origin: Restrict to one intake; ``None`` = both.
+        :param origin: Found by a sync, or refused pushes.
         :param visibility: What the caller may see (``full`` only).
         :returns: The visible entries, ordered by key.
         """
@@ -65,9 +64,9 @@ class NotIndexedStore(Protocol):
         """
         List one page of not-indexed entries, newest first.
 
-        A namespace filter naming a hidden namespace matches nothing.
+        A space filter naming a hidden space matches nothing.
 
-        :param filters: Filters, including the namespace filter.
+        :param filters: Filters, including the space filter.
         :param page: 1-based page number.
         :param page_size: Page size, 1 to :data:`MAX_PAGE_SIZE`.
         :param visibility: What the caller may see (``full`` only).
@@ -89,12 +88,14 @@ class NotIndexedStore(Protocol):
         """
         ...
 
-    def count_not_indexed(self, *, visibility: Visibility) -> dict[str, int]:
+    def count_not_indexed(
+        self, *, visibility: Visibility
+    ) -> dict[uuid.UUID, int]:
         """
-        Count not-indexed entries per registration.
+        Count not-indexed entries per source.
 
         :param visibility: What the caller may see (``full`` only).
-        :returns: Count by registration id; registrations without
+        :returns: Count by source id; sources without
             visible entries are absent.
         """
         ...
@@ -103,12 +104,12 @@ class NotIndexedStore(Protocol):
         """
         Delete every push entry at the given file locations.
 
-        A poll that indexes a document at a file location settles
+        A sync that indexes a document at a file location settles
         whatever a push was refused there, whatever its ref or reason:
         an author who fixed the document and merged it no longer has a
         problem to resolve.
 
-        :param locations: File locations a poll just indexed.
+        :param locations: File locations a sync just indexed.
         :returns: Number of deleted entries; no query for no locations.
         """
         ...

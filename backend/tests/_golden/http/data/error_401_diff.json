@@ -1,6 +1,6 @@
 {
   "body": {
-    "code": "not_authenticated",
+    "code": "unauthorized",
     "detail": "sign in to compare revisions"
   },
   "headers": {

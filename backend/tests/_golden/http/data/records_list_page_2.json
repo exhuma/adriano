@@ -11,12 +11,13 @@
           "warning": 0
         },
         "kind": "published",
-        "namespace": "second",
         "path": "doc/decisions/CANARY-B-dormant.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "local",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
+        "space": "second",
         "title": "CANARY-B dormant"
       },
       {
@@ -29,12 +30,13 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "second",
         "path": "doc/decisions/draft.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
+        "space": "second",
         "title": "CANARY-B draft"
       }
     ],

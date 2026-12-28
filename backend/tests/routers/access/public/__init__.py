@@ -1,1 +1,1 @@
-"""What callers without a grant see of a public namespace."""
+"""What callers without a grant see of a public space."""

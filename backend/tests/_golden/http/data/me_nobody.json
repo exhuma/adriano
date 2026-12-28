@@ -2,24 +2,29 @@
   "body": {
     "display": "Nobody",
     "email": "rita@example.com",
-    "issuer": "adriano-dev",
-    "namespaces": [
-      {
-        "id": "open",
-        "permissions": [],
-        "public": true,
-        "reviewer": {
-          "eligible": false,
-          "reason": "no read access to this namespace; deciding needs read"
-        },
-        "title": "Open"
-      }
-    ],
+    "id": "<uuid-1>",
+    "is_admin": false,
+    "may_create_spaces": true,
     "roles": [
       "nobody"
     ],
     "signed_in": true,
-    "subject": "nobody"
+    "spaces": [
+      {
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Open",
+        "permissions": [],
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this space; deciding needs read"
+        },
+        "slug": "open",
+        "visibility": "public"
+      }
+    ]
   },
   "headers": {
     "content-type": "application/json"

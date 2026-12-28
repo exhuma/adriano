@@ -22,8 +22,8 @@ of the schema (a document is an erratum because it has
 otherwise a normal, valid decision.
 
 The event log lives in the platform's PostgreSQL. The `updates` link
-in the frontmatter is written `platform:113c10a5-...` (namespace, a
-colon, the UUID) because its target is in another namespace; it adds
+in the frontmatter is written `platform:113c10a5-...` (space, a
+colon, the UUID) because its target is in another space; it adds
 this use to the "Use PostgreSQL for the platform database" decision.
-A reader who cannot read the `platform` namespace sees a placeholder
+A reader who cannot read the `platform` space sees a placeholder
 naming it instead of the title.

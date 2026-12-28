@@ -3,11 +3,11 @@ Erratum queries of the PostgreSQL store.
 
 The reverse lookup "errata of one decision" filters on the expression
 ``(links ->> 'corrects')`` with the decision's qualified identity
-(``<namespace>:<uuid>``, as :meth:`app.domain.values.Links.to_dict`
-stores it) and on the decision's namespace: errata stay in their
-namespace. The expression is written with a literal key so it matches
+(``<space>:<uuid>``, as :meth:`app.domain.values.Links.to_dict`
+stores it) and on the decision's space: errata stay in their
+space. The expression is written with a literal key so it matches
 the partial expression index ``ix_record_links_corrects`` (migration
-``0001_initial``) exactly. A bound key (SQLAlchemy's
+``0001_catalog``) exactly. A bound key (SQLAlchemy's
 ``links["corrects"].astext``) would not match the index in a generic
 plan.
 
@@ -40,12 +40,13 @@ from app.domain.visibility import Visibility
 from app.storage.port import ErratumRow, RecordState
 from app.storage.postgres import convert
 from app.storage.postgres.models import RecordRow
+from app.storage.postgres.sources import source_name
 from app.storage.postgres.visibility_sql import rows_visible
 
 RECORD: Table = RecordRow.__table__  # type: ignore[assignment]
 
 #: ``(links ->> 'corrects')``: the corrected decision as
-#: ``<namespace>:<uuid>``, identical to the expression of
+#: ``<space>:<uuid>``, identical to the expression of
 #: ``ix_record_links_corrects``.
 CORRECTS_TARGET: ColumnElement[str] = RECORD.c.links.op(
     "->>", return_type=Text
@@ -54,7 +55,8 @@ CORRECTS_TARGET: ColumnElement[str] = RECORD.c.links.op(
 _ERRATUM_COLUMNS = (
     RECORD.c.kind,
     RECORD.c.source_id,
-    RECORD.c.namespace,
+    source_name(RECORD.c.source_id),
+    RECORD.c.space,
     RECORD.c.project,
     RECORD.c.path,
     RECORD.c.ref,
@@ -77,20 +79,19 @@ def list_errata_for(
     :param session: Unit-of-work session.
     :param target: Identity of the corrected decision.
     :param visibility: What the caller may see.
-    :returns: Visible errata of the target's namespace, published rows
-        first, then by source, project, path, ref and UUID.
+    :returns: Visible errata of the target's space, published rows
+        first, then by project, path, ref and UUID.
     """
     stmt = (
         select(*_ERRATUM_COLUMNS)
         .where(
             CORRECTS_TARGET == literal(str(target), Text),
-            RECORD.c.namespace == target.namespace,
+            RECORD.c.space == target.space,
             text("record_kind = 'erratum'"),
             rows_visible(RECORD, visibility),
         )
         .order_by(
             RECORD.c.kind != RecordState.PUBLISHED.value,
-            RECORD.c.source_id,
             RECORD.c.project,
             RECORD.c.path,
             RECORD.c.ref,
@@ -113,15 +114,15 @@ def published_titles(
         no query.
     :returns: Title by identity, for ADRs with a visible published row.
     """
-    if not ids or not visibility.namespaces:
+    if not ids or not visibility.spaces:
         return {}
-    key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
-    stmt = select(RECORD.c.namespace, RECORD.c.adr_uuid, RECORD.c.title).where(
+    key = tuple_(RECORD.c.space, RECORD.c.adr_uuid)
+    stmt = select(RECORD.c.space, RECORD.c.adr_uuid, RECORD.c.title).where(
         RECORD.c.kind == RecordState.PUBLISHED.value,
-        key.in_([(adr.namespace, adr.uuid) for adr in ids]),
+        key.in_([(adr.space, adr.uuid) for adr in ids]),
         rows_visible(RECORD, visibility),
     )
     return {
-        AdrId(row.namespace, row.adr_uuid): row.title
+        AdrId(row.space, row.adr_uuid): row.title
         for row in session.execute(stmt)
     }

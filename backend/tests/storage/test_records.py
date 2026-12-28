@@ -6,6 +6,7 @@ import uuid
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
 
 from app.domain.identity import AdrId
 from app.domain.issues import IssueCode, error
@@ -14,6 +15,7 @@ from app.errors import CandidateExistsError
 from app.storage.port import ChangeTokenEntry, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, make_engine, put_record
+from tests.support.catalog import source_id as id_of
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
@@ -70,8 +72,8 @@ def test_published_uuid_is_unique_across_sources_and_projects(
                 path="doc/decisions/moved.md",
             )
         )
-        central = store.list_change_tokens("central")
-        other = store.list_change_tokens("other")
+        central = store.list_change_tokens(id_of("central"))
+        other = store.list_change_tokens(id_of("other"))
     assert moved.moved and not moved.created and not moved.digest_changed
     assert central == []
     assert [(e.adr_uuid, e.project, e.path) for e in other] == [
@@ -181,11 +183,11 @@ def test_keys_reject_duplicates(
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
     duplicate = text(
-        "INSERT INTO record (namespace, adr_uuid, kind, ref, source_id, "
+        "INSERT INTO record (space, adr_uuid, kind, ref, source_id, "
         "project, path, "
         "digest, metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues) "
-        "SELECT namespace, adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', "
+        "SELECT space, adr_uuid, :kind, :ref, source_id, 'p2', 'x.md', "
         "digest, "
         "metadata, title, title_source, decision_date_inferred, "
         "record_kind, links, rendered_html, issues FROM record "
@@ -213,54 +215,38 @@ def test_change_tokens_and_reconcile_delete(
             put_record(store, adr_uuid=U2, project="payments", path="b.md")
         )
         store.upsert_candidate(put_record(store, adr_uuid=U1, ref="feature"))
-        all_tokens = store.list_change_tokens("central")
-        payments = store.list_change_tokens("central", "payments")
+        all_tokens = store.list_change_tokens(id_of("central"))
         deleted = store.delete_published([all_tokens[1]])
         assert store.delete_published([]) == 0
-        remaining = store.list_change_tokens("central")
+        remaining = store.list_change_tokens(id_of("central"))
         candidate = store.get_candidate(I1, "feature", visibility=EVERYTHING)
     assert [(t.project, t.path) for t in all_tokens] == [
         ("payments", "b.md"),
         ("platform", "a.md"),
     ]
     assert all_tokens[1].change_token == "1:1"
-    assert [t.adr_uuid for t in payments] == [U2]
     assert deleted == 1
     assert [t.adr_uuid for t in remaining] == [U2]
     assert candidate is not None
 
 
-def test_delete_and_token_refresh_are_guarded_by_location(
+def test_delete_is_guarded_by_location(
     provider: PostgresStoreProvider,
 ) -> None:
     """Ensure a row that moved away is neither deleted nor touched."""
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1, path="a.md"))
-        [stale] = store.list_change_tokens("central")
+        [stale] = store.list_change_tokens(id_of("central"))
         store.upsert_published(
             put_record(store, adr_uuid=U1, source_id="other", path="a.md")
         )
-        refreshed = store.set_change_token(stale, "new")
         deleted = store.delete_published([stale])
         [moved] = store.list_published_entries(
             NS, [U1, U2], visibility=EVERYTHING
         )
-    assert (refreshed, deleted) == (False, 0)
-    assert moved.source_id == "other"
+    assert deleted == 0
+    assert moved.source_id == id_of("other")
     assert moved.change_token == "1:1"
-
-
-def test_set_change_token_rewrites_the_token(
-    provider: PostgresStoreProvider,
-) -> None:
-    """Ensure an unchanged file's new token is stored."""
-    with provider.unit_of_work() as store:
-        store.upsert_published(put_record(store, adr_uuid=U1))
-        [entry] = store.list_change_tokens("central")
-        assert store.set_change_token(entry, "2:2")
-        [after] = store.list_change_tokens("central")
-    assert after.change_token == "2:2"
-    assert after.digest == entry.digest
 
 
 def test_relationship_candidates_match_targets_and_inbound_links(
@@ -325,18 +311,20 @@ def test_rollback_on_error(provider: PostgresStoreProvider) -> None:
         store.upsert_published(put_record(store, adr_uuid=U1))
         raise RuntimeError("boom")
     with provider.unit_of_work() as store:
-        assert store.list_change_tokens("central") == []
+        assert store.list_change_tokens(id_of("central")) == []
 
 
 def test_data_survives_a_new_engine(engine: Engine) -> None:
     """Ensure committed data is read back through a brand-new engine."""
-    first = PostgresStoreProvider(engine)
+    first = PostgresStoreProvider(sessionmaker(engine))
     with first.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U1))
     engine.dispose()
     fresh_engine = make_engine()
     try:
-        with PostgresStoreProvider(fresh_engine).unit_of_work() as store:
+        with PostgresStoreProvider(
+            sessionmaker(fresh_engine)
+        ).unit_of_work() as store:
             row = store.get_published(I1, visibility=EVERYTHING)
     finally:
         fresh_engine.dispose()
@@ -346,13 +334,13 @@ def test_data_survives_a_new_engine(engine: Engine) -> None:
 def test_entries_carry_their_location() -> None:
     """Ensure an entry's location is its source, project and path."""
     entry = ChangeTokenEntry(
-        namespace=NS,
+        space=NS,
         adr_uuid=U1,
-        source_id="central",
+        source_id=id_of("central"),
         project="platform",
         path="a.md",
         change_token=None,
         digest="d",
     )
 
-    assert str(entry.location) == "central/platform/a.md"
+    assert str(entry.location) == f"{id_of('central')}/platform/a.md"

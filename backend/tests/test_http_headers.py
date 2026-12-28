@@ -89,18 +89,20 @@ def test_is_below_matches_whole_segments(path: str, expected: bool) -> None:
 
 @pytest.mark.parametrize("path", ["/api/plain", "/auth/plain"])
 def test_private_answer_is_never_stored(small: TestClient, path: str) -> None:
-    """Ensure no-store replaces the route's value and Cookie joins Vary."""
+    """Ensure no-store replaces the route's value and who asks joins Vary."""
     response = small.get(path)
 
     assert response.headers.get_list("cache-control") == ["no-store"]
-    assert response.headers.get_list("vary") == ["Accept-Encoding, Cookie"]
+    assert response.headers.get_list("vary") == [
+        "Accept-Encoding, Cookie, Authorization"
+    ]
 
 
-def test_cookie_is_not_added_twice_to_vary(small: TestClient) -> None:
-    """Ensure a Vary that names the cookie already stays as it is."""
-    response = small.get("/api/plain", params={"vary": "cookie"})
+def test_nothing_is_added_twice_to_vary(small: TestClient) -> None:
+    """Ensure a Vary that names both already stays as it is."""
+    response = small.get("/api/plain", params={"vary": "cookie, authorization"})
 
-    assert response.headers.get_list("vary") == ["cookie"]
+    assert response.headers.get_list("vary") == ["cookie, authorization"]
 
 
 def test_streamed_body_passes_through(small: TestClient) -> None:
@@ -109,7 +111,7 @@ def test_streamed_body_passes_through(small: TestClient) -> None:
 
     assert response.text == "one two three"
     assert response.headers["cache-control"] == "no-store"
-    assert response.headers["vary"] == "Cookie"
+    assert response.headers["vary"] == "Cookie, Authorization"
 
 
 def test_other_paths_keep_their_headers(small: TestClient) -> None:
@@ -127,7 +129,7 @@ def _assert_private(response: HttpResponse) -> None:
     :param response: The response.
     """
     assert response.headers["cache-control"] == "no-store"
-    assert response.headers["vary"] == "Cookie"
+    assert response.headers["vary"] == "Cookie, Authorization"
 
 
 @pytest.mark.parametrize(
@@ -137,10 +139,10 @@ def _assert_private(response: HttpResponse) -> None:
         ("GET", "/auth/session", 200),
         ("GET", "/auth/landing.js", 200),
         ("GET", "/api/v1/sources", 401),
-        ("POST", "/api/v1/ns/test/sources/jobs", 401),
+        ("POST", "/api/v1/spaces/test/sources", 401),
         ("GET", "/api/v1/nothing-here", 404),
         ("DELETE", "/api/v1/me", 405),
-        ("GET", "/auth/login", 404),
+        ("GET", "/auth/login", 503),
     ],
 )
 def test_api_and_auth_answers_are_never_stored(

@@ -7,6 +7,12 @@
     "/api/v1/facets": [
       "get"
     ],
+    "/api/v1/invitations/accept": [
+      "post"
+    ],
+    "/api/v1/invitations/lookup": [
+      "post"
+    ],
     "/api/v1/me": [
       "get"
     ],
@@ -16,40 +22,91 @@
     "/api/v1/not-indexed/entry": [
       "get"
     ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/candidates/{ref}": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/decisions": [
-      "post"
-    ],
-    "/api/v1/ns/{namespace}/records/{adr_uuid}/diff": [
-      "get"
-    ],
-    "/api/v1/ns/{namespace}/sources/jobs": [
-      "post"
-    ],
-    "/api/v1/ns/{namespace}/sources/jobs/{job_id}": [
-      "get"
-    ],
     "/api/v1/records": [
       "get"
+    ],
+    "/api/v1/runners": [
+      "get",
+      "post"
+    ],
+    "/api/v1/runners/{runner_id}": [
+      "delete"
     ],
     "/api/v1/sources": [
       "get"
     ],
-    "/api/v1/sources/runners": [
-      "get"
-    ],
-    "/auth/callback": [
-      "get"
-    ],
-    "/auth/dev/login": [
+    "/api/v1/spaces": [
+      "get",
       "post"
     ],
-    "/auth/dev/roles": [
+    "/api/v1/spaces/{space}": [
+      "delete",
+      "get",
+      "put"
+    ],
+    "/api/v1/spaces/{space}/invitations": [
+      "get",
+      "post"
+    ],
+    "/api/v1/spaces/{space}/invitations/{invitation_id}": [
+      "delete"
+    ],
+    "/api/v1/spaces/{space}/managers": [
+      "post"
+    ],
+    "/api/v1/spaces/{space}/members": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/members/{user_id}": [
+      "delete",
+      "put"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/candidates/{ref}": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/decisions": [
+      "post"
+    ],
+    "/api/v1/spaces/{space}/records/{adr_uuid}/diff": [
+      "get"
+    ],
+    "/api/v1/spaces/{space}/roles": [
+      "delete",
+      "get",
+      "put"
+    ],
+    "/api/v1/spaces/{space}/runners": [
+      "get",
+      "post"
+    ],
+    "/api/v1/spaces/{space}/runners/{runner_id}": [
+      "delete"
+    ],
+    "/api/v1/spaces/{space}/sources": [
+      "get",
+      "post"
+    ],
+    "/api/v1/spaces/{space}/sources/order": [
+      "put"
+    ],
+    "/api/v1/spaces/{space}/sources/{source_id}": [
+      "delete",
+      "put"
+    ],
+    "/api/v1/spaces/{space}/sources/{source_id}/push-tokens": [
+      "get",
+      "post"
+    ],
+    "/api/v1/spaces/{space}/sources/{source_id}/push-tokens/{token_id}": [
+      "delete"
+    ],
+    "/api/v1/spaces/{space}/sources/{source_id}/sync": [
+      "post"
+    ],
+    "/auth/callback": [
       "get"
     ],
     "/auth/landing.js": [
@@ -64,6 +121,13 @@
     "/auth/session": [
       "get"
     ],
+    "/auth/tokens": [
+      "get",
+      "post"
+    ],
+    "/auth/tokens/{token_id}": [
+      "delete"
+    ],
     "/healthz": [
       "get"
     ]
@@ -73,16 +137,12 @@
     "ApprovalStateCode",
     "CandidateResultOut",
     "CompetingCandidateOut",
-    "ConfigErrorCode",
+    "CredentialIn",
+    "CredentialOut",
     "DecisionAction",
     "DecisionIn",
     "DecisionProvenanceOut",
     "DecisionSummaryOut",
-    "DevLoginIn",
-    "DevNamespaceReviewersOut",
-    "DevRoleNamespaceOut",
-    "DevRoleOut",
-    "DevRolesOut",
     "DiffEndpointOut",
     "DisplayStatus",
     "DivergenceKind",
@@ -92,41 +152,41 @@
     "ErratumForOut",
     "ErratumOut",
     "ErratumType",
-    "FacetNamespaceOut",
     "FacetProjectOut",
     "FacetSourceOut",
+    "FacetSpaceOut",
     "FacetsOut",
     "FreshnessOut",
     "HTTPValidationError",
     "InboundLinkOut",
     "InboundType",
     "IntakeKind",
+    "InvitationIn",
+    "InvitationOut",
+    "InvitedToOut",
     "IssueCode",
     "IssueCountsOut",
     "IssueOut",
-    "JobErrorOut",
-    "JobOutcomeOut",
-    "JobRunnerState",
-    "JsonValue",
     "LinkType",
-    "LogoutOut",
-    "MeNamespaceOut",
+    "ManagedSourceOut",
+    "ManagerIn",
     "MeOut",
+    "MemberOut",
     "MetadataOut",
-    "NamespaceRunnerOut",
+    "NameIn",
+    "NewInvitationOut",
+    "NewPushTokenOut",
+    "NewRunnerOut",
+    "NoCredentialIn",
     "NotIndexedDetailOut",
     "NotIndexedItemOut",
     "NotIndexedPageOut",
     "OutboundLinkOut",
     "Permission",
-    "PolicyStatus",
+    "PermissionsIn",
     "PolicySummaryOut",
-    "PollJobIn",
-    "PollJobOut",
-    "PollJobState",
-    "PollStatus",
-    "PollTrigger",
     "ProvenanceOut",
+    "PushTokenOut",
     "RecordDetailOut",
     "RecordDiffOut",
     "RecordKind",
@@ -134,18 +194,31 @@
     "RecordState",
     "RecordTypeFilter",
     "ReviewerOut",
-    "RunnerActivity",
+    "RoleIn",
+    "RoleOut",
+    "RunnerCredentialIn",
     "RunnerOut",
-    "RunnerState",
     "SearchItemOut",
     "SearchPageOut",
     "SearchSort",
-    "SessionOut",
     "Severity",
     "SiblingOut",
+    "SourceChangeIn",
+    "SourceIn",
+    "SourceOrderIn",
     "SourceOut",
+    "SourceProblemOut",
+    "SpaceChangeIn",
+    "SpaceIn",
+    "SpaceOut",
+    "SpaceVisibility",
+    "StoredCredentialIn",
+    "SyncActivity",
+    "SyncStatus",
     "TitleSource",
+    "TokenIn",
     "ValidationError",
-    "_Health"
+    "_NewToken",
+    "_Page"
   ]
 }

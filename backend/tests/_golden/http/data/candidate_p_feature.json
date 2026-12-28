@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:679fd57a7311ccb51ed1f09481e74d5ef8791bfb9b068a0e4a444cf0d13eeb73",
       "divergence": {
         "kind": "published_differs",
@@ -16,8 +16,8 @@
         "other_rows": [
           {
             "adr_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
-            "namespace": "open",
-            "ref": "local"
+            "ref": "local",
+            "space": "open"
           }
         ]
       },
@@ -25,21 +25,18 @@
         {
           "action": "accepted",
           "actor_display": "OPEN-ACTOR-DISPLAY",
-          "actor_issuer": "https://open-actor-issuer.example.com",
-          "actor_subject": "OPEN-ACTOR-SUBJECT",
+          "actor_id": "OPEN-ACTOR-ID",
           "comment": "OPEN-COMMENT",
           "created_at": "<timestamp>",
           "current_digest": false,
           "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
-          "id": "<uuid-1>",
-          "policy_id": "global",
-          "policy_version": 3,
+          "id": "<uuid-2>",
           "provenance": {
             "kind": "published",
             "path": null,
             "project": null,
             "ref": "OPEN-PROVENANCE",
-            "source_id": null,
+            "source": null,
             "source_url": null
           }
         }
@@ -48,10 +45,7 @@
       "needs_approval": true,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "changed_since_acceptance"
@@ -70,9 +64,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -83,7 +74,7 @@
         "draft": false,
         "link_type": "updated_by",
         "restricted": false,
-        "source_namespace": "second",
+        "source_space": "second",
         "source_title": "CANARY-B to open",
         "source_uuid": "b0b0b0b0-0000-4000-8000-0000000000d1"
       },
@@ -91,7 +82,7 @@
         "draft": false,
         "link_type": "obsoleted_by",
         "restricted": false,
-        "source_namespace": "test",
+        "source_space": "test",
         "source_title": "ALPHA-TO-OPEN",
         "source_uuid": "a0a0a0a0-0000-4000-8000-0000000000d1"
       }
@@ -105,9 +96,9 @@
       "digest": "sha256-v1:679fd57a7311ccb51ed1f09481e74d5ef8791bfb9b068a0e4a444cf0d13eeb73",
       "draft": false,
       "kind": "candidate",
-      "namespace": "open",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "open",
       "title": "OPEN-HIDDEN candidate",
       "title_source": "frontmatter"
     },
@@ -116,7 +107,8 @@
       "path": "doc/decisions/2024-01-01-a.md",
       "project": "platform",
       "ref": "feature",
-      "source_id": "opensrc",
+      "source": "opensrc",
+      "source_id": "<uuid-1>",
       "source_url": null,
       "updated_at": "<timestamp>"
     },
@@ -130,11 +122,12 @@
         "decision_date_inferred": false,
         "digest": "sha256-v1:efa79d515dabbaf2b66524bd42c3655a2713863fb89ad4fac0090b0f9b66ae47",
         "kind": "published",
-        "namespace": "open",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "ref": "local",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
+        "space": "open",
         "title": "Open decision"
       }
     ],

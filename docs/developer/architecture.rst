@@ -6,7 +6,7 @@ It is written for architects who evaluate fit and risk,
 and for developers who need the big picture before changing code.
 
 The architecture was fixed with the product owner on 2026-10-19
-and last revisited on 2026-10-21.
+and last revisited on 2026-12-27.
 The reasoning behind each choice is recorded in :doc:`decisions/index`;
 the domain model it serves is described in :doc:`domain/index`.
 
@@ -26,16 +26,16 @@ and runs an approval workflow on top of that copy.
 
    flowchart LR
      reader(["Reader or reviewer<br/>(browser)"]):::cat1
-     operator(["Operator"]):::cat1
+     manager(["Manager of a space<br/>(browser)"]):::cat1
      ci(["CI pipeline"]):::cat1
      idp[["OIDC identity provider"]]:::cat2
      subgraph adriano["Adriano"]
        spa["Frontend<br/>Vue SPA, served by the API"]:::cat3
        api["Backend API<br/>FastAPI, stateless"]:::cat3
-       poll["Ingest runner<br/>one per namespace"]:::cat3
+       runner["Runner<br/>built in, or elsewhere"]:::cat3
      end
      db[("PostgreSQL")]:::cat4
-     gitlab[["GitLab projects"]]:::cat2
+     git[["Git repositories,<br/>GitLab projects"]]:::cat2
      fs[["ADR folder on disk"]]:::cat2
 
      reader -- "loads the app, calls /api" --> spa
@@ -43,60 +43,62 @@ and runs an approval workflow on top of that copy.
      spa -- "same-origin /api calls" --> api
      api -- "fetches discovery and JWKS" --> idp
      ci -- "pushes candidates with a push token" --> api
-     operator -- "Poll now: a job in the database" --> api
-     api -- "wakes through the database" --> poll
-     poll -- "reads the published ref" --> gitlab
-     poll -- "reads the published tree" --> fs
-     poll -- "writes published rows" --> db
+     manager -- "manages spaces and sources" --> spa
+     runner -- "asks for work, delivers files" --> api
+     runner -- "reads the published branch" --> git
+     runner -- "reads the files" --> fs
      api -- "reads and writes catalog data" --> db
 
-Namespaces
-   ``catalog.yaml`` divides the catalog into namespaces
-   (:doc:`decisions/0027-namespaces`).
-   Every source registration belongs to one; an ADR is identified by
-   its namespace and UUID; grants (``read``, ``operate``) and the
-   approval policy are per namespace.
+Spaces
+   People divide the catalog into spaces and manage them in Adriano
+   (:doc:`decisions/0031-spaces-in-the-database`).
+   Every source belongs to one; an ADR is identified by its space and
+   UUID; permissions, visibility and the approval settings are per
+   space.
 
 Visitors, readers and reviewers
    Use the single-page app in a browser.
    Visitors without a session read the published level of the public
-   namespaces.
+   spaces.
    Readers and reviewers sign in at the organisation's OIDC provider
    through the backend, which keeps the tokens and gives the browser a
    session cookie.
 
+Agents
+   Read with a token that belongs to a user what that user may read.
+
+Managers
+   Decide who gets into a space, add its sources, and create the push
+   tokens for CI.
+
 Operators
-   Deploy Adriano, write ``catalog.yaml``,
-   run one ``adriano runner --namespace <id>`` for each namespace
-   that has a pollable source
-   and can request a poll from the Sources page.
+   Deploy Adriano and decide which servers, folders and access tokens
+   the runner may use.
    See :doc:`/operator/index`.
 
 CI pipelines
    Push candidate ADRs from feature branches through
    ``PUT`` or ``POST /api/v1/candidates``,
-   authenticated with a per-registration push token.
+   authenticated with a push token of a source.
 
-GitLab and the filesystem
-   Are the two source types.
-   Adriano only ever reads them, and only from the polling code path,
-   which runs in the ingest runner of the namespace, never in the web.
+Sources
+   Are git repositories, groups and projects of GitLab, and folders.
+   Only a runner of the library ``purveyor`` reads them: the one that
+   the web process starts, or one that somebody runs elsewhere.
 
 OIDC provider
-   Issues RS256 access tokens.
-   The backend is a resource server: it validates tokens against the
-   provider's JWKS and never takes part in the login flow.
+   Signs people in and issues their access tokens.
+   The backend is its confidential client.
 
 PostgreSQL
-   Holds everything Adriano knows: registrations, record rows,
-   immutable content snapshots, decision events and intake runs.
+   Holds everything Adriano knows: spaces, sources and the files they
+   delivered, record rows, immutable content snapshots and decision
+   events.
 
 In the bundled ``docker-compose.yml`` stack the ``adriano`` container
 is the only published entry point.
-It serves the SPA and the API from one process and applies the
-migrations when it starts.
-One ``runner-<namespace>`` container per namespace runs the ingest
-runner from the same image and publishes nothing.
+It serves the SPA and the API, starts the built-in runner and applies
+the migrations when it starts.
 
 Concern map and layering
 ------------------------
@@ -110,10 +112,11 @@ and calls flow only downward:
    flowchart TD
      ui["frontend/<br/>Vue 3 + Vuetify SPA"]
      routers["app.routers<br/>HTTP boundary, schemas"]
-     auth["app.auth<br/>OIDC, dev bypass, push tokens, access"]
-     services["app.services<br/>ingest, polling, runner, intake,<br/>search, decisions"]
+     auth["app.auth<br/>sign-in, access"]
+     services["app.services<br/>ingest, sync, intake,<br/>search, decisions"]
      domain["app.domain<br/>pure parsing, hashing,<br/>links, approval"]
-     sources["app.sources<br/>adapter port, filesystem, gitlab"]
+     spaces["app.spaces<br/>settings, push tokens,<br/>runners"]
+     purveyor["purveyor (library)<br/>spaces, members, sources,<br/>delivery of files"]
      storage["app.storage<br/>store port, PostgreSQL implementation"]
      db[("PostgreSQL")]
 
@@ -122,8 +125,12 @@ and calls flow only downward:
      routers -- "calls" --> services
      services -- "uses pure functions" --> domain
      services -- "reads and writes through the port" --> storage
-     services -. "polling only" .-> sources
+     routers -- "manage a space" --> spaces
+     spaces -- "calls" --> purveyor
+     purveyor -- "files are complete" --> spaces
+     spaces -- "sync" --> services
      storage -- "SQL" --> db
+     purveyor -- "SQL" --> db
 
 :mod:`app.domain`
    Pure logic with no I/O: frontmatter parsing and validation,
@@ -149,145 +156,102 @@ and calls flow only downward:
    takes the caller's ``visibility`` as a required keyword and filters
    by it in SQL (:doc:`security`).
 
-:mod:`app.sources`
-   :mod:`app.sources.port` defines the provider-neutral ``SourceAdapter``
-   protocol; :mod:`app.sources.filesystem` and :mod:`app.sources.gitlab`
-   implement it.
-   :mod:`app.sources.registry` maps a source type to its settings validator
-   and adapter factory.
-   Everything GitLab-specific stays inside the ``gitlab*`` modules.
+The library ``purveyor``
+   Owns spaces, members, linked roles, invitations, sources, runners
+   and the interface over which runners deliver files.
+   Its services enforce their own rules; Adriano's routers only map
+   their answers to HTTP and end the transaction.
+
+:mod:`app.spaces`
+   Adriano's side of the library: its services over one session
+   (:mod:`app.spaces.library`), the settings that Adriano adds to a
+   space (:mod:`app.spaces.settings`), push tokens
+   (:mod:`app.spaces.push_tokens`), and the runner interface with the
+   built-in runner (:mod:`app.spaces.runners`).
 
 :mod:`app.routers` and :mod:`app.schemas`
    The HTTP boundary: request parsing, Pydantic response models,
    access dependencies.
-   Each route is an anonymous read, session-only or push route and
-   carries the matching guard (:doc:`security`).
+   Each route is an anonymous read, session-only, person-only or push
+   route and carries the matching guard (:doc:`security`).
    A route addressing an object checks the caller's access to the
-   object's namespace; what the caller cannot read answers 404.
+   object's space; what the caller cannot read answers 404.
    Domain errors from :mod:`app.errors` are mapped to HTTP statuses with a
    flat ``{detail, code}`` body.
 
 :mod:`app.auth`
-   Session-cookie authentication, with anonymous callers for safe
-   requests without a cookie (:mod:`app.auth.deps`,
-   :mod:`app.auth.cookies`, :mod:`app.auth.csrf`), the OIDC client and
-   token validation (:mod:`app.auth.idp`, :mod:`app.auth.oidc`),
-   the configured-mechanism check (:mod:`app.auth.status`), claim
-   mapping and push-token checks, and the per-namespace access
-   (:mod:`app.auth.access`: what a caller's roles grant, and the
-   :class:`~app.domain.visibility.Visibility` derived from it).
-   The session and sign-in services are in
-   :mod:`app.services.auth_sessions` and :mod:`app.services.oidc_login`;
-   the sessions are stored in PostgreSQL.
+   Who sends a request: a person with a session cookie, an agent with a
+   token, or an anonymous visitor (:mod:`app.auth.deps`).
+   The library ``turnstile`` runs the sign-in and stores the sessions in
+   PostgreSQL (:mod:`app.auth.sign_in`,
+   :doc:`decisions/0030-shared-sign-in`).
+   Also here: the access per space (:mod:`app.auth.access`): what a
+   caller may do there, and the
+   :class:`~app.domain.visibility.Visibility` derived from it.
 
 :mod:`app.composition`
-   The composition root.
-   It is the only module that names concrete implementations
-   (the PostgreSQL store, the default source registry)
-   and the only one that hands the process environment to the
-   configuration loader.
-   Both the FastAPI lifespan and the ``adriano`` CLI build their object
-   graph here.
+   Gives the routes the storage and the services of the library over
+   one database session.
+   It is the only module that names the PostgreSQL store.
 
-Two rules follow from this layering and are enforced by tests
-(see :doc:`invariants`):
-
-* Browse, search, detail, diff and sources requests reach
-  ``services → storage → PostgreSQL`` only.
-  They never construct or call a source adapter.
-* Source adapters are opened only by :mod:`app.services.polling`,
-  in the ingest runner (``adriano runner``) or ``adriano poll``.
-  The web is built without openers, and push intake never calls an
-  adapter.
+One rule follows from this layering (see :doc:`invariants`): no
+request of a user reads a source.
+Browse, search, detail, diff and sources requests reach
+``services → storage → PostgreSQL`` only, and "Sync now" only queues
+work for a runner.
 
 Data flows
 ----------
 
-Poll path
+Sync path
 ~~~~~~~~~
 
-Polling reads each registration's configured published ref
-and keeps the published rows in step with it.
-A namespace's ingest runner runs it, for one poll job at a time
-(`Poll jobs and runners`_).
+A sync brings the published records of one source in line with its
+files.
 
 .. md-mermaid::
 
    sequenceDiagram
-     participant T as ingest runner (job or schedule)
-     participant P as PollingService
-     participant A as Source adapter
+     participant W as Runner
+     participant L as purveyor (in the API)
+     participant Y as services.sync
      participant S as CatalogStore (PostgreSQL)
 
-     T->>P: poll_all() or poll_source(id)
-     P->>S: start intake_run (own unit of work)
-     P->>A: list_projects()
-     A-->>P: projects, complete flag
-     P->>A: list_documents(project, stored tokens)
-     A-->>P: documents with change tokens, complete flag
-     P->>A: fetch() changed documents only
-     A-->>P: exact bytes, source URL
-     P->>P: prepare_document(): parse, validate, hash, render
-     P->>S: lock_registration(source_id)
-     P->>S: lock_published(namespace)
-     P->>S: apply the UUID holder rule: insert, update or move rows
-     P->>S: write or clear not-indexed entries
-     P->>S: delete rows missing from a complete listing
-     P->>S: finish intake_run, set last_status (own unit of work)
+     W->>L: claim a job (waits until there is one)
+     L-->>W: source, include pattern, access token
+     W->>W: read the repository, GitLab or folder
+     W->>L: list the files of each project
+     L-->>W: the hashes it does not have yet
+     W->>L: send those contents, finish the job
+     L->>Y: on_synced(), in the same transaction
+     Y->>S: lock the space
+     Y->>S: compare files with rows and not-indexed entries
+     Y->>S: insert, update, move or delete rows
+     Y->>S: write or clear not-indexed entries
+     Y-->>L: problems for the managers
+     L-->>W: done
 
-Registrations are polled one after another in configuration order.
-When several new files of one namespace claim one UUID in a run,
-configuration order, then project, then path decide which one gets it
-(:doc:`domain/records`).
-Each registration runs in three phases:
+When a sync is due, because the interval passed or a manager pressed
+"Sync now", the library queues a job, and the first runner that can
+read the source takes it.
+The library keeps the files of every source, so Adriano always
+compares against the complete set (:mod:`app.services.sync`):
 
-1. **Run log.** An ``intake_run`` row is started in its own unit of
-   work, so a rolled-back write never loses the log.
-2. **Collect.** No transaction and no lock are held while the adapter
-   lists and fetches, with bounded concurrency.
-   Documents whose change token is unchanged are not fetched at all.
-3. **Apply.** Under the registration's advisory lock and the
-   published-rows lock of its namespace, in one transaction: ingest
-   the fetched documents under the UUID holder rule, list the
-   documents that cannot be indexed, rewrite changed tokens and
-   reconcile deletions.
+1. A file whose content, link, author and ref are unchanged is
+   skipped.
+2. New and changed files are parsed and written under the UUID holder
+   rule (:doc:`domain/records`); the ones without a usable UUID are
+   listed as not indexed.
+3. A record whose file is gone is deleted, unless another file that
+   waited with the same UUID takes it over.
 
-Nothing is deleted unless the project listing was complete,
-and within a project nothing is deleted unless its document listing was
-complete.
-A failed or partial poll therefore keeps all prior content.
-Polling never deletes candidates.
-
-Poll jobs and runners
-~~~~~~~~~~~~~~~~~~~~~
-
-"Poll now" does not poll in the web.
-``POST /api/v1/ns/{namespace}/sources/jobs`` inserts a ``poll_job``
-row and sends ``pg_notify('adriano_poll_job', <namespace>)`` in the
-same transaction; it answers 202 with the job's address.
-The namespace's ingest runner (:mod:`app.services.ingest_runner`)
-claims the oldest pending job with ``FOR UPDATE SKIP LOCKED``, runs
-the :class:`~app.services.polling.PollingService` scoped to its
-namespace, and stores the outcome on the job.
-It also enqueues a ``schedule`` job whenever
-``ADRIANO_POLL_INTERVAL_MINUTES`` have passed since the last poll of
-the whole namespace.
-
-A runner holds a session advisory lock for its namespace on a
-dedicated connection, which also ``LISTEN`` s for the notification, so
-there is at most one runner per namespace and a standby takes over
-when it stops.
-Each write of a job first locks the job's row and checks that the job
-is still running and claimed by this runner, so a former leader
-writes nothing once the new one has failed its job as ``runner_lost``.
-Its heartbeat thread writes ``ingest_runner.heartbeat_at`` and
-touches a liveness file while the main loop makes progress;
-``GET /api/v1/sources/runners`` and ``/healthz`` derive each
-namespace's runner state from the heartbeat
-(:doc:`decisions/0029-ingest-runner-per-namespace` is the decision record).
-Secrets are read where they are used: a runner reads a source's
-access token when it opens the adapter, and the web, which opens
-none, holds no access token.
+Everything happens in the transaction that makes the new files the
+present ones: a sync that fails changes nothing.
+A project that could not be read keeps its former files, so its records
+stay.
+A document that Adriano fails to process is reported as a problem and
+does not affect the others.
+A sync never touches candidates.
 
 Push path
 ~~~~~~~~~
@@ -300,27 +264,27 @@ CI submits candidates from branches other than the published ref.
      participant CI as CI job
      participant R as candidates router
      participant I as intake service
-     participant G as ingest (shared with polling)
+     participant G as ingest (shared with the sync)
      participant S as CatalogStore (PostgreSQL)
 
      CI->>R: PUT or POST /api/v1/candidates, push token
      R->>I: submit_candidate()
-     I->>I: authenticate token, check body, scope and ref
+     I->>S: find the source of the token, lock its space
+     I->>I: check body, project and ref
      I->>G: prepare_document(): parse, validate, hash, render
      I->>I: document UUID must equal adr_uuid
-     I->>S: lock_registration(source_id)
-     I->>I: UUID unheld in the namespace, or held in the same project, else 409
+     I->>I: UUID unheld in the space, or held in the same project, else 409
      I->>G: ingest_document() as CANDIDATE
      G->>S: put revision, upsert candidate row
-     I->>S: record intake_run
+     I->>S: remember the delivery id and the answer
      R-->>CI: 200 or 201 with server digest and issues
      Note over I,S: a refused document is listed as not indexed
 
-Push intake and polling share :mod:`app.services.ingest`:
+Push intake and the sync share :mod:`app.services.ingest`:
 ``prepare_document`` parses, validates, hashes and renders,
 ``ingest_document`` stores the snapshot and upserts the row.
 Push always writes a candidate row, so it can never replace or delete a
-published row, and it never calls a source adapter.
+published row, and it never asks the server of the source.
 The full check order and error codes are in the :mod:`app.services.intake`
 docstring.
 
@@ -341,7 +305,7 @@ Read path
      S-->>Q: rows
      Q-->>R: page of items
      R-->>B: JSON
-     B->>R: GET /api/v1/ns/{namespace}/records/{uuid}
+     B->>R: GET /api/v1/spaces/{space}/records/{uuid}
      R->>Q: get_record_detail(visibility)
      Q->>S: record, siblings, related rows, errata, decisions
      S-->>Q: rows
@@ -355,7 +319,7 @@ correct).
 A detail request runs a handful of targeted queries whose number is
 bounded by the record's own links and errata, never by catalog size.
 No read ever reaches a source.
-Every query passes the caller's visibility, so a record in a namespace
+Every query passes the caller's visibility, so a record in a space
 the caller cannot read behaves as if it did not exist
 (:doc:`security`).
 See :doc:`performance` for the measured cost.
@@ -371,12 +335,12 @@ Decision path
      participant D as decisions service
      participant S as CatalogStore (PostgreSQL)
 
-     B->>R: POST /api/v1/ns/{namespace}/records/{uuid}/decisions
+     B->>R: POST /api/v1/spaces/{space}/records/{uuid}/decisions
      R->>D: record_decision(action, comment, expected_digest)
-     D->>S: load record and the events of its namespace and UUID
-     D->>D: namespace policy, eligibility, approvable, self-approval, digest
+     D->>S: load record and the events of its space and UUID
+     D->>D: settings of the space, permission,<br/>approvable, self-approval, digest
      D->>S: append_decision() with ON CONFLICT DO NOTHING
-     alt no earlier decision for namespace, UUID and digest
+     alt no earlier decision for space, UUID and digest
        S-->>D: event stored
        D-->>R: decision
        R-->>B: 201 with the event
@@ -385,8 +349,8 @@ Decision path
        R-->>B: 409 already_decided
      end
 
-The decision binds to the ADR's namespace and UUID and the digest of
-its current content, and is taken under its namespace's policy.
+The decision binds to the ADR's space and UUID and the digest of
+its current content.
 The server sets the event id and timestamp.
 See :doc:`domain/approval` for the rules.
 
@@ -398,36 +362,33 @@ service.
 It covers both durable storage and full-text search:
 ``record.search`` is a weighted ``tsvector`` maintained by a trigger and
 indexed with GIN.
-Alembic owns the schema; tables are never created from the ORM models
-outside tests.
+Alembic owns the schema.
+The two libraries bring their own migrations, which run before
+Adriano's, under the same lock.
 See :doc:`domain/schema` for the tables.
 
 Concurrent writers are made safe by three mechanisms:
 
-Per-registration advisory lock
-   All writes for one registration (the apply phase of a poll, a push)
-   run inside ``CatalogStoreProvider.lock_registration``, which takes
-   ``pg_advisory_xact_lock(<lock namespace>, hashtext(source_id))``.
+Advisory lock per space
+   Every sync and every push takes
+   ``pg_advisory_xact_lock(<lock space>, hashtext(space))``
+   (``CatalogStore.lock_space``), because a UUID is unique across all
+   sources of a space.
    The lock lives exactly as long as the transaction,
    so it is released on commit or rollback and works across processes
    and replicas.
-   A poll racing a push, or a poll of the same registration by
-   ``adriano poll``, serialize instead of interleaving.
-   The apply phase of a poll also takes a second lock per namespace
-   (``CatalogStore.lock_published``), because a UUID is unique across
-   all registrations of a namespace.
 
 ``ON CONFLICT`` upserts
    Record rows are upserted against the primary key
-   ``(namespace, adr_uuid, kind, ref)`` and the partial unique index
-   of published rows (one per namespace and UUID, whichever
-   registration or project holds it).
+   ``(space, adr_uuid, kind, ref)`` and the partial unique index
+   of published rows (one per space and UUID, whichever
+   source or project holds it).
    Revisions are inserted with ``ON CONFLICT DO NOTHING``,
    since a digest names the same content forever.
 
 Unique constraints as the arbiter
-   ``uq_decision_event_ns_uuid_digest`` allows one decision per
-   namespace, UUID and digest.
+   ``uq_decision_event_space_uuid_digest`` allows one decision per
+   space, UUID and digest.
    A losing concurrent decision gets HTTP 409, never a silent
    overwrite.
    ``POST /api/v1/candidates`` and ``delivery_id`` deduplication use
@@ -437,22 +398,20 @@ Stateless replicas
 ~~~~~~~~~~~~~~~~~~
 
 The backend process holds no state between requests:
-identity comes from the session row in PostgreSQL,
-catalog data from PostgreSQL,
-and configuration from ``catalog.yaml`` and the environment at startup.
+identity comes from the session or token row in PostgreSQL,
+spaces and catalog data from PostgreSQL,
+and settings from the environment at startup.
 Any number of replicas and Uvicorn workers can run against one database
 (the container default is four workers).
-Polling runs in a separate long-running process per namespace,
-never as a timer inside a web worker,
-so adding replicas never multiplies polls.
+Every worker starts a built-in runner; they share the jobs in the
+database, so more replicas never read a source more often.
 
 What we deliberately do not run
 -------------------------------
 
 No distributed queue or event bus
-   Polling is a periodic, idempotent batch job.
-   Poll jobs are rows in PostgreSQL and the wake-up is ``LISTEN`` and
-   ``NOTIFY``, serialized per registration by the advisory lock.
+   Reading a source is a periodic batch job.
+   The jobs are rows in PostgreSQL.
    A queue would add an operational dependency without solving a
    problem this workload has.
 
@@ -482,13 +441,10 @@ using Vuetify 4 for components and theming
 (see :doc:`decisions/0017-vuetify-first`).
 
 Routes
-   ``/`` (search landing page), ``/ns/:ns/records/:uuid`` (record or
-   erratum page), ``/ns/:ns/records/:uuid/candidates/:ref`` (a
-   candidate of it),
-   ``/sources`` (registration status), ``/not-indexed`` and
-   ``/not-indexed/entry`` (documents that cannot be indexed; these two
-   need a session),
-   ``/auth/callback`` (OIDC redirect target) and a not-found route.
+   Search, the record pages, the spaces with their people, sources and
+   runners, the status of all sources, the documents that cannot be
+   indexed, and the page for admins.
+   :doc:`frontend` lists them.
 
 State
    No global store.
@@ -506,18 +462,15 @@ API access
 Authentication
    The SPA holds no tokens.
    It restores the session from ``GET /auth/session`` on load,
-   browses the public namespaces while signed out
+   browses the public spaces while signed out
    (``GET /api/v1/me`` answers anonymous callers),
    and navigates to ``/auth/login`` to sign in; the backend is the OIDC
    client (see :doc:`security` and
-   :doc:`decisions/0022-backend-for-frontend-session`).
+   :doc:`decisions/0030-shared-sign-in`).
 
 Runtime configuration
-   The API process renders ``/config.js`` from its settings (whether
-   OIDC is enabled; the API is always on the same origin) and adds the
-   Content-Security-Policy to every response.
-   The dev-login switch is a build-time literal and is never part of
-   runtime configuration.
+   The API process renders ``/config.js`` (the API is always on the same
+   origin) and adds the Content-Security-Policy to every response.
 
 Rendered Markdown
    The API returns HTML that was sanitized with nh3 at ingest;

@@ -46,8 +46,8 @@ const props = defineProps<{
    *  wording, and the erratum ("Reported"/"Verified"/…) status chip
    *  vocabulary. */
   recordKind: RecordKind;
-  /** The ADR's namespace id. */
-  namespace: string;
+  /** The ADR's space id. */
+  space: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -73,21 +73,13 @@ const emit = defineEmits<{
   "digest-changed": [];
 }>();
 
-function policySummaryText(approval: ApprovalOut): string {
-  const policy = approval.policy;
-  if (policy.status === "missing") {
-    return "No approval policy is configured; decisions are blocked " +
-      "until one is.";
+function policySummaryText({ policy }: ApprovalOut): string {
+  if (!policy.required) {
+    return "This space requires no approval.";
   }
-  if (policy.status === "invalid") {
-    return "The configured approval policy is invalid; decisions are " +
-      "blocked until it is fixed.";
-  }
-  const selfApproval = policy.allow_self_approval
-    ? "self-approval is allowed"
-    : "self-approval is not allowed";
-  return `Policy "${policy.id}" (version ${policy.version}) — approval ` +
-    `is ${policy.required ? "required" : "not required"}; ${selfApproval}.`;
+  return policy.allow_self_approval
+    ? "This space requires an approval; authors may approve their own work."
+    : "This space requires an approval by somebody other than the author.";
 }
 
 /** The blocker code, narrowed to the frontend's own closed union
@@ -148,7 +140,6 @@ const showBlockedReason = computed(
         {{
           approvalStateExplanation(
             approval.state,
-            approval.policy.status,
             recordKind,
             approval.approvable,
           )
@@ -165,7 +156,7 @@ const showBlockedReason = computed(
       <DecideButtons
         v-if="approval.can_decide"
         class="mt-3"
-        :namespace="namespace"
+        :space="space"
         :adr-uuid="adrUuid"
         :candidate-ref="candidateRef"
         :record-kind="recordKind"

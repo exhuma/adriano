@@ -41,35 +41,4 @@ describe("config", () => {
 
     expect(apiBaseUrl).toBe("https://runtime.example");
   });
-
-  it("reports OIDC as disabled when the runtime config does not say otherwise", async () => {
-    const { oidcEnabled } = await import("@/config");
-
-    expect(oidcEnabled).toBe(false);
-  });
-
-  it("reports OIDC as enabled when the backend's runtime config says so", async () => {
-    window.__APP_CONFIG__ = { apiBaseUrl: "", oidcEnabled: true };
-    const { oidcEnabled } = await import("@/config");
-
-    expect(oidcEnabled).toBe(true);
-  });
-
-  it("the dev-auth gate is never read from runtime config (security boundary)", async () => {
-    // `RuntimeConfig` (the type of `window.__APP_CONFIG__`) has no
-    // `devAuth`-shaped key at all -- this asserts there is nothing
-    // for a runtime-injected object to switch on, not merely that a
-    // particular value was ignored.
-    const path = await import("node:path");
-    const fs = await import("node:fs/promises");
-    const configSource = await fs.readFile(
-      path.join(process.cwd(), "src", "config.ts"),
-      "utf-8",
-    );
-    const runtimeConfigBlock = configSource.slice(
-      configSource.indexOf("interface RuntimeConfig"),
-      configSource.indexOf("declare global"),
-    );
-    expect(runtimeConfigBlock).not.toMatch(/devAuth/i);
-  });
 });

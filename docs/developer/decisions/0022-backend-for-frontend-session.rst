@@ -6,6 +6,8 @@
    namespaces.
    Amended by :doc:`0029-ingest-runner-per-namespace`:
    a sign-in purges the expired sessions, not a poll.
+   Superseded in part by :doc:`0030-shared-sign-in`: the design stays,
+   its implementation, names and settings do not.
 :Date: 2026-10-22
 
 Context

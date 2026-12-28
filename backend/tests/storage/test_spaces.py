@@ -1,0 +1,234 @@
+"""
+Integration tests: the same UUID in two spaces is two ADRs.
+
+Source ``central`` is in space ``test``, ``remote`` (the
+``second_space`` fixture) in ``second``. Rows written with the same
+UUID, ref and content in both must never meet: published rows,
+candidates, decisions, errata, links, search, facets, the not-indexed
+list and the lock are all per space.
+"""
+
+import dataclasses
+import uuid
+
+import pytest
+from sqlalchemy.exc import OperationalError
+
+from app.domain.identity import AdrId
+from app.domain.issues import IssueCode, error
+from app.domain.values import Links, RecordKind
+from app.storage.port import (
+    MAX_PAGE_SIZE,
+    IntakeKind,
+    NotIndexedFilters,
+    NotIndexedKey,
+    NotIndexedWrite,
+    SearchFilters,
+    SearchQuery,
+)
+from app.storage.postgres.store import PostgresStoreProvider
+from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
+from tests.support.catalog import source_id as id_of
+
+U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
+U2 = uuid.UUID("1b0c2f4e-1234-4abc-8def-0123456789ab")
+HERE, THERE = AdrId("test", U1), AdrId("second", U1)
+
+pytestmark = pytest.mark.usefixtures("second_space")
+
+
+def _not_indexed(source_id: str, space: str) -> NotIndexedWrite:
+    """
+    Build a duplicate entry at one source.
+
+    :param source_id: Name of the source.
+    :param space: Its space.
+    :returns: The entry.
+    """
+    return NotIndexedWrite(
+        key=NotIndexedKey(id_of(source_id), "platform", "dup.md", "main"),
+        space=space,
+        origin=IntakeKind.SYNC,
+        reasons=(error(IssueCode.DUPLICATE_UUID, "held"),),
+        holder_uuid=U1,
+    )
+
+
+def test_same_uuid_publishes_once_per_space(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure each space keeps its own published row, no move."""
+    with provider.unit_of_work() as store:
+        here = store.upsert_published(put_record(store, adr_uuid=U1))
+        there = store.upsert_published(
+            put_record(store, adr_uuid=U1, source_id="remote")
+        )
+        rows = (
+            store.get_published(HERE, visibility=EVERYTHING),
+            store.get_published(THERE, visibility=EVERYTHING),
+        )
+        entries = store.list_published_entries(
+            "second", [U1, U2], visibility=EVERYTHING
+        )
+    assert here.created and there.created and not there.moved
+    assert [row.source_id for row in rows if row] == [
+        id_of("central"),
+        id_of("remote"),
+    ]
+    assert [entry.source_id for entry in entries] == [id_of("remote")]
+
+
+def test_same_uuid_and_ref_are_two_candidates(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure create-only candidates of one key never clash across."""
+    with provider.unit_of_work() as store:
+        store.create_candidate(put_record(store, adr_uuid=U1, ref="f"))
+        there = store.create_candidate(
+            put_record(store, adr_uuid=U1, ref="f", source_id="remote")
+        )
+        rows = store.list_records(THERE, visibility=EVERYTHING)
+    assert there.created
+    assert [(row.space, row.ref) for row in rows] == [("second", "f")]
+
+
+def test_same_digest_is_decided_once_per_space(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure one content can be decided in each space separately."""
+    with provider.unit_of_work() as store:
+        here = put_record(store, adr_uuid=U1)
+        there = dataclasses.replace(
+            here, source_id=id_of("remote"), space="second"
+        )
+        store.append_decision(accepted_decision(here))
+        store.append_decision(accepted_decision(there))
+        events = store.list_decisions(THERE, visibility=EVERYTHING)
+        both = store.list_decisions_for([HERE, THERE], visibility=EVERYTHING)
+    assert here.digest == there.digest
+    assert [event.space for event in events] == ["second"]
+    assert sorted(event.space for event in both) == ["second", "test"]
+
+
+def test_errata_and_links_resolve_in_their_space(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure an erratum or link of one space never reaches another."""
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=U1, title="Here"))
+        store.upsert_published(
+            put_record(store, adr_uuid=U1, source_id="remote", title="There")
+        )
+        erratum = put_record(store, adr_uuid=U2, path="e.md")
+        store.upsert_published(
+            dataclasses.replace(
+                erratum,
+                record_kind=RecordKind.ERRATUM,
+                links=Links(corrects=HERE),
+            )
+        )
+        errata = (
+            store.list_errata_for(HERE, visibility=EVERYTHING),
+            store.list_errata_for(THERE, visibility=EVERYTHING),
+        )
+        related = store.list_relationship_candidates(
+            THERE, [THERE], visibility=EVERYTHING
+        )
+        titles = store.published_titles([HERE, THERE], visibility=EVERYTHING)
+    assert [[row.id for row in rows] for rows in errata] == [
+        [AdrId("test", U2)],
+        [],
+    ]
+    assert related == ([], [])
+    assert titles == {HERE: "Here", THERE: "There"}
+
+
+def test_search_lists_each_space_and_filters(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure search keeps one hit per ADR and filters by space."""
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=U1))
+        store.upsert_published(
+            put_record(store, adr_uuid=U1, source_id="remote")
+        )
+        both = store.search(
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies={},
+            visibility=EVERYTHING,
+        )
+        second = store.search(
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(spaces=frozenset({"second"})),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies={},
+            visibility=EVERYTHING,
+        )
+        none = store.search(
+            SearchQuery(
+                text=None,
+                filters=SearchFilters(spaces=frozenset()),
+                page=1,
+                page_size=MAX_PAGE_SIZE,
+            ),
+            policies={},
+            visibility=EVERYTHING,
+        )
+    assert sorted(item.id for item in both.items) == [THERE, HERE]
+    assert [item.id for item in second.items] == [THERE]
+    assert none.total == 0
+
+
+def test_facets_carry_the_space(provider: PostgresStoreProvider) -> None:
+    """Ensure facet entries are grouped per space."""
+    with provider.unit_of_work() as store:
+        store.upsert_published(put_record(store, adr_uuid=U1))
+        store.upsert_published(
+            put_record(store, adr_uuid=U1, source_id="remote")
+        )
+        entries = store.list_facets(visibility=EVERYTHING)
+    assert [(e.space, e.source_id, e.count) for e in entries] == [
+        ("second", id_of("remote"), 1),
+        ("test", id_of("central"), 1),
+    ]
+
+
+def test_not_indexed_entries_carry_and_filter_space(
+    provider: PostgresStoreProvider,
+) -> None:
+    """Ensure entries keep their space and the filter selects it."""
+    with provider.unit_of_work() as store:
+        store.put_not_indexed(_not_indexed("central", "test"))
+        store.put_not_indexed(_not_indexed("remote", "second"))
+        page = store.page_not_indexed(
+            NotIndexedFilters(spaces=frozenset({"second"})),
+            1,
+            10,
+            visibility=EVERYTHING,
+        )
+        everything = store.page_not_indexed(
+            NotIndexedFilters(), 1, 10, visibility=EVERYTHING
+        )
+    assert [(e.space, e.holder_uuid) for e in page.items] == [("second", U1)]
+    assert everything.total == 2
+
+
+def test_published_lock_is_per_space(
+    provider: PostgresStoreProvider, impatient: PostgresStoreProvider
+) -> None:
+    """Ensure the lock blocks only its own space."""
+    with provider.unit_of_work() as store:
+        store.lock_space("test")
+        with impatient.unit_of_work() as other:
+            other.lock_space("second")
+        with pytest.raises(OperationalError, match="lock timeout"):
+            with impatient.unit_of_work() as other:
+                other.lock_space("test")

@@ -19,8 +19,8 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, accepted_decision, put_record
 
-#: Every scenario lives in namespace ``test``.
-POLICIES = {"test": Policy(id="global", version=1)}
+#: Every scenario lives in space ``test``.
+POLICIES = {"test": Policy()}
 ALL = SearchFilters()
 NEEDS_APPROVAL = SearchFilters(needs_approval=True)
 #: A fixed past instant; pinned ``updated_at`` values count up from it,
@@ -139,7 +139,7 @@ def timeline(
 def test_recent_follows_content_changes_only(
     timeline: PostgresStoreProvider,
 ) -> None:
-    """Ensure ``recent`` orders by content change, not by last poll."""
+    """Ensure ``recent`` orders by content change, not by last sync."""
     assert titles(timeline, None, SearchSort.RECENT) == [
         "Bravo",
         "Charlie",

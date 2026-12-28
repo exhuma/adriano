@@ -2,11 +2,11 @@
 Relationship resolution across a set of record summaries.
 
 Every summary, link target and inbound link is keyed by
-:class:`~app.domain.identity.AdrId`, the namespace and UUID of an ADR.
+:class:`~app.domain.identity.AdrId`, the space and UUID of an ADR.
 A link from record *S* to target *T* resolves when the set holds a
 summary for *T*; an unknown target yields ``missing_target``. A record
-never resolves a link to itself. The same UUID in another namespace is
-another ADR, so a link never resolves across namespaces by accident.
+never resolves a link to itself. The same UUID in another space is
+another ADR, so a link never resolves across spaces by accident.
 
 The caller passes one summary per ADR: normally its published row,
 and, for the record being viewed, the row actually shown (which may be
@@ -27,17 +27,17 @@ leave the target's display status unchanged until the flag is removed.
 **Readers.** Every view is for one reader, described by their
 :class:`LinkScope`:
 
-- an outbound link into a namespace the reader cannot read
+- an outbound link into a space the reader cannot read
   (:meth:`~app.domain.visibility.Visibility.can_read`) is *restricted*
-  (:attr:`ResolvedLink.restricted`), whether that namespace is
-  configured or not: it is never resolved and never reported missing,
+  (:attr:`ResolvedLink.restricted`), whether that space is
+  existing or not: it is never resolved and never reported missing,
   so the view reveals nothing about the target, not even whether it
-  or its namespace exists;
-- an outbound link into a namespace that is not configured yields
-  ``unknown_namespace`` instead of ``missing_target``, but only for a
-  reader of every configured namespace, who knows their ids anyway.
+  or its space exists;
+- an outbound link into a space that does not exist yields
+  ``unknown_space`` instead of ``missing_target``, but only for a
+  reader of every space, who knows their names anyway.
   The published level does not count as reading: otherwise the issue
-  would tell an anonymous caller whether a hidden namespace exists
+  would tell an anonymous caller whether a hidden space exists
   (ADR 0028);
 - an ``updates``/``obsoletes`` link from a linker the reader cannot
   read arrives already redacted by the store, which alone decides
@@ -47,10 +47,10 @@ leave the target's display status unchanged until the flag is removed.
   the display status and is listed as a restricted inbound link
   (:attr:`RelationshipView.restricted_inbound`); a dormant one has no
   effect and is not listed at all, so a placeholder never reveals a
-  draft. Only a reader of the viewed record's namespace learns the
-  linker's namespace (:meth:`LinkScope.names_linkers`): the published
-  level names no namespace it cannot read (ADR 0028);
-- a hidden link from a namespace that is no longer configured has no
+  draft. Only a reader of the viewed record's space learns the
+  linker's space (:meth:`LinkScope.names_linkers`): the published
+  level names no space it cannot read (ADR 0028);
+- a hidden link from a space that no longer exists has no
   effect for any reader (:meth:`LinkScope.admits`): such rows stay in
   the database but are invisible to everyone.
 """
@@ -92,67 +92,66 @@ class LinkScope:
     """
     What one reader may learn about the ADRs linked to and from a record.
 
-    The only place that decides, per namespace, what a link shows (see
+    The only place that decides, per space, what a link shows (see
     the module docstring): :meth:`restricts`, :meth:`reports_unknown`,
     :meth:`admits` and :meth:`names_linkers`.
 
     :param visibility: What the reader may see.
-    :param configured: Ids of the configured namespaces.
+    :param existing: Short names of the existing spaces.
     """
 
     visibility: Visibility
-    configured: frozenset[str]
+    existing: frozenset[str]
 
-    def restricts(self, namespace: str) -> bool:
+    def restricts(self, space: str) -> bool:
         """
-        Tell whether links into a namespace are restricted placeholders.
+        Tell whether links into a space are restricted placeholders.
 
-        Configured or not makes no difference, so a link never tells a
-        reader which namespace ids exist.
+        Whether the space exists makes no difference, so a link never
+        tells a reader which spaces there are.
 
-        :param namespace: Namespace of a link target.
-        :returns: ``True`` for a namespace the reader cannot read.
+        :param space: Space of a link target.
+        :returns: ``True`` for a space the reader cannot read.
         """
-        return not self.visibility.can_read(namespace)
+        return not self.visibility.can_read(space)
 
-    def reports_unknown(self, namespace: str) -> bool:
+    def reports_unknown(self, space: str) -> bool:
         """
-        Tell whether a link into a namespace is ``unknown_namespace``.
+        Tell whether a link into a space is ``unknown_space``.
 
-        :param namespace: Namespace of a link target.
-        :returns: ``True`` if it is not configured and the reader sees
-            every configured namespace fully.
+        :param space: Space of a link target.
+        :returns: ``True`` if it does not exist and the reader sees every
+            space fully.
         """
-        if namespace in self.configured:
+        if space in self.existing:
             return False
-        return all(map(self.visibility.reads_fully, self.configured))
+        return all(map(self.visibility.reads_fully, self.existing))
 
     def admits(self, link: HiddenLink) -> bool:
         """
         Tell whether a link from a hidden linker may affect the view.
 
-        Rows of a namespace that is no longer configured are invisible
-        to everyone, so their links neither change the display status
-        nor show as placeholders.
+        Rows of a deleted space are on their way out, so their links
+        neither change the display status nor show as placeholders.
 
         :param link: A link from an ADR the reader cannot read.
-        :returns: ``True`` if the linker's namespace is configured.
+        :returns: ``True`` if the linker's space exists.
         """
-        return link.namespace in self.configured
+        return link.space in self.existing
 
-    def names_linkers(self, namespace: str) -> bool:
+    def names_linkers(self, space: str) -> bool:
         """
-        Tell whether a record's restricted inbound links name a namespace.
+        Tell whether a record's restricted inbound links name a space.
 
-        A reader of the record's namespace learns which namespace an
+        A reader of the record's space learns which space an
         ADR it cannot read links from (ADR 0027). At the published
-        level it does not: the id of a namespace the reader cannot read
+        level it does not: the id of a space the reader cannot read
         is not theirs to learn (ADR 0028).
 
-        :param namespace: Namespace of the viewed record.
-        :returns: ``True`` if the reader sees *namespace* fully.
+        :param space: Space of the viewed record.
+        :returns: ``True`` if the reader sees *space* fully.
         """
-        return self.visibility.reads_fully(namespace)
+        return self.visibility.reads_fully(space)
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,14 +182,14 @@ class HiddenLink:
 
     :param link_type: ``updated_by`` or ``obsoleted_by``, as the target
         lists it.
-    :param namespace: Namespace of the linking ADR.
+    :param space: Space of the linking ADR.
     :param target: The linked ADR.
     :param dormant: Whether the linking ADR is a draft, so the link has
         no effect and is not listed.
     """
 
     link_type: InboundType
-    namespace: str
+    space: str
     target: AdrId
     dormant: bool
 
@@ -198,7 +197,7 @@ class HiddenLink:
     def of(
         cls,
         link_type: LinkType,
-        namespace: str,
+        space: str,
         target: AdrId,
         dormant: bool,
     ) -> HiddenLink:
@@ -207,13 +206,13 @@ class HiddenLink:
 
         :param link_type: The relationship as the hidden ADR authored
             it: ``updates`` or ``obsoletes``.
-        :param namespace: Namespace of the linking ADR.
+        :param space: Space of the linking ADR.
         :param target: The linked ADR.
         :param dormant: Whether the linking ADR is a draft.
         :returns: The link, named as the target lists it.
         :raises KeyError: For any other link type.
         """
-        return cls(_INBOUND[link_type], namespace, target, dormant)
+        return cls(_INBOUND[link_type], space, target, dormant)
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,7 +224,7 @@ class ResolvedLink:
     :param target: The authored target.
     :param resolved: Whether the target is in the catalog; always
         ``False`` for a restricted link.
-    :param restricted: Whether the target's namespace is one the reader
+    :param restricted: Whether the target's space is one the reader
         cannot read (a placeholder).
     """
 
@@ -262,11 +261,11 @@ class RelationshipView:
         from records the reader can read.
     :param restricted_inbound: Inbound links from records the reader
         cannot read, none dormant: placeholders that may only show the
-        link type and, to a reader of the record's namespace, the
-        linker's namespace.
+        link type and, to a reader of the record's space, the
+        linker's space.
     :param errata: Identities of errata correcting this record.
     :param status: Derived display status.
-    :param issues: ``missing_target`` and ``unknown_namespace`` issues
+    :param issues: ``missing_target`` and ``unknown_space`` issues
         for this record.
     """
 
@@ -287,36 +286,36 @@ def _scoped(link: ResolvedLink, scope: LinkScope) -> ResolvedLink:
     :param scope: The reader's scope.
     :returns: *link*, or an unresolved restricted copy of it.
     """
-    if not scope.restricts(link.target.namespace):
+    if not scope.restricts(link.target.space):
         return link
     return ResolvedLink(link.link_type, link.target, False, restricted=True)
 
 
 def _link_issue(
-    link: ResolvedLink, namespace: str, scope: LinkScope
+    link: ResolvedLink, space: str, scope: LinkScope
 ) -> Issue | None:
     """
     Describe an unresolved outbound link.
 
     :param link: The resolved link.
-    :param namespace: Namespace of the linking record; a target in it
+    :param space: Space of the linking record; a target in it
         is named by its UUID alone, as it is authored.
     :param scope: The reader's scope.
     :returns: A warning, or ``None`` if the link resolved, or is
-        restricted and not reported as ``unknown_namespace``.
+        restricted and not reported as ``unknown_space``.
     """
     if link.resolved:
         return None
     target = link.target
-    if scope.reports_unknown(target.namespace):
+    if scope.reports_unknown(target.space):
         return warning(
-            IssueCode.UNKNOWN_NAMESPACE,
+            IssueCode.UNKNOWN_SPACE,
             f"`{link.link_type.value}` target {target} is in the unknown "
-            f"namespace `{target.namespace}`; check the namespace id",
+            f"space `{target.space}`; check the space id",
         )
     if link.restricted:
         return None
-    shown = target.uuid if target.namespace == namespace else target
+    shown = target.uuid if target.space == space else target
     return warning(
         IssueCode.MISSING_TARGET,
         f"`{link.link_type.value}` target {shown} was not found in the catalog",
@@ -419,9 +418,7 @@ class RelationshipIndex:
             if link_type is LinkType.CORRECTS
             and self._records[source].record_kind is RecordKind.ERRATUM
         )
-        issues = (
-            _link_issue(link, adr_id.namespace, scope) for link in outbound
-        )
+        issues = (_link_issue(link, adr_id.space, scope) for link in outbound)
         return RelationshipView(
             adr_id=adr_id,
             outbound=outbound,

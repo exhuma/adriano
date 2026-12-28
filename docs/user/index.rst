@@ -1,15 +1,14 @@
 Users
 =====
 
-This section is for people who read and review decisions.
-It explains, step by step, how to find a decision, understand its
-state and, if you are a reviewer, accept or reject it.
+This section is for people who read, review and write decisions, and
+for those who manage a space.
 
 New here?
 Read :doc:`concepts` first; it takes two minutes and explains the
 words used everywhere else.
 
-What do you want to do?
+To read, review and write decisions:
 
 Find a decision
    :doc:`searching` shows how to search, filter and share a link
@@ -31,14 +30,32 @@ Find out why a file is missing
    says why.
 
 Check that decisions are being collected
-   :doc:`sources-page` is for operators and shows whether each
-   source was read successfully.
+   :doc:`sources-page` shows whether each source was read
+   successfully.
 
 Sign in or change the theme
-   :doc:`signing-in` covers roles and the menu.
+   :doc:`signing-in` covers permissions and the menu.
+
+To manage a space:
+
+Set up a space for your team
+   :doc:`spaces` covers its settings and who sees it.
+
+Let people in
+   :doc:`people` covers invitations and roles.
+
+Show the decisions of your repositories
+   :doc:`space-sources` connects them to the space.
+   :doc:`runners` helps when Adriano can't reach them.
+
+Show decisions before they are merged
+   :doc:`push-tokens` lets a CI job send them.
+
+Look after an installation
+   :doc:`admin-page` covers the page for administrators.
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
    signing-in
    concepts
@@ -49,3 +66,9 @@ Sign in or change the theme
    writing-adrs
    not-indexed
    sources-page
+   spaces
+   people
+   space-sources
+   runners
+   push-tokens
+   admin-page

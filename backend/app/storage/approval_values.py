@@ -7,7 +7,7 @@ through :mod:`app.storage.port`, which re-exports them.
 
 A decision to append (:class:`NewDecision`) always names its reviewer.
 A stored one (:class:`DecisionEvent`) does not when it is read at the
-published level of a public namespace (ADR 0028): the store returns
+published level of a public space (ADR 0028): the store returns
 its reviewer, comment and provenance as ``None``. What they share, and
 what the approval state is derived from, is :class:`DecisionFacts`.
 """
@@ -29,29 +29,25 @@ class DecisionFacts:
     """
     What every reader of a decision may know: which content, what, how.
 
-    :param namespace: Namespace of the decided ADR.
+    :param space: Space of the decided ADR.
     :param adr_uuid: UUID of the decided ADR.
     :param digest: Digest of the decided content.
     :param action: Accepted or rejected.
-    :param policy_id: Applied policy id.
-    :param policy_version: Applied policy version.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     digest: str
     action: DecisionAction
-    policy_id: str
-    policy_version: int
 
     @property
     def adr_id(self) -> AdrId:
         """
         The identity of the decided ADR.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -59,8 +55,7 @@ class NewDecision(DecisionFacts):
     """
     A decision to append.
 
-    :param actor_issuer: Reviewer token issuer.
-    :param actor_subject: Reviewer token subject.
+    :param actor_id: Id of the reviewer.
     :param actor_display: Reviewer display name, if known.
     :param actor_email: Reviewer verified email, if known.
     :param comment: Optional reviewer comment.
@@ -68,8 +63,7 @@ class NewDecision(DecisionFacts):
         source, project, ref, path and source URL at decision time.
     """
 
-    actor_issuer: str
-    actor_subject: str
+    actor_id: str
     actor_display: str | None
     actor_email: str | None
     comment: str | None
@@ -87,9 +81,7 @@ class DecisionEvent(DecisionFacts):
 
     :param id: Stable event id.
     :param created_at: Server timestamp.
-    :param actor_issuer: Reviewer token issuer; ``None`` when redacted.
-    :param actor_subject: Reviewer token subject; ``None`` when
-        redacted.
+    :param actor_id: Id of the reviewer; ``None`` when redacted.
     :param actor_display: Reviewer display name, if known and not
         redacted.
     :param actor_email: Reviewer verified email, if known and not
@@ -101,8 +93,7 @@ class DecisionEvent(DecisionFacts):
 
     id: uuid.UUID
     created_at: datetime.datetime
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     actor_email: str | None
     comment: str | None

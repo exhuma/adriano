@@ -1,26 +1,21 @@
 """
 CI push intake: ``PUT`` and ``POST /api/v1/candidates``.
 
-Authenticated with a per-registration **push token** (``Authorization:
-Bearer <token>``), never with OIDC: see :mod:`app.auth.push`. All
-checks, error codes and the run log live in
-:mod:`app.services.intake`; this router only reads the body (with a
-size cap, before parsing, so authentication can come first) and maps
-the outcome to a status code:
+Authenticated with a **push token** of a source (``Authorization:
+Bearer <token>``), never with a session or an agent's token. All checks
+and error codes live in :mod:`app.services.intake`; this router only
+reads the body (with a size cap, before parsing, so authentication can
+come first) and maps the outcome to a status code:
 
 - ``PUT``: 201 when the candidate was created, else 200 (replaced or
   unchanged); idempotent for identical content.
 - ``POST``: 201, or 409 ``candidate_exists``.
 - A repeated ``delivery_id``: 200 with ``deduplicated: true``.
-- Registrations not synced: 503 ``registrations_not_synced`` before
-  anything else is checked, after a due retry of a failed sync (see
-  :meth:`app.composition.CatalogState.intake_config`).
 
 The request body schema is :class:`~app.services.intake.
 CandidateSubmission`, published in OpenAPI through ``openapi_extra``.
 """
 
-from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
@@ -28,11 +23,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.composition import (
-    CatalogState,
-    get_catalog_state,
-    get_store_provider,
-)
+from app.composition import get_store_provider
 from app.routers.request_params import error_responses
 from app.schemas.approval import CandidateResultOut
 from app.schemas.records import IssueOut
@@ -43,7 +34,6 @@ from app.services.intake import (
     IntakeResult,
     submit_candidate,
 )
-from app.source_config import SourceRegistration
 from app.storage.port import CatalogStoreProvider
 
 router = APIRouter(prefix="/api/v1", tags=["candidates"])
@@ -51,7 +41,7 @@ router = APIRouter(prefix="/api/v1", tags=["candidates"])
 _push_bearer = HTTPBearer(
     auto_error=False,
     scheme_name="PushToken",
-    description="CI push token of the source registration (not OIDC).",
+    description="CI push token of a source.",
 )
 
 _OPENAPI: dict[str, Any] = {
@@ -65,41 +55,7 @@ _OPENAPI: dict[str, Any] = {
     }
 }
 
-_RESPONSES = error_responses(401, 403, 409, 413, 422, 503)
-
-
-@dataclass(frozen=True, slots=True)
-class _Intake:
-    """
-    Where a push may go.
-
-    :param provider: Storage provider.
-    :param sources: The registrations of the effective configuration.
-    """
-
-    provider: CatalogStoreProvider
-    sources: tuple[SourceRegistration, ...]
-
-
-def _intake(
-    provider: CatalogStoreProvider = Depends(get_store_provider),
-    catalog: CatalogState | None = Depends(get_catalog_state),
-) -> _Intake:
-    """
-    FastAPI dependency: the storage and registrations a push may use.
-
-    A plain function, so FastAPI runs it in a worker thread: the retry
-    of a failed sync it may run never blocks the event loop.
-
-    :param provider: Storage provider (overridden by tests).
-    :param catalog: Catalog state; no registrations without it.
-    :returns: The intake target.
-    :raises app.errors.RegistrationsNotSyncedError: If the
-        registrations are not synced.
-    """
-    if catalog is None:
-        return _Intake(provider, ())
-    return _Intake(provider, catalog.intake_config(provider).sources)
+_RESPONSES = error_responses(401, 403, 409, 413, 422)
 
 
 async def _read_body(request: Request) -> bytes:
@@ -128,9 +84,9 @@ def _out(result: IntakeResult) -> CandidateResultOut:
     :returns: The response body.
     """
     ref = quote(result.ref, safe="/")
-    record = f"/ns/{result.namespace}/records/{result.adr_uuid}"
+    record = f"/spaces/{result.space}/records/{result.adr_uuid}"
     return CandidateResultOut(
-        namespace=result.namespace,
+        space=result.space,
         adr_uuid=result.adr_uuid,
         ref=result.ref,
         digest=result.digest,
@@ -146,7 +102,7 @@ async def _submit(
     request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials | None,
-    intake: _Intake,
+    provider: CatalogStoreProvider,
     mode: IntakeMode,
 ) -> CandidateResultOut:
     """
@@ -155,7 +111,7 @@ async def _submit(
     :param request: The request (body source).
     :param response: The response (status code).
     :param credentials: Bearer credentials, if any.
-    :param intake: Storage and registrations.
+    :param provider: Storage provider.
     :param mode: ``PUT`` or ``POST`` semantics.
     :returns: The response body.
     """
@@ -163,8 +119,7 @@ async def _submit(
     body = await _read_body(request) if token else b""
     result = await run_in_threadpool(
         submit_candidate,
-        intake.provider,
-        intake.sources,
+        provider,
         token=token,
         body=body,
         mode=mode,
@@ -184,7 +139,7 @@ async def put_candidate(
     request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials | None = Depends(_push_bearer),
-    intake: _Intake = Depends(_intake),
+    provider: CatalogStoreProvider = Depends(get_store_provider),
 ) -> CandidateResultOut:
     """
     Create or replace the candidate for (ADR UUID, ref).
@@ -192,11 +147,11 @@ async def put_candidate(
     :param request: The request.
     :param response: The response.
     :param credentials: Push-token bearer credentials.
-    :param intake: Storage and registrations (503 if not synced).
+    :param provider: Storage provider.
     :returns: ADR UUID, server digest, issues and catalog path.
     """
     return await _submit(
-        request, response, credentials, intake, IntakeMode.REPLACE
+        request, response, credentials, provider, IntakeMode.REPLACE
     )
 
 
@@ -211,7 +166,7 @@ async def post_candidate(
     request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials | None = Depends(_push_bearer),
-    intake: _Intake = Depends(_intake),
+    provider: CatalogStoreProvider = Depends(get_store_provider),
 ) -> CandidateResultOut:
     """
     Create a candidate; 409 ``candidate_exists`` if it already exists.
@@ -219,9 +174,9 @@ async def post_candidate(
     :param request: The request.
     :param response: The response.
     :param credentials: Push-token bearer credentials.
-    :param intake: Storage and registrations (503 if not synced).
+    :param provider: Storage provider.
     :returns: ADR UUID, server digest, issues and catalog path.
     """
     return await _submit(
-        request, response, credentials, intake, IntakeMode.CREATE
+        request, response, credentials, provider, IntakeMode.CREATE
     )

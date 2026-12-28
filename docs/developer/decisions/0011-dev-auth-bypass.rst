@@ -1,7 +1,7 @@
 0011: A gated development login
 ===============================
 
-:Status: Accepted
+:Status: Superseded by :doc:`0030-shared-sign-in`.
 :Date: 2026-10-19
 
 Context

@@ -23,11 +23,10 @@ describe("not-indexed labels", () => {
     }
   });
 
-  it("covers the intake refusals a poll or a push can queue", () => {
+  it("covers the intake refusals a sync or a push can queue", () => {
     expect(NOT_INDEXED_REASON_CODES).toEqual(
       expect.arrayContaining([
         "duplicate_uuid",
-        "fetch_failed",
         "uuid_mismatch",
         "published_ref_not_allowed",
         "content_too_large",
@@ -38,7 +37,7 @@ describe("not-indexed labels", () => {
   });
 
   it("words the origin plainly", () => {
-    expect(originLabel("poll")).toBe("Polled");
+    expect(originLabel("sync")).toBe("Synced");
     expect(originLabel("push")).toBe("Pushed");
   });
 });

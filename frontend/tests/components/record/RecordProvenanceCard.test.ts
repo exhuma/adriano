@@ -28,6 +28,7 @@ function mountCard(
 ) {
   const provenance = {
     source_id: "central",
+    source: "central",
     project: "payments",
     path: longPath,
     ref: "main",
@@ -39,7 +40,6 @@ function mountCard(
     last_success_at: null,
     last_status: "never" as const,
     stale: false,
-    intake: ["poll"] as ("push" | "poll")[],
   };
   const Wrapper = defineComponent({
     render() {
@@ -119,7 +119,7 @@ describe("RecordProvenanceCard", () => {
     expect(wrapper.find(".v-list").attributes("tabindex")).toBe("-1");
   });
 
-  it("shows the freshness of the owning registration", () => {
+  it("shows the freshness of the source", () => {
     expect(mountCard().text()).toContain("Freshness");
   });
 

@@ -22,6 +22,7 @@ from app.services.ingest import (
 from app.storage.port import IntakeKind, NotIndexedKey, RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING
+from tests.support.catalog import source_id as id_of
 
 ADR_UUID = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 ADR_ID = AdrId("test", ADR_UUID)
@@ -30,15 +31,15 @@ PATH = "doc/decisions/2024-12-24-use-postgresql.md"
 
 def incoming(content: bytes, *, ref: str = "main") -> IncomingDocument:
     """
-    Build an incoming document of the ``central`` registration.
+    Build an incoming document of the source ``central``.
 
     :param content: File bytes.
     :param ref: Ref.
     :returns: The document.
     """
     return IncomingDocument(
-        source_id="central",
-        namespace="test",
+        source_id=id_of("central"),
+        space="test",
         project="platform",
         path=PATH,
         ref=ref,
@@ -108,7 +109,7 @@ def test_prepare_document_without_uuid_has_no_record() -> None:
     assert no_uuid.record is None
     assert [i.code for i in no_uuid.reasons] == [IssueCode.MISSING_FRONTMATTER]
     assert no_uuid.document.key == NotIndexedKey(
-        "central", "platform", PATH, "main"
+        id_of("central"), "platform", PATH, "main"
     )
 
 
@@ -129,10 +130,10 @@ def test_ingest_refuses_a_document_without_uuid(
     """Ensure ingest never stores a record without an identity."""
     prepared = prepare_document(incoming(b"---\ntitle: x\n---\n"))
 
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         with pytest.raises(ValueError):
             ingest_document(store, prepared, RecordState.PUBLISHED)
-        assert store.list_change_tokens("central") == []
+        assert store.list_change_tokens(id_of("central")) == []
 
 
 def test_queue_document_stores_the_snapshot_and_entry(
@@ -140,11 +141,13 @@ def test_queue_document_stores_the_snapshot_and_entry(
 ) -> None:
     """Ensure a not-indexed document keeps its content and reasons."""
     prepared = prepare_document(incoming(b"---\ntitle: x\n---\n"))
-    entry = not_indexed_entry(prepared, IntakeKind.POLL)
+    entry = not_indexed_entry(prepared, IntakeKind.SYNC)
 
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         queue_document(store, prepared, entry)
-        [stored] = store.list_not_indexed(visibility=EVERYTHING)
+        [stored] = store.list_not_indexed(
+            origin=IntakeKind.SYNC, visibility=EVERYTHING
+        )
         revision = store.get_revision(prepared.digest)
 
     assert stored.key == prepared.document.key
@@ -155,11 +158,11 @@ def test_queue_document_stores_the_snapshot_and_entry(
 
 
 def test_losing_duplicate_entry_has_no_change_token() -> None:
-    """Ensure a duplicate is re-read every poll (its holder may leave)."""
+    """Ensure a duplicate is re-read every sync (its holder may leave)."""
     prepared = prepare_document(incoming(adr()))
 
     entry = not_indexed_entry(
-        prepared, IntakeKind.POLL, reasons=(), holder_uuid=ADR_UUID
+        prepared, IntakeKind.SYNC, reasons=(), holder_uuid=ADR_UUID
     )
 
     assert entry.holder_uuid == ADR_UUID
@@ -173,7 +176,7 @@ def test_ingest_published_upserts_and_stores_the_snapshot(
     first = prepare_document(incoming(adr("One.")))
     second = prepare_document(incoming(adr("Two.")))
 
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         created = ingest_document(store, first, RecordState.PUBLISHED)
         same = ingest_document(store, first, RecordState.PUBLISHED)
         changed = ingest_document(store, second, RecordState.PUBLISHED)
@@ -200,7 +203,7 @@ def test_ingest_candidate_create_only_conflicts(
     """Ensure create-only candidates conflict and replace mode does not."""
     prepared = prepare_document(incoming(adr(), ref="feature"))
 
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         first = ingest_document(
             store, prepared, RecordState.CANDIDATE, create_only=True
         )
@@ -265,7 +268,7 @@ def test_ingest_stores_erratum_content(
     """Ensure the ingested erratum is found by the reverse lookup."""
     prepared = prepare_document(incoming(erratum("Fixed."), ref="fix"))
 
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         result = ingest_document(store, prepared, RecordState.CANDIDATE)
         rows = store.list_errata_for(ADR_ID, visibility=EVERYTHING)
 

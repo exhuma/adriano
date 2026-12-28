@@ -1,0 +1,72 @@
+# Identity provider for the local demo and for development ONLY.
+#
+# NEVER use this file in production: its client secret and the
+# passwords of its users are public. Production connects your own
+# identity provider (docs/operator/authentication.rst).
+#
+# Configuration of Dex (https://dexidp.io) with four test users, whose
+# groups are the roles that scripts/demo_setup.py links to the spaces.
+# Everybody's password is `password`:
+#
+#   reader@example.com     reads the platform space
+#   reviewer@example.com   reads both spaces and decides
+#   operator@example.com   manages both spaces
+#   admin@example.com      administers the instance, reads no space
+
+# The browser and Adriano have to reach the provider at this address.
+issuer: http://localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+expiry:
+  # Short, so that sessions are renewed while you try things out.
+  idTokens: 10m
+
+staticClients:
+  # Exists only to be the audience of the access tokens.
+  - id: adriano
+    name: Adriano API
+    secret: demo-only-audience-without-sign-in
+    trustedPeers: [adriano-web]
+  - id: adriano-web
+    name: Adriano (demo)
+    # Dex accepts exactly these: add yours when you change a port.
+    secret: demo-only-secret
+    redirectURIs:
+      - http://localhost:8180/auth/callback # task demo
+      - http://localhost:5173/auth/callback # task dev
+      - http://localhost:8100/auth/callback # task bench
+
+enablePasswordDB: true
+staticPasswords:
+  - email: reader@example.com
+    name: Rita Reader
+    preferredUsername: reader
+    userID: demo-reader
+    groups: [reader]
+    hash: &password "$2a$10$Jt6CfIa0qmfRiD3nxdl3LO8VMPTlRmQA7N1KhlGt4DecwSGXEWAEq"
+  - email: reviewer@example.com
+    name: Rob Reviewer
+    preferredUsername: reviewer
+    userID: demo-reviewer
+    groups: [adr-reviewer]
+    hash: *password
+  - email: operator@example.com
+    name: Olga Operator
+    preferredUsername: operator
+    userID: demo-operator
+    groups: [operator]
+    hash: *password
+  - email: admin@example.com
+    name: Ada Admin
+    preferredUsername: admin
+    userID: demo-admin
+    groups: [admin]
+    hash: *password

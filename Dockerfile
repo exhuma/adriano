@@ -32,14 +32,16 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
 
-# `npm run build` is `vite build` followed by
-# scripts/check-no-dev-auth.sh, which fails the build if any dev-login
-# code leaked into dist/. VITE_DEV_AUTH is never set here.
 COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: backend virtualenv ------------------------------------
 FROM python:3.14-slim AS build
+
+# uv fetches the dependencies pinned to a git tag with git.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
 
@@ -71,6 +73,12 @@ LABEL org.opencontainers.image.title="adriano" \
       org.opencontainers.image.version="${ADRIANO_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"
 
+# The built-in runner reads repositories with git, over HTTPS or ssh.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+       ca-certificates git openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+
 # Non-root application user (module-twelve-factor "processes":
 # stateless, share-nothing; no reason to run as root).
 RUN groupadd --system --gid 10001 adriano \
@@ -98,9 +106,9 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
 
 # CMD only (no ENTRYPOINT): admin processes such as
-# `docker run --rm <image> adriano migrate` or `adriano poll --namespace
-# <id>` replace this whole command instead of being swallowed by a
-# fixed entrypoint (module-twelve-factor "admin processes").
+# `docker run --rm <image> adriano migrate` replace this whole command
+# instead of being swallowed by a fixed entrypoint
+# (module-twelve-factor "admin processes").
 # `adriano serve` applies the migrations under a lock, then execs
 # uvicorn; tune it with ADRIANO_WORKERS, ADRIANO_MIGRATE_ON_START and
 # ADRIANO_FORWARDED_ALLOW_IPS (docs/operator/configuration.rst).

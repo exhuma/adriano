@@ -11,12 +11,13 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "second",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "feature",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
+        "space": "second",
         "title": "CANARY-B candidate"
       },
       {
@@ -29,12 +30,13 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "second",
         "path": "doc/decisions/draft.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
-        "source_id": "remote",
+        "source": "remote",
+        "source_id": "<uuid-1>",
+        "space": "second",
         "title": "CANARY-B draft"
       },
       {
@@ -47,12 +49,13 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "open",
         "path": "doc/decisions/2024-01-01-a.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "feature",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-2>",
+        "space": "open",
         "title": "OPEN-HIDDEN candidate"
       },
       {
@@ -65,12 +68,13 @@
           "warning": 0
         },
         "kind": "candidate",
-        "namespace": "open",
         "path": "doc/decisions/draft.md",
         "project": "platform",
         "record_kind": "decision",
         "ref": "draft",
-        "source_id": "opensrc",
+        "source": "opensrc",
+        "source_id": "<uuid-2>",
+        "space": "open",
         "title": "OPEN-HIDDEN draft"
       }
     ],

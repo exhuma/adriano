@@ -1,10 +1,6 @@
 /**
- * Ensure the record page's provenance/freshness wording (audit
- * finding, criterion 21) depends on record kind and poll outcome:
- * a candidate is never described in terms of polling or a published
- * revision; a failed/partial poll is worded distinctly from content
- * that is merely older than the freshness threshold; and a push-only
- * registration (no `poll` intake) never shows a polling banner.
+ * Ensure the record page says where a record comes from, and warns
+ * when a published record may be older than its file.
  */
 import { describe, expect, it } from "vitest";
 
@@ -14,6 +10,7 @@ import { freshnessBannerText, provenanceText } from "@/utils/freshness";
 function provenance(overrides: Partial<ProvenanceOut> = {}): ProvenanceOut {
   return {
     source_id: "central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/2026-01-01-x.md",
     ref: "main",
@@ -29,19 +26,18 @@ function freshness(overrides: Partial<FreshnessOut> = {}): FreshnessOut {
     last_success_at: "2026-01-01T00:00:00Z",
     last_status: "ok",
     stale: false,
-    intake: ["poll"],
-    ...overrides,
+        ...overrides,
   };
 }
 
 describe("provenanceText", () => {
-  it("describes a candidate by submission ref and time, never polling", () => {
+  it("describes a candidate by submission ref and time, never a sync", () => {
     const text = provenanceText(
       "candidate",
       provenance({ ref: "feature/x", updated_at: "2026-02-03T10:00:00Z" }),
     );
     expect(text).toContain("Submitted from ref feature/x");
-    expect(text.toLowerCase()).not.toContain("poll");
+    expect(text.toLowerCase()).not.toContain("sync");
     expect(text.toLowerCase()).not.toContain("published revision");
   });
 
@@ -58,56 +54,35 @@ describe("freshnessBannerText", () => {
     ).toBeNull();
   });
 
-  it("shows no banner for a push-only registration", () => {
-    expect(
-      freshnessBannerText(
-        "published",
-        provenance(),
-        freshness({ stale: true, intake: ["push"] }),
-      ),
-    ).toBeNull();
-  });
-
   it("shows no banner when the content is fresh", () => {
     expect(
       freshnessBannerText("published", provenance(), freshness({ stale: false })),
     ).toBeNull();
   });
 
-  it("describes a failed poll as the last good snapshot, not merely old", () => {
-    const text = freshnessBannerText(
-      "published",
-      provenance({ source_id: "gitlab-platform" }),
-      freshness({
-        stale: true,
-        last_status: "failed",
-        last_attempt_at: "2026-03-01T12:00:00Z",
-      }),
-    );
-    expect(text).toContain("last poll of gitlab-platform failed");
-    expect(text).toContain(
-      "this is the last successfully indexed revision and may not be " +
-        "the current published revision.",
-    );
-  });
+  it.each([
+    [{ last_status: "ok" }, "was last synced", "failed"],
+    [
+      { last_status: "failed", last_attempt_at: "2026-03-01T12:00:00Z" },
+      "The last sync of central failed",
+      "was last synced",
+    ],
+    [
+      { last_status: "failed", last_success_at: null },
+      "was never synced successfully",
+      "The last sync",
+    ],
+  ] as [Partial<FreshnessOut>, string, string][])(
+    "warns about an old record and says why: %o",
+    (changes, expected, unexpected) => {
+      const text = freshnessBannerText(
+        "published",
+        provenance(),
+        freshness({ stale: true, ...changes }),
+      );
 
-  it("describes a partial poll distinctly from a failed one", () => {
-    const text = freshnessBannerText(
-      "published",
-      provenance(),
-      freshness({ stale: true, last_status: "partial" }),
-    );
-    expect(text).toContain("was incomplete");
-  });
-
-  it("describes stale-by-age content without claiming it could not be refreshed", () => {
-    const text = freshnessBannerText(
-      "published",
-      provenance(),
-      freshness({ stale: true, last_status: "ok" }),
-    );
-    expect(text).toContain("older than the freshness threshold");
-    expect(text).toContain("the source may have changed since");
-    expect(text?.toLowerCase()).not.toContain("could not be refreshed");
-  });
+      expect(text).toContain(expected);
+      expect(text).not.toContain(unexpected);
+    },
+  );
 });

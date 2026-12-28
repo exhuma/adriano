@@ -17,17 +17,10 @@ vi.mock("@/composables/useThemePreference", () => ({
   }),
 }));
 
-const auth = { oidc: false, dev: false };
-const signInWithOidc = vi.fn();
-const openDevLogin = vi.fn();
+const signIn = vi.fn();
 
 vi.mock("@/composables/useAuth", () => ({
-  useAuth: () => ({
-    oidcEnabled: auth.oidc,
-    devAuthEnabled: auth.dev,
-    signInWithOidc,
-    openDevLogin,
-  }),
+  useAuth: () => ({ signIn }),
 }));
 
 async function openMenu(props: {
@@ -37,7 +30,7 @@ async function openMenu(props: {
   userDisplay: string | null;
 }) {
   const wrapper = mount(AppBarMenu, {
-    props,
+    props: { ...props, userId: "u-1" },
     global: { plugins: [vuetify] },
     attachTo: document.body,
   });
@@ -100,8 +93,6 @@ describe("AppBarMenu", () => {
   });
 
   it("omits the user section and Sign in when the page itself asks to sign in", async () => {
-    auth.oidc = true;
-    auth.dev = true;
     await openMenu({
       canSignIn: false,
       hasConfigProblem: false,
@@ -112,29 +103,10 @@ describe("AppBarMenu", () => {
     expect(document.body.textContent).not.toContain("Theme");
     expect(document.body.textContent).not.toContain("Sign out");
     expect(document.body.textContent).not.toContain("Sign in");
-    expect(document.body.textContent).not.toContain("Dev sign-in");
   });
 
-  it("offers only the sign-in ways that are configured to a signed-out visitor", async () => {
-    auth.oidc = true;
-    auth.dev = false;
-    await openMenu({
-      canSignIn: true,
-      hasConfigProblem: false,
-      health: null,
-      userDisplay: null,
-    });
-
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("Sign in");
-    expect(text).not.toContain("Dev sign-in");
-  });
-
-  it("starts the sign-in and the dev login from the signed-out entries", async () => {
-    auth.oidc = true;
-    auth.dev = true;
-    signInWithOidc.mockReset();
-    openDevLogin.mockReset();
+  it("starts the sign-in from the signed-out entry", async () => {
+    signIn.mockReset();
     await openMenu({
       canSignIn: true,
       hasConfigProblem: false,
@@ -146,10 +118,8 @@ describe("AppBarMenu", () => {
     );
 
     items.find((item) => item.textContent?.trim() === "Sign in")!.click();
-    items.find((item) => item.textContent?.includes("Dev sign-in"))!.click();
 
-    expect(signInWithOidc).toHaveBeenCalledOnce();
-    expect(openDevLogin).toHaveBeenCalledOnce();
+    expect(signIn).toHaveBeenCalledOnce();
   });
 
   it("emits signOut when 'Sign out' is clicked", async () => {

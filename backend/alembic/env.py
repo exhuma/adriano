@@ -1,20 +1,30 @@
-"""Alembic environment, wired to the application Settings.
+"""Alembic environment of the catalog schema.
 
-The database URL is never read from ``alembic.ini``; it comes from
-the same :class:`app.config.Settings` object the application uses,
-with the ``+psycopg`` dialect modifier injected the same way.
+The only import from the application is the metadata of its tables,
+which autogenerate compares with the database: the migrations keep
+working while the rest of the application changes. ``adriano migrate``
+passes the database URL; the ``alembic`` command reads
+``ADRIANO_DATABASE_URL`` from the environment.
 """
 
+import os
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
 
-import app.storage.postgres.models  # noqa: F401  (registers the tables)
 from alembic import context
-from app.config import get_settings
-from app.database import Base, _make_engine_url
+from app.storage.postgres.models import Base
 
 target_metadata = Base.metadata
+
+#: Tables of libraries, which have migrations of their own.
+_FOREIGN_TABLES = ("turnstile_", "purveyor_")
+
+
+def _include_name(name, type_, _parent_names):
+    """Leave the tables of libraries out of autogenerate."""
+    return type_ != "table" or not name.startswith(_FOREIGN_TABLES)
+
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -30,13 +40,15 @@ if config.config_file_name is not None and config.attributes.get(
 ):
     fileConfig(config.config_file_name)
 
-# Programmatic callers (the test suite) may pass a plain DSN through
-# ``Config.attributes["database_url"]``; otherwise use the app Settings.
+# A plain ``postgresql://`` DSN; the driver is added here. The config
+# file format needs every % doubled.
+_url = (
+    config.attributes.get("database_url") or os.environ["ADRIANO_DATABASE_URL"]
+)
 config.set_main_option(
     "sqlalchemy.url",
-    _make_engine_url(
-        config.attributes.get("database_url")
-        or str(get_settings().database_url)
+    _url.replace("postgresql://", "postgresql+psycopg://", 1).replace(
+        "%", "%%"
     ),
 )
 
@@ -62,6 +74,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_name=_include_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -85,7 +98,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            include_name=_include_name,
         )
 
         with context.begin_transaction():

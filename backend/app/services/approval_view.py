@@ -2,8 +2,8 @@
 Approval part of the record detail page (read-only).
 
 Builds :class:`ApprovalSummary` for one record from the other rows of
-its ADR (same namespace and UUID), its decision events and the
-approval policy of its namespace: the state of the current digest
+its ADR (same space and UUID), its decision events and the
+approval policy of its space: the state of the current digest
 (:func:`app.domain.approval.evaluate`), the policy summary, the full
 decision history of the ADR (each event marked ``current_digest``),
 divergence
@@ -12,13 +12,12 @@ candidates, and whether **the caller** may decide now
 (:func:`app.services.decisions.decision_blocker`, the same rules as the
 decision endpoint).
 
-At the published level of a public namespace (ADR 0028) the state is
+At the published level of a public space (ADR 0028) the state is
 derived exactly as for readers, from the digests, actions and times of
 the events, but the history comes redacted from the store (no reviewer,
 comment or provenance), the summary says so (``redacted``) and nobody
 decides: an anonymous caller is told to sign in, a signed-in one that
-deciding needs read. Neither reason, nor the policy summary, names a
-reviewer user or role.
+deciding needs read. Neither reason names a reviewer.
 
 Divergence (``divergence``, at most one):
 
@@ -37,7 +36,6 @@ The result types live in :mod:`app.services.approval_summary`.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import PolicyConfig
 from app.domain.approval import (
     NO_READ_REASON,
     NOT_SIGNED_IN_REASON,
@@ -83,9 +81,9 @@ class ApprovalViewer:
     """
     Who views a record's approval block, and how much they may see.
 
-    :param reviewer: The signed-in caller; ``None`` when anonymous
-        (then nobody can decide).
-    :param full: Whether the caller sees the record's namespace fully;
+    :param reviewer: The signed-in person; ``None`` for a visitor or an
+        agent (then nobody can decide).
+    :param full: Whether the caller sees the record's space fully;
         ``False`` at the published level, where the block is redacted
         and nobody decides.
     """
@@ -104,18 +102,6 @@ def is_approvable(record: Approvable) -> bool:
     return approval_blocker(record) is None
 
 
-def _policy_summary(config: PolicyConfig) -> PolicySummary:
-    """Build :class:`PolicySummary` from the namespace's policy."""
-    policy = config.policy
-    return PolicySummary(
-        status=config.status,
-        id=policy.id if policy else None,
-        version=policy.version if policy else None,
-        required=policy.required if policy else None,
-        allow_self_approval=policy.allow_self_approval if policy else None,
-    )
-
-
 def _text(value: object) -> str | None:
     """Return *value* if it is a string, else ``None``."""
     return value if isinstance(value, str) else None
@@ -132,7 +118,7 @@ def _provenance(raw: JsonObject | None) -> DecisionProvenance | None:
         return None
     return DecisionProvenance(
         kind=_text(raw.get("kind")),
-        source_id=_text(raw.get("source_id")),
+        source=_text(raw.get("source")),
         project=_text(raw.get("project")),
         ref=_text(raw.get("ref")),
         path=_text(raw.get("path")),
@@ -156,12 +142,9 @@ def decision_summary(
         digest=event.digest,
         current_digest=event.digest == current_digest,
         action=event.action,
-        actor_issuer=event.actor_issuer,
-        actor_subject=event.actor_subject,
+        actor_id=event.actor_id,
         actor_display=event.actor_display,
         comment=event.comment,
-        policy_id=event.policy_id,
-        policy_version=event.policy_version,
         provenance=_provenance(event.provenance),
         created_at=event.created_at,
     )
@@ -200,7 +183,7 @@ def _divergence(
             other_digest=accepted.digest,
             other_rows=tuple(
                 sorted(
-                    RecordRef(s.namespace, s.adr_uuid, s.ref)
+                    RecordRef(s.space, s.adr_uuid, s.ref)
                     for s in siblings
                     if s.digest == accepted.digest
                 )
@@ -218,7 +201,7 @@ def _divergence(
         kind=DivergenceKind.PUBLISHED_DIFFERS,
         other_digest=published.digest,
         other_rows=(
-            RecordRef(published.namespace, published.adr_uuid, published.ref),
+            RecordRef(published.space, published.adr_uuid, published.ref),
         ),
         other_accepted=published.digest in accepted_digests,
         message="the published revision of this ADR differs from this "
@@ -229,7 +212,7 @@ def _divergence(
 def _competing(
     record: StoredRecord,
     siblings: Iterable[StoredRecord],
-    policy: Policy | None,
+    policy: Policy,
     views: Sequence[DecisionEventView],
 ) -> tuple[CompetingCandidate, ...]:
     """List the ADR's other candidates with different content."""
@@ -244,13 +227,13 @@ def _competing(
 
 def _competing_candidate(
     sibling: StoredRecord,
-    policy: Policy | None,
+    policy: Policy,
     views: Sequence[DecisionEventView],
 ) -> CompetingCandidate:
     """Build one :class:`CompetingCandidate` with its state."""
     approvable = is_approvable(sibling)
     return CompetingCandidate(
-        namespace=sibling.namespace,
+        space=sibling.space,
         adr_uuid=sibling.adr_uuid,
         ref=sibling.ref,
         path=sibling.path,
@@ -265,7 +248,7 @@ def _competing_candidate(
 def _caller_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
-    policy: PolicyConfig,
+    policy: Policy,
     viewer: ApprovalViewer,
 ) -> tuple[str | None, str | None]:
     """
@@ -273,12 +256,11 @@ def _caller_blocker(
 
     The first check mirrors the decision endpoint, which looks the
     record up with read access only: at the published level the caller
-    is refused before the policy is consulted, so a reviewer the policy
-    lists still cannot decide, and the reason names no reviewer.
+    is refused before the policy is consulted.
 
     :param record: The viewed record.
     :param events: Every decision event of its ADR.
-    :param policy: The policy of its namespace.
+    :param policy: The policy of its space.
     :param viewer: The caller and how much they see.
     :returns: ``(code, reason)``, both ``None`` when the caller can.
     """
@@ -298,7 +280,7 @@ def build_approval(
     record: StoredRecord,
     siblings: Sequence[StoredRecord],
     events: Sequence[DecisionEvent],
-    policy: PolicyConfig,
+    policy: Policy,
     viewer: ApprovalViewer,
 ) -> ApprovalSummary:
     """
@@ -309,15 +291,14 @@ def build_approval(
         may see.
     :param events: Every decision event of its ADR, as the caller may
         see them (redacted at the published level).
-    :param policy: The approval policy of the record's namespace, or
-        why it has none.
+    :param policy: The approval policy of the record's space.
     :param viewer: The caller and how much they see.
     :returns: The summary.
     """
     views = [event.as_view() for event in events]
     blocker_reason = approval_blocker(record)
     state = evaluate(
-        policy.policy,
+        policy,
         views,
         record.digest,
         blocker_reason is None,
@@ -328,7 +309,10 @@ def build_approval(
         state=state.state,
         needs_approval=state.needs_approval,
         digest=record.digest,
-        policy=_policy_summary(policy),
+        policy=PolicySummary(
+            required=policy.required,
+            allow_self_approval=policy.allow_self_approval,
+        ),
         history=tuple(decision_summary(e, record.digest) for e in events),
         approvable=blocker_reason is None,
         approval_blocker=blocker_reason,
@@ -339,6 +323,6 @@ def build_approval(
         decide_blocked_code=code,
         decide_blocked_reason=reason,
         divergence=_divergence(record, siblings, views, state.state),
-        competing_candidates=_competing(record, siblings, policy.policy, views),
+        competing_candidates=_competing(record, siblings, policy, views),
         redacted=not viewer.full,
     )

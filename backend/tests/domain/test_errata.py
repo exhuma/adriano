@@ -63,7 +63,7 @@ def parse(raw: bytes, filename: str = NAME) -> ParsedRecord:
     :param filename: File name.
     :returns: The parsed record.
     """
-    return parse_record(raw, filename=filename, namespace=NS)
+    return parse_record(raw, filename=filename, space=NS)
 
 
 # -- body parser ----------------------------------------------------------

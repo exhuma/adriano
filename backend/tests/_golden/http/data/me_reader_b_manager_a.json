@@ -1,0 +1,67 @@
+{
+  "body": {
+    "display": "Rb",
+    "email": "rita@example.com",
+    "id": "<uuid-1>",
+    "is_admin": false,
+    "may_create_spaces": true,
+    "roles": [
+      "manager-a",
+      "reader-b"
+    ],
+    "signed_in": true,
+    "spaces": [
+      {
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Open",
+        "permissions": [],
+        "reviewer": {
+          "eligible": false,
+          "reason": "no read access to this space; deciding needs read"
+        },
+        "slug": "open",
+        "visibility": "public"
+      },
+      {
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Second",
+        "permissions": [
+          "read"
+        ],
+        "reviewer": {
+          "eligible": false,
+          "reason": "you don't have the permission to review in this space"
+        },
+        "slug": "second",
+        "visibility": "members"
+      },
+      {
+        "accepts_shared_runners": true,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Test",
+        "permissions": [
+          "manage",
+          "read"
+        ],
+        "reviewer": {
+          "eligible": false,
+          "reason": "you don't have the permission to review in this space"
+        },
+        "slug": "test",
+        "visibility": "members"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

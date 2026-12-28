@@ -33,7 +33,7 @@ export function listNotIndexed(
  * The location holds slashes (project, path, ref), so it travels as
  * four query parameters, not path segments.
  *
- * :param location: Registration, project, file path and ref.
+ * :param location: Source, project, file path and ref.
  * :returns: The entry; `content` is `null` when it could not be read.
  * :throws ApiError: With `status === 404` when the entry does not
  *     exist (it may have cleared since the list was read).

@@ -9,8 +9,8 @@
     "identical": false,
     "lines_added": 2,
     "lines_removed": 3,
-    "namespace": "second",
     "reason": null,
+    "space": "second",
     "target": {
       "decided_at": null,
       "digest": "sha256-v1:e0b7aa8d4eda4f82cefc447cccc512b12e243b84cf3206be49bd8e06d28e6b26",

@@ -5,19 +5,20 @@
  * routed view.
  *
  * Who sees what: a signed-in user gets the whole app. A signed-out
- * visitor gets the catalog (search and record pages) when `/me`
- * lists at least one public namespace, with a Sign in button where
+ * visitor gets the catalog (search, record and space pages) when `/me`
+ * lists at least one public space, with a Sign in button where
  * the user menu is, and no link to Sources or Not indexed; a signed-in
- * user sees those links only with the permission their routes need; routes
+ * user sees those links only with the permission their routes need, and
+ * Admin when they run the instance; routes
  * marked `meta.requiresSession` show a sign-in prompt instead. When
- * no namespace is public, the sign-in screen is all there is.
+ * no space is public, the sign-in screen is all there is.
  *
  * On load the session is restored from the backend cookie
  * (`useAuth().initAuth()`); until that check finishes a neutral
  * loading state is shown, so a signed-in user never sees the sign-in
  * screen flash on reload.
  */
-import { computed, defineAsyncComponent } from "vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useDisplay } from "vuetify";
 
@@ -25,7 +26,7 @@ import AppBarMenu from "@/components/AppBarMenu.vue";
 import AuthBlockingScreen from "@/components/AuthBlockingScreen.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import MainNav from "@/components/MainNav.vue";
-import SignInButtons from "@/components/SignInButtons.vue";
+import SignInButton from "@/components/SignInButton.vue";
 import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
@@ -34,32 +35,11 @@ import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
 import { useThemePreference } from "@/composables/useThemePreference";
 
-// `DevLoginDialog` (and everything it pulls in: `src/auth/devAuth.ts`,
-// `src/api/devAuth.ts`, `src/auth/devPresets.ts`, and the
-// `/auth/dev/login` and `/auth/dev/roles` endpoint paths) is
-// loaded through a dynamic `import()` gated by the *same literal
-// expression* `src/config.ts` uses for `devAuthEnabled`, written out
-// again here rather than referencing that import: Vite/esbuild
-// replace `import.meta.env.DEV`/`import.meta.env.VITE_DEV_AUTH`
-// textually in *this* module at build time, so in a production build
-// the condition below is literally `false` and the bundler's
-// dead-code elimination drops the `import()` call -- and therefore
-// the whole dev-login chunk -- rather than merely leaving it
-// unreached at runtime (`module-dev-auth-bypass`). Relying on the
-// imported `devAuthEnabled` boolean here instead would require the
-// minifier to propagate that constant across a module boundary,
-// which is not guaranteed; `scripts/check-no-dev-auth.sh` proves
-// this works by grepping the built `dist/` for dev-login markers.
-const DevLoginDialog =
-  import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH === "true"
-    ? defineAsyncComponent(() => import("@/components/DevLoginDialog.vue"))
-    : null;
-
-const { state: healthState, payload: healthPayload, check: recheckHealth } = useHealth();
+const { state: healthState } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
- *  inline; on xs/sm everything but the product name, the pages and
- *  the mode indicator collapses into `AppBarMenu`
+ *  inline; on xs/sm everything but the product name and the pages
+ *  collapses into `AppBarMenu`
  *  (module-ux-principles "Fitt's/Hick's law": fewer, larger targets
  *  on a narrow viewport instead of cramped, shrinking controls). */
 const { mdAndUp } = useDisplay();
@@ -75,31 +55,23 @@ useThemePreference();
 const {
   me,
   meError,
-  authMode,
   authError,
   sessionChecked,
   initAuth,
   signedIn,
   canAnywhere,
-  devDialogOpen,
   signOut,
+  restoreSession,
 } = useAuth();
 
 initAuth();
 
 const route = useRoute();
 
-/** `/healthz` reports the backend cannot authenticate anyone at all
- *  (no OIDC and no dev secret configured) -- distinct from "nobody
- *  has signed in yet": nobody *can*. */
-const authUnconfigured = computed(
-  () => healthState.value !== "checking" && healthPayload.value?.auth === "unconfigured",
-);
-
 /** A signed-out visitor can browse when `/me` lists a public
- *  namespace; a signed-in user always gets the app. */
+ *  space; a signed-in user always gets the app. */
 const showCatalog = computed(
-  () => signedIn.value || (me.value?.namespaces.length ?? 0) > 0,
+  () => signedIn.value || (me.value?.spaces.length ?? 0) > 0,
 );
 
 /** The page asked for needs a session and the visitor has none. */
@@ -107,53 +79,26 @@ const needsSession = computed(
   () => route.meta.requiresSession === true && !signedIn.value,
 );
 
-/** Sources needs `read` or `operate` on some namespace; a signed-in
- *  caller with only public namespaces would land on "No access". */
-const showSources = computed(
-  () => canAnywhere("read") || canAnywhere("operate"),
-);
-
 /** The pages to link in the app bar: none without a catalog to show,
- *  the catalog alone for a signed-out visitor. */
+ *  only the public ones for a signed-out visitor. */
 const pages = computed(() => {
   if (!showCatalog.value) {
     return [];
   }
-  const links = [{ title: "Catalog", to: "/" }];
-  if (signedIn.value && showSources.value) {
-    links.push({ title: "Sources", to: "/sources" });
-  }
-  // Not indexed needs `read` on some namespace.
+  const links = [
+    { title: "Catalog", to: "/" },
+    { title: "Spaces", to: "/spaces" },
+  ];
+  // Both need `read` somewhere: with only public spaces they would
+  // answer "No access".
   if (signedIn.value && canAnywhere("read")) {
+    links.push({ title: "Sources", to: "/sources" });
     links.push({ title: "Not indexed", to: "/not-indexed" });
   }
-  return links;
-});
-
-/** Whether the config-problem chip is worth showing: it links to
- *  Sources, so it follows the same rule as that link. */
-const showConfigProblem = computed(
-  () => signedIn.value && showSources.value && hasConfigProblem.value,
-);
-
-const unconfiguredText = computed(() =>
-  meError.value?.kind === "unavailable"
-    ? meError.value.detail
-    : "This deployment has no identity provider and no dev-auth secret " +
-        "configured, so nobody can sign in. An administrator must set " +
-        "ADRIANO_OIDC_AUTHORITY or the dev-only ADRIANO_DEV_SHARED_SECRET " +
-        "(never in production).",
-);
-
-const hasConfigProblem = computed(() => {
-  const payload = healthPayload.value;
-  if (!payload) {
-    return false;
+  if (me.value?.is_admin) {
+    links.push({ title: "Admin", to: "/admin" });
   }
-  const configProblem = payload.config !== undefined && payload.config !== "ok";
-  const policyProblem =
-    payload.policies !== undefined && payload.policies !== "ok";
-  return configProblem || policyProblem;
+  return links;
 });
 
 const healthChip = computed(() => {
@@ -218,50 +163,7 @@ async function handleSignOut(): Promise<void> {
         <MainNav v-if="pages.length" :pages="pages" />
         <v-spacer v-else />
 
-        <!--
-          Mode indicator for an active dev-login session
-          (module-ux-principles "UI modes"): always expanded, never
-          hidden behind a hover or an overflow menu, states what is in
-          effect, on every viewport -- including xs/sm, where it stays
-          outside `AppBarMenu` below, like the product name and the
-          pages. `role="status" aria-live="polite"` on the
-          wrapper so entering/leaving the mode is announced, not just
-          shown. Below md the label shortens to "DEV" to fit; the full
-          meaning moves to `aria-label`/`title` so it is never lost.
-          Colour is "info", not "warning": a dev login is a deliberate,
-          reversible mode, not a fault, so it should not read as an
-          alarm (module-ux-principles "UI modes" colour rule) -- "info"
-          still reaches 4.5:1 as chip text in
-          both themes (`tests/plugins/vuetify.test.ts`).
-        -->
-        <span
-          v-if="authMode === 'dev'"
-          role="status"
-          aria-live="polite"
-          class="mr-4"
-        >
-          <StatusChip
-            icon="mdi-flask-outline"
-            :text="mdAndUp ? 'DEV LOGIN' : 'DEV'"
-            color="info"
-            :aria-label="mdAndUp ? undefined : 'DEV LOGIN: development login mode is active'"
-          />
-        </span>
-
         <template v-if="mdAndUp">
-          <router-link
-            v-if="showConfigProblem"
-            to="/sources"
-            class="mr-4 text-decoration-none"
-            aria-label="Configuration issue detected; go to Sources for details"
-          >
-            <StatusChip
-              icon="mdi-cog-outline"
-              text="Configuration issue"
-              color="warning"
-            />
-          </router-link>
-
           <!--
             the chip only carries
             information when the backend is not OK, so the wrapper
@@ -281,23 +183,24 @@ async function handleSignOut(): Promise<void> {
           <UserMenu
             v-if="signedIn"
             :display-name="me!.display ?? ''"
+            :user-id="me!.id ?? ''"
             @sign-out="handleSignOut"
           />
-          <SignInButtons v-else-if="showCatalog" />
+          <SignInButton v-else-if="showCatalog" />
         </template>
 
         <!--
-          xs/sm: everything above besides the product name, the pages
-          and the mode indicator collapses into one menu button, instead of shrinking
+          xs/sm: everything above besides the product name and the
+          pages collapses into one menu button, instead of shrinking
           or clipping (Fitt's/Hick's law: one large, edge-anchored
           target beats several cramped ones).
         -->
         <AppBarMenu
           v-else
           :can-sign-in="!signedIn && showCatalog"
-          :has-config-problem="showConfigProblem"
           :health="showHealthChip ? healthChip : null"
           :user-display="signedIn ? me!.display ?? '' : null"
+          :user-id="me?.id ?? ''"
           @sign-out="handleSignOut"
         />
       </v-container>
@@ -331,35 +234,33 @@ async function handleSignOut(): Promise<void> {
         />
 
         <AuthBlockingScreen
-          v-else-if="authUnconfigured || meError?.kind === 'unavailable'"
-          title="Authentication is not configured"
-          :text="unconfiguredText"
+          v-else-if="meError?.kind === 'unavailable'"
+          title="Sign-in is not available"
+          :text="meError.detail"
         >
           <template #actions>
-            <v-btn variant="tonal" prepend-icon="mdi-refresh" @click="recheckHealth">
+            <v-btn variant="tonal" prepend-icon="mdi-refresh" @click="restoreSession">
               Check again
             </v-btn>
           </template>
         </AuthBlockingScreen>
 
-        <SignInScreen v-else-if="!showCatalog" />
-
         <SignInScreen
           v-else-if="needsSession"
-          heading="Sign in to see this page"
-          text="This page shows source configuration and indexing
-            problems, which are not part of the public catalog."
+          :heading="
+            route.meta.signInPrompt?.heading ?? 'Sign in to see this page'
+          "
+          :text="
+            route.meta.signInPrompt?.text ??
+              'This page is not part of the public catalog.'
+          "
         />
+
+        <SignInScreen v-else-if="!showCatalog" />
 
         <router-view v-else />
       </v-container>
     </v-main>
-
-    <component
-      :is="DevLoginDialog"
-      v-if="DevLoginDialog"
-      v-model="devDialogOpen"
-    />
   </v-app>
 </template>
 
@@ -392,8 +293,7 @@ async function handleSignOut(): Promise<void> {
    markup rendered by other components, not just this file's own
    template (text fields/selects already show a border change on
    focus, and the app uses no tabs component, so neither needs this).
-   `.tooltip-activator` (SourcesView's relative-date spans and the
-   runner chips' wrappers, made focusable with `tabindex="0"` so
+   `.tooltip-activator` (SourceDate's relative dates, made focusable with `tabindex="0"` so
    keyboard users can reveal their `v-tooltip`, P11-R-21) is a plain `<span>`,
    not a Vuetify component, so it needs the same treatment. */
 .v-btn:focus-visible,

@@ -22,11 +22,14 @@
 import StatusChip from "@/components/StatusChip.vue";
 import type { RecordKind } from "@/types/records";
 import type { StatusLabel } from "@/utils/labels";
+import { spacePath } from "@/utils/spacePaths";
 
 defineProps<{
-  /** Title of the record's namespace (its id when the caller's
+  /** Short name of the record's space, whose page the chip opens. */
+  space: string;
+  /** Title of the record's space (its id when the caller's
    *  identity does not name it), shown as a chip. */
-  namespaceTitle: string;
+  spaceName: string;
   /** Record title, shown as the page's `h1`. For a resolved erratum
    *  this is "Erratum for <target title>", computed by the caller
    *  (`useRecordDetailView`), not the erratum's own stored title. */
@@ -74,9 +77,10 @@ defineProps<{
         size="small"
         variant="outlined"
         label
-        :aria-label="`Namespace: ${namespaceTitle}`"
+        :to="spacePath(space)"
+        :aria-label="`Space: ${spaceName}`"
       >
-        {{ namespaceTitle }}
+        {{ spaceName }}
       </v-chip>
       <StatusChip v-if="recordKindLabel" v-bind="recordKindLabel" />
       <StatusChip v-if="recordTypeLabel" v-bind="recordTypeLabel" />

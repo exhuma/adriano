@@ -11,38 +11,18 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import Settings
-from tests.auth_helpers import IDP_ISSUER, TEST_SESSION_KEY, FakeIdp
 
 BLANK_OPTIONAL = [
-    "ADRIANO_OIDC_AUTHORITY",
     "ADRIANO_OIDC_ISSUER",
+    "ADRIANO_OIDC_AUDIENCE",
     "ADRIANO_OIDC_CLIENT_ID",
     "ADRIANO_OIDC_CLIENT_SECRET",
-    "ADRIANO_DEV_SHARED_SECRET",
-    "ADRIANO_SESSION_KEY",
+    "ADRIANO_ENCRYPTION_KEY",
     "ADRIANO_STATIC_DIR",
     "ADRIANO_FORWARDED_ALLOW_IPS",
     "ADRIANO_EXTRA_CA_CERTS",
+    "ADRIANO_RUNNER_CONFIG",
 ]
-
-#: A complete OIDC client configuration.
-OIDC_ENV = {
-    "ADRIANO_OIDC_AUTHORITY": "https://idp.example.com/realms/adr",
-    "ADRIANO_OIDC_CLIENT_ID": "adriano",
-    "ADRIANO_OIDC_CLIENT_SECRET": "s3cret",
-    "ADRIANO_SESSION_KEY": TEST_SESSION_KEY,
-}
-
-
-def _set_env(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> None:
-    """
-    Export several settings.
-
-    :param monkeypatch: Pytest monkeypatch.
-    :param values: Variable names and values.
-    """
-    for name, value in values.items():
-        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture(autouse=True)
@@ -74,27 +54,11 @@ def test_non_blank_optional_setting_is_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Ensure a real optional value passes through unchanged."""
-    monkeypatch.setenv("ADRIANO_OIDC_ISSUER", IDP_ISSUER)
+    monkeypatch.setenv("ADRIANO_OIDC_ISSUER", "https://idp.example.com/adr")
 
     settings = Settings()
 
-    assert settings.oidc_issuer == IDP_ISSUER
-
-
-def test_empty_issuer_env_validates_against_discovery_issuer(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure ADRIANO_OIDC_ISSUER="" falls back to the discovery issuer."""
-    _set_env(monkeypatch, {**OIDC_ENV, "ADRIANO_OIDC_AUTHORITY": IDP_ISSUER})
-    monkeypatch.setenv("ADRIANO_OIDC_ISSUER", "")
-    settings = Settings()
-    idp = FakeIdp()
-    validator = idp.validator(issuer=settings.oidc_issuer)
-
-    claims = validator.decode(idp.token())
-
-    assert claims["iss"] == IDP_ISSUER
-    assert claims["sub"] == "alice-123"
+    assert settings.oidc_issuer == "https://idp.example.com/adr"
 
 
 def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -105,111 +69,27 @@ def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings()
 
 
-@pytest.mark.parametrize(
-    "authority",
-    [
-        "https://idp.example.com",
-        "https://idp.example.com/realms/adr",
-        "http://127.0.0.1:8080/realms/adr",
-        "https://login.example.com:8443/",
-    ],
-)
-def test_well_formed_authority_is_accepted(
-    monkeypatch: pytest.MonkeyPatch, authority: str
-) -> None:
-    """Ensure http(s)://host[:port][/path] authorities are accepted."""
-    _set_env(monkeypatch, {**OIDC_ENV, "ADRIANO_OIDC_AUTHORITY": authority})
-
-    assert Settings().oidc_authority == authority
-
-
-@pytest.mark.parametrize(
-    "authority",
-    [
-        "ftp://idp.example.com",
-        "idp.example.com",
-        "https://idp.example.com/realms?x=1",
-        "https://idp.example.com/#frag",
-        "https://user:pw@idp.example.com",
-        "https://idp.example.com/a b",
-        "https://idp.example.com'; script-src *",
-        'https://idp.example.com/"',
-        "https://idp.example.com/\n",
-    ],
-)
-def test_malformed_authority_fails_validation(
-    monkeypatch: pytest.MonkeyPatch, authority: str
-) -> None:
-    """Ensure an authority with a query, credentials or quotes fails."""
-    monkeypatch.setenv("ADRIANO_OIDC_AUTHORITY", authority)
-
-    with pytest.raises(ValidationError, match="ADRIANO_OIDC_AUTHORITY"):
-        Settings()
-
-
-@pytest.mark.parametrize(
-    "missing",
-    [
-        "ADRIANO_OIDC_CLIENT_ID",
-        "ADRIANO_OIDC_CLIENT_SECRET",
-        "ADRIANO_SESSION_KEY",
-    ],
-)
-def test_oidc_needs_client_credentials_and_session_key(
-    monkeypatch: pytest.MonkeyPatch, missing: str
-) -> None:
-    """Ensure OIDC without the client secret or session key fails."""
-    _set_env(monkeypatch, {k: v for k, v in OIDC_ENV.items() if k != missing})
-
-    with pytest.raises(ValidationError, match=missing):
-        Settings()
-
-
-def test_complete_oidc_settings_are_valid(
+def test_secrets_stay_out_of_the_representation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ensure a complete confidential-client configuration validates."""
-    _set_env(monkeypatch, OIDC_ENV)
+    """Ensure logged settings show neither client secret nor key."""
+    monkeypatch.setenv("ADRIANO_OIDC_CLIENT_SECRET", "s3cret")
+    monkeypatch.setenv("ADRIANO_ENCRYPTION_KEY", "k3y")
 
-    settings = Settings()
+    text = repr(Settings())
 
-    assert settings.oidc_client_secret is not None
-    assert settings.oidc_client_secret.get_secret_value() == "s3cret"
-    assert "s3cret" not in repr(settings)
-    assert TEST_SESSION_KEY not in repr(settings)
+    assert "s3cret" not in text
+    assert "k3y" not in text
 
 
-def test_dev_auth_needs_a_session_key(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("name", ["oidc_admin_roles", "space_creator_roles"])
+def test_roles_split_on_commas(
+    monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    """Ensure enabling dev auth without a session key fails loudly."""
-    monkeypatch.setenv("ADRIANO_DEV_AUTH_ENABLED", "true")
+    """Ensure the settings with roles take comma-separated names."""
+    monkeypatch.setenv(f"ADRIANO_{name.upper()}", " admin ,ops,, ")
 
-    with pytest.raises(ValidationError, match="ADRIANO_SESSION_KEY"):
-        Settings()
-
-
-def test_dev_auth_with_a_session_key_is_valid(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure dev auth plus a session key validates."""
-    monkeypatch.setenv("ADRIANO_DEV_AUTH_ENABLED", "true")
-    monkeypatch.setenv("ADRIANO_SESSION_KEY", TEST_SESSION_KEY)
-
-    assert Settings().dev_auth_enabled is True
-
-
-@pytest.mark.parametrize(
-    "key", ["not-a-key", "c2hvcnQ=", TEST_SESSION_KEY[:-2], "é" * 44]
-)
-def test_malformed_session_key_fails_validation(
-    monkeypatch: pytest.MonkeyPatch, key: str
-) -> None:
-    """Ensure a session key that is not a Fernet key is rejected."""
-    monkeypatch.setenv("ADRIANO_SESSION_KEY", key)
-
-    with pytest.raises(ValidationError, match="Fernet key"):
-        Settings()
+    assert getattr(Settings(), name) == {"admin", "ops"}
 
 
 @pytest.mark.parametrize(
@@ -217,20 +97,21 @@ def test_malformed_session_key_fails_validation(
     [
         ("session_idle_minutes", 480),
         ("session_max_hours", 24),
-        ("session_key", None),
+        ("oidc_admin_roles", frozenset()),
         ("oidc_scope", "openid profile email offline_access"),
         ("static_dir", None),
         ("migrate_on_start", True),
         ("version", "dev"),
         ("workers", 4),
         ("forwarded_allow_ips", None),
-        ("poll_interval_minutes", 15),
-        ("tls_verify", True),
+        ("space_creator_roles", frozenset()),
+        ("built_in_runner", True),
+        ("runner_config", None),
         ("extra_ca_certs", None),
     ],
 )
 def test_defaults(field: str, expected: object) -> None:
-    """Ensure the session, serving, poll and TLS settings have defaults."""
+    """Ensure the session, serving and runner settings have defaults."""
     assert getattr(Settings(), field) == expected
 
 
@@ -240,38 +121,16 @@ def test_defaults(field: str, expected: object) -> None:
         ("ADRIANO_SESSION_IDLE_MINUTES", "0", None),
         ("ADRIANO_SESSION_MAX_HOURS", "0", None),
         ("ADRIANO_WORKERS", "0", "workers"),
-        ("ADRIANO_POLL_INTERVAL_MINUTES", "-1", "poll_interval_minutes"),
     ],
 )
 def test_rejected_values(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str, match: str | None
 ) -> None:
-    """Ensure zero lifetimes, zero workers and a negative poll interval fail."""
+    """Ensure zero lifetimes and zero workers fail."""
     monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=match):
         Settings()
-
-
-@pytest.mark.parametrize(("value", "minutes"), [("0", 0), ("60", 60)])
-def test_poll_interval_accepts_zero_for_on_request_only(
-    monkeypatch: pytest.MonkeyPatch, value: str, minutes: int
-) -> None:
-    """Ensure 0 (on request only) and longer intervals are accepted."""
-    monkeypatch.setenv("ADRIANO_POLL_INTERVAL_MINUTES", value)
-
-    assert Settings().poll_interval_minutes == minutes
-
-
-def test_tls_verification_can_be_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure ADRIANO_TLS_VERIFY=false turns verification off."""
-    monkeypatch.setenv("ADRIANO_TLS_VERIFY", "false")
-
-    settings = Settings()
-
-    assert settings.tls_verify is False
 
 
 def test_extra_ca_certs_split_on_commas(

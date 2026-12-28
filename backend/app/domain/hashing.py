@@ -9,7 +9,7 @@ exact bytes that were fetched or pushed, after this canonicalization:
 3. Replace CRLF with LF, then any remaining lone CR with LF.
 4. Encode as UTF-8 and hash with SHA-256.
 
-No path, ref, commit, project or registration id enters the hash. Bytes
+No path, ref, commit, project or source id enters the hash. Bytes
 that are not valid UTF-8 cannot be canonicalized; they are hashed as-is
 under the separate ``sha256-raw-v1`` algorithm so the record can still be
 stored (such records cannot be approved).

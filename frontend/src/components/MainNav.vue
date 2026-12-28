@@ -27,15 +27,28 @@ const props = defineProps<{
 }>();
 
 const route = useRoute();
+/** The page that is open, or that the open one belongs to. A record
+ *  has the address of its space in front, but belongs to the catalog. */
 const current = computed(() =>
-  props.pages.find((page) => page.to === route.path),
+  props.pages.find(
+    ({ to }) =>
+      to === route.path ||
+      (to !== "/" &&
+        route.path.startsWith(`${to}/`) &&
+        !route.path.includes("/records/")),
+  ),
 );
 </script>
 
 <template>
   <OverflowNav aria-label="Main" :entries="pages" :current="current">
     <template #entry="{ entry }">
-      <v-btn :to="entry.to" class="px-2 px-md-4" variant="text">
+      <v-btn
+        :to="entry.to"
+        :active="entry === current"
+        class="px-2 px-md-4"
+        variant="text"
+      >
         {{ entry.title }}
       </v-btn>
     </template>

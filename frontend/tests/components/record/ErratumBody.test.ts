@@ -48,21 +48,21 @@ describe("ErratumBody", () => {
 
   it("shows nothing extra when the target is resolved (the page's own h1 covers it)", async () => {
     const wrapper = await mountBody({
-      namespace: "platform",
+      space: "platform",
       uuid: "11111111-1111-1111-1111-111111111111",
       title: "Use PostgreSQL",
       resolved: true,
     });
 
     expect(wrapper.text()).not.toContain("Erratum for");
-    expect(wrapper.find("a[href='/ns/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
+    expect(wrapper.find("a[href='/spaces/platform/records/11111111-1111-1111-1111-111111111111']").exists()).toBe(
       false,
     );
   });
 
   it("falls back to the target's short UUID when unresolved, with the full value reachable", async () => {
     const wrapper = await mountBody({
-      namespace: "platform",
+      space: "platform",
       uuid: "33333333-3333-3333-3333-333333333333",
       title: null,
       resolved: false,
@@ -87,7 +87,7 @@ describe("ErratumBody", () => {
 
   it("omits its own 'Section: …' line when the header subtitle already shows it (R-11)", async () => {
     const wrapper = await mountBody({
-      namespace: "platform",
+      space: "platform",
       uuid: "11111111-1111-1111-1111-111111111111",
       title: "Use PostgreSQL",
       resolved: true,

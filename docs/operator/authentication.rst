@@ -7,20 +7,10 @@ Adriano itself is the OIDC client: it signs the user in, keeps the
 provider's tokens on the server, and gives the browser only a session
 cookie.
 The user's roles come from the access token.
-Signed-out visitors can read the namespaces you mark public, and
+Signed-out visitors can read the spaces that are public, and
 nothing else (:ref:`signed-out-visitors`).
+Agents read with a token that belongs to a user (:ref:`agents`).
 CI jobs use separate *push tokens* that can only submit candidates.
-
-.. danger::
-
-   **The development sign-in must be off in production.**
-   :envvar:`ADRIANO_DEV_SHARED_SECRET` and
-   :envvar:`ADRIANO_DEV_AUTH_ENABLED` exist for local development.
-   With the secret set, anyone who knows it can act as any user,
-   including any reviewer, and approve decisions in their name.
-   Leave both unset in every shared or production environment, and
-   verify it after each deployment
-   (:ref:`verify-dev-auth-off`).
 
 How sign-in works
 -----------------
@@ -44,20 +34,23 @@ How sign-in works
      API->>API: validate tokens,<br/>store encrypted session
      API-->>UI: session cookie
      UI->>API: requests with the cookie
-     API->>API: map roles to grants per namespace<br/>(catalog file)
+     API->>API: look up the permissions<br/>in each space
      API-->>UI: data, or 401 / 403
 
 The browser never sees a token.
 It holds one cookie, ``__Host-adriano-session``, that is only sent to
 Adriano's own address (``Secure``, ``HttpOnly``, ``SameSite=Strict``).
 The tokens stay in the database, encrypted with
-:envvar:`ADRIANO_SESSION_KEY`.
+:envvar:`ADRIANO_ENCRYPTION_KEY`.
 Adriano contacts the provider when a user signs in, to renew an
 expiring access token, and when a user signs out.
 It reads the provider's discovery document the first time it needs it,
 not at start-up, so an unreachable provider never stops Adriano.
-While the provider is unreachable, requests that need it answer
-HTTP 503 (``auth_unavailable``).
+While the provider is unreachable, nobody can sign in.
+Sessions keep working until their access token expires; after that
+requests answer HTTP 503 (``unavailable``) until the provider is back,
+and nobody is signed out.
+Signed-out visitors notice nothing.
 
 Session lifetime
 ----------------
@@ -77,9 +70,8 @@ A session ends when one of these happens:
 
 In every case the user's next request answers 401, and the web UI
 sends them to sign in again.
-A deleted session cannot be revived; so removing the rows of
-``auth_session`` signs everyone out.
-Changing :envvar:`ADRIANO_SESSION_KEY` has the same effect.
+Changing :envvar:`ADRIANO_ENCRYPTION_KEY`, or deleting the rows of
+``turnstile_browser_session``, signs everyone out.
 Every sign-in deletes the sessions that have expired.
 Sessions live in PostgreSQL, so every replica sees them
 (:doc:`scaling`).
@@ -101,19 +93,25 @@ Refresh tokens
    The provider should rotate refresh tokens and bound their
    lifetime; Adriano stores the newest one.
 Access token audience
-   Must contain :envvar:`ADRIANO_OIDC_AUDIENCE`
-   (default ``adr_viewer``).
+   Access tokens must be JWTs and contain
+   :envvar:`ADRIANO_OIDC_AUDIENCE`.
    Many providers need an explicit audience mapper for this.
 Access token roles
    A list of role names at the path named by
    :envvar:`ADRIANO_OIDC_ROLES_CLAIM` (default ``roles``;
    ``realm_access.roles`` for Keycloak realm roles).
 Signing algorithm
-   RS256. Tokens signed any other way are refused.
+   RS256 or ES256. Tokens signed any other way are refused.
 Web origins
    Not needed.
-   The browser never calls the provider from JavaScript, and
-   Adriano's content security policy no longer names it.
+   The browser never calls the provider from JavaScript.
+
+Adriano recognises a user by :envvar:`ADRIANO_OIDC_ISSUER` together
+with the ``sub`` claim of their token, and gives them an id of its own
+that it stores with their decisions.
+If the provider moves to another address, everybody is a new user,
+unless you change the column ``issuer`` of the table
+``turnstile_account`` at the same time.
 
 Adriano builds both URIs from the address the browser used: the
 request's scheme and ``Host`` header.
@@ -145,18 +143,18 @@ on Kubernetes):
 
 .. code-block:: sh
 
-   ADRIANO_OIDC_AUTHORITY=https://idp.example.com/realms/adr
+   ADRIANO_OIDC_ISSUER=https://idp.example.com/realms/adr
    ADRIANO_OIDC_CLIENT_ID=adriano
    ADRIANO_OIDC_CLIENT_SECRET=<client secret>
-   ADRIANO_SESSION_KEY=<Fernet key>
+   ADRIANO_ENCRYPTION_KEY=<encryption key>
    ADRIANO_OIDC_AUDIENCE=adr_viewer
    ADRIANO_OIDC_ROLES_CLAIM=realm_access.roles
 
-Generate the session key once and keep it secret:
+Generate the encryption key once and keep it secret:
 
 .. code-block:: sh
 
-   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   openssl rand -base64 32 | tr '+/' '-_'
 
 All settings are described in :doc:`configuration`.
 
@@ -166,101 +164,142 @@ Signed-out visitors
 -------------------
 
 A browser without a session cookie is not turned away, as long as
-one namespace is public (:ref:`catalog-public`).
+one space is public (:ref:`space-permissions`).
 Its ``GET`` and ``HEAD`` requests are *anonymous*: they read the
-public namespaces at the published level, and nothing else.
+public spaces at the published level, and nothing else.
 Every other request without a session answers 401
-``not_authenticated``.
+``unauthorized``.
 
 These routes answer anonymous callers, at the published level:
 
 - the record search and its filters;
 - a record, with its links and approval outcome;
 - ``/api/v1/me``, which says ``signed_in: false`` and lists the public
-  namespaces;
+  spaces;
 - ``/healthz``, ``/openapi.json``, ``/api/docs`` and the sign-in flow
   under ``/auth/``.
 
 These routes need a session, and answer an anonymous caller with 401
 before anything else:
 
-- the Sources page, its runners and its poll jobs;
+- the Sources page and everything that manages a space;
 - the Not indexed list and its entries;
 - recording a decision.
 
-Comparing two revisions of a record needs ``read`` on its namespace:
+Comparing two revisions of a record needs ``read`` on its space:
 an anonymous caller gets 401 and a signed-in user without ``read``
-gets 403, so a public namespace shows no diff to its visitors.
+gets 403, so a public space shows no diff to its visitors.
 
 Push intake needs neither: it takes only a push token (see
 :doc:`ci-push`).
 
-When no namespace is public, an anonymous caller sees nothing: the
+When no space is public, an anonymous caller sees nothing: the
 record search, its filters and the record routes answer 401 as for any
-signed-out request, ``/api/v1/me`` lists no namespace, and the web UI
+signed-out request, ``/api/v1/me`` lists no space, and the web UI
 shows the sign-in screen.
-A signed-in user who can see no namespace at all gets 403
+A signed-in user who can see no space at all gets 403
 ``permission_required``.
-A record in a namespace the caller cannot see answers the same 404
+A record in a space the caller cannot see answers the same 404
 as a record that does not exist; for a signed-out visitor the answer
 carries the hint "sign in to see more", whichever the case.
-Neither answer tells a visitor whether a hidden namespace exists.
+Neither answer tells a visitor whether a hidden space exists.
 
-Without a configured sign-in method (no
-:envvar:`ADRIANO_OIDC_AUTHORITY`), every API route answers 503,
-signed-out reads included.
+Signed-out visitors can learn the short name, name and description of
+each public space, and nothing about the others.
 
-Signed-out visitors can learn the id and title of each public
-namespace, and, through :doc:`health-and-logging`, how many
-namespaces are configured.
-From that and ``/api/v1/me`` they can tell how many are private, but
-not what they are called.
+.. _space-permissions:
 
 Who may do what
 ---------------
 
-Roles map to grants per namespace.
-The catalog file names, for every namespace, the roles that hold each
-permission there (see :ref:`catalog-access`).
-Three separate grants control access:
+People manage access in the web UI, for each space on its own
+(:doc:`/user/spaces`, :doc:`/user/people`).
+Everybody who is signed in may create a space, unless
+:envvar:`ADRIANO_SPACE_CREATOR_ROLES` limits it.
+Who creates a space holds every permission in it.
 
-``read`` on a namespace
-   Browse and search its records, and see its sources.
-   Without ``read`` on a namespace, its records, candidates,
-   decisions and Not indexed entries do not exist for the user:
-   every address answers 404, as for something that does not exist.
-   The exception is a public namespace, where everybody sees the
-   published records (:ref:`signed-out-visitors`).
-``operate`` on a namespace
-   Start polls of its registrations and see their problem details.
-Reviewer
-   Approve or reject records.
-   Comes from the ``reviewers`` of the approval policy of the
-   namespace, by individual user or by role.
+A person gets into a space as a member, through an invitation link, or
+through a role of the identity provider that the space links to
+permissions.
+These are the permissions:
 
-None of them implies another.
-``operate`` does not imply ``read``.
-A reviewer needs ``read`` on the namespace to decide there;
-a reviewer role without ``read`` cannot even open the record.
-A role that the catalog file does not list grants nothing.
-The pseudo-role ``adriano:signed-in`` stands for every signed-in
-user (:ref:`catalog-signed-in`).
-See :doc:`catalog-file` for the syntax.
+``read``
+   Browse and search the records, candidates and Not indexed entries
+   of the space, and see its sources.
+``review``
+   Accept or reject records.
+   Includes ``read``.
+``manage``
+   Change the space and its settings, its members, roles, invitations,
+   sources, runners and push tokens; start a sync; see why a sync
+   failed.
+   Includes ``read``, but not ``review``.
 
-.. tip::
+The managers also decide who else may read the space:
 
-   To find a reviewer's ``issuer|subject``, read the ``iss`` and
-   ``sub`` claims of one of their access tokens at your provider
-   (Adriano never shows tokens).
+``members``
+   Nobody else (the default).
+``signed_in``
+   Everybody who is signed in reads all of it.
+``public``
+   Everybody, signed in or not, reads the published records and their
+   approval outcomes, and nothing else.
+
+For everybody else, the space, its records, candidates, decisions and
+Not indexed entries do not exist: every address answers 404, as for
+something that does not exist.
+
+The managers decide as well whether records need approval (they do by
+default) and whether authors may approve their own work (they may not
+by default).
+Adriano knows an author only from a pushed candidate that names one; it
+refuses nobody a verdict on a record that a runner read.
+
+Administrators
+^^^^^^^^^^^^^^
+
+The holders of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` manage the shared
+runners and can appoint a manager for a space, both on the page
+**Admin** (:doc:`/user/admin-page`).
+They don't read a space unless it gives them a permission, too.
+Every manager sees an appointed manager in the list of members.
+
+.. _agents:
+
+Agents
+------
+
+An agent, such as a coding assistant or a script, sends
+``Authorization: Bearer <token>`` with every request to the API.
+It acts for the user the token belongs to and reads what that user may
+read.
+It can never record a decision or manage anything; these
+answer 403 ``forbidden``.
+Two kinds of token work:
+
+An agent token
+   A signed-in user creates it for one agent with
+   ``POST /auth/tokens`` (:doc:`/developer/http-api`); the web UI has
+   no page for it.
+   It has the roles its owner had when they last used Adriano, and it
+   stops working when that was more than 30 days ago, until they sign
+   in again.
+An access token of the identity provider
+   It needs the audience in :envvar:`ADRIANO_OIDC_AUDIENCE`.
+
+When somebody leaves, lock their account at the provider, and delete
+their agent tokens as a user with one of the
+:envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
+The tokens would otherwise work until those 30 days are over.
 
 Push tokens for CI
 ------------------
 
-Push tokens are shared secrets, one set per source registration.
+Push tokens are secrets that belong to one source.
 A push token:
 
-- lets a CI job submit candidates for that one registration only,
-  which puts them in the registration's namespace;
+- lets a CI job submit candidates for that one source, which puts them
+  in the space of the source;
 - grants no read access and works on no other request;
 - is never accepted for sign-in, and a session is never accepted
   for pushes.
@@ -270,35 +309,33 @@ See :doc:`ci-push` to create, hand out and rotate them.
 What the API answers
 --------------------
 
-``401`` with ``not_authenticated``
-   The request carried no session cookie and asked for something a
-   signed-out visitor may not have: anything but a read of a public
-   namespace, or any read when no namespace is public.
-   A comparison of revisions carries a detail that says to sign in
-   to compare.
-``401`` with ``session_expired``
-   The session is unknown or ended (idle or maximum lifetime,
-   sign-out, or the provider refused renewal).
+``401`` with ``unauthorized``
+   Either the request carried no session cookie and no token and asked
+   for something a signed-out visitor may not have: anything but a
+   read of a public space, or any read when no space is public.
+   A comparison of revisions carries a detail that says to sign in to
+   compare.
+   Or its cookie or token is not valid (any more): the session ended,
+   or the token is unknown, expired or meant for another audience.
    The user signs in again.
-``401`` with ``invalid_token``
-   The provider's token failed validation (signature, issuer or
-   audience).
-``403`` with ``csrf_failed``
-   A state-changing request lacked the ``X-Adriano-CSRF`` header or
-   came from another origin (:doc:`troubleshooting`).
+``403`` with ``cross_site``
+   A state-changing request lacked the header
+   ``X-CSRF-Protection: 1`` or came from another origin
+   (:doc:`troubleshooting`).
    Adriano checks this before the session, so a request with an
    unknown cookie and no header answers 403, not 401.
+``403`` with ``forbidden``
+   An agent asked for something that only a person may do, or a member
+   of a space for something that needs another permission.
 ``403`` with ``permission_required``
-   The user is signed in, but none of their roles grants the needed
-   permission on any namespace (reading counts public namespaces).
-   A record, source or Not indexed entry in a namespace the user
+   The user is signed in, but can read no space at all, or lacks the
+   permission to decide.
+   A record, source or Not indexed entry in a space the user
    cannot read answers ``404`` instead.
 ``422`` with ``invalid_parameter``
    The path or a query parameter contains a NUL character, which the
    database cannot store.
-``503`` with ``auth_unconfigured``
-   No sign-in method is configured; nobody can sign in.
-``503`` with ``auth_unavailable``
+``503`` with ``unavailable``
    The identity provider (or its signing keys) cannot be reached.
 
 The health endpoint and the API reference page (``/api/docs``) need
@@ -307,12 +344,12 @@ no sign-in; they contain no records and no secrets.
 Caching and reverse proxies
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-What the API answers depends on the session cookie: one address shows
-a signed-out visitor the public namespaces and a signed-in user
+What the API answers depends on the session cookie or token: one address shows
+a signed-out visitor the public spaces and a signed-in user
 everything they may read.
 Adriano therefore sends ``Cache-Control: no-store`` and
-``Vary: Cookie`` on every response under ``/api/`` and ``/auth/``,
-errors included.
+``Vary: Cookie, Authorization`` on every response under ``/api/`` and
+``/auth/``, errors included.
 Leave them alone:
 
 - A caching reverse proxy or CDN must honour them, and must not be
@@ -320,49 +357,7 @@ Leave them alone:
   ``Cache-Control`` (nginx ``proxy_ignore_headers Cache-Control``,
   Varnish ``beresp.ttl`` overrides and similar).
   One caller would otherwise get another's answer.
-- Do not strip the ``Cookie`` header from requests to ``/api/``,
-  and do not add ``Cache-Control`` for them.
+- Do not strip the ``Cookie`` or ``Authorization`` header from
+  requests to ``/api/``, and do not add ``Cache-Control`` for them.
 - The web UI's own files, ``/config.js`` and ``/healthz`` keep their
   own headers and may be cached.
-
-.. _verify-dev-auth-off:
-
-Verifying the development sign-in is off
-----------------------------------------
-
-Run these checks after every deployment and after every change to
-``.env``.
-
-#. The health endpoint reports OIDC only:
-
-   .. code-block:: sh
-
-      curl -fsS https://adriano.example.com/healthz
-
-   ``auth`` must be ``oidc``.
-   ``dev`` or ``oidc+dev`` means :envvar:`ADRIANO_DEV_SHARED_SECRET`
-   is set.
-#. The development login endpoint does not exist:
-
-   .. code-block:: sh
-
-      curl -s -o /dev/null -w '%{http_code}\n' \
-        -X POST https://adriano.example.com/auth/dev/login
-
-   The answer must be ``404``.
-#. The start-up log contains neither ``DEV AUTH ENABLED``
-   nor ``dev auth is active``:
-
-   .. code-block:: sh
-
-      docker compose logs adriano | grep -i 'dev'
-
-#. The sign-in page offers no "Dev sign-in" button.
-   The production web image never contains it, whatever the
-   settings; if you see one, you are not looking at a production
-   build.
-
-To turn it off, remove both variables from ``.env`` (and from the
-shell environment and the environment file), then recreate
-the container with ``docker compose up -d adriano`` (Kubernetes:
-``kubectl rollout restart deployment/adriano``).

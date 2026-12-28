@@ -23,7 +23,8 @@ The site is organised by audience, and each page belongs to exactly
 one.
 
 :doc:`/user/index`
-   Task-oriented pages for readers and reviewers.
+   Task-oriented pages for readers, reviewers and the managers of
+   spaces.
    Short, free of jargon, and illustrated with screenshots.
 
 :doc:`/operator/index`
@@ -77,9 +78,11 @@ Screenshots
   working list for authors and not a page of the site.
 - Every image has meaningful ``:alt:`` text that says what the reader
   should see, not just "screenshot".
-- Capture with a dev sign-in on the demo data (``task demo`` and
-  ``task demo:ui``) so that no real identities or data appear.
-- Prefer a crop to the relevant region.
+- Capture with a test user on the demo data (``task demo``) so
+  that no real identities or data appear.
+- Use the light theme, 1280 pixels wide, or 390 for a phone, and only
+  as high as needed.
+- Never show a token or an invitation link.
 - Keep the screenshot and the caption consistent with the text, and
   retake it when the UI changes.
 

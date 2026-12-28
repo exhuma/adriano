@@ -5,6 +5,8 @@
    amended by :doc:`0029-ingest-runner-per-namespace`.
    An entry clears with its registration only while the namespace is
    configured; a removed namespace is not cleared.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   entries of a removed source go with it.
 :Date: 2026-11-27
 
 Context

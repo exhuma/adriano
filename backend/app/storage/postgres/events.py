@@ -1,57 +1,50 @@
 """
-Decision-event and intake-run queries of the PostgreSQL store.
+Decision queries of the PostgreSQL store.
 
-Decision uniqueness per (namespace, ADR UUID, digest) is enforced by
-``uq_decision_event_ns_uuid_digest``; inserts use ``ON CONFLICT DO
+Decision uniqueness per (space, ADR UUID, digest) is enforced by
+``uq_decision_event_space_uuid_digest``; inserts use ``ON CONFLICT DO
 NOTHING`` so a conflict (including a concurrent one) is reported as a
 domain error without aborting the surrounding transaction.
 
-Decisions are read from the namespaces the caller sees fully and from
-the published ADRs of those it sees at the published level
+Decisions are read from the spaces the caller sees fully and, for
+published text only, from those it sees at the published level
 (:func:`~app.storage.postgres.visibility_sql.decisions_visible`). At
 the published level the outcome is public, but who decided and why is
 not (ADR 0028): only the columns of :data:`PUBLIC_COLUMNS` are read
 as stored, and every other one, the reviewer, the comment and the
 provenance among them, is **redacted in SQL**, like hidden linkers
 (:mod:`app.storage.postgres.record_listings`). A ``CASE`` on the
-namespace being seen fully
+space being seen fully
 (:func:`~app.storage.postgres.visibility_sql.shown_if`) replaces them
 with ``NULL``, so their values never leave the database, and a column
 added to ``decision_event`` later is redacted until it is listed there.
-Intake runs are write-side bookkeeping of one registration and not
-filtered.
 """
 
-import uuid
 from collections.abc import Collection
 from typing import Any
 
+from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import (
     ColumnElement,
     Select,
     Table,
     func,
     select,
-    text,
     tuple_,
-    update,
 )
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.domain.frontmatter import JsonValue
 from app.domain.identity import AdrId
 from app.domain.visibility import Visibility
-from app.errors import DecisionExistsError, DeliveryExistsError
+from app.errors import DecisionExistsError, UnknownOrHiddenError
 from app.storage.port import (
     DecisionEvent,
-    IntakeKind,
-    IntakeRun,
-    IntakeStatus,
     NewDecision,
 )
 from app.storage.postgres import convert
-from app.storage.postgres.models import DecisionEventRow, IntakeRunRow
+from app.storage.postgres.models import DecisionEventRow
 from app.storage.postgres.visibility_sql import (
     decisions_visible,
     fully_visible,
@@ -59,23 +52,18 @@ from app.storage.postgres.visibility_sql import (
 )
 
 DECISION: Table = DecisionEventRow.__table__  # type: ignore[assignment]
-INTAKE: Table = IntakeRunRow.__table__  # type: ignore[assignment]
 
 #: Columns of a decision that every caller who sees it may read: which
-#: content of which ADR, the outcome, the policy applied and when. The
-#: approval state needs the id, digest, action and time, the grouping
-#: per ADR the namespace and UUID, and the history shows the policy.
+#: content of which ADR, the outcome and when.
 #: Every other column is ``NULL`` unless the caller sees the decision's
-#: namespace fully.
+#: space fully.
 PUBLIC_COLUMNS = frozenset(
     {
         "id",
-        "namespace",
+        "space",
         "adr_uuid",
         "digest",
         "action",
-        "policy_id",
-        "policy_version",
         "created_at",
     }
 )
@@ -91,30 +79,38 @@ def append_decision(session: Session, decision: NewDecision) -> DecisionEvent:
     :param session: Unit-of-work session.
     :param decision: The decision.
     :returns: The stored event.
-    :raises DecisionExistsError: If (namespace, UUID, digest) is
+    :raises DecisionExistsError: If (space, UUID, digest) is
         decided.
+    :raises UnknownOrHiddenError: ``record_not_found`` if the space has
+        been deleted meanwhile.
     """
     stmt = (
         insert(DECISION)
         .values(
-            namespace=decision.namespace,
+            space=decision.space,
             adr_uuid=decision.adr_uuid,
             digest=decision.digest,
             action=decision.action.value,
-            actor_issuer=decision.actor_issuer,
-            actor_subject=decision.actor_subject,
+            actor_id=decision.actor_id,
             actor_display=decision.actor_display,
             actor_email=decision.actor_email,
             comment=decision.comment,
-            policy_id=decision.policy_id,
-            policy_version=decision.policy_version,
             provenance=dict(decision.provenance),
             created_at=func.clock_timestamp(),
         )
-        .on_conflict_do_nothing(constraint="uq_decision_event_ns_uuid_digest")
+        .on_conflict_do_nothing(
+            constraint="uq_decision_event_space_uuid_digest"
+        )
         .returning(*DECISION.c)
     )
-    row = session.execute(stmt).mappings().first()
+    try:
+        row = session.execute(stmt).mappings().first()
+    except IntegrityError as exc:
+        if not isinstance(exc.orig, ForeignKeyViolation):
+            raise
+        raise UnknownOrHiddenError(
+            f"record {decision.adr_id} not found", code="record_not_found"
+        ) from exc
     if row is None:
         raise DecisionExistsError(
             f"{decision.adr_id} already has a decision for {decision.digest}"
@@ -129,10 +125,10 @@ def _decisions(visibility: Visibility) -> Select[tuple[object, ...]]:
     :param visibility: What the caller may see.
     :returns: The statement over every column of ``decision_event``,
         each one not in :data:`PUBLIC_COLUMNS` replaced by ``NULL``
-        outside the namespaces seen fully; ordered oldest first (ties
+        outside the spaces seen fully; ordered oldest first (ties
         by id).
     """
-    full = fully_visible(DECISION.c.namespace, visibility)
+    full = fully_visible(DECISION.c.space, visibility)
     columns: list[ColumnElement[Any]] = [
         column if column.name in PUBLIC_COLUMNS else shown_if(full, column)
         for column in DECISION.c
@@ -157,7 +153,7 @@ def list_decisions(
     :returns: Events, oldest first (ties by id).
     """
     stmt = _decisions(visibility).where(
-        DECISION.c.namespace == adr.namespace,
+        DECISION.c.space == adr.space,
         DECISION.c.adr_uuid == adr.uuid,
     )
     rows = session.execute(stmt).mappings()
@@ -177,110 +173,11 @@ def list_decisions_for(
         means no query.
     :returns: Events of the visible ones, oldest first (ties by id).
     """
-    if not ids or not visibility.namespaces:
+    if not ids or not visibility.spaces:
         return []
-    key = tuple_(DECISION.c.namespace, DECISION.c.adr_uuid)
+    key = tuple_(DECISION.c.space, DECISION.c.adr_uuid)
     stmt = _decisions(visibility).where(
-        key.in_([(adr.namespace, adr.uuid) for adr in ids])
+        key.in_([(adr.space, adr.uuid) for adr in ids])
     )
     rows = session.execute(stmt).mappings()
     return [convert.decision_event(row) for row in rows]
-
-
-def start_intake_run(
-    session: Session,
-    source_id: str,
-    kind: IntakeKind,
-    identity: JsonValue,
-    delivery_id: str | None,
-) -> IntakeRun:
-    """
-    Record the start of an intake run.
-
-    ``started_at`` uses ``clock_timestamp()`` so runs inside a long unit
-    of work get real times.
-
-    :param session: Unit-of-work session.
-    :param source_id: Registration id as requested.
-    :param kind: Poll or push.
-    :param identity: Who triggered the run.
-    :param delivery_id: Push delivery id, if any.
-    :returns: The running run.
-    :raises DeliveryExistsError: If the delivery id was used before.
-    """
-    stmt = (
-        insert(INTAKE)
-        .values(
-            source_id=source_id,
-            kind=kind.value,
-            identity=identity,
-            delivery_id=delivery_id,
-            started_at=func.clock_timestamp(),
-            status=IntakeStatus.RUNNING.value,
-        )
-        .on_conflict_do_nothing(
-            index_elements=["source_id", "delivery_id"],
-            index_where=text("delivery_id IS NOT NULL"),
-        )
-        .returning(*INTAKE.c)
-    )
-    row = session.execute(stmt).mappings().first()
-    if row is None:
-        raise DeliveryExistsError(
-            f"delivery {delivery_id!r} for {source_id!r} was already received"
-        )
-    return convert.intake_run(row)
-
-
-def finish_intake_run(
-    session: Session,
-    run_id: uuid.UUID,
-    status: IntakeStatus,
-    counts: JsonValue,
-    errors: JsonValue,
-) -> IntakeRun:
-    """
-    Record the end of an intake run.
-
-    :param session: Unit-of-work session.
-    :param run_id: Run id.
-    :param status: Final status.
-    :param counts: Outcome counters.
-    :param errors: Error details.
-    :returns: The finished run.
-    :raises LookupError: If the run does not exist.
-    """
-    stmt = (
-        update(INTAKE)
-        .where(INTAKE.c.id == run_id)
-        .values(
-            status=status.value,
-            counts=counts,
-            errors=errors,
-            finished_at=func.clock_timestamp(),
-        )
-        .returning(*INTAKE.c)
-    )
-    row = session.execute(stmt).mappings().first()
-    if row is None:
-        raise LookupError(f"unknown intake run {run_id}")
-    return convert.intake_run(row)
-
-
-def find_intake_run(
-    session: Session, source_id: str, delivery_id: str
-) -> IntakeRun | None:
-    """
-    Find the run of an earlier push delivery.
-
-    :param session: Unit-of-work session.
-    :param source_id: Registration id.
-    :param delivery_id: Push delivery id.
-    :returns: The run, or ``None``.
-    """
-    stmt = select(INTAKE).where(
-        INTAKE.c.source_id == source_id,
-        INTAKE.c.delivery_id == delivery_id,
-    )
-    row = session.execute(stmt).mappings().first()
-    return None if row is None else convert.intake_run(row)

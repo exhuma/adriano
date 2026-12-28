@@ -13,12 +13,17 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 # Importing app modules must not need a database or real secrets, but
 # ``app.main`` builds the application at import time and the settings
-# require ADRIANO_DATABASE_URL. This placeholder DSN is never connected
-# to: building the app and its OpenAPI document opens no connection.
-os.environ.setdefault("ADRIANO_DEV_AUTH_ENABLED", "false")
-os.environ.setdefault(
-    "ADRIANO_DATABASE_URL", "postgresql://docs:docs@localhost/docs"
-)
+# require a database and a sign-in. These placeholders are never used:
+# building the app and its OpenAPI document opens no connection.
+for _name, _value in {
+    "DATABASE_URL": "postgresql://docs:docs@localhost/docs",
+    "OIDC_ISSUER": "https://login.example.com",
+    "OIDC_AUDIENCE": "docs",
+    "OIDC_CLIENT_ID": "docs",
+    "OIDC_CLIENT_SECRET": "docs",
+    "ENCRYPTION_KEY": "A" * 43 + "=",
+}.items():
+    os.environ.setdefault(f"ADRIANO_{_name}", _value)
 
 # -- OpenAPI spec -----------------------------------------------------
 

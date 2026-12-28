@@ -88,7 +88,7 @@ def test_the_plain_route_prefers_the_published_row(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure /records/{uuid} is the published row, not a candidate."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, content=adr_text(ADR, title="Proposed")))
 
@@ -158,7 +158,7 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure siblings, competing rows and divergence use ns, UUID, ref."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
     push(
@@ -171,13 +171,13 @@ def test_cross_references_identify_rows_by_uuid_and_ref(
     body = client.get(record_path(ADR, "feature/a")).json()
 
     for sibling in body["siblings"]:
-        assert set(sibling) >= {"namespace", "adr_uuid", "ref", "kind"}
+        assert set(sibling) >= {"space", "adr_uuid", "ref", "kind"}
         assert "id" not in sibling
     [competing] = body["approval"]["competing_candidates"]
     assert (competing["adr_uuid"], competing["ref"]) == (str(ADR), "feature/b")
-    assert competing["namespace"] == "test"
+    assert competing["space"] == "test"
     assert body["approval"]["divergence"]["other_rows"] == [
-        {"namespace": "test", "adr_uuid": str(ADR), "ref": "local"}
+        {"space": "test", "adr_uuid": str(ADR), "ref": "local"}
     ]
 
 
@@ -186,7 +186,7 @@ def test_search_has_one_hit_per_adr(
 ) -> None:
     """Ensure candidates do not add hits next to the published row."""
     other = uuid.UUID("0b0c2f4e-2222-4a4a-9a9a-000000000002")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
     push(client, candidate(ADR, ref="feature/a"))
     push(client, candidate(ADR, ref="feature/b"))
@@ -214,7 +214,7 @@ def test_search_by_state_picks_the_row_kind(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure state filters keep one row per ADR as well."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR, title="Published"))
         seed(
             store,

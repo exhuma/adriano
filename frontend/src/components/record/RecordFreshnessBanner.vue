@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Record detail page status banners: the "content changed while
- * reviewing" notice and the polling-freshness warning. Combined here
+ * reviewing" notice and the warning about a source that is not up to date. Combined here
  * because both are dismissed/shown notices about whether the content
  * being viewed is current (compare `DivergenceBanner`, which combines
  * two related but independent warnings the same way). The
@@ -12,7 +12,7 @@
 defineProps<{
   /** Whether the content changed while the caller was reviewing it. */
   digestChanged: boolean;
-  /** Polling-freshness warning text, or `null` to hide the banner. */
+  /** Warning about an outdated source, or `null` to hide the banner. */
   freshnessText: string | null;
 }>();
 

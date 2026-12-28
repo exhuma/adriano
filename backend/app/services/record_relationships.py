@@ -8,12 +8,12 @@ read-time relationship issues).
 
 Design decisions worth recording:
 
-- **Links resolve by ADR.** A namespace and UUID identify one ADR
-  across every registration and project of the namespace, so a link
+- **Links resolve by ADR.** A space and UUID identify one ADR
+  across every source and project of the space, so a link
   target is either in the catalog or missing; there are no resolution
   tiers and no ambiguity. A bare UUID in the frontmatter names an ADR
-  of the linking record's own namespace, ``<namespace>:<uuid>`` one of
-  any namespace (stored qualified either way). Targets
+  of the linking record's own space, ``<space>:<uuid>`` one of
+  any space (stored qualified either way). Targets
   and inbound links are **published** ADRs; the viewed record takes
   part with the row actually shown (published or candidate), so a
   candidate's outbound links resolve against published ADRs.
@@ -28,7 +28,7 @@ Design decisions worth recording:
 - **Which errata belong to a record.** Errata are fetched by the
   record's ADR (:meth:`~app.storage.port.CatalogStore.
   list_errata_for`, published *and* candidate rows from every
-  registration of its namespace): every erratum whose ``erratum-for``
+  source of its space): every erratum whose ``erratum-for``
   is the ADR belongs to it, on its published row and on its candidates
   alike. An erratum row of the ADR itself (``erratum-for`` its own
   UUID) is not listed.
@@ -40,36 +40,35 @@ Design decisions worth recording:
   decisions. An erratum whose ``erratum-for`` is another erratum keeps
   ``erratum_for.resolved`` but gets the read-time warning
   ``erratum_target_is_erratum``.
-- **Links across namespaces.** Related rows, errata and titles are
+- **Links across spaces.** Related rows, errata and titles are
   read with the caller's visibility; errata stay in the record's
-  namespace, which the caller can read. A link into another namespace
+  space, which the caller can read. A link into another space
   is resolved per reader (:class:`~app.domain.relationships.LinkScope`,
-  from the visibility and the configured namespace ids passed in):
-  into a namespace the caller cannot read, configured or not, it is a
+  from the visibility and the existing spaces passed in):
+  into a space the caller cannot read, existing or not, it is a
   restricted placeholder with the link type and the authored target
-  (namespace and UUID, which the viewed document already shows), and
+  (space and UUID, which the viewed document already shows), and
   no title, resolution or ``missing_target`` issue. A link into a
-  namespace that is not configured gets the ``unknown_namespace``
-  issue only for a caller who reads every configured namespace fully;
-  anyone else could learn from it which namespace ids exist.
+  space that does not exist gets the ``unknown_space``
+  issue only for a caller who reads every space fully;
+  anyone else could learn from it which space ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
-  namespace the caller cannot read still changes the display status
+  space the caller cannot read still changes the display status
   (ADR 0027). The store returns such links redacted and apart from the
   summaries (:class:`~app.domain.relationships.HiddenLink`), without
   any identity of the linker, so no outbound link can resolve to one.
   They are listed as restricted inbound links with only the link type
-  and the namespace (no UUID, title or draft flag), and a dormant one
-  is not listed. Links from a namespace that is no longer configured
+  and the space (no UUID, title or draft flag), and a dormant one
+  is not listed. Links from a space that no longer exists
   have no effect at all: its rows are invisible to everyone.
-- **No namespace at the published level.** A caller who sees the
-  viewed record's namespace only at the published level gets these
-  placeholders without the namespace, ordered by link type alone, so
-  neither their content nor their order names a namespace the caller
-  cannot read (ADR 0028). The namespace is dropped here, not in SQL
-  like the linker's other columns: the store does not know the
-  configuration, and :meth:`~app.domain.relationships.LinkScope.admits`
-  needs the namespace to drop the linkers of namespaces that are no
-  longer configured. It never leaves this module.
+- **No space at the published level.** A caller who sees the
+  viewed record's space only at the published level gets these
+  placeholders without the space, ordered by link type alone, so
+  neither their content nor their order names a space the caller
+  cannot read (ADR 0028). The space is dropped here, not in SQL
+  like the linker's other columns, because
+  :meth:`~app.domain.relationships.LinkScope.admits` needs it to drop the
+  linkers of spaces that no longer exist. It never leaves this module.
 """
 
 import uuid
@@ -108,21 +107,21 @@ class OutboundLinkInfo:
     One outbound link and whether it resolved.
 
     :param link_type: The authored relationship.
-    :param target_namespace: Namespace of the target.
-    :param target_uuid: The authored target UUID; with the namespace it
+    :param target_space: Space of the target.
+    :param target_uuid: The authored target UUID; with the space it
         addresses the target's published row
-        (``/ns/{namespace}/records/{uuid}``).
+        (``/spaces/{space}/records/{uuid}``).
     :param resolved: Whether the target is in the catalog; always
         ``False`` when :attr:`restricted`.
     :param target_title: Resolved target title, or ``None`` (always
         when :attr:`restricted`).
     :param restricted: Whether the caller cannot read the target's
-        namespace: a placeholder that only names the namespace and the
+        space: a placeholder that only names the space and the
         authored UUID.
     """
 
     link_type: LinkType
-    target_namespace: str
+    target_space: str
     target_uuid: uuid.UUID
     resolved: bool
     target_title: str | None
@@ -135,9 +134,9 @@ class InboundLinkInfo:
     A link from another record to the one being viewed.
 
     :param link_type: ``updated_by`` or ``obsoleted_by``.
-    :param source_namespace: Namespace of the linking record; ``None``
+    :param source_space: Space of the linking record; ``None``
         when :attr:`restricted` and the caller sees the viewed record's
-        namespace only at the published level.
+        space only at the published level.
     :param source_uuid: UUID of the linking record (a published ADR);
         ``None`` when :attr:`restricted`.
     :param source_title: Title of the linking record; ``None`` when
@@ -146,11 +145,11 @@ class InboundLinkInfo:
         effect on the status yet (never for a restricted link).
     :param restricted: Whether the caller cannot read the linking
         record: a placeholder that only names the link type and, to a
-        reader of the viewed record's namespace, the namespace.
+        reader of the viewed record's space, the space.
     """
 
     link_type: InboundType
-    source_namespace: str | None
+    source_space: str | None
     source_uuid: uuid.UUID | None
     source_title: str | None
     draft: bool
@@ -162,13 +161,13 @@ class ErratumForInfo:
     """
     The decision an erratum corrects (its ``erratum-for``).
 
-    :param namespace: Namespace of the target (the erratum's own).
+    :param space: Space of the target (the erratum's own).
     :param uuid: The authored target UUID.
     :param title: Resolved target title, or ``None``.
     :param resolved: Whether the target is in the catalog.
     """
 
-    namespace: str
+    space: str
     uuid: uuid.UUID
     title: str | None
     resolved: bool
@@ -187,7 +186,7 @@ class RecordRelationships:
     :param erratum_for: For an erratum, the decision it corrects.
     :param status: Derived display status.
     :param issues: Read-time relationship issues (``missing_target``,
-        ``unknown_namespace``, ``erratum_target_is_erratum``).
+        ``unknown_space``, ``erratum_target_is_erratum``).
     """
 
     outbound_links: tuple[OutboundLinkInfo, ...]
@@ -258,7 +257,7 @@ def _erratum_target_issues(
     """
     if erratum_for is None or not erratum_for.resolved:
         return ()
-    target = summaries.get(AdrId(erratum_for.namespace, erratum_for.uuid))
+    target = summaries.get(AdrId(erratum_for.space, erratum_for.uuid))
     if target is None or target.record_kind is not RecordKind.ERRATUM:
         return ()
     return (
@@ -295,7 +294,7 @@ def _outbound_links(
     return tuple(
         OutboundLinkInfo(
             link_type=link.link_type,
-            target_namespace=link.target.namespace,
+            target_space=link.target.space,
             target_uuid=link.target.uuid,
             resolved=link.resolved,
             target_title=titles.get(link.target) if link.resolved else None,
@@ -317,7 +316,7 @@ def _inbound_link(
     """
     return InboundLinkInfo(
         link_type=link.link_type,
-        source_namespace=link.source.namespace,
+        source_space=link.source.space,
         source_uuid=link.source.uuid,
         source_title=titles.get(link.source, ""),
         draft=link.dormant,
@@ -332,11 +331,11 @@ def _restricted_inbound_links(
     Convert the inbound links from hidden linkers to placeholders.
 
     :param links: The links of records the caller cannot read, in store
-        order (by namespace).
-    :param named: Whether the caller may learn the linkers' namespaces
+        order (by space).
+    :param named: Whether the caller may learn the linkers' spaces
         (:meth:`~app.domain.relationships.LinkScope.names_linkers`).
     :returns: The links with only their type and, if *named*, the
-        linker's namespace; otherwise ordered by type alone (module
+        linker's space; otherwise ordered by type alone (module
         docstring).
     """
     if not named:
@@ -344,7 +343,7 @@ def _restricted_inbound_links(
     return tuple(
         InboundLinkInfo(
             link_type=link.link_type,
-            source_namespace=link.namespace if named else None,
+            source_space=link.space if named else None,
             source_uuid=None,
             source_title=None,
             draft=False,
@@ -370,7 +369,7 @@ def _erratum_for(
     for link in links:
         if link.link_type is LinkType.CORRECTS:
             return ErratumForInfo(
-                namespace=link.target_namespace,
+                space=link.target_space,
                 uuid=link.target_uuid,
                 title=link.target_title,
                 resolved=link.resolved,
@@ -383,7 +382,7 @@ def build_relationships(
     record: StoredRecord,
     *,
     visibility: Visibility,
-    namespaces: Collection[str],
+    spaces: Collection[str],
 ) -> RecordRelationships:
     """
     Resolve the relationships of one record for its detail page.
@@ -391,15 +390,15 @@ def build_relationships(
     :param store: Store of the caller's unit of work.
     :param record: The viewed row (published or candidate).
     :param visibility: What the caller may see; every related row is
-        read with it, and links into namespaces it does not show are
+        read with it, and links into spaces it does not show are
         placeholders.
-    :param namespaces: Ids of the configured namespaces; a link into
-        any other is ``unknown_namespace`` for a full reader of all of
+    :param spaces: Short names of the existing spaces; a link into
+        any other is ``unknown_space`` for a full reader of all of
         them.
     :returns: Links, errata, status and read-time issues.
     """
     summaries, hidden = _summaries(store, record, visibility)
-    scope = LinkScope(visibility, configured=frozenset(namespaces))
+    scope = LinkScope(visibility, existing=frozenset(spaces))
     index = RelationshipIndex(summaries.values(), hidden)
     view = index.view(record.id, scope)
     titles = _related_titles(store, view, visibility)
@@ -414,7 +413,7 @@ def build_relationships(
         inbound_links=(
             *(_inbound_link(link, titles) for link in view.inbound),
             *_restricted_inbound_links(
-                view.restricted_inbound, scope.names_linkers(record.namespace)
+                view.restricted_inbound, scope.names_linkers(record.space)
             ),
         ),
         errata=_errata(store, record, visibility),

@@ -8,7 +8,6 @@ import type { ApprovalStateCode } from "@/types/records";
 
 const STATES = {
   draft: true,
-  policy_missing: true,
   not_required: true,
   accepted: true,
   rejected: true,

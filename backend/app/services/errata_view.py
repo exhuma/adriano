@@ -4,7 +4,7 @@ Errata part of the record detail page (read-only).
 Converts the erratum rows that belong to a record (resolved by
 :mod:`app.services.record_relationships`) into :class:`ErratumInfo`
 values, each with the approval state of the erratum's **own** ADR
-(namespace and UUID) and digest, and counts them in :class:`ErrataSummary` for
+(space and UUID) and digest, and counts them in :class:`ErrataSummary` for
 the page's top notice. The corrected record's own digest, approval
 state and history are never involved: an erratum is a separate record
 with its own accept/reject workflow.
@@ -15,7 +15,7 @@ with the same ``approvable`` rule as the record detail
 of all errata are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.list_decisions_for`), so the
 detail endpoint's query count does not grow with the number of errata.
-At the published level of a public namespace they come redacted
+At the published level of a public space they come redacted
 (ADR 0028); the states need only their digests, actions and times.
 
 Summary counts (drafts are counted in ``draft``, whether published or
@@ -30,7 +30,7 @@ proposed; of the others, candidates are proposals and are counted in
 - ``rejected`` -> ``rejected``;
 - ``changed_since_acceptance`` -> ``changed`` (verified content was
   edited; not counted as verified);
-- ``pending`` and ``policy_missing`` -> ``reported``.
+- ``pending`` -> ``reported``.
 
 ``total`` is ``verified + reported + rejected + changed``: drafts and
 proposals are not part of it.
@@ -104,12 +104,13 @@ class ErratumInfo:
     Content fields are ``None`` (and ``corrected_html`` empty) when the
     row was stored before erratum content was (``has_content`` false).
 
-    :param namespace: The erratum's namespace (the viewed record's).
-    :param adr_uuid: The erratum's UUID (with :attr:`namespace`,
+    :param space: The erratum's space (the viewed record's).
+    :param adr_uuid: The erratum's UUID (with :attr:`space`,
         :attr:`ref` and :attr:`kind`, its row key).
     :param kind: ``published`` or ``candidate`` (a proposal).
     :param ref: Branch/ref of the erratum content.
-    :param source_id: Registration id of the erratum.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path of the erratum.
     :param path: File path of the erratum.
     :param title: Erratum display title.
@@ -127,11 +128,12 @@ class ErratumInfo:
     :param has_content: Whether structured content is stored.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     kind: RecordState
     ref: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     title: str
@@ -194,7 +196,6 @@ _BUCKET: dict[ApprovalStateCode, str] = {
     ApprovalStateCode.REJECTED: "rejected",
     ApprovalStateCode.CHANGED_SINCE_ACCEPTANCE: "changed",
     ApprovalStateCode.PENDING: "reported",
-    ApprovalStateCode.POLICY_MISSING: "reported",
 }
 
 
@@ -204,8 +205,8 @@ def erratum_content(
     """
     Convert stored erratum content for the API.
 
-    :param erratum: Stored content, or ``None``.
-    :returns: The content, or ``None``.
+    :param erratum: Stored content.
+    :returns: The content.
     """
     if erratum is None:
         return None
@@ -222,14 +223,14 @@ def erratum_content(
 
 def _info(
     row: ErratumRow,
-    policy: Policy | None,
+    policy: Policy,
     events: Sequence[DecisionEventView],
 ) -> ErratumInfo:
     """
     Build one :class:`ErratumInfo` with its own approval state.
 
     :param row: The erratum row.
-    :param policy: The policy of the erratum's namespace, or ``None``.
+    :param policy: The policy of the erratum's space.
     :param events: Decision events of the erratum's ADR.
     :returns: The value.
     """
@@ -239,11 +240,12 @@ def _info(
     ).state
     content = row.erratum
     return ErratumInfo(
-        namespace=row.namespace,
+        space=row.space,
         adr_uuid=row.adr_uuid,
         kind=row.kind,
         ref=row.ref,
         source_id=row.source_id,
+        source=row.source,
         project=row.project,
         path=row.path,
         title=row.title,
@@ -296,7 +298,7 @@ def _summary(errata: Iterable[ErratumInfo]) -> ErrataSummary:
 def build_errata(
     store: CatalogStore,
     rows: Sequence[ErratumRow],
-    policy: Policy | None,
+    policy: Policy,
     *,
     visibility: Visibility,
 ) -> ErrataView:
@@ -305,8 +307,8 @@ def build_errata(
 
     :param store: Store of the caller's unit of work.
     :param rows: Erratum rows that belong to the viewed record.
-    :param policy: The policy of the viewed record's namespace (errata
-        never leave it), or ``None``.
+    :param policy: The policy of the viewed record's space (errata
+        never leave it).
     :param visibility: What the caller may see (for the decisions).
     :returns: The errata and their summary.
     """

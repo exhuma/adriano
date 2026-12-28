@@ -2,7 +2,7 @@
 Request validation and refusal checks of CI push intake.
 
 Pure helpers used by :mod:`app.services.intake` (which owns the
-order of the checks, the run log and the write); see that module's
+order of the checks and the write); see that module's
 docstring for the full contract. Nothing here touches storage.
 """
 
@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import PurePosixPath
 from typing import Annotated
 
+from purveyor.sources.settings import GitLabSettings
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -21,9 +22,9 @@ from pydantic import (
     field_validator,
 )
 
-from app.auth.push import registrations_for_token, token_matches
 from app.domain.frontmatter import JsonValue
 from app.domain.issues import Issue, IssueCode
+from app.domain.nul import WithoutNul
 from app.errors import (
     AuthenticationError,
     ForbiddenError,
@@ -31,23 +32,20 @@ from app.errors import (
     ValidationFailedError,
 )
 from app.services.ingest import IncomingDocument, PreparedDocument
-from app.source_config import SourceRegistration
-from app.storage.port import IntakeKind
+from app.storage.port import PushTarget
 
 __all__ = [
     "MAX_BODY_BYTES",
     "MAX_CONTENT_BYTES",
     "CandidateSubmission",
     "auth_error",
-    "authenticate",
     "build_document",
     "check_document",
-    "check_registration",
+    "check_target",
     "decode_body",
     "document_path",
     "issues_json",
-    "named_source",
-    "peek_source_id",
+    "published_ref",
     "validate_submission",
 ]
 
@@ -69,7 +67,9 @@ _BLOCKING = frozenset(
 
 #: Plain alias (not ``type``) so the JSON schema inlines it.
 _Text = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+    WithoutNul,
 ]
 
 
@@ -78,25 +78,26 @@ class CandidateSubmission(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    source_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     project: _Text = Field(description="Owning project path.")
     adr_uuid: uuid.UUID = Field(description="UUID of the pushed ADR.")
     ref: _Text = Field(description="Branch/ref the content comes from.")
-    content: str = Field(description="The complete Markdown file.")
-    path: str | None = Field(
+    content: Annotated[str, WithoutNul] = Field(
+        description="The complete Markdown file."
+    )
+    path: Annotated[str, WithoutNul] | None = Field(
         default=None,
         max_length=512,
         description=(
             "File path inside the project (for title/date fallbacks and "
-            "provenance); default `<registration path>/<adr_uuid>.md`."
+            "provenance); default `<adr_uuid>.md` in the folder of the source."
         ),
     )
     delivery_id: _Text | None = Field(
         default=None, description="CI event/delivery id for retry dedup."
     )
-    author: Annotated[str, StringConstraints(max_length=320)] | None = Field(
-        default=None, description="Author email (self-approval check)."
-    )
+    author: (
+        Annotated[str, StringConstraints(max_length=320), WithoutNul] | None
+    ) = Field(default=None, description="Author email (self-approval check).")
 
     @field_validator("path")
     @classmethod
@@ -130,24 +131,10 @@ def auth_error(message: str, *, presented: bool) -> AuthenticationError:
         code="invalid_push_token" if presented else "not_authenticated",
         token_presented=presented,
         hint=(
-            "send `Authorization: Bearer <push token>` with a token listed "
-            "in the registration's `push_tokens_env`"
+            "send `Authorization: Bearer <push token>` with a push token of "
+            "the source"
         ),
     )
-
-
-def peek_source_id(raw: object) -> str | None:
-    """
-    Read ``source_id`` from a decoded body, if it is a string.
-
-    :param raw: Decoded JSON body.
-    :returns: The requested registration id, or ``None``.
-    """
-    if isinstance(raw, dict):
-        value = raw.get("source_id")  # pyright: ignore[reportUnknownMemberType]
-        if isinstance(value, str) and value:
-            return value
-    return None
 
 
 def decode_body(body: bytes) -> object:
@@ -161,49 +148,6 @@ def decode_body(body: bytes) -> object:
         return json.loads(body)
     except ValueError:
         return None
-
-
-def authenticate(
-    sources: Sequence[SourceRegistration], token: str, source_id: str | None
-) -> SourceRegistration | None:
-    """
-    Check the push token against the named registration.
-
-    :param sources: All configured registrations.
-    :param token: Presented bearer token.
-    :param source_id: Requested registration id, if the body names one.
-    :returns: The registration; ``None`` when the body names none but
-        the token is valid for some registration.
-    :raises AuthenticationError: If the token is not acceptable.
-    """
-    if source_id is not None:
-        return named_source(sources, token, source_id)
-    if registrations_for_token(sources, token):
-        return None
-    raise auth_error("push token not accepted", presented=True)
-
-
-def named_source(
-    sources: Sequence[SourceRegistration], token: str, source_id: str
-) -> SourceRegistration:
-    """
-    Check the push token against one registration.
-
-    :param sources: All configured registrations.
-    :param token: Presented bearer token.
-    :param source_id: Requested registration id.
-    :returns: The registration.
-    :raises AuthenticationError: If the registration is unknown or the
-        token is not one of its push tokens (same answer for both).
-    """
-    source = next((s for s in sources if s.id == source_id), None)
-    tokens = source.push_tokens if source is not None else ()
-    if source is None or not token_matches(tokens, token):
-        raise auth_error(
-            "push token not accepted for this source registration",
-            presented=True,
-        )
-    return source
 
 
 def validate_submission(raw: object) -> CandidateSubmission:
@@ -243,65 +187,87 @@ def _branch(ref: str) -> str:
     return ref.removeprefix("refs/heads/")
 
 
-def check_registration(
-    source: SourceRegistration, submission: CandidateSubmission
-) -> None:
+def _in_scope(target: PushTarget, project: str) -> bool:
     """
-    Check push intake, scope and ref against the registration.
+    Tell whether a source reads a project, without asking its server.
 
-    :param source: The authenticated registration.
+    :param target: The source of the token.
+    :param project: The project path of the push.
+    :returns: For GitLab, whether the project or a group above it is
+        configured; otherwise whether the last sync found it.
+    """
+    if target.adapter != "gitlab":
+        return project in target.projects
+    source = GitLabSettings.model_validate(target.settings)
+    path = project.casefold()
+    return path in map(str.casefold, source.projects) or any(
+        path.startswith(f"{group}/".casefold()) for group in source.groups
+    )
+
+
+def published_ref(target: PushTarget) -> str | None:
+    """
+    Read the branch or tag a source is read from.
+
+    :param target: The source of the token.
+    :returns: The ref; ``None`` for the default branch, whose name only
+        the server of the source knows, and for a folder.
+    """
+    ref = target.settings.get("ref")
+    return ref if isinstance(ref, str) else None
+
+
+def check_target(target: PushTarget, submission: CandidateSubmission) -> None:
+    """
+    Check the project and the ref against the source.
+
+    :param target: The source of the token.
     :param submission: The validated body.
-    :raises ForbiddenError: ``push_disabled`` / ``project_out_of_scope``.
+    :raises ForbiddenError: ``project_out_of_scope``.
     :raises ValidationFailedError: ``published_ref_not_allowed``.
     """
-    if IntakeKind.PUSH not in source.intake or source.binding is None:
+    if not _in_scope(target, submission.project):
         raise ForbiddenError(
-            f"source {source.id!r} does not accept pushed candidates",
-            code="push_disabled",
-            hint="an operator must add `push` to the registration's `intake`",
-        )
-    if not source.binding.in_scope(submission.project):
-        raise ForbiddenError(
-            f"project {submission.project!r} is outside the scope of "
-            f"source {source.id!r}",
+            f"project {submission.project!r} does not belong to the source "
+            f"{target.name!r}",
             code="project_out_of_scope",
-            hint="push to the registration that owns this project",
+            hint="use a token of the source that reads this project; a new "
+            "source knows its project after the first sync",
         )
-    if _branch(submission.ref) == _branch(source.published_ref):
+    published = published_ref(target)
+    if published and _branch(submission.ref) == _branch(published):
         raise ValidationFailedError(
-            f"ref {submission.ref!r} is the published ref of {source.id!r}",
+            f"ref {submission.ref!r} is the published ref of {target.name!r}",
             code="published_ref_not_allowed",
             hint=(
-                "published content is indexed by polling; push candidates "
+                "published content is read from the source; push candidates "
                 "from feature branches only"
             ),
         )
 
 
-def document_path(
-    source: SourceRegistration, submission: CandidateSubmission
-) -> str:
+def document_path(target: PushTarget, submission: CandidateSubmission) -> str:
     """
     Name the file path of a pushed document.
 
-    :param source: The registration.
+    :param target: The source of the token.
     :param submission: The validated body.
-    :returns: The submitted path, else ``<registration path>/<adr_uuid>.md``
-        (without surrounding slashes).
+    :returns: The submitted path, else ``<adr_uuid>.md`` in the folder
+        the source reads.
     """
-    path = submission.path or f"{source.path}/{submission.adr_uuid}.md"
-    return path.strip("/")
+    folder = target.settings.get("path") or ""
+    return submission.path or f"{folder}/{submission.adr_uuid}.md".strip("/")
 
 
 def build_document(
-    source: SourceRegistration, submission: CandidateSubmission
+    target: PushTarget, submission: CandidateSubmission
 ) -> IncomingDocument:
     """
     Build the ingest input from a submission.
 
-    The document belongs to the registration's namespace.
+    The document belongs to the space of the source.
 
-    :param source: The registration.
+    :param target: The source of the token.
     :param submission: The validated body.
     :returns: The document.
     :raises PayloadTooLargeError: ``content_too_large``.
@@ -322,10 +288,10 @@ def build_document(
             hint="ADR files must be at most 1 MiB",
         )
     return IncomingDocument(
-        source_id=source.id,
-        namespace=source.namespace,
+        source_id=target.id,
+        space=target.space,
         project=submission.project,
-        path=document_path(source, submission),
+        path=document_path(target, submission),
         ref=submission.ref,
         content=content,
         author=submission.author,

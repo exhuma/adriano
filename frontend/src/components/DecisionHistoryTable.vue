@@ -11,7 +11,7 @@
  * `null` -- and one line says who sees them; a signed-out visitor
  * gets a Sign in button there.
  */
-import SignInButtons from "@/components/SignInButtons.vue";
+import SignInButton from "@/components/SignInButton.vue";
 import type { DecisionSummaryOut } from "@/types/approval";
 import type { RecordKind } from "@/types/records";
 import { formatDateTime, formatRelativeTime } from "@/utils/dates";
@@ -66,8 +66,8 @@ function provenanceText(event: DecisionSummaryOut): string {
           {{ decisionActionLabel(event.action, props.recordKind).text }}
         </td>
         <td v-if="!redacted">
-          <span :title="`${event.actor_issuer}|${event.actor_subject}`">
-            {{ event.actor_display ?? event.actor_subject ?? "—" }}
+          <span :title="event.actor_id ?? undefined">
+            {{ event.actor_display ?? event.actor_id ?? "—" }}
           </span>
         </td>
         <td>
@@ -97,9 +97,9 @@ function provenanceText(event: DecisionSummaryOut): string {
     class="d-flex flex-wrap align-center ga-2 mt-2"
   >
     <p class="text-body-medium text-medium-emphasis">
-      Reviewer names and comments are shown to readers of the namespace.
+      Reviewer names and comments are shown to readers of the space.
     </p>
-    <SignInButtons variant="text" />
+    <SignInButton variant="text" />
   </div>
 </template>
 

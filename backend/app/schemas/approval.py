@@ -8,10 +8,12 @@ lives here.
 """
 
 import uuid
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.approval import DecisionAction
+from app.domain.nul import WithoutNul
 from app.schemas.records import IssueOut
 
 #: Longest accepted reviewer comment.
@@ -19,12 +21,14 @@ MAX_COMMENT_LENGTH = 2000
 
 
 class DecisionIn(BaseModel):
-    """Body of ``POST /api/v1/ns/{namespace}/records/{uuid}/decisions``."""
+    """Body of ``POST /api/v1/spaces/{space}/records/{uuid}/decisions``."""
 
     model_config = ConfigDict(extra="forbid")
 
     action: DecisionAction
-    comment: str | None = Field(default=None, max_length=MAX_COMMENT_LENGTH)
+    comment: Annotated[str, WithoutNul] | None = Field(
+        default=None, max_length=MAX_COMMENT_LENGTH
+    )
     expected_digest: str | None = Field(
         default=None,
         max_length=200,
@@ -39,14 +43,14 @@ class CandidateResultOut(BaseModel):
     """
     Outcome of ``PUT``/``POST /api/v1/candidates``.
 
-    ``namespace`` is the namespace of the pushing registration (and so
+    ``space`` is the space of the source (and so
     of the ADR); ``catalog_path`` is the candidate's catalog page,
-    ``/ns/{namespace}/records/{uuid}/candidates/{ref}``.
+    ``/spaces/{space}/records/{uuid}/candidates/{ref}``.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     digest: str

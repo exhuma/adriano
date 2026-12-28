@@ -1,7 +1,9 @@
 0004: Serve every read from the local index
 ===========================================
 
-:Status: Accepted
+:Status: Accepted.
+   Amended by :doc:`0031-spaces-in-the-database`:
+   runners read the sources.
 :Date: 2026-10-19
 
 Context

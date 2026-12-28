@@ -1,195 +1,168 @@
-Connecting sources
-==================
+Sources and runners
+===================
 
-A *source registration* tells Adriano where decision records live.
-Adriano supports these source types:
-``gitlab`` (projects on a GitLab instance) and
-``filesystem`` (a folder tree mounted into the container).
-The fields every registration shares, including the ``namespace`` it
-belongs to, are in :doc:`catalog-file`;
-this page covers what is specific to each type.
-A registration belongs to exactly one namespace, so a GitLab group
-that holds the projects of several namespaces needs one registration
-per namespace, each with its own ``scope``.
-
-In every type, Adriano indexes the Markdown files below the
-registration's ``path`` whose names look like
-``2024-01-10-use-postgresql.md``.
+A *source* is a place that holds decision records: a git repository,
+groups and projects of a GitLab server, or a folder.
+Every source belongs to one space, and the managers of that space add
+it, change it and remove it (:doc:`/user/space-sources`).
+A *runner* reads the sources and hands their files to Adriano.
 Adriano only reads from sources; it never writes to them.
 
-GitLab
-------
+You decide which servers, folders and access tokens the managers may
+use.
+You do that in the configuration of the runner.
 
-.. code-block:: yaml
+What Adriano reads
+------------------
 
-   - id: gitlab-platform
-     namespace: platform
-     type: gitlab
-     base_url: https://gitlab.example.com
-     token_env: ADRIANO_GITLAB_TOKEN_PLATFORM
-     scope:
-       groups: [platform]
-       include_subgroups: true
-       projects: [shared/architecture]
-     path: doc/decisions
-     published_ref: "@project-default"
-     intake: [poll, push]
-     push_tokens_env: [ADRIANO_PUSH_TOKEN_PLATFORM]
+Adriano indexes the Markdown files whose names look like
+``2024-01-10-use-postgresql.md``, in the folder that the source names
+(``path``) and in every folder below it.
+Everything else in a source is ignored.
 
-``base_url`` : required
-   Address of the GitLab instance.
-   Only ``https://`` is accepted, without user name, password, query
-   or fragment.
-   Use the final address: Adriano does not follow redirects.
-``token_env`` : required
-   Name of the environment variable that holds the access token
-   (see :ref:`catalog-secrets`).
-   Adriano reads the variable when a poll opens the source, not when
-   it loads the catalog file.
-   If the variable is not set or empty, the registration stays enabled
-   and push intake keeps working, but every poll of it fails with the
-   problem ``token_env_missing``, which names the variable.
-   ``adriano check-config --namespace <id>`` lists the variables a
-   namespace needs and which of them are set.
-``scope`` : required
-   Which projects belong to the registration.
-   Name at least one group or project; Adriano never indexes
-   everything the token can see.
+.. list-table::
+   :header-rows: 1
 
-   ``groups``
-      Group paths.
-      Their projects are included, except archived projects and
-      projects only shared with the group.
-   ``include_subgroups``
-      ``true`` also includes the projects of all sub-groups.
-      Default ``false``.
-   ``projects``
-      Full project paths (``group/sub/project``), included
-      individually.
+   * - Type
+     - Settings
+     - A project is
+   * - ``git``
+     - ``url``, ``ref``, ``path``
+     - the repository
+   * - ``gitlab``
+     - ``url``, ``groups``, ``projects``, ``ref``, ``path``
+     - each GitLab project
+   * - ``folder``
+     - ``folder``, ``path``
+     - the folder
 
-   Upper and lower case do not matter.
+``ref`` is the branch or tag to read; without it, the default branch.
+A source can also name an access token, and a runner that has to read
+it.
 
-   .. warning::
+The runners read every source again after its interval: five minutes
+by default, between one minute and 30 days, chosen by the manager.
+A manager can also start a sync at once.
 
-      Prefer ``groups``.
-      List individual projects only for a project outside every
-      scoped group.
-      A listed project that is deleted, or renamed or moved without a
-      redirect, is flagged on every poll (``project_not_found``)
-      until you fix or remove its entry, and its records stay in the
-      catalog until then.
-      A renamed project that GitLab still redirects is followed but
-      flagged (``project_renamed``) until you update the path.
-      Either way only that project is affected; the rest of the
-      registration keeps working.
-``published_ref`` : required
-   The branch whose content counts as published:
-   a branch name, or ``"@project-default"`` for each project's own
-   default branch.
+The built-in runner
+-------------------
 
-Access token
-~~~~~~~~~~~~
+Adriano starts a runner of its own.
+Without further settings it reads every repository that needs no
+access token, from any server.
+Give it a configuration file for folders, for access tokens that must
+not be stored in Adriano, and to limit the servers it reads from:
 
-Create a personal, group or project access token with:
+.. code-block:: toml
 
-- the scope ``read_api`` (nothing else is needed; never grant a
-  write scope),
-- at least the Reporter role on every project in scope, so it can
-  read repository files.
+   # Read from no other servers.
+   [hosts."gitlab.example.com"]
+   spaces = ["*"]
 
-A group access token on the scoped group is usually the simplest
-choice.
-Mind its expiry date: when the token expires or is revoked, polls of
-this registration fail (HTTP 401 or 403 from GitLab) and its records
-are marked as possibly out of date until you replace the token and
-recreate the container (``docker compose up -d adriano``).
+   # A token that managers choose by its name.
+   [credentials.gitlab-read]
+   token_env = "ADRIANO_GITLAB_TOKEN"
+   hosts = ["gitlab.example.com"]
+   spaces = ["platform", "payments"]
 
-What Adriano does with the projects
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   # A folder that managers choose by its name.
+   [folders.architecture]
+   path = "/srv/adr/architecture"
+   spaces = ["platform"]
 
-- A project that is archived, leaves a scoped group, or has no
-  default branch any more loses its published records at the next
-  poll.
-- A project whose published branch is missing keeps its records.
-- If a listed group cannot be found, or requests keep failing,
-  nothing is removed;
-  the poll ends as ``partial`` or ``failed``.
-- If a project listed under ``scope.projects`` cannot be found or
-  read, only that project keeps its records;
-  all other projects are updated and cleaned up as usual, and the
-  poll ends as ``partial``, naming the project.
-  Remove a project you deleted in GitLab from ``scope.projects``
-  if you want its records gone.
-- When a project is renamed or moved within the scope, its ADRs keep
-  their records and approvals:
-  Adriano recognises each ADR by its namespace and ``uuid`` and moves
-  it to the new path (counted as ``moved`` in the poll summary).
-  See :doc:`/developer/decisions/0025-project-problems-stay-local`.
-- Temporary GitLab errors and rate limits are retried a few times
-  with increasing waits before a request counts as failed.
+Mount the file, name it in :envvar:`ADRIANO_RUNNER_CONFIG`, and mount
+the folders it names read-only.
+The container runs as user ID 10001; the files must be readable by
+that user.
+``spaces`` takes the short names of spaces, or ``"*"`` for all.
+The complete format is described in the `documentation of the runner
+<https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__.
 
-Filesystem
-----------
+.. warning::
 
-.. code-block:: yaml
+   The built-in runner runs in the network of Adriano.
+   Unless ``[hosts]`` lists the servers, every manager of a space can
+   make it read from any server that Adriano reaches.
 
-   - id: central
-     namespace: platform
-     type: filesystem
-     root: /srv/adr
-     scope:
-       projects: [architecture, payments]
-     path: doc/decisions
-     published_ref: main
-     intake: [poll]
+The built-in runner is a *shared* runner: it reads the sources of
+every space, except those whose managers refuse shared runners.
 
-``root`` : required
-   Folder that holds the projects.
-   Each folder directly below it is one project.
-   A relative path is resolved against the folder that contains the
-   catalog file (``/app`` in the bundled stack); prefer an absolute
-   path.
-``scope.projects`` : optional
-   Index only these project folders.
-   Without it, every folder below ``root`` is a project.
-``published_ref`` : required
-   A free label for the published version, such as ``main``.
+Runners of your own
+-------------------
 
-Mount the folder read-only into the runner of the registration's
-namespace, the only process that reads it, for example in a
-``docker-compose.override.yml`` (on Kubernetes, add a volume to that
-runner's Deployment):
+Run a runner elsewhere when a source is not reachable from Adriano, or
+when not everybody who manages a space is trusted with the network of
+Adriano.
+It connects to Adriano; Adriano never connects to it.
 
-.. code-block:: yaml
+#. Create the runner in Adriano and copy its token, which is shown
+   once.
+   A manager creates a runner of a space on its **Runners** tab, an
+   administrator (:envvar:`ADRIANO_OIDC_ADMIN_ROLES`) a shared one on
+   the page **Admin**.
+#. Start it with the command that Adriano shows.
+   The `documentation of the runner
+   <https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__
+   describes its settings, and how to run it without Docker.
+#. Set :envvar:`ADRIANO_BUILT_IN_RUNNER` to ``false`` if the built-in
+   one should not read any more.
 
-   services:
-     runner-platform:
-       volumes:
-         - /srv/adr:/srv/adr:ro
+A reverse proxy in front of Adriano must let ``/api/runner`` through,
+with requests that stay open for up to 30 seconds.
 
-The container runs as user ID 10001;
-the files must be readable by that user.
+Access tokens
+-------------
 
-What to expect:
+For GitLab, use a token with the scopes ``read_api`` and
+``read_repository`` and at least the Reporter role on the projects.
+Never grant a write scope.
+There are two ways to give it to a source:
 
-- If ``root`` is missing or unreadable (for example a volume that
-  failed to mount), the poll fails and **nothing is removed**.
-- A project folder that disappears from a readable ``root`` loses
-  its published records at the next poll.
-  So does a project whose ADR folder disappears.
-- A file is only read again when its size or modification time
-  changes.
-- Folder records have no author, so the self-approval check of the
-  approval policy cannot apply to them.
+In the configuration of the runner
+   Managers see its name and never its value.
+   ``hosts`` says where it may be sent, ``spaces`` who may use it.
+In Adriano
+   A manager enters it with the source.
+   Adriano stores it encrypted with :envvar:`ADRIANO_ENCRYPTION_KEY`
+   and never shows it again.
+   A changed key makes it unreadable; the manager enters it again.
 
-TLS for network sources
------------------------
+When a token expires, the syncs of the source fail and its records
+stay as they were.
 
-Adriano verifies the server certificate of every network source,
-such as GitLab.
-If a source (or the identity provider) uses a certificate from an
-internal certificate authority, mount its certificate into the
-container and point :envvar:`ADRIANO_EXTRA_CA_CERTS` at it
-(see :doc:`deploy/docker-compose` and :doc:`deploy/kubernetes`).
-On a test or staging instance only, :envvar:`ADRIANO_TLS_VERIFY`
-can turn the checks off instead.
+When something is missing
+-------------------------
+
+A source that can't be read never loses records.
+
+.. list-table::
+   :header-rows: 1
+
+   * - What happened
+     - The records
+   * - Server down, token refused, folder not mounted
+     - stay
+   * - One of several projects can't be read
+     - stay; the other projects are updated
+   * - A project was archived, left the group or lost the branch
+     - go
+   * - A file was deleted
+     - goes, its approval history stays
+
+When a file moves inside a space, its record and approvals move with
+it: Adriano recognises an ADR by its space and ``uuid``.
+
+Removing a source deletes its records, its candidates, its entries on
+the Not indexed page and its push tokens.
+The approval history stays.
+It applies again when the same text comes back to the same space under
+the same ``uuid``.
+
+Certificates of your own
+------------------------
+
+If a source uses a certificate from an internal certificate authority,
+name it in :envvar:`ADRIANO_EXTRA_CA_CERTS`.
+The built-in runner uses these certificates too, unless its
+configuration has a ``ca_file``.
+A runner of your own needs ``ca_file`` in its configuration.

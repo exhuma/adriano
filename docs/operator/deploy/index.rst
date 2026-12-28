@@ -2,8 +2,7 @@ Deploying Adriano
 =================
 
 Adriano ships as one container image that serves the web UI and the
-API on port 8000, and runs one ingest runner per namespace that reads
-its sources.
+API on port 8000 and reads the sources.
 This section takes you from a published release to a running,
 healthy deployment, on Docker Compose or on Kubernetes.
 
@@ -16,9 +15,8 @@ healthy deployment, on Docker Compose or on Kubernetes.
 What you deploy
 ---------------
 
-You run one image, ``ghcr.io/exhuma/adriano``, as the web and as one
-runner per namespace (:doc:`/operator/polling`), and connect it to
-three things you provide:
+You run one image, ``ghcr.io/exhuma/adriano``, and connect it to two
+things you provide:
 
 PostgreSQL
    Version 18 is what Adriano is tested with.
@@ -29,11 +27,6 @@ PostgreSQL
 An OIDC identity provider
    People sign in there.
    See `Registering the client at your identity provider`_.
-A catalog file
-   ``catalog.yaml`` lists the namespaces, the sources to index, the
-   approval policies and the roles that may read and operate each
-   namespace (:doc:`/operator/catalog-file`).
-   You mount it read-only into the container.
 
 The container speaks plain HTTP.
 Put a TLS-terminating ingress or load balancer in front of it.
@@ -48,21 +41,21 @@ Put a TLS-terminating ingress or load balancer in front of it.
      browser(["Browser"]):::cat1
      ci(["CI jobs"]):::cat1
      idp[["OIDC provider<br/>(yours)"]]:::cat2
-     sources[["Record sources<br/>(GitLab, folders, ...)<br/>(yours)"]]:::cat2
+     sources[["Record sources<br/>(git, GitLab, folders)<br/>(yours)"]]:::cat2
      db[("PostgreSQL<br/>(yours)")]:::cat4
 
      subgraph adriano["Adriano image"]
        app["web UI and API<br/>port 8000"]:::cat3
-       runner["ingest runner<br/>(one per namespace)"]:::cat3
+       runner["built-in runner"]:::cat3
      end
 
      browser -- "HTTPS via your ingress" --> app
      browser -- "sign-in" --> idp
      ci -- "push candidates<br/>(push token)" --> app
      app -- "verify tokens<br/>(signing keys)" --> idp
-     runner -- "read records<br/>(source tokens)" --> sources
+     runner -- "reads files" --> sources
+     runner -- "delivers them" --> app
      app -- "reads and writes" --> db
-     runner -- "polls on request<br/>and on a schedule" --> db
 
 Prerequisites
 -------------
@@ -79,13 +72,14 @@ A TLS-terminating ingress or load balancer
 An OIDC identity provider
    See the next section.
 At least one record source
-   For example a GitLab instance and an access token, or a folder of
-   decision records you can mount into the container
-   (:doc:`/operator/sources`).
-One ingest runner per namespace
-   A long-running process for every namespace that has a source Adriano
-   polls; the Compose file and the Kubernetes manifests include them
-   (:doc:`/operator/polling`).
+   For example a git repository, a GitLab instance and an access
+   token, or a folder of decision records you can mount into the
+   container (:doc:`/operator/sources`).
+
+Decide as well who runs the instance: the holders of the roles in
+:envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
+Everybody who can sign in may create spaces, unless you list roles in
+:envvar:`ADRIANO_SPACE_CREATOR_ROLES`.
 
 Registering the client at your identity provider
 ------------------------------------------------
@@ -105,10 +99,11 @@ Access token audience and roles
    :envvar:`ADRIANO_OIDC_AUDIENCE` and a list of role names at
    :envvar:`ADRIANO_OIDC_ROLES_CLAIM`.
 
-Then set :envvar:`ADRIANO_OIDC_AUTHORITY`,
-:envvar:`ADRIANO_OIDC_CLIENT_ID`, :envvar:`ADRIANO_OIDC_CLIENT_SECRET`
-and :envvar:`ADRIANO_SESSION_KEY`.
-All four are required together.
+Then set :envvar:`ADRIANO_OIDC_ISSUER`,
+:envvar:`ADRIANO_OIDC_AUDIENCE`, :envvar:`ADRIANO_OIDC_CLIENT_ID`,
+:envvar:`ADRIANO_OIDC_CLIENT_SECRET` and
+:envvar:`ADRIANO_ENCRYPTION_KEY`.
+Adriano does not start without all five.
 :doc:`/operator/authentication` describes the full contract.
 
 Image tags and channels
@@ -156,12 +151,11 @@ without Compose or Kubernetes:
 
    docker run --rm -p 8000:8000 \
      -e ADRIANO_DATABASE_URL=postgresql://adriano:<password>@pg.example.com:5432/adriano \
-     -e ADRIANO_OIDC_AUTHORITY=https://idp.example.com/realms/adr \
+     -e ADRIANO_OIDC_ISSUER=https://idp.example.com/realms/adr \
+     -e ADRIANO_OIDC_AUDIENCE=adr_viewer \
      -e ADRIANO_OIDC_CLIENT_ID=adriano \
      -e ADRIANO_OIDC_CLIENT_SECRET=<client secret> \
-     -e ADRIANO_SESSION_KEY=<Fernet key> \
-     -e ADRIANO_CONFIG_FILE=/etc/adriano/catalog.yaml \
-     -v "$PWD/catalog.yaml:/etc/adriano/catalog.yaml:ro" \
+     -e ADRIANO_ENCRYPTION_KEY=<encryption key> \
      ghcr.io/exhuma/adriano:<version>
 
 Then open http://localhost:8000 and check
@@ -184,27 +178,38 @@ The container refuses to start, and logs why, when:
 
 - :envvar:`ADRIANO_DATABASE_URL` is missing or not a ``postgresql://``
   address;
-- :envvar:`ADRIANO_OIDC_AUTHORITY` is malformed, or only one of it and
-  :envvar:`ADRIANO_OIDC_CLIENT_ID` is set;
-- OIDC or the development sign-in is enabled and
-  :envvar:`ADRIANO_SESSION_KEY` is missing or not a valid key, or OIDC
-  is enabled without :envvar:`ADRIANO_OIDC_CLIENT_SECRET`.
+- one of the required sign-in settings above is missing, or
+  :envvar:`ADRIANO_ENCRYPTION_KEY` is not a valid key;
+- the configuration file of the runner
+  (:envvar:`ADRIANO_RUNNER_CONFIG`) has a mistake;
+- the database was created by a release that needs a fresh one
+  (:doc:`/operator/upgrades`).
 
 :doc:`/operator/troubleshooting` lists the exact messages.
+
+The first space
+---------------
+
+A new deployment is empty.
+Sign in and create a space (:doc:`/user/spaces`), let the others in
+(:doc:`/user/people`) and add its sources (:doc:`/user/space-sources`).
+You need no setting for any of this, unless the sources are folders or
+need access tokens that must not be stored in Adriano
+(:doc:`/operator/sources`).
 
 Local demo (optional)
 ---------------------
 
 To look at Adriano before you deploy it, a source checkout with the
-``task`` command offers a throwaway demo with sample records and the
-development sign-in turned on:
+``task`` command offers a throwaway demo with sample records and an
+identity provider with test users:
 
 .. code-block:: sh
 
-   task demo        # build, start, poll and print the URLs
+   task demo        # build, start, fill and print the URLs
    task demo:down   # stop and delete the demo stack and its data
 
 The demo is never a starting point for production:
-it enables the development sign-in on purpose.
+everybody knows the passwords of its users.
 It runs under its own Compose project name, so ``task demo:down``
 never touches a real deployment's data.

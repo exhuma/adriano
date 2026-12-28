@@ -11,12 +11,9 @@ Unit-of-work rules:
 
 - :meth:`CatalogStoreProvider.unit_of_work` commits when the block exits
   normally and rolls back when it raises.
-- :meth:`CatalogStoreProvider.lock_registration` is a unit of work that
-  first takes an exclusive per-registration lock, held until the unit of
-  work ends. All writes for one registration (poll, push) run inside it,
-  which makes concurrent workers and replicas safe. Polls also take
-  :meth:`CatalogStore.lock_published` for their namespace, because a
-  UUID is unique across the registrations of a namespace.
+- Whoever writes rows of a space, a sync or a push, takes
+  :meth:`CatalogStore.lock_space` first and holds it until the unit of
+  work ends, because a UUID is unique across the sources of a space.
 - **One access choke point.** Every read method takes the caller's
   :class:`~app.domain.visibility.Visibility` as a required keyword
   argument and filters by it in SQL, so a row the caller may not see
@@ -26,20 +23,18 @@ Unit-of-work rules:
   callers pass :meth:`Visibility.internal
   <app.domain.visibility.Visibility.internal>`.
 - An ADR is identified by :class:`~app.domain.identity.AdrId`
-  (namespace and UUID); every method that addresses an ADR takes one.
-  The same UUID in another namespace is another ADR.
+  (space and UUID); every method that addresses an ADR takes one.
+  The same UUID in another space is another ADR.
 - Conflicts are reported with domain errors from :mod:`app.errors`
   (:class:`~app.errors.DecisionExistsError`,
-  :class:`~app.errors.CandidateExistsError`,
-  :class:`~app.errors.DeliveryExistsError`); they leave the unit of
+  :class:`~app.errors.CandidateExistsError`); they leave the unit of
   work usable.
 
 :class:`CatalogStore` is composed from one protocol per concern:
-:mod:`app.storage.port_sources` (registrations, intake runs),
+:mod:`app.storage.port_sources` (sources, push deliveries),
 :mod:`app.storage.port_records` (revisions, records),
-:mod:`app.storage.port_search`, :mod:`app.storage.port_approval`,
-:mod:`app.storage.port_queue` (not-indexed list) and
-:mod:`app.storage.port_jobs` (poll jobs, ingest runners).
+:mod:`app.storage.port_search`, :mod:`app.storage.port_approval` and
+:mod:`app.storage.port_queue` (not-indexed list).
 """
 
 from contextlib import AbstractContextManager
@@ -47,20 +42,7 @@ from typing import Protocol
 
 from app.storage.approval_values import DecisionEvent, NewDecision
 from app.storage.errata_values import StoredErratum
-from app.storage.intake_values import IntakeRun
-from app.storage.job_values import (
-    JobError,
-    JobOutcome,
-    PollJob,
-    PollJobRequest,
-    PollJobState,
-    PollTrigger,
-    RunnerActivity,
-    RunnerRecord,
-    RunnerStart,
-)
 from app.storage.port_approval import ApprovalStore
-from app.storage.port_jobs import PollJobStore, RunnerStore
 from app.storage.port_queue import NotIndexedStore
 from app.storage.port_records import RecordStore
 from app.storage.port_search import SearchStore
@@ -79,19 +61,21 @@ from app.storage.search_values import (
     SearchPage,
     SearchQuery,
 )
+from app.storage.source_values import (
+    PushTarget,
+    SourceState,
+    SyncActivity,
+    SyncStatus,
+)
 from app.storage.values import (
     MAX_PAGE_SIZE,
     ChangeTokenEntry,
     ErratumRow,
     IntakeKind,
-    IntakeStatus,
     JsonObject,
     Location,
-    PollStatus,
     RecordState,
     RecordWrite,
-    Registration,
-    RegistrationConfig,
     Revision,
     SearchSort,
     StoredRecord,
@@ -106,10 +90,6 @@ __all__ = [
     "ErratumRow",
     "FacetEntry",
     "IntakeKind",
-    "IntakeRun",
-    "IntakeStatus",
-    "JobError",
-    "JobOutcome",
     "JsonObject",
     "Location",
     "MAX_PAGE_SIZE",
@@ -119,26 +99,20 @@ __all__ = [
     "NotIndexedKey",
     "NotIndexedPage",
     "NotIndexedWrite",
-    "PollJob",
-    "PollJobRequest",
-    "PollJobState",
-    "PollStatus",
-    "PollTrigger",
+    "PushTarget",
     "RecordState",
     "RecordWrite",
-    "Registration",
-    "RegistrationConfig",
     "Revision",
-    "RunnerActivity",
-    "RunnerRecord",
-    "RunnerStart",
     "SearchFilters",
     "SearchItem",
     "SearchPage",
     "SearchQuery",
     "SearchSort",
+    "SourceState",
     "StoredErratum",
     "StoredRecord",
+    "SyncActivity",
+    "SyncStatus",
     "UpsertResult",
 ]
 
@@ -149,11 +123,18 @@ class CatalogStore(
     SearchStore,
     ApprovalStore,
     NotIndexedStore,
-    PollJobStore,
-    RunnerStore,
     Protocol,
 ):
     """Catalog operations inside one unit of work."""
+
+    def savepoint(self) -> AbstractContextManager[object]:
+        """
+        Open a part of the unit of work that can fail on its own.
+
+        :returns: A context manager; an error in it undoes what was
+            written in it, and the unit of work can go on.
+        """
+        ...
 
 
 class CatalogStoreProvider(Protocol):
@@ -165,20 +146,5 @@ class CatalogStoreProvider(Protocol):
 
         :returns: A context manager yielding the store; it commits on
             normal exit and rolls back on error.
-        """
-        ...
-
-    def lock_registration(
-        self, source_id: str
-    ) -> AbstractContextManager[CatalogStore]:
-        """
-        Open a unit of work holding the registration's exclusive lock.
-
-        The lock is taken before the store is yielded and released when
-        the unit of work commits or rolls back. Other units of work for
-        the same registration wait; other registrations are unaffected.
-
-        :param source_id: Registration id.
-        :returns: A context manager yielding the store.
         """
         ...

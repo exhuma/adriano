@@ -11,11 +11,10 @@ count.
 import uuid
 
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 
-from app.config import Settings
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.approval.support import (
-    ClientFactory,
     adr_text,
     approval_of,
     as_user,
@@ -25,6 +24,7 @@ from tests.routers.approval.support import (
 )
 from tests.routers.approval.test_errata import TARGET, erratum_text
 from tests.routers.conftest import adr, get_detail, seed
+from tests.support.catalog import set_policy
 
 _DRAFT = "draft: true\n"
 
@@ -43,9 +43,7 @@ def _push_draft(client: TestClient) -> str:
     return str(adr_uuid)
 
 
-def test_draft_candidate_cannot_be_accepted(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_draft_candidate_cannot_be_accepted(client: TestClient) -> None:
     """Ensure accepting a draft candidate answers 409 ``draft``."""
     record_id = _push_draft(client)
     as_user(client)
@@ -56,9 +54,7 @@ def test_draft_candidate_cannot_be_accepted(
     assert response.json()["code"] == "draft"
 
 
-def test_draft_candidate_cannot_be_rejected(
-    client: TestClient, router_settings: Settings
-) -> None:
+def test_draft_candidate_cannot_be_rejected(client: TestClient) -> None:
     """Ensure rejecting a draft candidate answers 409 ``draft``."""
     record_id = _push_draft(client)
     as_user(client)
@@ -69,7 +65,7 @@ def test_draft_candidate_cannot_be_rejected(
 
 
 def test_detail_explains_why_a_draft_cannot_be_decided(
-    client: TestClient, router_settings: Settings
+    client: TestClient,
 ) -> None:
     """Ensure the detail page blocks a reviewer with the ``draft`` code."""
     record_id = _push_draft(client)
@@ -86,10 +82,9 @@ def test_detail_explains_why_a_draft_cannot_be_decided(
 def test_published_draft_cannot_be_decided(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
-    """Ensure a polled (published) draft answers 409 ``draft``."""
-    with provider.lock_registration("central") as store:
+    """Ensure a published draft answers 409 ``draft``."""
+    with provider.unit_of_work() as store:
         record_id = seed(store, content=adr(uuid.uuid4(), extra=_DRAFT))
     as_user(client)
 
@@ -101,12 +96,11 @@ def test_published_draft_cannot_be_decided(
 def test_draft_erratum_cannot_be_decided(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure a draft erratum answers 409 ``draft``."""
     target = uuid.uuid4()
     extra = f"erratum-for: {target}\ntype: editorial\n{_DRAFT}"
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(target))
         record_id = seed(
             store,
@@ -121,10 +115,10 @@ def test_draft_erratum_cannot_be_decided(
 
 
 def test_draft_is_refused_before_the_policy_is_checked(
-    make_client: ClientFactory,
+    client: TestClient, clean_engine: Engine
 ) -> None:
-    """Ensure ``draft`` wins over ``policy_missing``."""
-    client = make_client(None)
+    """Ensure ``draft`` wins over ``approval_not_required``."""
+    set_policy(clean_engine, "test", approval_required=False)
     record_id = _push_draft(client)
     as_user(client)
 
@@ -134,7 +128,7 @@ def test_draft_is_refused_before_the_policy_is_checked(
 
 
 def test_removing_the_flag_makes_the_content_decidable(
-    client: TestClient, router_settings: Settings
+    client: TestClient,
 ) -> None:
     """Ensure the content without the flag can be accepted."""
     record_id = _push_draft(client)
@@ -150,11 +144,10 @@ def test_removing_the_flag_makes_the_content_decidable(
 def test_draft_errata_have_their_own_count(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure draft errata are counted apart, published or proposed."""
     final, draft, proposal = (uuid.uuid5(TARGET, n) for n in "fdp")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         target = seed(store, content=adr(TARGET))
         for number, own in enumerate((final, draft)):
             text = erratum_text(own)
@@ -185,11 +178,10 @@ def test_draft_errata_have_their_own_count(
 def test_draft_obsoletes_is_listed_without_effect(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure a draft's ``obsoletes`` leaves its target active."""
     target, replacement = uuid.uuid4(), uuid.uuid4()
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(target))
         seed(
             store,
@@ -210,13 +202,12 @@ def test_draft_obsoletes_is_listed_without_effect(
 def test_removing_the_flag_gives_the_link_its_effect(
     client: TestClient,
     provider: PostgresStoreProvider,
-    router_settings: Settings,
 ) -> None:
     """Ensure the target is obsoleted once the flag is removed."""
     target, replacement = uuid.uuid4(), uuid.uuid4()
     path = "doc/decisions/2024-01-02-b.md"
     links = f"obsoletes: [{target}]\n"
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(target))
         seed(store, path=path, content=adr(replacement, extra=links + _DRAFT))
         seed(store, path=path, content=adr(replacement, extra=links))

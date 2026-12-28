@@ -20,15 +20,11 @@ from app.storage.port import (
     DecisionEvent,
     ErratumRow,
     IntakeKind,
-    IntakeRun,
-    IntakeStatus,
     NotIndexedEntry,
     NotIndexedKey,
     NotIndexedWrite,
-    PollStatus,
     RecordState,
     RecordWrite,
-    Registration,
     Revision,
     SearchItem,
     StoredErratum,
@@ -45,7 +41,7 @@ def record_values(record: RecordWrite, kind: RecordState) -> dict[str, Any]:
     :returns: Column name -> value, JSON columns as plain structures.
     """
     return {
-        "namespace": record.namespace,
+        "space": record.space,
         "kind": kind.value,
         "source_id": record.source_id,
         "project": record.project,
@@ -130,13 +126,14 @@ def stored_record(row: RowMapping) -> StoredRecord:
     """
     Convert a full ``record`` row.
 
-    :param row: Row with every ``record`` column.
+    :param row: Row with every ``record`` column and ``source``.
     :returns: The stored record.
     """
     return StoredRecord(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -171,9 +168,10 @@ def erratum_row(row: RowMapping) -> ErratumRow:
     :returns: The erratum row.
     """
     return ErratumRow(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -196,9 +194,10 @@ def search_item(row: RowMapping) -> SearchItem:
     """
     links = Links.from_dict(row["links"])
     return SearchItem(
-        namespace=row["namespace"],
+        space=row["space"],
         kind=RecordState(row["kind"]),
         source_id=row["source_id"],
+        source=row["source"],
         project=row["project"],
         path=row["path"],
         ref=row["ref"],
@@ -212,27 +211,6 @@ def search_item(row: RowMapping) -> SearchItem:
         draft=row["draft"],
         approval_state=ApprovalStateCode(row["approval_state"]),
         corrects=links.corrects,
-    )
-
-
-def registration(row: RowMapping) -> Registration:
-    """
-    Convert a ``source_registration`` row.
-
-    :param row: The row.
-    :returns: The registration.
-    """
-    return Registration(
-        id=row["id"],
-        namespace=row["namespace"],
-        type=row["type"],
-        config=row["config"],
-        enabled=row["enabled"],
-        config_error=row["config_error"],
-        last_attempt_at=row["last_attempt_at"],
-        last_success_at=row["last_success_at"],
-        last_status=PollStatus(row["last_status"]),
-        last_error=row["last_error"],
     )
 
 
@@ -261,40 +239,16 @@ def decision_event(row: RowMapping) -> DecisionEvent:
     """
     return DecisionEvent(
         id=row["id"],
-        namespace=row["namespace"],
+        space=row["space"],
         adr_uuid=row["adr_uuid"],
         digest=row["digest"],
         action=DecisionAction(row["action"]),
-        actor_issuer=row["actor_issuer"],
-        actor_subject=row["actor_subject"],
+        actor_id=row["actor_id"],
         actor_display=row["actor_display"],
         actor_email=row["actor_email"],
         comment=row["comment"],
-        policy_id=row["policy_id"],
-        policy_version=row["policy_version"],
         provenance=row["provenance"],
         created_at=row["created_at"],
-    )
-
-
-def intake_run(row: RowMapping) -> IntakeRun:
-    """
-    Convert an ``intake_run`` row.
-
-    :param row: The row.
-    :returns: The run.
-    """
-    return IntakeRun(
-        id=row["id"],
-        source_id=row["source_id"],
-        kind=IntakeKind(row["kind"]),
-        identity=row["identity"],
-        delivery_id=row["delivery_id"],
-        started_at=row["started_at"],
-        finished_at=row["finished_at"],
-        status=IntakeStatus(row["status"]),
-        counts=row["counts"],
-        errors=row["errors"],
     )
 
 
@@ -307,7 +261,7 @@ def not_indexed_values(entry: NotIndexedWrite) -> dict[str, Any]:
     """
     key = entry.key
     return {
-        "namespace": entry.namespace,
+        "space": entry.space,
         "source_id": key.source_id,
         "project": key.project,
         "path": key.path,
@@ -332,7 +286,8 @@ def not_indexed(row: RowMapping) -> NotIndexedEntry:
         key=NotIndexedKey(
             row["source_id"], row["project"], row["path"], row["ref"]
         ),
-        namespace=row["namespace"],
+        space=row["space"],
+        source=row["source"],
         origin=IntakeKind(row["origin"]),
         reasons=_issues(row["reasons"]),
         digest=row["digest"],

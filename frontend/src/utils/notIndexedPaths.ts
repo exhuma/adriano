@@ -1,6 +1,6 @@
 /**
  * Router locations of the not-indexed pages. A not-indexed entry has
- * no id: it is addressed by its location (registration, project,
+ * no id: it is addressed by its location (source, project,
  * file path and ref), and project, path and ref contain slashes, so
  * the entry page takes the four values as query parameters.
  */
@@ -11,7 +11,7 @@ import type { NotIndexedLocation } from "@/types/notIndexed";
 /**
  * Location of the page showing one entry and its rejected content.
  *
- * :param location: Registration, project, file path and ref.
+ * :param location: Source, project, file path and ref.
  * :returns: The router location.
  */
 export function notIndexedEntryLocation(
@@ -29,9 +29,9 @@ export function notIndexedEntryLocation(
 }
 
 /**
- * Location of the not-indexed list, optionally for one registration.
+ * Location of the not-indexed list, optionally for one source.
  *
- * :param sourceId: Registration id to filter by, if any.
+ * :param sourceId: Source to filter by, if any.
  * :returns: The router location.
  */
 export function notIndexedListLocation(sourceId?: string): RouteLocationRaw {

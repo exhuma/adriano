@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * Full-page blocking state for authentication failures that must
- * not loop into another sign-in attempt: backend auth unconfigured
- * or unreachable (503), and a re-authentication loop guard failure.
+ * not loop into another sign-in attempt: the identity provider is
+ * unreachable (503), and a re-authentication loop guard failure.
  * Announced assertively to assistive tech (`role="alert"`), unlike
  * the ordinary `ErrorState`, because the app is otherwise unusable
- * until an operator resolves the underlying configuration.
+ * until the underlying problem is resolved.
  */
 defineProps<{
-  /** Short heading, e.g. "Authentication is not configured". */
+  /** Short heading, e.g. "Sign-in is not available". */
   title: string;
   /** Plain-language explanation and next step. */
   text: string;

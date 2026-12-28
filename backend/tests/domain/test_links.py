@@ -1,8 +1,8 @@
 """
-Tests for link targets across namespaces (``app.domain.fields``).
+Tests for link targets across spaces (``app.domain.fields``).
 
-A link target is a bare UUID of the record's own namespace or
-``<namespace>:<uuid>``; ``erratum-for`` must stay in the own namespace,
+A link target is a bare UUID of the record's own space or
+``<space>:<uuid>``; ``erratum-for`` must stay in the own space,
 otherwise the file is treated as a decision.
 """
 
@@ -28,6 +28,7 @@ from tests.domain.test_records import (
     doc,
     issue_for,
 )
+from tests.support.catalog import source_id as id_of
 
 OWN_B = AdrId(NS, uuid.UUID(UUID_B))
 FAR_C = AdrId("far-away", uuid.UUID(UUID_C))
@@ -37,27 +38,27 @@ FAR_C = AdrId("far-away", uuid.UUID(UUID_C))
     "field", ["updates", "obsoletes", "deprecates"], ids=str
 )
 def test_link_fields_accept_bare_and_qualified_targets(field: str) -> None:
-    """Ensure a bare UUID is the own namespace and ``ns:uuid`` another."""
+    """Ensure a bare UUID is the own space and ``ns:uuid`` another."""
     raw = doc(
         f"uuid: {UUID_A}\ndecision-date: 2024-12-24\n"
         f"{field}: [{UUID_B}, far-away:{UUID_C}]\n"
     )
 
-    record = parse_record(raw, filename=NAME, namespace=NS)
+    record = parse_record(raw, filename=NAME, space=NS)
 
     targets = record.links.pairs()
     assert [target for _type, target in targets] == [OWN_B, FAR_C]
     assert IssueCode.BAD_UUID not in codes(record.issues)
 
 
-def test_own_namespace_written_out_is_the_bare_uuid() -> None:
+def test_own_space_written_out_is_the_bare_uuid() -> None:
     """Ensure ``<own>:<uuid>`` equals the bare UUID and is de-duplicated."""
     raw = doc(
         f"uuid: {UUID_A}\ndecision-date: 2024-12-24\n"
         f"updates: [{NS}:{UUID_B}, {UUID_B}]\nobsoletes: {NS}:{UUID_C}\n"
     )
 
-    record = parse_record(raw, filename=NAME, namespace=NS)
+    record = parse_record(raw, filename=NAME, space=NS)
 
     assert record.links == Links(
         updates=(OWN_B,), obsoletes=(AdrId(NS, uuid.UUID(UUID_C)),)
@@ -68,22 +69,22 @@ def test_own_namespace_written_out_is_the_bare_uuid() -> None:
 @pytest.mark.parametrize(
     ("value", "shown"),
     [
-        (f"Far-Away:{UUID_C}", "invalid namespace 'Far-Away'"),
-        (f"-far:{UUID_C}", "invalid namespace '-far'"),
-        (f"':{UUID_C}'", "invalid namespace ''"),
-        ("far-away:nope", "`<namespace>:<uuid>`"),
-        (f"far:away:{UUID_C}", "`<namespace>:<uuid>`"),
+        (f"Far-Away:{UUID_C}", "invalid space 'Far-Away'"),
+        (f"-far:{UUID_C}", "invalid space '-far'"),
+        (f"':{UUID_C}'", "invalid space ''"),
+        ("far-away:nope", "`<space>:<uuid>`"),
+        (f"far:away:{UUID_C}", "`<space>:<uuid>`"),
     ],
     ids=["upper-case", "leading-hyphen", "empty", "bad-uuid", "two-colons"],
 )
 def test_malformed_target_is_a_bad_uuid(value: str, shown: str) -> None:
-    """Ensure a malformed namespace or UUID is dropped like a bad UUID."""
+    """Ensure a malformed space or UUID is dropped like a bad UUID."""
     raw = doc(
         f"uuid: {UUID_A}\ndecision-date: 2024-12-24\n"
         f"updates: [{UUID_B}, {value}]\n"
     )
 
-    record = parse_record(raw, filename=NAME, namespace=NS)
+    record = parse_record(raw, filename=NAME, space=NS)
 
     issue = issue_for(record.issues, IssueCode.BAD_UUID)
     assert issue.severity is Severity.ERROR
@@ -106,24 +107,24 @@ def _erratum(target: str) -> bytes:
     ).encode()
 
 
-def test_erratum_for_own_namespace_written_out_is_an_erratum() -> None:
+def test_erratum_for_own_space_written_out_is_an_erratum() -> None:
     """Ensure ``erratum-for: <own>:<uuid>`` corrects the own decision."""
     record = parse_record(
-        _erratum(f"{NS}:{TARGET_UUID}"), filename=NAME, namespace=NS
+        _erratum(f"{NS}:{TARGET_UUID}"), filename=NAME, space=NS
     )
 
     assert record.record_kind is RecordKind.ERRATUM
     assert record.links.corrects == AdrId(NS, uuid.UUID(TARGET_UUID))
 
 
-def test_erratum_target_other_namespace_is_a_decision() -> None:
-    """Ensure ``erratum-for`` naming another namespace makes a decision."""
+def test_erratum_target_other_space_is_a_decision() -> None:
+    """Ensure ``erratum-for`` naming another space makes a decision."""
     record = parse_record(
-        _erratum(f"far-away:{TARGET_UUID}"), filename=NAME, namespace=NS
+        _erratum(f"far-away:{TARGET_UUID}"), filename=NAME, space=NS
     )
 
     assert codes(record.issues) == [
-        IssueCode.ERRATUM_TARGET_OTHER_NAMESPACE,
+        IssueCode.ERRATUM_TARGET_OTHER_SPACE,
         IssueCode.MISSING_DATE,
     ]
     issue = record.issues[0]
@@ -136,10 +137,10 @@ def test_erratum_target_other_namespace_is_a_decision() -> None:
     assert record.links == Links(updates=(OWN_B,))
 
 
-def test_erratum_target_other_namespace_target_is_not_self() -> None:
-    """Ensure the own UUID in another namespace is not "targets itself"."""
+def test_erratum_target_other_space_target_is_not_self() -> None:
+    """Ensure the own UUID in another space is not "targets itself"."""
     record = parse_record(
-        _erratum(f"far-away:{ERRATUM_UUID}"), filename=NAME, namespace=NS
+        _erratum(f"far-away:{ERRATUM_UUID}"), filename=NAME, space=NS
     )
 
     assert IssueCode.ERRATUM_TARGETS_ITSELF not in codes(record.issues)
@@ -148,21 +149,20 @@ def test_erratum_target_other_namespace_target_is_not_self() -> None:
 
 def _submit(raw: bytes) -> None:
     """
-    Run the push intake document check on a file of namespace ``NS``.
+    Run the push intake document check on a file of space ``NS``.
 
     :param raw: File bytes.
     :raises ValidationFailedError: If the push would be refused.
     """
     document = IncomingDocument(
-        source_id="central",
-        namespace=NS,
+        source_id=id_of("central"),
+        space=NS,
         project="platform",
         path=NAME,
         ref="feature",
         content=raw,
     )
     submission = CandidateSubmission(
-        source_id="central",
         project="platform",
         adr_uuid=uuid.UUID(ERRATUM_UUID),
         ref="feature",
