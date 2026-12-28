@@ -55,7 +55,7 @@ Scenarios
    ``free_text``: ``GET /api/v1/records?q=<random term>``.
    ``filtered``: source, project and ``state=published``.
    ``needs_approval``: ``needs_approval=true``.
-   ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for a
+   ``detail``: ``GET /api/v1/spaces/{space}/records/{uuid}`` for a
    random record.
    ``sources``: ``GET /api/v1/sources``.
 
@@ -63,10 +63,11 @@ Method
 ------
 
 Dataset
-   ``python -m bench.seed_synthetic`` (the ``backend/bench/seed_synthetic``
-   package, outside the shipped ``app`` package) generates a deterministic corpus (seed 42) and
-   ingests it through ``prepare_document`` and ``ingest_document``,
-   the same path poll and push use, never raw SQL.
+   ``python -m bench.seed_synthetic`` (the package
+   ``backend/bench/seed_synthetic``, outside the shipped ``app``
+   package) generates a deterministic corpus (seed 42) and ingests it
+   through ``prepare_document`` and ``ingest_document``, the same path
+   that sync and push use, never raw SQL.
    Sizes: 2,000 and 20,000 published records over 100 projects.
    About 15 % of records link to an earlier one,
    about 5 % are errata,
@@ -74,7 +75,7 @@ Dataset
    about 5 % carry a deliberate validation issue,
    10 % of identities get a competing candidate,
    and 30 % get a decision (80 % accepted, 20 % rejected).
-   The registration is ``bench/catalog.bench.yaml``.
+   Everything belongs to one source of one space.
 
 Environment
    One laptop: Intel Core Ultra 5 125U (14 logical CPUs), 15 GiB RAM,
@@ -84,9 +85,8 @@ Environment
    client on the same host.
 
 Client
-   ``backend/bench/bench.py`` (httpx) signs in through ``POST /auth/dev/login`` (or reuses
-   ``--session``; ``--login-sub`` and ``--login-roles`` pick the
-   identity),
+   ``backend/bench/bench.py`` (httpx) uses the session cookie given
+   with ``--session`` (``task bench`` signs in as a test user),
    discards warm-up requests (50 were used),
    then times 400 requests per scenario at concurrency 1 and 8,
    and reports p50, p95, p99, max and mean.
@@ -94,8 +94,7 @@ Client
 Limitations
    Templated titles and bodies make search *latency* meaningful but not
    ranking quality.
-   One registration of one source type: no multi-registration
-   contention, no GitLab adapter.
+   One source: nothing else writes at the same time.
    Flat decision history, ASCII-only English text.
    A RAM-backed database and a same-host client are faster than a real
    deployment, which adds disk I/O and network latency.
@@ -113,12 +112,11 @@ Detail: fetch only the rows that matter
    published row: about 780 ms per request, of which about 630 ms was
    Python row conversion, not the database.
    ``CatalogStore.list_relationship_candidates`` now fetches only rows
-   that can affect one record's view: those sharing its namespace and
+   that can affect one record's view: those sharing its space and
    UUID, those it links to, and those linking back to it.
    That cut the cost by about 40 times.
-   ``test_relationship_candidates_match_the_full_index_view``
-   (``storage/test_records.py``) proves the targeted fetch yields the
-   same view as the full one.
+   ``test_relationship_candidates_match_targets_and_inbound_links``
+   (``storage/test_records.py``) pins which rows it fetches.
 
 Needs approval: set-based joins
    The approval state used to be a ``CASE`` with correlated subqueries
@@ -128,7 +126,7 @@ Needs approval: set-based joins
    compilation per statement (P95 1.85 s at concurrency 1,
    4.16 s at concurrency 8).
    :py:obj:`app.storage.postgres.approval_sql.approval_join` now uses one
-   ``LEFT JOIN`` on namespace, UUID and digest
+   ``LEFT JOIN`` on space, UUID and digest
    (the unique constraint guarantees at most one match)
    and one ``EXISTS`` for "accepted elsewhere".
    With the filter, the join runs before ``LIMIT``;
@@ -142,14 +140,14 @@ Needs approval: set-based joins
 Access control costs no join
    Every read adds the caller's visibility to its ``WHERE`` clause
    (:mod:`app.storage.postgres.visibility_sql`): an ``IN`` list of
-   namespace ids on the ``namespace`` column of the table being read,
+   short names on the ``space`` column of the table being read,
    or an always-false condition for an empty visibility.
    No access check joins another table or runs per row in Python.
    Hidden linkers are redacted in the same relationship query
    (:mod:`app.storage.postgres.record_listings`), so the detail
    request keeps its one targeted fetch.
-   The approval join of each namespace's policy is a ``CASE`` on the
-   row's namespace, resolved in Python before the query runs.
+   The approval join with the settings of each space is a ``CASE`` on the
+   row's space, resolved in Python before the query runs.
 
 Measured and deliberately not done
 ----------------------------------
@@ -193,9 +191,10 @@ Prerequisites: Docker, uv and go-task, as for local development.
    # 20,000 records / 100 projects, concurrency 1 and 8
    task bench -- --requests 400 --warmup 50
 
-``task bench`` reseeds the default size itself, starts the backend with
-four workers on port 8100 and a throwaway dev secret, runs
-``backend/bench/bench.py`` and stops the backend again.
+``task bench`` reseeds the default size itself, starts the identity
+provider of the demo and the backend with four workers on port 8100,
+runs ``backend/bench/bench.py`` as the test user ``reader`` and stops
+the backend again.
 Arguments after ``--`` go to ``bench.py``
 (``uv run --project backend python backend/bench/bench.py --help``).
 For another size, seed first and then run the client against a backend

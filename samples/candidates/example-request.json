@@ -1,5 +1,4 @@
 {
-  "source_id": "central",
   "project": "platform",
   "adr_uuid": "b87a5fc5-a48f-49cb-a029-ac1f7c56c717",
   "ref": "feature/redis-cache",

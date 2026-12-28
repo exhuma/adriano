@@ -40,7 +40,7 @@ const typeLabel = computed(() => erratumTypeLabel(props.erratum.type));
 
 /** The erratum row's own page. */
 const erratumPath = computed(() =>
-  recordPath(props.erratum.namespace, props.erratum.adr_uuid, props.erratum),
+  recordPath(props.erratum.space, props.erratum.adr_uuid, props.erratum),
 );
 
 const isRejected = computed(() => props.erratum.approval_state === "rejected");

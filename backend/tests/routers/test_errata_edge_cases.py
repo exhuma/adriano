@@ -48,7 +48,7 @@ def test_search_survives_a_stored_self_targeting_erratum(
     record_type: str,
 ) -> None:
     """Ensure a stored self-targeting erratum with updates does not 500."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             path="doc/decisions/2024-01-01-decision.md",
@@ -91,7 +91,7 @@ def test_search_with_a_self_targeting_erratum_with_updates(
     client: TestClient, provider: PostgresStoreProvider, record_type: str
 ) -> None:
     """Ensure a newly ingested self-targeting erratum is searchable."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             path="doc/decisions/2024-01-01-decision.md",
@@ -130,7 +130,7 @@ def test_erratum_of_an_erratum(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure an erratum lists no errata and flags an erratum target."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             path="doc/decisions/2024-01-01-decision.md",

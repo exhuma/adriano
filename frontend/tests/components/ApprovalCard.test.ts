@@ -23,9 +23,6 @@ function baseApproval(): ApprovalOut {
     needs_approval: true,
     digest: "sha256-v1:abc",
     policy: {
-      status: "configured",
-      id: "global",
-      version: 1,
       required: true,
       allow_self_approval: false,
     },
@@ -50,7 +47,7 @@ function mountCard(recordKind: "decision" | "erratum") {
       approval: baseApproval(),
       kind: "published",
       recordKind,
-      namespace: "platform",
+      space: "platform",
       adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
       recordTitle: RECORD_TITLE,
@@ -106,7 +103,7 @@ describe("ApprovalCard dialog focus", () => {
         approval: baseApproval(),
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -157,7 +154,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -192,7 +189,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -222,7 +219,7 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         },
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -241,14 +238,12 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
         approval: {
           ...baseApproval(),
           can_decide: false,
-          decide_blocked_code: "policy_missing",
-          decide_blocked_reason:
-            "the approval policy is not configured or invalid; " +
-            "decisions are refused",
+          decide_blocked_code: "approval_not_required",
+          decide_blocked_reason: "this space requires no approval",
         },
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
       candidateRef: null,
         recordTitle: RECORD_TITLE,
@@ -257,9 +252,9 @@ describe("ApprovalCard blocked content (R-02, R-10, P11-R-07)", () => {
     });
 
     expect(wrapper.text()).toContain(
-      "No approval policy is configured, so nothing can be decided yet.",
+      "This content does not require approval.",
     );
-    expect(wrapper.text()).not.toContain("decisions are refused");
+    expect(wrapper.text()).not.toContain("this space requires");
   });
 });
 
@@ -277,7 +272,7 @@ describe("ApprovalCard draft", () => {
         },
         kind: "candidate",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "11111111-1111-1111-1111-111111111111",
         candidateRef: "feature/x",
         recordTitle: RECORD_TITLE,
@@ -305,12 +300,9 @@ describe("ApprovalCard draft", () => {
         digest: "sha256-v1:abc",
         current_digest: true,
         action: "accepted",
-        actor_issuer: null,
-        actor_subject: null,
+        actor_id: null,
         actor_display: null,
         comment: null,
-        policy_id: "global",
-        policy_version: 1,
         provenance: null,
         created_at: "2026-01-01T00:00:00Z",
       },
@@ -320,7 +312,7 @@ describe("ApprovalCard draft", () => {
         approval,
         kind: "published",
         recordKind: "decision",
-        namespace: "platform",
+        space: "platform",
         adrUuid: "22222222-2222-2222-2222-222222222222",
         candidateRef: null,
         recordTitle: "Use PostgreSQL",

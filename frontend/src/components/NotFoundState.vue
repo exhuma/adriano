@@ -6,7 +6,7 @@
  * and a hidden object), it is shown under the text, with the Sign in
  * button next to it; the button renders for signed-out visitors only.
  */
-import SignInButtons from "@/components/SignInButtons.vue";
+import SignInButton from "@/components/SignInButton.vue";
 
 defineProps<{
   /** The `h1` text. */
@@ -34,7 +34,7 @@ defineProps<{
     <p class="text-body-medium text-medium-emphasis">{{ text }}</p>
     <div v-if="hint" class="d-flex flex-wrap align-center justify-center ga-2 mt-2">
       <p class="text-body-medium">{{ hint }}</p>
-      <SignInButtons variant="tonal" />
+      <SignInButton variant="tonal" />
     </div>
     <v-btn class="mt-4" color="primary" variant="tonal" to="/">
       Back to search

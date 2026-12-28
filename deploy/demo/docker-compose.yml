@@ -1,0 +1,35 @@
+# The local demo ONLY, on top of ../../docker-compose.yml: adds an
+# identity provider with test users. NEVER use this file in production;
+# everybody knows the passwords (see identity-provider.yaml).
+#
+# `task demo` combines the two files. Paths are relative to the
+# repository root, where the first of them is.
+services:
+  adriano:
+    env_file:
+      - path: ./deploy/demo/sign-in.env
+        required: true
+    environment:
+      ADRIANO_RUNNER_CONFIG: /app/runner.toml
+    volumes:
+      - ./deploy/demo/runner.toml:/app/runner.toml:ro
+      - ./samples:/app/samples:ro
+    # Reachable from this machine only: everybody knows the passwords.
+    ports: !override
+      - "127.0.0.1:${ADRIANO_PORT:-8180}:8000"
+      # The port of the identity provider below.
+      - "127.0.0.1:5556:5556"
+
+  identity-provider:
+    # `task dev:idp` starts the same version. Test a newer one before
+    # you move: 2.46.1 never answers a request to renew a token, so
+    # sessions would end after ten minutes.
+    image: docker.io/dexidp/dex:v2.45.0
+    command: ["dex", "serve", "/etc/dex/identity-provider.yaml"]
+    restart: unless-stopped
+    volumes:
+      - ./deploy/demo/identity-provider.yaml:/etc/dex/identity-provider.yaml:ro
+    # A provider has one address, and the browser and Adriano must both
+    # reach it there. In the network of the `adriano` container it is
+    # http://localhost:5556 for both.
+    network_mode: service:adriano

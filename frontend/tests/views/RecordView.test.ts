@@ -34,7 +34,7 @@ vi.mock("@/composables/useDecision", () => ({
 }));
 
 const noPriorDiff: RecordDiffOut = {
-  namespace: "platform",
+  space: "platform",
   adr_uuid: "11111111-1111-1111-1111-111111111111",
   base: null,
   target: { digest: "sha256-v1:abc", label: "current revision", decided_at: null },
@@ -65,12 +65,12 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer");
   });
 
-  it("names the record's namespace in the header, by id when /me does not name it", async () => {
+  it("names the record's space in the header, by id when /me does not name it", async () => {
     getRecord.mockResolvedValue(baseDetail());
 
     const wrapper = await mountRecordView();
 
-    expect(wrapper.find("[aria-label='Namespace: platform']").exists()).toBe(true);
+    expect(wrapper.find("[aria-label='Space: platform']").exists()).toBe(true);
   });
 
   it("loads the ADR page by UUID, and a candidate by UUID and slashed ref", async () => {
@@ -79,11 +79,11 @@ describe("RecordView approval controls", () => {
     const uuid = "22222222-2222-2222-2222-222222222222";
 
     mount(RecordView, {
-      props: { namespace: "platform", uuid },
+      props: { space: "platform", uuid },
       global: { plugins: [router, vuetify] },
     });
     mount(RecordView, {
-      props: { namespace: "platform", uuid, candidateRef: "feature/x" },
+      props: { space: "platform", uuid, candidateRef: "feature/x" },
       global: { plugins: [router, vuetify] },
     });
     await flushPromises();
@@ -110,29 +110,6 @@ describe("RecordView approval controls", () => {
     expect(wrapper.text()).not.toContain("sign in as a reviewer to decide");
   });
 
-  it("explains an unconfigured policy distinctly from a pending review", async () => {
-    const detail = baseDetail();
-    detail.approval.state = "policy_missing";
-    detail.approval.policy = {
-      status: "missing",
-      id: null,
-      version: null,
-      required: null,
-      allow_self_approval: null,
-    };
-    detail.approval.can_decide = false;
-    detail.approval.decide_blocked_code = "policy_missing";
-    detail.approval.decide_blocked_reason =
-      "the approval policy is not configured or invalid; decisions are refused";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain(
-      "No approval policy is configured — an operator must configure one.",
-    );
-  });
-
   it("distinguishes candidate provenance and labels an accepted candidate", async () => {
     const detail = baseDetail();
     detail.approval.state = "accepted";
@@ -157,62 +134,16 @@ describe("RecordView freshness banner", () => {
     vi.resetAllMocks();
   });
 
-  it("never shows a polling-freshness banner for a candidate", async () => {
-    const detail = baseDetail();
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "failed";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).not.toContain("may not be the current published");
-    expect(wrapper.text()).not.toContain("older than the freshness threshold");
-  });
-
-  it("describes a failed poll distinctly from merely old content for a published record", async () => {
+  it("warns above a published record whose source failed to sync", async () => {
     const detail = baseDetail();
     detail.metadata.kind = "published";
     detail.freshness!.stale = true;
     detail.freshness!.last_status = "failed";
-    detail.freshness!.last_attempt_at = "2026-03-01T12:00:00Z";
     getRecord.mockResolvedValue(detail);
 
     const wrapper = await mountRecordView();
 
-    expect(wrapper.text()).toContain("The last poll of central failed");
-    expect(wrapper.text()).toContain(
-      "this is the last successfully indexed revision and may not be " +
-        "the current published revision.",
-    );
-    expect(wrapper.text()).not.toContain("could not be refreshed");
-  });
-
-  it("describes stale-by-age content without claiming the poll failed", async () => {
-    const detail = baseDetail();
-    detail.metadata.kind = "published";
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "ok";
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).toContain("older than the freshness threshold");
-    expect(wrapper.text()).toContain("the source may have changed since");
-    expect(wrapper.text()).not.toContain("the last poll of");
-  });
-
-  it("shows no polling-freshness banner for a push-only registration", async () => {
-    const detail = baseDetail();
-    detail.metadata.kind = "published";
-    detail.freshness!.stale = true;
-    detail.freshness!.last_status = "ok";
-    detail.freshness!.intake = ["push"];
-    getRecord.mockResolvedValue(detail);
-
-    const wrapper = await mountRecordView();
-
-    expect(wrapper.text()).not.toContain("older than the freshness threshold");
-    expect(wrapper.text()).not.toContain("the last poll of");
+    expect(wrapper.text()).toContain("The last sync of central failed");
   });
 });
 
@@ -268,7 +199,7 @@ describe("RecordView status banners and layout", () => {
     detail.inbound_links = [
       {
         link_type: "obsoleted_by",
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Use gRPC",
@@ -276,7 +207,7 @@ describe("RecordView status banners and layout", () => {
       },
       {
         link_type: "updated_by",
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "44444444-4444-4444-4444-444444444444",
         source_title: "Use PostgreSQL v2",
@@ -312,11 +243,12 @@ describe("RecordView status banners and layout", () => {
     };
     detail.errata = [
       {
-        namespace: "platform",
+        space: "platform",
         adr_uuid: "44444444-4444-4444-4444-444444444444",
         kind: "published",
         ref: "main",
         source_id: "central",
+        source: "central",
         project: "platform",
         path: "doc/decisions/errata/2025-05-01-fix.md",
         title: "Erratum: Consequences",
@@ -437,15 +369,12 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
       digest: "sha256-v1:abc",
       current_digest: true,
       action,
-      actor_issuer: "https://idp.example",
-      actor_subject: "user-1",
+      actor_id: "user-1",
       actor_display: "Jane Reviewer",
       comment: null,
-      policy_id: "global",
-      policy_version: 1,
       provenance: {
         kind: "published",
-        source_id: null,
+        source: null,
         project: null,
         ref: null,
         path: null,
@@ -477,7 +406,7 @@ describe("RecordView post-decision refresh (P11-R-16)", () => {
   async function mountAttached() {
     const router = await makeRouter();
     const wrapper = mount(RecordView, {
-      props: { namespace: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
+      props: { space: "platform", uuid: "22222222-2222-2222-2222-222222222222" },
       global: { plugins: [router, vuetify] },
       attachTo: document.body,
     });

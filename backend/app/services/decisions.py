@@ -1,39 +1,34 @@
 """
 Formal accept/reject decisions.
 
-Served at ``POST /api/v1/ns/{namespace}/records/{adr_uuid}/decisions``.
-A decision binds to the ADR (namespace and UUID) and the digest of the
+Served at ``POST /api/v1/spaces/{space}/records/{adr_uuid}/decisions``.
+A decision binds to the ADR (space and UUID) and the digest of the
 addressed row's **current** content at request time (the row is the published
 one, or a candidate picked by its ref; see
 :func:`app.services.record_lookup.require_record`); the server sets the
 event id and timestamp. The ADR is decided under the approval policy
-of its namespace (``namespaces[].approval_policy`` in ``catalog.yaml``):
-eligibility, self-approval and the policy id and version recorded with
-the event all come from it. Checks, in this order (the same rules give
+of its space. Checks, in this order (the same rules give
 the detail page's ``can_decide`` through :func:`decision_blocker`):
 
-1. the record exists and the caller can read its namespace
+1. the record exists and the caller can read its space
    (:attr:`~app.auth.access.CallerAccess.read_visibility`; deciding
-   needs read) -> else 404 ``record_not_found`` (an unknown namespace
+   needs read) -> else 404 ``record_not_found`` (an unknown space
    answers the same);
 2. the content is not a draft (``draft: true``, or an invalid
    ``draft`` value) -> else 409 ``draft``;
-3. the namespace's approval policy is configured -> else 409
-   ``policy_missing``;
-4. that policy requires approval -> else 409 ``approval_not_required``;
-5. the caller is a reviewer of that policy (``issuer|subject`` or a
-   role) -> else 403 ``not_eligible``;
-6. the content is approvable (valid UTF-8) -> else 409
+3. the space requires approval -> else 409 ``approval_not_required``;
+4. the caller has the permission to review in the space -> else 403
+   ``not_eligible``;
+5. the content is approvable (valid UTF-8) -> else 409
    ``not_approvable``;
-7. not a self-approval (when the policy disallows it) -> else 403
+6. not a self-approval (when the policy disallows it) -> else 403
    ``self_approval``. Self-approval means the reviewer's verified
-   email equals the record ``author`` (case-insensitive), or the author
-   equals the reviewer's ``issuer|subject`` exactly. Records without an
-   author (polled filesystem/GitLab rows) cannot be detected;
-8. ``expected_digest``, when sent, equals the current digest -> else
+   email equals the record ``author`` (case-insensitive). Records
+   without an author (such as files from a folder) cannot be detected;
+7. ``expected_digest``, when sent, equals the current digest -> else
    409 ``digest_changed`` (the reviewer never decides content they did
    not see);
-9. no decision exists for (namespace, UUID, digest) -> else 409
+8. no decision exists for (space, UUID, digest) -> else 409
    ``already_decided`` (also on a concurrent race, through the unique
    constraint).
 
@@ -47,13 +42,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.auth.access import policy_eligibility
-from app.catalog_config import PolicyConfig
+from app.auth.access import ReviewerEligibility
 from app.domain.approval import (
     DecisionAction,
     Policy,
     is_self_approval,
-    principal,
 )
 from app.domain.issues import Issue, IssueCode
 from app.domain.visibility import Visibility
@@ -85,20 +78,18 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Reviewer:
     """
-    The caller of a decision, from verified token claims.
+    The caller of a decision.
 
-    :param issuer: Token issuer.
-    :param subject: Token subject.
+    :param id: Adriano's own id of the user.
     :param display: Display name.
     :param email: Verified email, if known.
-    :param roles: IdP roles.
+    :param eligibility: Whether they may review in the space.
     """
 
-    issuer: str
-    subject: str
+    id: str
     display: str | None
     email: str | None
-    roles: tuple[str, ...]
+    eligibility: ReviewerEligibility
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -168,64 +159,30 @@ def approval_blocker(record: Approvable) -> str | None:
     return None
 
 
-def _is_self(policy: Policy, reviewer: Reviewer, author: str | None) -> bool:
-    """
-    Tell whether the reviewer is the record author (when disallowed).
-
-    :param policy: The policy of the record's namespace.
-    :param reviewer: The caller.
-    :param author: The record author, if known.
-    :returns: ``True`` for a forbidden self-approval.
-    """
-    if is_self_approval(policy, reviewer.email, author):
-        return True
-    if policy.allow_self_approval or not author:
-        return False
-    return author.strip() == principal(reviewer.issuer, reviewer.subject)
-
-
 _DRAFT_BLOCKER = DecisionBlocker(
     code="draft",
     message="this content is a draft; a draft cannot be accepted or rejected",
     hint="the author removes `draft: true` from the header when the "
     "content is ready for review; the change is picked up on the next "
-    "poll or push",
+    "sync or push",
 )
 
 
 def _policy_blocker(
-    policy_config: PolicyConfig | None, reviewer: Reviewer
+    policy: Policy, reviewer: Reviewer
 ) -> DecisionBlocker | None:
-    """Apply checks 3-5 of the module docstring."""
-    policy = policy_config.policy if policy_config is not None else None
-    if policy_config is None or policy is None:
-        return DecisionBlocker(
-            code="policy_missing",
-            message="the approval policy of this namespace is not "
-            "configured or invalid; decisions are refused",
-            hint="an operator must fix `approval_policies` or the "
-            "namespace's `approval_policy` in catalog.yaml (see "
-            "`adriano check-config`) and restart",
-        )
+    """Apply checks 3 and 4 of the module docstring."""
     if not policy.required:
         return DecisionBlocker(
             code="approval_not_required",
-            message="the approval policy of this namespace does not "
-            "require approval",
+            message="this space does not require approval",
             hint="no decision is needed",
         )
-    eligibility = policy_eligibility(
-        policy_config,
-        issuer=reviewer.issuer,
-        subject=reviewer.subject,
-        roles=reviewer.roles,
-    )
-    if not eligibility.eligible:
+    if not reviewer.eligibility.eligible:
         return DecisionBlocker(
             code="not_eligible",
-            message=eligibility.reason,
-            hint="ask an operator to list you or one of your roles under "
-            "the `reviewers` of this namespace's approval policy",
+            message=reviewer.eligibility.reason,
+            hint="ask a manager of the space for the permission to review",
             forbidden=True,
         )
     return None
@@ -238,16 +195,16 @@ def _content_blocker(
     reviewer: Reviewer,
     expected_digest: str | None,
 ) -> DecisionBlocker | None:
-    """Apply checks 6-9 of the module docstring."""
+    """Apply checks 5-8 of the module docstring."""
     reason = approval_blocker(record)
     if reason is not None:
         return DecisionBlocker(
             code="not_approvable",
             message=f"this content cannot be decided: {reason}",
             hint="fix the file at its source; it is re-indexed on the next "
-            "poll or push",
+            "sync or push",
         )
-    if _is_self(policy, reviewer, record.author):
+    if is_self_approval(policy, reviewer.email, record.author):
         return DecisionBlocker(
             code="self_approval",
             message="you are the author of this content and the policy "
@@ -274,7 +231,7 @@ def _content_blocker(
 def decision_blocker(
     record: StoredRecord,
     events: Sequence[DecisionEvent],
-    policy_config: PolicyConfig | None,
+    policy: Policy,
     reviewer: Reviewer,
     *,
     expected_digest: str | None = None,
@@ -284,28 +241,23 @@ def decision_blocker(
 
     :param record: The record row.
     :param events: Every decision event of the record's ADR.
-    :param policy_config: The approval policy of the record's
-        namespace, or ``None`` when no configuration was loaded.
+    :param policy: The approval policy of the record's space.
     :param reviewer: The caller.
     :param expected_digest: Digest the caller saw, if sent.
     :returns: The first failing check (module docstring), or ``None``.
     """
     if record.draft:
         return _DRAFT_BLOCKER
-    blocker = _policy_blocker(policy_config, reviewer)
-    if blocker is not None or policy_config is None:
-        return blocker
-    policy = policy_config.policy
-    if policy is None:  # pragma: no cover - handled by _policy_blocker
-        return None
-    return _content_blocker(policy, record, events, reviewer, expected_digest)
+    return _policy_blocker(policy, reviewer) or _content_blocker(
+        policy, record, events, reviewer, expected_digest
+    )
 
 
 def _provenance(record: StoredRecord) -> dict[str, str | None]:
     """Snapshot the decided row at decision time (historical data)."""
     return {
         "kind": record.kind.value,
-        "source_id": record.source_id,
+        "source": record.source,
         "project": record.project,
         "ref": record.ref,
         "path": record.path,
@@ -318,7 +270,6 @@ def _new_decision(
     action: DecisionAction,
     comment: str | None,
     reviewer: Reviewer,
-    policy: Policy,
 ) -> NewDecision:
     """
     Describe the decision on a record's current content.
@@ -327,22 +278,17 @@ def _new_decision(
     :param action: Accepted or rejected.
     :param comment: Optional reviewer comment (blank means none).
     :param reviewer: The caller.
-    :param policy: The policy the decision is taken under (the one of
-        the record's namespace).
     :returns: The event to append.
     """
     return NewDecision(
-        namespace=record.namespace,
+        space=record.space,
         adr_uuid=record.adr_uuid,
         digest=record.digest,
         action=action,
-        actor_issuer=reviewer.issuer,
-        actor_subject=reviewer.subject,
+        actor_id=reviewer.id,
         actor_display=reviewer.display,
         actor_email=reviewer.email,
         comment=(comment or "").strip() or None,
-        policy_id=policy.id,
-        policy_version=policy.version,
         provenance=_provenance(record),
     )
 
@@ -352,7 +298,7 @@ def record_decision(
     request: DecisionRequest,
     *,
     reviewer: Reviewer,
-    policy_config: PolicyConfig | None,
+    policy: Policy,
     visibility: Visibility,
 ) -> DecisionEvent:
     """
@@ -361,18 +307,18 @@ def record_decision(
     :param provider: Storage provider.
     :param request: The record row, action, comment and expected digest.
     :param reviewer: The caller.
-    :param policy_config: The approval policy of the addressed
-        namespace (which is the record's), or ``None`` when no
-        configuration was loaded.
+    :param policy: The approval policy of the addressed space (which is
+        the record's).
     :param visibility: Where the caller may decide: a user's is
         :attr:`~app.auth.access.CallerAccess.read_visibility` (full
-        visibility of the namespaces they read; deciding needs read).
+        visibility of the spaces they read; deciding needs read).
         Being full only, it never reads a redacted decision event.
     :returns: The stored event.
     :raises app.errors.NotFoundError: ``record_not_found`` (see
-        :func:`~app.services.record_lookup.require_record`).
+        :func:`~app.services.record_lookup.require_record`), also when
+        the space is deleted meanwhile.
     :raises ForbiddenError: ``not_eligible`` / ``self_approval``.
-    :raises ConflictError: ``draft``, ``policy_missing``,
+    :raises ConflictError: ``draft``,
         ``approval_not_required``, ``not_approvable``,
         ``digest_changed``, ``already_decided``.
     """
@@ -382,17 +328,14 @@ def record_decision(
         blocker = decision_blocker(
             record,
             events,
-            policy_config,
+            policy,
             reviewer,
             expected_digest=request.expected_digest,
         )
         if blocker is not None:
             raise blocker.to_error()
-        policy = policy_config.policy if policy_config else None
-        if policy is None:  # pragma: no cover
-            raise ConflictError("decision refused", code="policy_missing")
         decision = _new_decision(
-            record, request.action, request.comment, reviewer, policy
+            record, request.action, request.comment, reviewer
         )
         try:
             return store.append_decision(decision)

@@ -18,7 +18,6 @@ import {
 import type {
   DecideBlockedCode,
   DivergenceKind,
-  PolicyStatus,
 } from "@/types/approval";
 import type { ApprovalStateCode } from "@/types/records";
 
@@ -40,7 +39,6 @@ describe("approvalStateLabel", () => {
     ["rejected", "Rejected"],
     ["changed_since_acceptance", "Changed since acceptance"],
     ["not_required", "Approval not required"],
-    ["policy_missing", "Approval policy not configured"],
   ] as [ApprovalStateCode, string][])(
     "labels %s as %s",
     (state, expected) => {
@@ -52,7 +50,6 @@ describe("approvalStateLabel", () => {
 
   it("every state has an icon, so status is never colour-only", () => {
     const states: ApprovalStateCode[] = [
-      "policy_missing",
       "not_required",
       "accepted",
       "rejected",
@@ -68,42 +65,24 @@ describe("approvalStateLabel", () => {
 });
 
 describe("approvalStateExplanation", () => {
-  it("distinguishes an unconfigured policy from an ordinary pending " +
-    "review", () => {
-    expect(approvalStateExplanation("policy_missing", "missing")).toContain(
-      "No approval policy is configured",
-    );
-    expect(approvalStateExplanation("pending", "configured")).toBe(
-      "Awaiting review.",
-    );
-  });
-
-  it("flags an invalid policy distinctly from a missing one", () => {
-    expect(approvalStateExplanation("policy_missing", "invalid")).toContain(
-      "invalid",
-    );
-  });
-
   it.each([
-    ["rejected", "configured", "Rejected for this exact content."],
+    ["rejected", "Rejected for this exact content."],
     [
       "changed_since_acceptance",
-      "configured",
       "Changed since acceptance — the accepted version differs from the " +
         "current content.",
     ],
-    ["not_required", "configured", "Approval not required by policy."],
-    ["accepted", "configured", "Accepted for this exact content."],
-  ] as [ApprovalStateCode, PolicyStatus, string][])(
+    ["not_required", "This space requires no approval."],
+    ["accepted", "Accepted for this exact content."],
+  ] as [ApprovalStateCode, string][])(
     "explains %s as %s",
-    (state, policyStatus, expected) => {
-      expect(approvalStateExplanation(state, policyStatus)).toBe(expected);
+    (state, expected) => {
+      expect(approvalStateExplanation(state)).toBe(expected);
     },
   );
 
   it("every state has a non-empty explanation", () => {
     const states: ApprovalStateCode[] = [
-      "policy_missing",
       "not_required",
       "accepted",
       "rejected",
@@ -112,39 +91,33 @@ describe("approvalStateExplanation", () => {
     ];
     for (const state of states) {
       expect(
-        approvalStateExplanation(state, "configured").length,
+        approvalStateExplanation(state).length,
       ).toBeGreaterThan(0);
     }
   });
 
   it("uses erratum wording when recordKind is 'erratum'", () => {
-    expect(approvalStateExplanation("pending", "configured", "erratum")).toBe(
+    expect(approvalStateExplanation("pending", "erratum")).toBe(
       "This erratum is reported and awaits verification.",
     );
-    expect(approvalStateExplanation("accepted", "configured", "erratum")).toBe(
+    expect(approvalStateExplanation("accepted", "erratum")).toBe(
       "This erratum was verified for this exact content.",
     );
-    expect(approvalStateExplanation("rejected", "configured", "erratum")).toBe(
+    expect(approvalStateExplanation("rejected", "erratum")).toBe(
       "This erratum was rejected for this exact content.",
     );
-  });
-
-  it("still flags a missing policy the same way for an erratum", () => {
-    expect(
-      approvalStateExplanation("policy_missing", "missing", "erratum"),
-    ).toContain("No approval policy is configured");
   });
 
   it("overrides the explanation with the 'Blocked' reason when " +
     "not approvable", () => {
     expect(
-      approvalStateExplanation("pending", "configured", "decision", false),
+      approvalStateExplanation("pending", "decision", false),
     ).toBe("This content can't be decided until its problems are fixed.");
   });
 
   it("stays the ordinary 'Awaiting review' when approvable defaults " +
     "true", () => {
-    expect(approvalStateExplanation("pending", "configured")).toBe(
+    expect(approvalStateExplanation("pending")).toBe(
       "Awaiting review.",
     );
   });
@@ -193,7 +166,6 @@ describe("divergenceLabel", () => {
 
 describe("decideBlockedLabel", () => {
   const codes: DecideBlockedCode[] = [
-    "policy_missing",
     "approval_not_required",
     "not_eligible",
     "not_approvable",
@@ -272,9 +244,9 @@ describe("drafts", () => {
     "every approval state has its own label and explanation: %s",
     (state) => {
       expect(approvalStateLabel(state, "published").text).not.toBe(state);
-      expect(approvalStateExplanation(state, "configured")).not.toBe("");
+      expect(approvalStateExplanation(state)).not.toBe("");
       expect(
-        approvalStateExplanation(state, "configured", "erratum"),
+        approvalStateExplanation(state, "erratum"),
       ).not.toBe("");
     },
   );
@@ -296,8 +268,8 @@ describe("drafts", () => {
   });
 
   it("explains that the draft flag must go first, whatever else holds", () => {
-    const decision = approvalStateExplanation("draft", "missing", "decision", false);
-    const erratum = approvalStateExplanation("draft", "configured", "erratum");
+    const decision = approvalStateExplanation("draft", "decision", false);
+    const erratum = approvalStateExplanation("draft", "erratum");
 
     expect(decision).toContain("accepted or rejected");
     expect(decision).toContain('"draft: true"');

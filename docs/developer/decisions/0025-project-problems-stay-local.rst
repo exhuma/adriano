@@ -1,7 +1,8 @@
 0025: A problem with one listed project stays local to it
 =========================================================
 
-:Status: Accepted
+:Status: Superseded by :doc:`0031-spaces-in-the-database`:
+   the rule stays, and the runners follow it.
 :Date: 2026-11-30
 
 Context

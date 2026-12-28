@@ -1,34 +1,32 @@
 """
-Shared data and helpers of the per-namespace access tests.
+Shared data and helpers of the per-space access tests.
 
-Namespace ``test`` (A; registrations ``central``, ``other``,
-``pollonly``) grants ``read`` to ``reader-a`` and ``operate`` to
-``operator-a``. Namespace ``second`` (B; registration ``remote``)
-grants ``read`` to ``reader-b``. ``admin`` reads and operates both
-through the top-level ``access`` block; ``nobody`` has no grant.
+Space ``test`` (A; sources ``central``, ``other``) gives ``read`` to the
+role ``reader-a`` and ``manage`` to ``manager-a``. Space ``second`` (B;
+source ``remote``) gives ``read`` to ``reader-b``. The role ``manager``
+manages both; ``nobody`` holds no permission.
 
 B holds a canary of every kind (:func:`seed_access`): a published
 record with a candidate, a candidate-only draft, a decision, a Not
-indexed entry and a registration with errors. Their UUIDs, titles,
+indexed entry and a source with problems. Their UUIDs, titles,
 paths, error texts and the decision's reviewer and comment are
 recognisable (:data:`CANARIES`), so a response that leaks one of them,
 in its body or a header, is found by :func:`leaks`.
 
-Links cross the two namespaces: B's published record obsoletes A's,
+Links cross the two spaces: B's published record obsoletes A's,
 another B record updates it and a B draft obsoletes it, and A's
 record updates B's :data:`B_TARGET`. The reader of A gets placeholders
-for these links (``restricted: true``), which name the namespace
+for these links (``restricted: true``), which name the space
 ``second`` and, for A's own link, the UUID written in A's document;
 :func:`leaks` therefore skips those keys of a placeholder
 (:data:`PLACEHOLDER_KEYS`) and scans the rest, and the tests check the
 placeholders' exact content. A caller at the published level learns
-the namespace of an outbound link's target only, which the document
+the space of an outbound link's target only, which the document
 names (:data:`PUBLISHED_PLACEHOLDER_KEYS`).
 
 The fixtures live in ``tests/routers/access/conftest.py``.
 """
 
-import datetime
 import json
 import uuid
 from typing import Any, Unpack
@@ -44,13 +42,14 @@ from app.storage.port import (
     IntakeKind,
     NotIndexedKey,
     NotIndexedWrite,
-    PollStatus,
     RecordState,
-    RegistrationConfig,
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, seed
 from tests.storage.conftest import DecisionOverrides, new_decision
+from tests.support.catalog import SpaceSpec
+from tests.support.catalog import source_id as id_of
+from tests.support.runner import fail_sync
 
 A, B = "test", "second"
 A_PUB = uuid.UUID("a0a0a0a0-0000-4000-8000-000000000001")
@@ -80,14 +79,25 @@ CANARIES = (
     *'"second" "Second" "remote"'.split(),
 )
 
-ACCESS = "\naccess: {read: [admin], operate: [admin]}\n"
-GRANTS = {
-    A: "{read: [reader-a], operate: [operator-a]}",
-    B: "{read: [reader-b]}",
-}
-A_SOURCES = ["central", "other", "pollonly"]
-B_ENTRY = NotIndexedKey("remote", "platform", f"doc/{CANARY}-dup.md", "local")
-A_ENTRY = NotIndexedKey("central", "platform", "doc/a-dup.md", "local")
+SPACE_A = SpaceSpec(
+    slug=A,
+    sources=("central", "other"),
+    roles={
+        "manager": ("manage",),
+        "manager-a": ("manage",),
+        "reader-a": ("read",),
+    },
+)
+SPACE_B = SpaceSpec(
+    slug=B,
+    sources=("remote",),
+    roles={"manager": ("manage",), "reader-b": ("read",)},
+)
+A_SOURCES = ["central", "other"]
+B_ENTRY = NotIndexedKey(
+    id_of("remote"), "platform", f"doc/{CANARY}-dup.md", "local"
+)
+A_ENTRY = NotIndexedKey(id_of("central"), "platform", "doc/a-dup.md", "local")
 
 
 def seed_records(provider: PostgresStoreProvider) -> None:
@@ -96,14 +106,14 @@ def seed_records(provider: PostgresStoreProvider) -> None:
 
     :param provider: Store provider.
     """
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             content=adr(
                 A_PUB, title="Alpha", extra=f"updates: [{B}:{B_TARGET}]\n"
             ),
         )
-    with provider.lock_registration("remote") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="remote",
@@ -133,7 +143,7 @@ def seed_records(provider: PostgresStoreProvider) -> None:
         accept_published(
             store,
             AdrId(B, B_PUB),
-            actor_subject=B_REVIEWER,
+            actor_id=B_REVIEWER,
             actor_display=B_REVIEWER_NAME,
             comment=B_COMMENT,
         )
@@ -147,14 +157,13 @@ def accept_published(
     """
     Accept the published row of an ADR.
 
-    :param store: Store of a locked unit of work of the ADR's
-        registration.
+    :param store: Store of the unit of work.
     :param adr_id: The ADR.
     :param overrides: Who decided and why, instead of the defaults of
         :func:`~tests.storage.conftest.new_decision`.
     """
     published = store.get_published(
-        adr_id, visibility=Visibility.internal([adr_id.namespace])
+        adr_id, visibility=Visibility.internal([adr_id.space])
     )
     assert published is not None
     store.append_decision(
@@ -172,14 +181,15 @@ def seed_access(provider: PostgresStoreProvider) -> None:
     with provider.unit_of_work() as store:
         store.put_not_indexed(not_indexed_entry(B_ENTRY, B))
         store.put_not_indexed(not_indexed_entry(A_ENTRY, A))
-    break_sources(provider)
+    fail_sync("central", A_ERROR)
+    fail_sync("remote", B_ERROR)
 
 
 def _seed_b_links(store: CatalogStore) -> None:
     """
     Publish B's target of A's link and B's other linkers of A.
 
-    :param store: Store of ``remote``'s locked unit of work.
+    :param store: Store of the unit of work.
     """
     for adr_uuid, name, extra in (
         (B_TARGET, "target", ""),
@@ -196,61 +206,27 @@ def _seed_b_links(store: CatalogStore) -> None:
 
 def not_indexed_entry(
     key: NotIndexedKey,
-    namespace: str,
+    space: str,
     holder: uuid.UUID | None = None,
 ) -> NotIndexedWrite:
     """
     Build a Not indexed entry that names the ADR holding its UUID.
 
     :param key: Location.
-    :param namespace: Namespace of its registration.
+    :param space: Space of its source.
     :param holder: The holding ADR; default: the published record of A
-        or, in namespace B, of B.
+        or, in space B, of B.
     :returns: The entry.
     """
     if holder is None:
-        holder = B_PUB if namespace == B else A_PUB
+        holder = B_PUB if space == B else A_PUB
     return NotIndexedWrite(
         key=key,
-        namespace=namespace,
-        origin=IntakeKind.POLL,
+        space=space,
+        origin=IntakeKind.SYNC,
         reasons=(error(IssueCode.DUPLICATE_UUID, f"{key.path} held"),),
         holder_uuid=holder,
     )
-
-
-def break_sources(provider: PostgresStoreProvider) -> None:
-    """
-    Give ``central`` and ``remote`` a config error and a poll error.
-
-    :param provider: Store provider.
-    """
-    errors = {"central": A_ERROR, "remote": B_ERROR}
-    now = datetime.datetime.now(datetime.UTC)
-    with provider.unit_of_work() as store:
-        stored = store.list_registrations(
-            visibility=Visibility.internal([A, B])
-        )
-        for namespace in (A, B):
-            store.sync_registrations(
-                namespace,
-                [
-                    RegistrationConfig(
-                        id=row.id,
-                        namespace=row.namespace,
-                        type=row.type,
-                        config=row.config,
-                        enabled=row.enabled,
-                        config_error=errors.get(row.id, row.config_error),
-                    )
-                    for row in stored
-                    if row.namespace == namespace
-                ],
-            )
-        for source_id, message in errors.items():
-            store.update_poll_status(
-                source_id, PollStatus.FAILED, now, {"message": message}
-            )
 
 
 def entry_path(key: NotIndexedKey) -> str:
@@ -267,12 +243,12 @@ def entry_path(key: NotIndexedKey) -> str:
 
 
 #: The keys a placeholder (``restricted: true``) may carry about B, for
-#: a reader of the viewed record's namespace.
-PLACEHOLDER_KEYS = frozenset({"source_namespace", "target_namespace"})
+#: a reader of the viewed record's space.
+PLACEHOLDER_KEYS = frozenset({"source_space", "target_space"})
 
 #: The keys a placeholder may carry about B at the published level:
-#: only an outbound link's target namespace, which the document names.
-PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_namespace"})
+#: only an outbound link's target space, which the document names.
+PUBLISHED_PLACEHOLDER_KEYS = frozenset({"target_space"})
 
 
 def without_placeholder_keys(
@@ -282,7 +258,7 @@ def without_placeholder_keys(
     Drop the allowed keys of every placeholder object from JSON.
 
     A placeholder (``restricted: true``) may name the hidden record's
-    namespace (*allowed*). Everything else in it stays in the result,
+    space (*allowed*). Everything else in it stays in the result,
     so a filled title or UUID is still found by the scan.
 
     :param value: A decoded JSON value.
@@ -314,12 +290,12 @@ def leaks(
     :param response: The response.
     :param canaries: The strings to look for; default: those of B.
     :param allowed: The keys of a placeholder that may name a hidden
-        namespace; default: those a reader of the viewed record's
-        namespace gets (:data:`PLACEHOLDER_KEYS`).
+        space; default: those a reader of the viewed record's
+        space gets (:data:`PLACEHOLDER_KEYS`).
     :returns: The canaries it contains.
     """
     text = response.text
-    if response.headers.get("content-type") == "application/json":
+    if text and response.headers.get("content-type") == "application/json":
         text = json.dumps(without_placeholder_keys(response.json(), allowed))
     text += "".join(
         f"\n{name}: {value}" for name, value in response.headers.multi_items()
@@ -331,18 +307,18 @@ def swapped(
     response: Response,
     unknown: uuid.UUID,
     hidden: str,
-    namespace: str = A,
+    space: str = A,
 ) -> str:
     """
     Rewrite an unknown record's 404 body as if it named a hidden one.
 
-    :param response: The 404 for *unknown* in *namespace*.
+    :param response: The 404 for *unknown* in *space*.
     :param unknown: The unknown UUID.
-    :param hidden: The hidden record's ``namespace:uuid``.
-    :param namespace: The namespace the unknown record was asked in.
+    :param hidden: The hidden record's ``space:uuid``.
+    :param space: The space the unknown record was asked in.
     :returns: The body with the id swapped.
     """
-    return response.text.replace(f"{namespace}:{unknown}", hidden)
+    return response.text.replace(f"{space}:{unknown}", hidden)
 
 
 def sources(client: TestClient) -> dict[str, dict[str, Any]]:
@@ -350,8 +326,8 @@ def sources(client: TestClient) -> dict[str, dict[str, Any]]:
     List the caller's sources.
 
     :param client: Test client.
-    :returns: Source by id.
+    :returns: Source by name.
     """
     response = client.get("/api/v1/sources")
     assert response.status_code == 200, response.text
-    return {source["id"]: source for source in response.json()}
+    return {source["name"]: source for source in response.json()}

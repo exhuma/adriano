@@ -1,5 +1,5 @@
 """
-What anonymous callers and callers without a grant see of a public namespace.
+What anonymous callers and callers without a grant see of a public space.
 
 The data are described in :mod:`tests.routers.access.public.support`.
 An anonymous caller (no session cookie) and a signed-in caller without
@@ -13,11 +13,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from purveyor.tokens import hash_token
+from sqlalchemy import Engine
 
 from tests.routers.access.public.support import (
     P_ACTOR_DISPLAY,
-    P_ACTOR_ISSUER,
-    P_ACTOR_SUBJECT,
+    P_ACTOR_ID,
     P_COMMENT,
     P_HIDDEN,
     P_PROVENANCE,
@@ -28,36 +29,34 @@ from tests.routers.access.public.support import (
 from tests.routers.access.support import (
     A_PUB,
     UNKNOWN,
-    A,
-    B,
     swapped,
 )
 from tests.routers.approval.support import (
     CENTRAL_TOKEN,
     as_user,
-    set_push_tokens,
 )
 from tests.routers.conftest import record_path
+from tests.support.catalog import add_push_token
 
-#: GET routes whose answer a push token of A must not change: P's
+#: GET routes that refuse a push token of A: P's
 #: published level, a record of A and a session-only route.
 PUSH_TOKEN_GETS = (
     "/api/v1/records",
     "/api/v1/me",
-    record_path(P_PUB, namespace=P),
+    record_path(P_PUB, space=P),
     record_path(A_PUB),
     "/api/v1/sources",
 )
 
 
 @pytest.fixture(autouse=True)
-def push_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+def push_token(clean_engine: Engine) -> None:
     """
-    Export the test push tokens before any client starts.
+    Store a push token of A.
 
-    :param monkeypatch: Pytest monkeypatch.
+    :param clean_engine: The database with the spaces.
     """
-    set_push_tokens(monkeypatch)
+    add_push_token(clean_engine, "central", hash_token(CENTRAL_TOKEN))
 
 
 @pytest.mark.parametrize("who", ["anonymous", "nobody"])
@@ -69,27 +68,22 @@ def test_published_level_shows_the_published_record(
 
     records = client.get("/api/v1/records").json()
     facets = client.get("/api/v1/facets").json()
-    detail = client.get(record_path(P_PUB, namespace=P)).json()
+    detail = client.get(record_path(P_PUB, space=P)).json()
 
     assert [item["adr_uuid"] for item in records["items"]] == [str(P_PUB)]
-    assert [namespace["id"] for namespace in facets["namespaces"]] == [P]
+    assert [space["slug"] for space in facets["spaces"]] == [P]
     assert detail["metadata"]["title"] == P_TITLE
 
 
 @pytest.mark.parametrize("path", PUSH_TOKEN_GETS)
-def test_push_token_grants_nothing_beyond_anonymous(
-    anonymous: TestClient, path: str
-) -> None:
-    """Ensure a push token of A reads exactly what an anonymous caller does."""
+def test_push_token_reads_nothing(anonymous: TestClient, path: str) -> None:
+    """Ensure a push token of A is refused wherever a user token may read."""
     token = {"Authorization": f"Bearer {CENTRAL_TOKEN}"}
 
-    with_token = anonymous.get(path, headers=token)
-    without = anonymous.get(path)
+    response = anonymous.get(path, headers=token)
 
-    assert (with_token.status_code, with_token.text) == (
-        without.status_code,
-        without.text,
-    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 def test_push_token_is_accepted_by_intake(anonymous: TestClient) -> None:
@@ -106,7 +100,7 @@ def test_caller_without_grant_cannot_decide_a_public_record(
 ) -> None:
     """Ensure deciding needs read somewhere, whatever is public."""
     response = nobody.post(
-        f"{record_path(P_PUB, namespace=P)}/decisions",
+        f"{record_path(P_PUB, space=P)}/decisions",
         json={"action": "accepted"},
     )
 
@@ -122,10 +116,10 @@ def test_reader_elsewhere_cannot_decide_a_public_record(
     body = {"action": "accepted"}
 
     hidden = anonymous.post(
-        f"{record_path(P_PUB, namespace=P)}/decisions", json=body
+        f"{record_path(P_PUB, space=P)}/decisions", json=body
     )
     unknown = anonymous.post(
-        f"{record_path(UNKNOWN, namespace=P)}/decisions", json=body
+        f"{record_path(UNKNOWN, space=P)}/decisions", json=body
     )
 
     assert hidden.status_code == 404
@@ -140,55 +134,45 @@ def _open_entry(reason: str) -> dict[str, Any]:
     :returns: The expected JSON object.
     """
     return {
-        "id": P,
-        "title": "Open",
-        "public": True,
+        "slug": P,
+        "name": "Open",
+        "description": "",
+        "visibility": "public",
+        "approval_required": True,
+        "allow_self_approval": False,
+        "accepts_shared_runners": None,
         "permissions": [],
         "reviewer": {"eligible": False, "reason": reason},
     }
 
 
 def test_me_answers_anonymous_callers(anonymous: TestClient) -> None:
-    """Ensure /me describes an anonymous caller and the public namespace."""
+    """Ensure /me describes an anonymous caller and the public space."""
     response = anonymous.get("/api/v1/me")
 
     assert response.status_code == 200
     assert response.json() == {
         "signed_in": False,
-        "issuer": None,
-        "subject": None,
+        "id": None,
         "display": None,
         "email": None,
         "roles": [],
-        "namespaces": [
+        "is_admin": False,
+        "may_create_spaces": False,
+        "spaces": [
             _open_entry("not signed in: sign in as a reviewer to decide")
         ],
     }
 
 
-def test_me_lists_public_namespaces_without_grant(nobody: TestClient) -> None:
-    """Ensure a signed-in caller sees public namespaces they lack grants on."""
+def test_me_lists_public_spaces_without_grant(nobody: TestClient) -> None:
+    """Ensure a signed-in caller sees public spaces they lack grants on."""
     body = nobody.get("/api/v1/me").json()
 
     assert body["signed_in"] is True
-    assert body["subject"] == "nobody"
-    assert body["namespaces"] == [
-        _open_entry("no read access to this namespace; deciding needs read")
-    ]
-
-
-def test_me_marks_public_namespaces_for_readers(anonymous: TestClient) -> None:
-    """Ensure an admin's /me flags only P as public, with full grants."""
-    as_user(anonymous, sub="admin", roles=("admin",))
-
-    body = anonymous.get("/api/v1/me").json()
-
-    assert [
-        (ns["id"], ns["public"], ns["permissions"]) for ns in body["namespaces"]
-    ] == [
-        (A, False, ["operate", "read"]),
-        (B, False, ["operate", "read"]),
-        (P, True, ["operate", "read"]),
+    assert body["id"]
+    assert body["spaces"] == [
+        _open_entry("no read access to this space; deciding needs read")
     ]
 
 
@@ -196,14 +180,13 @@ def test_reader_of_p_sees_what_the_published_level_hides(
     anonymous: TestClient,
 ) -> None:
     """Ensure the canaries of P are in its detail for a reader (control)."""
-    as_user(anonymous, sub="admin", roles=("admin",))
+    as_user(anonymous, sub="manager", roles=("manager",))
 
-    response = anonymous.get(record_path(P_PUB, namespace=P))
+    response = anonymous.get(record_path(P_PUB, space=P))
 
     assert response.status_code == 200
     shown = [
-        P_ACTOR_ISSUER,
-        P_ACTOR_SUBJECT,
+        P_ACTOR_ID,
         P_ACTOR_DISPLAY,
         P_COMMENT,
         P_PROVENANCE,

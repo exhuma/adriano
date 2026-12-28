@@ -2,74 +2,64 @@
 CI push intake: ``PUT`` / ``POST /api/v1/candidates``.
 
 A pushed document goes through the same parse -> validate -> hash ->
-persist path as a polled one (:mod:`app.services.ingest`), always as a
+persist path as a synced one (:mod:`app.services.ingest`), always as a
 **candidate** row: a push can never write, replace or delete a
-published row, and never touches approval history. Source adapters are
-never called.
+published row, and never touches approval history. The server of the
+source is never asked.
 
-Checks, in this order (each failure is answered with a stable ``code``
-and a ``hint``; see ``docs``/the router for the HTTP status):
+The push token names the source: managers create it for one source
+(:mod:`app.spaces.push_tokens`), and it opens nothing else. Checks, in
+this order (each failure is answered with a stable ``code`` and a
+``hint``):
 
 1. no bearer token -> 401 ``not_authenticated``;
-2. the token is not a push token of the named registration (unknown or
-   disabled registrations have none) -> 401 ``invalid_push_token``.
-   Authentication comes first, so an unauthenticated caller learns
-   nothing about which registrations exist or what the body should
-   contain (a request without a usable ``source_id`` is authenticated
-   against every registration before it is refused);
+2. the token is not a push token -> 401 ``invalid_push_token``.
+   Authentication comes first, so a stranger learns nothing about what
+   the body should contain;
 3. body larger than :data:`MAX_BODY_BYTES` -> 413 ``payload_too_large``;
 4. malformed body (not JSON, missing/extra/invalid fields; a
    client-supplied ``digest`` is an unexpected field) -> 422
    ``invalid_request``;
-5. registration lacks ``push`` intake -> 403 ``push_disabled``;
-6. project outside the registration scope -> 403
+5. project does not belong to the source -> 403
    ``project_out_of_scope``;
-7. ``ref`` equals the configured ``published_ref`` -> 422
+6. ``ref`` is the ref the source is read from -> 422
    ``published_ref_not_allowed``. A leading ``refs/heads/`` is ignored
-   on both sides. For ``published_ref: "@project-default"`` (GitLab)
-   the real default branch is unknown without a source call, which
-   intake never makes: only the literal value is refused, and a push
-   to the default branch is stored as a candidate (documented
-   limitation; polling still owns the published row);
-8. ``delivery_id`` already received for the registration -> the
-   earlier result (``deduplicated: true``), nothing is re-ingested
-   (checked again under the registration lock against races);
-9. content larger than :data:`MAX_CONTENT_BYTES` (UTF-8) -> 413
+   on both sides. A source without a ref is read from the default
+   branch, whose name only its server knows: a push from there is
+   stored as a candidate;
+7. ``delivery_id`` already received for the source -> the earlier result
+   (``deduplicated: true``), nothing is ingested again (checked again
+   under the lock against races);
+8. content larger than :data:`MAX_CONTENT_BYTES` (UTF-8) -> 413
    ``content_too_large``; content that cannot be encoded as UTF-8
    (lone surrogates) -> 422 ``bad_encoding``;
-10. document without usable frontmatter or UUID -> 422
-    ``invalid_document`` with the ``issues`` list; document UUID other
-    than ``adr_uuid`` -> 422 ``uuid_mismatch``;
-11. the UUID is held, in the registration's namespace, by a published
-    ADR, or by a candidate of the same ref, of another registration or
-    project -> 409 ``duplicate_uuid`` (the holder rule of
-    :mod:`app.services.intake_queue`; a UUID nobody holds, held in the
-    same project, or held only in another namespace is accepted);
-12. ``POST`` and the candidate ``(namespace, adr_uuid, ref)`` exists ->
-    409 ``candidate_exists``. Candidates are keyed by namespace, UUID
-    and ref alone, so a ``PUT`` for that UUID and ref replaces the same
+9. document without usable frontmatter or UUID -> 422
+   ``invalid_document`` with the ``issues`` list; document UUID other
+   than ``adr_uuid`` -> 422 ``uuid_mismatch``;
+10. the UUID is held in the space by a published ADR, or by a candidate
+    of the same ref, of another source or project -> 409
+    ``duplicate_uuid`` (the holder rule of
+    :mod:`app.services.intake_queue`);
+11. ``POST`` and the candidate ``(space, adr_uuid, ref)`` exists -> 409
+    ``candidate_exists``. Candidates are keyed by space, UUID and ref
+    alone, so a ``PUT`` for that UUID and ref replaces the same
     candidate.
 
-Checks 11 and 12 run under the registration lock. Refused pushes that
-concern a document (checks 7, 9, 10 and 11) are written to the
+Checks 10 and 11 run under the lock of the space, after the token has
+been checked again: its source may have been removed meanwhile. Refused
+pushes that concern a document (checks 6, 8, 9 and 10) are written to the
 not-indexed list with origin ``push``; a later successful push for the
-same location clears that entry (see :mod:`app.services.intake_queue`).
-
-Every request records an ``intake_run`` (kind ``push``): successes
-(also deduplicated ones) with the outcome in ``counts``, failures with
-``errors``. The token is never stored; ``source_id`` is stored as
-requested (truncated), possibly naming no registration.
-``delivery_id`` is stored only on the successful run, so a failed
-delivery can be retried with the same id.
+same location clears that entry (see :mod:`app.services.intake_queue`). A
+refused delivery can be retried with the same ``delivery_id``.
 """
 
 import logging
 import uuid
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 
-from app.domain.frontmatter import JsonValue
+from purveyor.tokens import hash_token
+
 from app.domain.issues import Issue
 from app.errors import (
     AdrianoError,
@@ -87,14 +77,11 @@ from app.services.intake_checks import (
     MAX_CONTENT_BYTES,
     CandidateSubmission,
     auth_error,
-    authenticate,
     build_document,
     check_document,
-    check_registration,
+    check_target,
     decode_body,
     issues_json,
-    named_source,
-    peek_source_id,
     validate_submission,
 )
 from app.services.intake_queue import (
@@ -102,13 +89,11 @@ from app.services.intake_queue import (
     ensure_not_held_elsewhere,
     queue_rejection,
 )
-from app.source_config import SourceRegistration
 from app.storage.port import (
     CatalogStore,
     CatalogStoreProvider,
-    IntakeKind,
-    IntakeRun,
-    IntakeStatus,
+    JsonObject,
+    PushTarget,
     RecordState,
 )
 
@@ -123,8 +108,6 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_MAX_LOGGED_ID = 128
-
 
 class IntakeMode(StrEnum):
     """``PUT`` (create or replace) or ``POST`` (create only)."""
@@ -138,7 +121,7 @@ class IntakeResult:
     """
     Outcome of one candidate submission.
 
-    :param namespace: Namespace of the registration, and so of the ADR.
+    :param space: Space of the source, and so of the ADR.
     :param adr_uuid: UUID of the candidate's ADR.
     :param ref: Ref of the candidate (with the UUID, its key).
     :param digest: Server-computed canonical digest.
@@ -149,7 +132,7 @@ class IntakeResult:
     :param issues: Per-document validation issues (non-blocking).
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     digest: str
@@ -159,45 +142,35 @@ class IntakeResult:
     issues: tuple[Issue, ...]
 
 
-@dataclass(slots=True)
-class _Attempt:
-    """What is known about a request, for its ``intake_run`` row."""
-
-    mode: IntakeMode
-    source_id: str = ""
-    identity: dict[str, JsonValue] = field(default_factory=dict)
-    source: SourceRegistration | None = None
-    submission: CandidateSubmission | None = None
-
-
-def _counts(result: IntakeResult) -> dict[str, JsonValue]:
-    """Serialise a result into the ``intake_run.counts`` JSON."""
+def _to_json(result: IntakeResult) -> JsonObject:
+    """Serialise a result, to answer a repeated delivery with it."""
     return {
-        "created": int(result.created),
-        "updated": int(result.updated),
-        "unchanged": int(not (result.created or result.updated)),
-        "deduplicated": result.deduplicated,
-        "namespace": result.namespace,
         "adr_uuid": str(result.adr_uuid),
         "ref": result.ref,
         "digest": result.digest,
+        "created": result.created,
+        "updated": result.updated,
         "issues": issues_json(result.issues),
     }
 
 
-def _from_run(run: IntakeRun) -> IntakeResult | None:
-    """Rebuild the result of an earlier successful run, if possible."""
-    counts = run.counts
-    if run.status is not IntakeStatus.OK or not isinstance(counts, dict):
+def _earlier(
+    store: CatalogStore, target: PushTarget, delivery_id: str | None
+) -> IntakeResult | None:
+    """Find the earlier result of a delivery id, if any."""
+    if delivery_id is None:
         return None
-    issues = counts.get("issues")
+    stored = store.find_delivery(target.id, delivery_id)
+    if stored is None:
+        return None
+    issues = stored["issues"]
     return IntakeResult(
-        namespace=str(counts["namespace"]),
-        adr_uuid=uuid.UUID(str(counts["adr_uuid"])),
-        ref=str(counts["ref"]),
-        digest=str(counts["digest"]),
-        created=bool(counts.get("created")),
-        updated=bool(counts.get("updated")),
+        space=target.space,
+        adr_uuid=uuid.UUID(str(stored["adr_uuid"])),
+        ref=str(stored["ref"]),
+        digest=str(stored["digest"]),
+        created=bool(stored["created"]),
+        updated=bool(stored["updated"]),
         deduplicated=True,
         issues=tuple(
             Issue.from_dict(item)  # pyright: ignore[reportArgumentType]
@@ -206,66 +179,66 @@ def _from_run(run: IntakeRun) -> IntakeResult | None:
     )
 
 
-def _earlier(
-    store: CatalogStore, source_id: str, delivery_id: str | None
-) -> IntakeResult | None:
-    """Find the earlier result of a delivery id, if any."""
-    if delivery_id is None:
-        return None
-    run = store.find_intake_run(source_id, delivery_id)
-    return None if run is None else _from_run(run)
+def _authenticate(store: CatalogStore, token: str) -> PushTarget:
+    """
+    Find the source of a push token.
 
-
-def _log_run(
-    store: CatalogStore, attempt: _Attempt, result: IntakeResult
-) -> None:
-    """Record a successful run without a delivery id (dedup answers)."""
-    run = store.start_intake_run(
-        attempt.source_id, IntakeKind.PUSH, identity=attempt.identity
-    )
-    store.finish_intake_run(run.id, IntakeStatus.OK, counts=_counts(result))
+    :param store: Store of the caller's unit of work, during which the
+        source cannot be removed.
+    :param token: The token.
+    :returns: The source.
+    :raises app.errors.AuthenticationError: ``invalid_push_token``.
+    """
+    target = store.find_push_target(hash_token(token))
+    if target is None:
+        raise auth_error("push token not accepted", presented=True)
+    return target
 
 
 def _ingest(
     provider: CatalogStoreProvider,
-    source: SourceRegistration,
+    token: str,
+    target: PushTarget,
     prepared: PreparedDocument,
     submission: CandidateSubmission,
-    attempt: _Attempt,
+    mode: IntakeMode,
 ) -> IntakeResult:
     """
-    Store the candidate and its run log under the registration lock.
+    Store the candidate under the lock of the space.
 
     :param provider: Storage provider.
-    :param source: The authenticated registration.
+    :param token: The push token.
+    :param target: The source of the token.
     :param prepared: Parsed, checked document.
     :param submission: The validated body.
-    :param attempt: Run-log context.
+    :param mode: ``PUT`` or ``POST`` semantics.
     :returns: The outcome.
-    :raises app.errors.ConflictError: ``duplicate_uuid``.
-    :raises app.errors.CandidateExistsError: ``POST`` on an existing
-        candidate.
+    :raises app.errors.ConflictError: ``duplicate_uuid`` or
+        ``candidate_exists``.
+    :raises app.errors.AuthenticationError: If the source is gone.
     """
-    with provider.lock_registration(submission.source_id) as store:
-        earlier = _earlier(store, submission.source_id, submission.delivery_id)
+    with provider.unit_of_work() as store:
+        store.lock_space(target.space)
+        _authenticate(store, token)
+        earlier = _earlier(store, target, submission.delivery_id)
         if earlier is not None:
-            _log_run(store, attempt, earlier)
             return earlier
-        ensure_not_held_elsewhere(store, source, submission)
-        run = store.start_intake_run(
-            submission.source_id,
-            IntakeKind.PUSH,
-            identity=attempt.identity,
-            delivery_id=submission.delivery_id,
-        )
-        outcome = ingest_document(
-            store,
-            prepared,
-            RecordState.CANDIDATE,
-            create_only=attempt.mode is IntakeMode.CREATE,
-        )
+        ensure_not_held_elsewhere(store, target, submission)
+        try:
+            outcome = ingest_document(
+                store,
+                prepared,
+                RecordState.CANDIDATE,
+                create_only=mode is IntakeMode.CREATE,
+            )
+        except CandidateExistsError as exc:
+            raise ConflictError(
+                "a candidate for this ADR and ref exists",
+                code="candidate_exists",
+                hint="use PUT to replace an existing candidate",
+            ) from exc
         result = IntakeResult(
-            namespace=source.namespace,
+            space=target.space,
             adr_uuid=outcome.adr_uuid,
             ref=outcome.ref,
             digest=outcome.digest,
@@ -274,111 +247,56 @@ def _ingest(
             deduplicated=False,
             issues=outcome.issues,
         )
-        clear_push_entry(store, source, submission)
-        store.finish_intake_run(run.id, IntakeStatus.OK, counts=_counts(result))
+        clear_push_entry(store, target, submission)
+        if submission.delivery_id is not None:
+            store.put_delivery(
+                target.id, submission.delivery_id, _to_json(result)
+            )
     return result
-
-
-def _identity(
-    submission: CandidateSubmission, mode: IntakeMode
-) -> dict[str, JsonValue]:
-    """Describe a submission for the run log (no content, no token)."""
-    return {
-        "via": "push_token",
-        "mode": mode.value,
-        "project": submission.project,
-        "adr_uuid": str(submission.adr_uuid),
-        "ref": submission.ref,
-        "path": submission.path,
-        "author": submission.author,
-        "delivery_id": submission.delivery_id,
-    }
 
 
 def _submit(
     provider: CatalogStoreProvider,
-    sources: Sequence[SourceRegistration],
-    token: str | None,
-    body: bytes,
-    attempt: _Attempt,
+    token: str,
+    target: PushTarget,
+    submission: CandidateSubmission,
+    mode: IntakeMode,
 ) -> IntakeResult:
-    """Run the checks of the module docstring, then ingest."""
-    if not token:
-        raise auth_error("a push token is required", presented=False)
-    oversized = len(body) > MAX_BODY_BYTES
-    raw = None if oversized else decode_body(body)
-    source_id = peek_source_id(raw)
-    attempt.source_id = (source_id or "")[:_MAX_LOGGED_ID]
-    authenticate(sources, token, source_id)
-    if oversized:
-        raise PayloadTooLargeError(
-            f"the request body exceeds {MAX_BODY_BYTES} bytes",
-            code="payload_too_large",
-            hint="ADR files must be at most 1 MiB",
-        )
-    submission = validate_submission(raw)
-    attempt.identity = _identity(submission, attempt.mode)
-    source = named_source(sources, token, submission.source_id)
-    attempt.source, attempt.submission = source, submission
-    check_registration(source, submission)
+    """Run checks 5 to 11 of the module docstring, then ingest."""
+    check_target(target, submission)
     with provider.unit_of_work() as store:
-        earlier = _earlier(store, source.id, submission.delivery_id)
-        if earlier is not None:
-            _log_run(store, attempt, earlier)
-            return earlier
-    prepared = prepare_document(build_document(source, submission))
+        earlier = _earlier(store, target, submission.delivery_id)
+    if earlier is not None:
+        return earlier
+    prepared = prepare_document(build_document(target, submission))
     check_document(prepared, submission)
-    return _ingest(provider, source, prepared, submission, attempt)
+    return _ingest(provider, token, target, prepared, submission, mode)
 
 
-def _record_failure(
-    provider: CatalogStoreProvider, attempt: _Attempt, error: AdrianoError
-) -> None:
-    """
-    Record a failed request in its own unit of work (never raises).
-
-    :param provider: Storage provider.
-    :param attempt: Run-log context.
-    :param error: The refusal.
-    """
-    errors: list[JsonValue] = [{"code": error.code, "message": error.message}]
-    identity: Mapping[str, JsonValue] = attempt.identity or {
-        "via": "push_token",
-        "mode": attempt.mode.value,
-    }
-    try:
-        with provider.unit_of_work() as store:
-            run = store.start_intake_run(
-                attempt.source_id, IntakeKind.PUSH, identity=dict(identity)
-            )
-            store.finish_intake_run(run.id, IntakeStatus.FAILED, errors=errors)
-    except Exception:  # the refusal itself must still reach the caller
-        logger.exception("could not record a failed push intake run")
-    _queue_failure(provider, attempt, error)
-
-
-def _queue_failure(
-    provider: CatalogStoreProvider, attempt: _Attempt, error: AdrianoError
+def _queue_refusal(
+    provider: CatalogStoreProvider,
+    target: PushTarget,
+    submission: CandidateSubmission,
+    refusal: AdrianoError,
 ) -> None:
     """
     List a refused document as not indexed (never raises).
 
     :param provider: Storage provider.
-    :param attempt: Run-log context (source and body, once known).
-    :param error: The refusal.
+    :param target: The source of the token.
+    :param submission: The validated body.
+    :param refusal: The refusal.
     """
-    if attempt.source is None or attempt.submission is None:
-        return
     try:
-        with provider.lock_registration(attempt.source.id) as store:
-            queue_rejection(store, attempt.source, attempt.submission, error)
+        with provider.unit_of_work() as store:
+            store.lock_space(target.space)
+            queue_rejection(store, target, submission, refusal)
     except Exception:  # the refusal itself must still reach the caller
         logger.exception("could not queue a refused push as not indexed")
 
 
 def submit_candidate(
     provider: CatalogStoreProvider,
-    sources: Sequence[SourceRegistration],
     *,
     token: str | None,
     body: bytes,
@@ -390,26 +308,27 @@ def submit_candidate(
     Blocking (synchronous database calls): call it from a worker thread.
 
     :param provider: Storage provider.
-    :param sources: Configured registrations.
     :param token: Bearer token of the request, if any.
     :param body: Raw request body (read with a cap slightly above
         :data:`MAX_BODY_BYTES`).
     :param mode: ``PUT`` or ``POST`` semantics.
     :returns: The outcome.
     :raises app.errors.AdrianoError: The refusals listed in the module
-        docstring; each one is recorded as a failed ``intake_run``.
+        docstring.
     """
-    attempt = _Attempt(mode)
-    try:
-        return _submit(provider, sources, token, body, attempt)
-    except CandidateExistsError as exc:
-        error = ConflictError(
-            "a candidate for this ADR and ref exists",
-            code="candidate_exists",
-            hint="use PUT to replace an existing candidate",
+    if not token:
+        raise auth_error("a push token is required", presented=False)
+    with provider.unit_of_work() as store:
+        target = _authenticate(store, token)
+    if len(body) > MAX_BODY_BYTES:
+        raise PayloadTooLargeError(
+            f"the request body exceeds {MAX_BODY_BYTES} bytes",
+            code="payload_too_large",
+            hint="ADR files must be at most 1 MiB",
         )
-        _record_failure(provider, attempt, error)
-        raise error from exc
-    except AdrianoError as exc:
-        _record_failure(provider, attempt, exc)
+    submission = validate_submission(decode_body(body))
+    try:
+        return _submit(provider, token, target, submission, mode)
+    except AdrianoError as refusal:
+        _queue_refusal(provider, target, submission, refusal)
         raise

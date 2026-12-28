@@ -4,7 +4,7 @@ Read-only record detail assembly.
 :func:`get_record_detail` takes a :class:`~app.storage.port.
 CatalogStore` (already inside a unit of work opened by the caller) plus
 plain values, and returns a plain :class:`RecordDetail`; nothing here
-imports FastAPI or a source adapter. Routers convert it with
+imports FastAPI. Routers convert it with
 ``RecordDetailOut.model_validate(value)``.
 
 The relationship part comes from
@@ -15,29 +15,28 @@ The relationship part comes from
 metadata, provenance, freshness and legacy sign-offs. The row is found with
 :func:`app.services.record_lookup.require_record`. Every approval state on
 the page (the record, its siblings, its errata) is evaluated under the
-policy of the record's namespace: the other rows of an ADR and its
-errata share its namespace. Every read uses the caller's visibility,
-so the page never shows a row, decision or registration the caller may
+policy of the record's space: the other rows of an ADR and its
+errata share its space. Every read uses the caller's visibility,
+so the page never shows a row, decision or source the caller may
 not see.
 
-At the published level of a public namespace (ADR 0028) the reads
+At the published level of a public space (ADR 0028) the reads
 return published rows only, so the siblings and errata are published
 rows, there are no competing candidates and divergence names no
 candidate row; the decisions come redacted, the freshness and the
 provenance's ``source_url`` are ``None`` (source state and location
 are internal) and no diff is available. Whether the caller reads the
-record's namespace fully is asked once
+record's space fully is asked once
 (:meth:`~app.domain.visibility.Visibility.reads_fully`) and drives all
 four.
 """
 
 import datetime
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.catalog_config import PolicyConfig, SourceRegistration
 from app.domain import fields as domain_fields
+from app.domain.approval import Policy
 from app.domain.issues import Issue
 from app.domain.relationships import DisplayStatus
 from app.domain.values import RecordKind, TitleSource
@@ -60,15 +59,13 @@ from app.services.record_relationships import (
     build_relationships,
 )
 from app.services.record_siblings import SiblingInfo, build_siblings
-from app.services.sources_view import intake_kinds, is_stale
+from app.services.sources_view import is_stale
 from app.storage.port import (
     CatalogStore,
-    IntakeKind,
     JsonObject,
-    PollStatus,
     RecordState,
-    Registration,
     StoredRecord,
+    SyncStatus,
 )
 
 __all__ = [
@@ -86,26 +83,20 @@ class DetailContext:
     """
     What a detail page is evaluated against, besides the visibility.
 
-    :param policy: The approval policy of the addressed namespace (the
-        record's), or why it has none.
-    :param now: The current time (injected for testability).
-    :param stale_after_minutes: Configured staleness threshold.
+    :param policy: The approval policy of the addressed space (the
+        record's).
+    :param now: The current time.
+    :param spaces: Short names of the existing spaces; a link into any
+        other is reported as ``unknown_space`` to a reader of all of
+        them.
     :param reviewer: The caller, for ``approval.can_decide``; ``None``
         means nobody can decide.
-    :param config_sources: The current configuration's registrations,
-        for ``freshness.intake`` (empty for a registration removed from
-        ``catalog.yaml``).
-    :param namespaces: Ids of the configured namespaces; a link into
-        any other is reported as ``unknown_namespace`` to a reader of
-        all of them.
     """
 
-    policy: PolicyConfig
+    policy: Policy
     now: datetime.datetime
-    stale_after_minutes: int
-    namespaces: frozenset[str]
+    spaces: frozenset[str]
     reviewer: Reviewer | None = None
-    config_sources: Sequence[SourceRegistration] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -113,8 +104,8 @@ class RecordMetadata:
     """
     Identity and authored metadata of one record.
 
-    :param namespace: Namespace of the ADR.
-    :param adr_uuid: Authored UUID: with the namespace, the ADR's
+    :param space: Space of the ADR.
+    :param adr_uuid: Authored UUID: with the space, the ADR's
         identity.
     :param decision_date: Displayed decision date.
     :param decision_date_inferred: Whether the date is only inferred
@@ -128,7 +119,7 @@ class RecordMetadata:
     :param previous_digest: Digest before the latest content change.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     decision_date: datetime.date | None
     decision_date_inferred: bool
@@ -146,19 +137,21 @@ class RecordProvenance:
     """
     Where a record's content came from.
 
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
     :param source_url: Link to the content at the source, if any;
-        ``None`` when the caller sees the namespace only at the
+        ``None`` when the caller sees the space only at the
         published level, since it can name a server path or an internal
         host.
     :param updated_at: When this row's content digest last changed
         (for a candidate, effectively when it was last submitted).
     """
 
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -169,26 +162,19 @@ class RecordProvenance:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordFreshness:
     """
-    Freshness of a record's owning registration.
+    Whether a record still shows what its source holds.
 
-    :param last_attempt_at: Start of the registration's latest poll
-        attempt.
-    :param last_success_at: Start of its latest fully successful poll.
-    :param last_status: Outcome of its latest poll.
-    :param stale: Whether the indexed content may not reflect the
-        current published source (see :func:`is_stale`).
-    :param intake: The owning registration's configured intake
-        mechanisms (``poll``, ``push``, or both); empty when the
-        registration is unknown. A registration without ``poll``
-        intake is never polled, so staleness-by-polling does not
-        apply to it.
+    :param last_attempt_at: End of the latest sync of the source.
+    :param last_success_at: End of its latest sync that did not fail.
+    :param last_status: How its latest sync ended.
+    :param stale: Whether the indexed content may be out of date (see
+        :func:`~app.services.sources_view.is_stale`).
     """
 
     last_attempt_at: datetime.datetime | None
     last_success_at: datetime.datetime | None
-    last_status: PollStatus
+    last_status: SyncStatus
     stale: bool
-    intake: tuple[IntakeKind, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -198,12 +184,12 @@ class RecordDetail:
 
     :param metadata: Identity and authored metadata.
     :param issues: Stored validation issues followed by read-time
-        relationship issues (``missing_target``, ``unknown_namespace``,
+        relationship issues (``missing_target``, ``unknown_space``,
         ``erratum_target_is_erratum``).
     :param rendered_html: Sanitized HTML rendering of the body.
     :param provenance: Where the content came from.
-    :param freshness: Freshness of the owning registration; ``None``
-        when the caller sees the namespace only at the published level.
+    :param freshness: Freshness of the source; ``None``
+        when the caller sees the space only at the published level.
     :param outbound_links: Resolved outbound links, authored order;
         placeholders for targets the caller cannot read.
     :param inbound_links: Inbound ``updated_by``/``obsoleted_by`` links;
@@ -220,7 +206,7 @@ class RecordDetail:
         ``signed-off-by`` values; never an approval.
     :param approval: Approval state, policy summary and history.
     :param diff_available: Whether the caller may compare revisions:
-        only a caller who reads the namespace fully may (ADR 0028).
+        only a caller who reads the space fully may (ADR 0028).
     """
 
     metadata: RecordMetadata
@@ -244,7 +230,7 @@ class RecordDetail:
 def _metadata(record: StoredRecord) -> RecordMetadata:
     """Build :class:`RecordMetadata` from a stored row."""
     return RecordMetadata(
-        namespace=record.namespace,
+        space=record.space,
         adr_uuid=record.adr_uuid,
         decision_date=record.decision_date,
         decision_date_inferred=record.decision_date_inferred,
@@ -262,39 +248,22 @@ def _provenance(record: StoredRecord, *, full: bool) -> RecordProvenance:
     """
     Build :class:`RecordProvenance` from a stored row.
 
-    The registration id, project, path and ref are catalog labels; the
+    The source, project, path and ref are catalog labels; the
     source URL is source configuration, internal at the published level
     (ADR 0028).
 
     :param record: The viewed row.
-    :param full: Whether the caller reads the row's namespace fully.
+    :param full: Whether the caller reads the row's space fully.
     :returns: The provenance.
     """
     return RecordProvenance(
         source_id=record.source_id,
+        source=record.source,
         project=record.project,
         path=record.path,
         ref=record.ref,
         source_url=record.source_url if full else None,
         updated_at=record.updated_at,
-    )
-
-
-def _freshness(
-    registration: Registration | None,
-    config_source: SourceRegistration | None,
-    now: datetime.datetime,
-    stale_after_minutes: int,
-) -> RecordFreshness:
-    """Build :class:`RecordFreshness` for one record's registration."""
-    return RecordFreshness(
-        last_attempt_at=registration.last_attempt_at if registration else None,
-        last_success_at=registration.last_success_at if registration else None,
-        last_status=(
-            registration.last_status if registration else PollStatus.NEVER
-        ),
-        stale=is_stale(registration, now, stale_after_minutes),
-        intake=intake_kinds(config_source),
     )
 
 
@@ -318,38 +287,30 @@ def _legacy_signoff(metadata: JsonObject) -> tuple[str, ...]:
     return values
 
 
-def _record_freshness(
+def _freshness(
     store: CatalogStore,
     record: StoredRecord,
-    context: DetailContext,
+    now: datetime.datetime,
     visibility: Visibility,
-    full: bool,
 ) -> RecordFreshness | None:
     """
-    Describe the freshness of the record's registration.
-
-    Registrations are visible only to readers of their namespace, and
-    source state stays internal at the published level (ADR 0028): a
-    caller who sees the namespace only there gets no freshness, rather
-    than one computed from a registration they cannot see.
+    Describe the freshness of the record's source.
 
     :param store: Store of the caller's unit of work.
     :param record: The viewed row.
-    :param context: The current time, threshold and configuration.
+    :param now: The current time.
     :param visibility: What the caller may see.
-    :param full: Whether the caller reads the row's namespace fully.
-    :returns: The freshness; ``None`` at the published level.
+    :returns: The freshness; ``None`` at the published level, which
+        shows nothing about sources (ADR 0028).
     """
-    if not full:
+    source = store.get_source(record.source_id, visibility=visibility)
+    if source is None:
         return None
-    registration = store.get_registration(
-        record.source_id, visibility=visibility
-    )
-    config_source = next(
-        (s for s in context.config_sources if s.id == record.source_id), None
-    )
-    return _freshness(
-        registration, config_source, context.now, context.stale_after_minutes
+    return RecordFreshness(
+        last_attempt_at=source.last_attempt_at,
+        last_success_at=source.last_success_at,
+        last_status=source.last_status,
+        stale=is_stale(source, now),
     )
 
 
@@ -369,22 +330,22 @@ def get_record_detail(
     :param store: Store of the caller's unit of work.
     :param address: The record row: ADR and optional candidate ref
         (see :func:`~app.services.record_lookup.find_record`).
-    :param context: Policy, time, threshold, reviewer, configured
-        registrations and namespaces the page is evaluated against.
+    :param context: Policy, time, reviewer and spaces the page is
+        evaluated against.
     :param visibility: What the caller may see.
     :returns: The detail.
     :raises app.errors.NotFoundError: ``record_not_found`` for an
-        unknown or hidden record, or an unknown namespace (see
+        unknown or hidden record, or an unknown space (see
         :func:`~app.services.record_lookup.require_record`).
     """
     record = require_record(store, address, visibility=visibility)
-    full = visibility.reads_fully(record.namespace)
+    full = visibility.reads_fully(record.space)
     siblings = store.list_records(record.id, visibility=visibility)
     events = store.list_decisions(record.id, visibility=visibility)
     relationships = build_relationships(
-        store, record, visibility=visibility, namespaces=context.namespaces
+        store, record, visibility=visibility, spaces=context.spaces
     )
-    policy = context.policy.policy
+    policy = context.policy
     errata = build_errata(
         store, relationships.errata, policy, visibility=visibility
     )
@@ -393,7 +354,7 @@ def get_record_detail(
         issues=tuple(record.issues) + relationships.issues,
         rendered_html=record.rendered_html,
         provenance=_provenance(record, full=full),
-        freshness=_record_freshness(store, record, context, visibility, full),
+        freshness=_freshness(store, record, context.now, visibility),
         outbound_links=relationships.outbound_links,
         inbound_links=relationships.inbound_links,
         errata=errata.errata,
@@ -407,7 +368,7 @@ def get_record_detail(
             record=record,
             siblings=siblings,
             events=events,
-            policy=context.policy,
+            policy=policy,
             viewer=ApprovalViewer(reviewer=context.reviewer, full=full),
         ),
         diff_available=full,

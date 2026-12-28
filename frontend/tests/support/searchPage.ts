@@ -3,10 +3,11 @@ import type { SearchItem, SearchPage } from "@/types/records";
 /** A pending published decision; pass only the fields a test varies. */
 export function searchItem(overrides: Partial<SearchItem> = {}): SearchItem {
   return {
-    namespace: "platform",
+    space: "platform",
     adr_uuid: "11111111-1111-1111-1111-111111111111",
     title: "Use PostgreSQL",
-    source_id: "central",
+    source_id: "id-of-central",
+    source: "central",
     project: "platform",
     path: "doc/decisions/x.md",
     ref: "main",

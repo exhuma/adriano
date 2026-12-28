@@ -1,106 +1,57 @@
 """
-``GET /api/v1/me``: who the caller is and what they may do per namespace.
+``GET /api/v1/me``: who the caller is and what they may do per space.
 
-Needs no permission and no session (ADR 0028): a signed-in user without
-any grant can still see why they cannot browse, and a signed-out
-visitor learns which namespaces are public. It lists the namespaces the
-caller has a grant on and the public ones, in configuration order, each
-with the caller's permissions there, whether it is public and whether
-the caller may decide in it: each namespace is decided under its own
-approval policy, and deciding needs ``read``. An anonymous caller
-(``signed_in: false``) has no identity and no roles, and decides
-nowhere.
+Needs no permission and no sign-in (ADR 0028): a signed-in user without
+any permission can still see why they cannot browse, and a signed-out
+visitor learns which spaces are public. An anonymous caller
+(``signed_in: false``) has no identity and no roles, and decides nowhere.
 """
 
 from fastapi import APIRouter, Depends
 
-from app.auth.access import reviewer_eligibility
 from app.auth.deps import Caller, get_caller
-from app.catalog_config import CatalogConfig, NamespaceConfig
-from app.composition import CatalogRuntime, get_catalog_runtime
-from app.schemas.auth import MeNamespaceOut, MeOut, ReviewerOut
+from app.config import Settings, get_settings
+from app.routers.spaces import may_create_spaces, visible_spaces
+from app.schemas.auth import MeOut
+from app.spaces.library import library_user
 
 router = APIRouter(prefix="/api/v1", tags=["me"])
 
 
-def _namespace(
-    config: CatalogConfig, namespace: NamespaceConfig, caller: Caller
-) -> MeNamespaceOut:
-    """
-    Describe one namespace for the caller.
-
-    :param config: The loaded configuration.
-    :param namespace: A namespace the caller has a grant on, or a
-        public one.
-    :param caller: The caller and their access.
-    :returns: Its id, title, whether it is public, the caller's
-        permissions and reviewer eligibility.
-    """
-    return MeNamespaceOut(
-        id=namespace.id,
-        title=namespace.title,
-        public=namespace.grants.public,
-        permissions=list(caller.access.permissions_on(namespace.id)),
-        reviewer=ReviewerOut.model_validate(
-            reviewer_eligibility(
-                config, namespace.id, caller.principal, caller.access
-            )
-        ),
-    )
-
-
-def _namespaces(
-    config: CatalogConfig | None, caller: Caller
-) -> list[MeNamespaceOut]:
-    """
-    Describe the namespaces the caller has a grant on, and public ones.
-
-    :param config: The loaded configuration, if any.
-    :param caller: The caller and their access.
-    :returns: One entry per namespace, in configuration order.
-    """
-    if config is None:
-        return []
-    listed = caller.access.namespaces | caller.access.published
-    return [
-        _namespace(config, namespace, caller)
-        for namespace in config.namespaces
-        if namespace.id in listed
-    ]
-
-
-@router.get("/me", response_model=MeOut)
+@router.get("/me")
 def get_me(
     caller: Caller = Depends(get_caller),
-    runtime: CatalogRuntime | None = Depends(get_catalog_runtime),
+    settings: Settings = Depends(get_settings),
 ) -> MeOut:
     """
     Describe the caller.
 
     :param caller: The caller, signed in or anonymous, and their access.
-    :param runtime: Startup state (namespaces, grants and policies).
-    :returns: Identity, and per listed namespace the permissions,
-        whether it is public and reviewer eligibility.
+    :param settings: Application settings (who may create spaces).
+    :returns: Identity, visible spaces, and what the caller may do.
     """
-    config = runtime.config if runtime is not None else None
-    namespaces = _namespaces(config, caller)
+    spaces = visible_spaces(caller)
     principal = caller.principal
     if principal is None:
         return MeOut(
             signed_in=False,
-            issuer=None,
-            subject=None,
+            id=None,
             display=None,
             email=None,
             roles=[],
-            namespaces=namespaces,
+            is_admin=False,
+            may_create_spaces=False,
+            spaces=spaces,
         )
+    in_person = caller.decider is not None
     return MeOut(
         signed_in=True,
-        issuer=principal.issuer,
-        subject=principal.subject,
-        display=principal.display,
-        email=principal.email,
-        roles=list(principal.roles),
-        namespaces=namespaces,
+        id=principal.id,
+        display=principal.display_name,
+        email=principal.email or None,
+        roles=sorted(principal.roles),
+        is_admin=in_person and principal.is_admin,
+        may_create_spaces=in_person
+        and may_create_spaces(library_user(principal), settings),
+        spaces=spaces,
     )

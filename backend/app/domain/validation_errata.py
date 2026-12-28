@@ -12,11 +12,11 @@ relationships; :func:`legacy_erratum` rejects the retired
 and never raise.
 
 ``erratum-for`` is written like any link target (a bare UUID or
-``<namespace>:<uuid>``), but errata stay in their namespace:
+``<space>:<uuid>``), but errata stay in their space:
 :func:`read_erratum_for` parses the field once into an
 :class:`ErratumFor`, which also says whether it names another
-namespace; :func:`other_namespace_issue` reports that
-(``erratum_target_other_namespace``) and the caller then treats the file as a
+space; :func:`other_space_issue` reports that
+(``erratum_target_other_space``) and the caller then treats the file as a
 decision.
 """
 
@@ -80,33 +80,33 @@ class ErratumFor:
     :param target: The validated target, or ``None`` if the field is
         empty or malformed.
     :param issues: Issues found while parsing the field.
-    :param namespace: Namespace of the record.
+    :param space: Space of the record.
     """
 
     present: bool
     target: AdrId | None
     issues: tuple[Issue, ...]
-    namespace: str
+    space: str
 
     @property
     def foreign(self) -> str | None:
-        """The other namespace the target names, or ``None``."""
-        if self.target is None or self.target.namespace == self.namespace:
+        """The other space the target names, or ``None``."""
+        if self.target is None or self.target.space == self.space:
             return None
-        return self.target.namespace
+        return self.target.space
 
     @property
     def is_erratum(self) -> bool:
-        """Whether the document is an erratum of its own namespace."""
+        """Whether the document is an erratum of its own space."""
         return self.present and self.foreign is None
 
 
-def read_erratum_for(data: Mapping[str, object], namespace: str) -> ErratumFor:
+def read_erratum_for(data: Mapping[str, object], space: str) -> ErratumFor:
     """
     Parse ``erratum-for`` once, reporting nothing yet.
 
     :param data: Frontmatter fields.
-    :param namespace: Namespace of the record; a bare UUID names a
+    :param space: Space of the record; a bare UUID names a
         decision in it.
     :returns: The parsed field; its issues are reported by
         :func:`erratum_target`.
@@ -115,10 +115,10 @@ def read_erratum_for(data: Mapping[str, object], namespace: str) -> ErratumFor:
     target = fv.parse_single(
         data,
         "erratum-for",
-        lambda value, name: fv.parse_link_target(value, name, namespace),
+        lambda value, name: fv.parse_link_target(value, name, space),
         found,
     )
-    return ErratumFor("erratum-for" in data, target, tuple(found), namespace)
+    return ErratumFor("erratum-for" in data, target, tuple(found), space)
 
 
 def erratum_target(link: ErratumFor, issues: list[Issue]) -> AdrId | None:
@@ -150,7 +150,7 @@ def not_self(
     Reject an ``erratum-for`` that names the erratum's own ``uuid``.
 
     :param adr_uuid: The erratum's own UUID.
-    :param target: Its validated ``erratum-for``, in its own namespace.
+    :param target: Its validated ``erratum-for``, in its own space.
     :param issues: Issue list to append to.
     :returns: *target*, or ``None`` when it is the erratum itself.
     """
@@ -167,20 +167,20 @@ def not_self(
     return None
 
 
-def other_namespace_issue(foreign: str, namespace: str) -> Issue:
+def other_space_issue(foreign: str, space: str) -> Issue:
     """
-    Report an ``erratum-for`` that names another namespace.
+    Report an ``erratum-for`` that names another space.
 
-    :param foreign: The namespace ``erratum-for`` names.
-    :param namespace: The record's own namespace.
-    :returns: The ``erratum_target_other_namespace`` error.
+    :param foreign: The space ``erratum-for`` names.
+    :param space: The record's own space.
+    :returns: The ``erratum_target_other_space`` error.
     """
     return error(
-        IssueCode.ERRATUM_TARGET_OTHER_NAMESPACE,
-        f"`erratum-for` names namespace `{foreign}`, but an erratum can "
-        f"only correct a decision of its own namespace `{namespace}`; "
+        IssueCode.ERRATUM_TARGET_OTHER_SPACE,
+        f"`erratum-for` names space `{foreign}`, but an erratum can "
+        f"only correct a decision of its own space `{space}`; "
         "the file is treated as a decision. File the erratum in "
-        f"`{foreign}`, or name a decision of `{namespace}`",
+        f"`{foreign}`, or name a decision of `{space}`",
     )
 
 

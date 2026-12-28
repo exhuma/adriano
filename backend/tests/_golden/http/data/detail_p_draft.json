@@ -6,7 +6,7 @@
       "can_decide": false,
       "competing_candidates": [],
       "decide_blocked_code": "not_eligible",
-      "decide_blocked_reason": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
+      "decide_blocked_reason": "you don't have the permission to review in this space",
       "digest": "sha256-v1:7e59e0e605740f1ee3691d63e9676a3984c93348f2e70f87f6409d20d50d6859",
       "divergence": null,
       "history": [],
@@ -14,10 +14,7 @@
       "needs_approval": true,
       "policy": {
         "allow_self_approval": false,
-        "id": "global",
-        "required": true,
-        "status": "configured",
-        "version": 3
+        "required": true
       },
       "redacted": false,
       "state": "pending"
@@ -36,9 +33,6 @@
     "erratum": null,
     "erratum_for": null,
     "freshness": {
-      "intake": [
-        "poll"
-      ],
       "last_attempt_at": "<timestamp>",
       "last_status": "failed",
       "last_success_at": null,
@@ -54,9 +48,9 @@
       "digest": "sha256-v1:7e59e0e605740f1ee3691d63e9676a3984c93348f2e70f87f6409d20d50d6859",
       "draft": false,
       "kind": "candidate",
-      "namespace": "open",
       "previous_digest": null,
       "record_kind": "decision",
+      "space": "open",
       "title": "OPEN-HIDDEN draft",
       "title_source": "frontmatter"
     },
@@ -65,7 +59,8 @@
       "path": "doc/decisions/draft.md",
       "project": "platform",
       "ref": "draft",
-      "source_id": "opensrc",
+      "source": "opensrc",
+      "source_id": "<uuid-1>",
       "source_url": null,
       "updated_at": "<timestamp>"
     },

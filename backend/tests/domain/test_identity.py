@@ -10,7 +10,7 @@ U = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 
 
 def test_qualified_text_is_parsed() -> None:
-    """Ensure ``<namespace>:<uuid>`` yields the namespace and UUID."""
+    """Ensure ``<space>:<uuid>`` yields the space and UUID."""
     assert AdrId.parse(f"team-2:{U}") == AdrId("team-2", U)
 
 
@@ -24,17 +24,17 @@ def test_str_round_trips_through_parse() -> None:
 
 @pytest.mark.parametrize("text", [str(U), f":{U}"])
 def test_unqualified_text_is_rejected(text: str) -> None:
-    """Ensure a bare UUID or an empty namespace is not an identity."""
-    with pytest.raises(ValueError, match="invalid namespace"):
+    """Ensure a bare UUID or an empty space is not an identity."""
+    with pytest.raises(ValueError, match="invalid space"):
         AdrId.parse(text)
 
 
 @pytest.mark.parametrize(
     "prefix", ["Upper", "-lead", "has space", "a" * 64, "ns\n"]
 )
-def test_invalid_namespace_prefix_is_rejected(prefix: str) -> None:
-    """Ensure the namespace pattern is enforced on the prefix."""
-    with pytest.raises(ValueError, match="invalid namespace"):
+def test_invalid_space_prefix_is_rejected(prefix: str) -> None:
+    """Ensure the space pattern is enforced on the prefix."""
+    with pytest.raises(ValueError, match="invalid space"):
         AdrId.parse(f"{prefix}:{U}")
 
 

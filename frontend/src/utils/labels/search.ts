@@ -103,13 +103,6 @@ export function searchApprovalStateLabel(
         text: "Not required",
         ariaLabel: "Approval not required",
       };
-    case "policy_missing":
-      return {
-        icon: "mdi-help-circle-outline",
-        text: "No policy",
-        color: "warning",
-        ariaLabel: "Approval policy not configured",
-      };
     default:
       return { icon: "mdi-help-circle-outline", text: state };
   }
@@ -145,13 +138,6 @@ export function searchErratumStatusLabel(
   switch (state) {
     case "pending":
       return { icon: "mdi-clock-outline", text: "Reported" };
-    case "policy_missing":
-      return {
-        icon: "mdi-clock-outline",
-        text: "Reported",
-        color: "warning",
-        ariaLabel: "Reported — approval policy not configured",
-      };
     case "accepted":
       return { icon: "mdi-check-decagram", text: "Verified", color: "success" };
     case "rejected":

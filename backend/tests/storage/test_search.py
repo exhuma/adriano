@@ -13,11 +13,12 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, put_record
+from tests.support.catalog import source_id as id_of
 
 U1 = uuid.UUID("0b0c2f4e-1234-4abc-8def-0123456789ab")
 U2 = uuid.UUID("2b0c2f4e-1234-4abc-8def-0123456789ab")
-#: Every scenario lives in namespace ``test``.
-POLICIES = {"test": Policy(id="global", version=1)}
+#: Every scenario lives in space ``test``.
+POLICIES = {"test": Policy()}
 ALL = SearchFilters()
 
 
@@ -131,20 +132,20 @@ def test_title_match_ranks_first(provider: PostgresStoreProvider) -> None:
 @pytest.mark.parametrize(
     ("filters", "count"),
     [
-        (SearchFilters(source_id="central"), 1),
-        (SearchFilters(source_id="other"), 1),
+        (SearchFilters(source_id=id_of("central")), 1),
+        (SearchFilters(source_id=id_of("other")), 1),
         (SearchFilters(project="payments"), 1),
         (SearchFilters(kind=RecordState.CANDIDATE), 1),
         (SearchFilters(kind=RecordState.PUBLISHED), 2),
         (
             SearchFilters(
-                source_id="central",
+                source_id=id_of("central"),
                 project="platform",
                 kind=RecordState.PUBLISHED,
             ),
             1,
         ),
-        (SearchFilters(source_id="missing"), 0),
+        (SearchFilters(source_id=id_of("missing")), 0),
     ],
 )
 def test_filters(

@@ -5,6 +5,7 @@ import dataclasses
 from app.domain.values import RecordKind
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import EVERYTHING, put_record
+from tests.support.catalog import source_id as id_of
 
 
 def test_list_facets_counts_adrs_per_source_and_project(
@@ -32,8 +33,8 @@ def test_list_facets_counts_adrs_per_source_and_project(
 
     by_pair = {(e.source_id, e.project): e.count for e in entries}
     assert by_pair == {
-        ("central", "platform"): 3,
-        ("other", "payments"): 1,
+        (id_of("central"), "platform"): 3,
+        (id_of("other"), "payments"): 1,
     }
 
 
@@ -55,7 +56,7 @@ def test_list_facets_counts_an_adr_with_candidates_once(
         entries = store.list_facets(visibility=EVERYTHING)
 
     assert [(e.source_id, e.project, e.count) for e in entries] == [
-        ("central", "platform", 1)
+        (id_of("central"), "platform", 1)
     ]
 
 
@@ -90,4 +91,4 @@ def test_list_facets_does_not_count_errata(
         entries = store.list_facets(visibility=EVERYTHING)
 
     by_pair = {(e.source_id, e.project): e.count for e in entries}
-    assert by_pair == {("central", "platform"): 1}
+    assert by_pair == {(id_of("central"), "platform"): 1}

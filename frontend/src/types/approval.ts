@@ -13,7 +13,6 @@ import type {
   ApprovalStateCode,
   DecisionAction,
   DecisionSummaryOut,
-  PolicyStatus,
   PolicySummaryOut,
 } from "@/types/records";
 
@@ -22,7 +21,6 @@ export type {
   ApprovalStateCode,
   DecisionAction,
   DecisionSummaryOut,
-  PolicyStatus,
   PolicySummaryOut,
 };
 
@@ -33,7 +31,7 @@ export type DivergenceOut = components["schemas"]["DivergenceOut"];
 /** Another candidate of the ADR with different content. */
 export type CompetingCandidateOut =
   components["schemas"]["CompetingCandidateOut"];
-/** Body of `POST /api/v1/ns/{namespace}/records/{uuid}/decisions`. */
+/** Body of `POST /api/v1/spaces/{space}/records/{uuid}/decisions`. */
 export type DecisionIn = components["schemas"]["DecisionIn"];
 /** A unified diff between two stored content snapshots. */
 export type RecordDiffOut = components["schemas"]["RecordDiffOut"];
@@ -43,7 +41,6 @@ export type RecordDiffOut = components["schemas"]["RecordDiffOut"];
  * `approval.decide_blocked_code` on the record detail.
  */
 export type DecideBlockedCode =
-  | "policy_missing"
   | "approval_not_required"
   | "not_eligible"
   | "not_approvable"

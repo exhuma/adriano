@@ -1,7 +1,7 @@
 /**
  * Ensure the dev server passes the browser's Host header to the
  * backend. The backend compares it with the Origin and refuses the
- * dev sign-in and every other write when the two differ.
+ * every write when the two differ.
  */
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -34,7 +34,7 @@ it("passes the browser's Host header to the backend", async () => {
   await server.listen();
   const origin = `127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}`;
 
-  for (const path of ["/auth/dev/login", "/api/v1/me"]) {
+  for (const path of ["/auth/session", "/api/v1/me"]) {
     const response = await fetch(`http://${origin}${path}`, { method: "POST" });
     expect(await response.text()).toBe(origin);
   }

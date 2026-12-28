@@ -21,7 +21,8 @@ from app.storage.port import (
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.auth_helpers import sign_in
 from tests.routers.conftest import adr, seed
-from tests.storage.conftest import NAMESPACES
+from tests.storage.conftest import SPACES
+from tests.support.catalog import source_id as id_of
 
 HOLDER = uuid.UUID("5b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 
@@ -34,14 +35,14 @@ def _queue(
     path: str = "doc/decisions/2024-01-02-broken.md",
     ref: str = "local",
     content: bytes = b"not frontmatter at all",
-    origin: IntakeKind = IntakeKind.POLL,
+    origin: IntakeKind = IntakeKind.SYNC,
     holder: uuid.UUID | None = None,
 ) -> None:
     """Queue one rejected document."""
     prepared = prepare_document(
         IncomingDocument(
-            source_id=source_id,
-            namespace=NAMESPACES[source_id],
+            source_id=id_of(source_id),
+            space=SPACES[source_id],
             project=project,
             path=path,
             ref=ref,
@@ -54,7 +55,7 @@ def _queue(
         if holder
         else None
     )
-    with provider.lock_registration(source_id) as store:
+    with provider.unit_of_work() as store:
         queue_document(
             store,
             prepared,
@@ -74,19 +75,19 @@ def _list(client: TestClient, **params: Any) -> dict[str, Any]:
 def test_the_list_describes_each_entry(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure items carry namespace, location, reasons, holder, times."""
+    """Ensure items carry space, location, reasons, holder, times."""
     _queue(provider, holder=HOLDER, content=adr(HOLDER))
 
     [item] = _list(client)["items"]
 
-    assert item["namespace"] == "test"
-    assert (item["source_id"], item["project"], item["ref"]) == (
+    assert item["space"] == "test"
+    assert (item["source"], item["project"], item["ref"]) == (
         "central",
         "platform",
         "local",
     )
     assert item["path"] == "doc/decisions/2024-01-02-broken.md"
-    assert item["origin"] == "poll"
+    assert item["origin"] == "sync"
     assert item["holder_uuid"] == str(HOLDER)
     assert item["reasons"][0]["code"] == "duplicate_uuid"
     assert "message" in item["reasons"][0]
@@ -131,14 +132,14 @@ def test_the_list_filters(
     def paths(**params: str) -> set[str]:
         return {i["path"] for i in _list(client, **params)["items"]}
 
-    assert paths(source_id="other") == {"b.md"}
+    assert paths(source_id=id_of("other")) == {"b.md"}
     assert paths(project="payments") == {"c.md"}
     assert paths(origin="push") == {"b.md"}
     assert paths(reason="duplicate_uuid") == {"c.md"}
     assert paths(reason="missing_frontmatter") == {"a.md", "b.md"}
-    assert paths(source_id="central", origin="poll", project="platform") == {
-        "a.md"
-    }
+    assert paths(
+        source_id=id_of("central"), origin="sync", project="platform"
+    ) == {"a.md"}
     assert (
         client.get("/api/v1/not-indexed", params={"reason": "nope"}).status_code
         == 422
@@ -160,7 +161,7 @@ def test_the_entry_route_returns_the_rejected_content(
     response = client.get(
         "/api/v1/not-indexed/entry",
         params={
-            "source_id": "central",
+            "source_id": str(id_of("central")),
             "project": "group/sub/repo",
             "path": "doc/decisions/x.md",
             "ref": "feature/deep",
@@ -178,17 +179,19 @@ def test_an_entry_without_content_and_an_unknown_one(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure unread documents have no content and unknown ones are 404."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         store.put_not_indexed(
             NotIndexedWrite(
-                key=NotIndexedKey("central", "platform", "gone.md", "local"),
-                namespace="test",
-                origin=IntakeKind.POLL,
-                reasons=(error(IssueCode.FETCH_FAILED, "unreadable"),),
+                key=NotIndexedKey(
+                    id_of("central"), "platform", "gone.md", "local"
+                ),
+                space="test",
+                origin=IntakeKind.SYNC,
+                reasons=(error(IssueCode.CONTENT_TOO_LARGE, "too large"),),
             )
         )
     location = {
-        "source_id": "central",
+        "source_id": str(id_of("central")),
         "project": "platform",
         "path": "gone.md",
         "ref": "local",
@@ -206,7 +209,8 @@ def test_an_entry_without_content_and_an_unknown_one(
     assert missing.json()["code"] == "not_indexed_not_found"
     assert (
         client.get(
-            "/api/v1/not-indexed/entry", params={"source_id": "central"}
+            "/api/v1/not-indexed/entry",
+            params={"project": "platform"},
         ).status_code
         == 422
     )
@@ -220,7 +224,7 @@ def test_access_follows_the_read_permission(
 ) -> None:
     """Ensure every signed-in reader sees it; others do not."""
     params = {
-        "source_id": "central",
+        "source_id": str(id_of("central")),
         "project": "p",
         "path": "x.md",
         "ref": "r",
@@ -240,15 +244,15 @@ def test_access_follows_the_read_permission(
 def test_sources_count_their_not_indexed_entries(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure GET /sources reports the queue size per registration."""
+    """Ensure GET /sources reports the queue size per source."""
     _queue(provider, path="a.md")
     _queue(provider, path="b.md", origin=IntakeKind.PUSH)
     _queue(provider, source_id="other", path="c.md")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(uuid.uuid4()))
 
     counts = {
-        s["id"]: s["not_indexed_count"]
+        s["name"]: s["not_indexed_count"]
         for s in client.get("/api/v1/sources").json()
     }
 

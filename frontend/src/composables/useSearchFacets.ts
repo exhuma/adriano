@@ -1,7 +1,7 @@
 /**
  * Loads the catalog's search facets (sources and their projects) and
- * derives the `namespace`/`source`/`project` filter dropdown options,
- * the namespace ones from `/me` with the facets' counts added,
+ * derives the `space`/`source`/`project` filter dropdown options,
+ * the space ones from `/me` with the facets' counts added,
  * narrowing the project list to the current source when one is
  * selected. Extracted from `SearchView.vue`
  * along a
@@ -23,8 +23,8 @@ export type FacetOption<T> = SelectOption<T>;
  * :param source: The current `source` filter value.
  * :param project: The current `project` filter value; reset to `""`
  *     whenever it stops being a valid choice under `source`.
- * :returns: Whether loading the facets failed, and the derived
- *     source/project dropdown options.
+ * :returns: Whether loading the facets failed, the derived
+ *     dropdown options, and the name of a source.
  */
 export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
   const facets = ref<FacetsOut | null>(null);
@@ -40,17 +40,17 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
 
   // The options and their titles come from `/me`, so the filter is
   // the same on every page; the facets only add a count to the options
-  // they list (they count decision rows). Titles are shown, ids are the
+  // they list (they count decision rows). Names are shown, short names are the
   // values (and what the URL holds).
-  const { visibleNamespaces } = useMe();
-  const namespaceOptions = computed<FacetOption<string>[]>(() => {
+  const { visibleSpaces } = useMe();
+  const spaceOptions = computed<FacetOption<string>[]>(() => {
     const counts = new Map(
-      (facets.value?.namespaces ?? []).map((entry) => [entry.id, entry.count]),
+      (facets.value?.spaces ?? []).map((entry) => [entry.slug, entry.count]),
     );
-    return visibleNamespaces().map(({ id, title, publicOnly }) => ({
-      title: counts.has(id) ? `${title} (${counts.get(id)})` : title,
-      value: id,
-      // A public namespace the caller cannot read shows published
+    return visibleSpaces().map(({ slug, name, publicOnly }) => ({
+      title: counts.has(slug) ? `${name} (${counts.get(slug)})` : name,
+      value: slug,
+      // A public space the caller cannot read shows published
       // records only; one subtitle prop marks it in the options.
       ...(publicOnly ? { props: { subtitle: "Public" } } : {}),
     }));
@@ -61,10 +61,16 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
       return [];
     }
     return facets.value.sources.map((entry) => ({
-      title: `${entry.source_id} (${entry.count})`,
+      title: `${entry.source} (${entry.count})`,
       value: entry.source_id,
     }));
   });
+
+  /** Name of a source; its id until the facets are loaded. */
+  function sourceName(id: string): string {
+    const known = facets.value?.sources.find((e) => e.source_id === id);
+    return known?.source ?? id;
+  }
 
   const projectOptions = computed<FacetOption<string>[]>(() => {
     if (!facets.value) {
@@ -102,8 +108,9 @@ export function useSearchFacets(source: Ref<string>, project: Ref<string>) {
 
   return {
     facetsFailed,
-    namespaceOptions,
+    spaceOptions,
     sourceOptions,
+    sourceName,
     projectOptions,
   };
 }

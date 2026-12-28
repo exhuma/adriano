@@ -38,7 +38,7 @@ def _seed_identity(provider: PostgresStoreProvider) -> None:
     Ref ``feature-a`` is not valid UTF-8 (unapprovable), ``feature-b``
     is approvable.
     """
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, path=PATH, content=adr(ADR_UUID))
         seed(
             store,
@@ -84,7 +84,7 @@ def test_search_rows_carry_approvable(
     """Ensure search rows flag unapprovable content (bad UTF-8)."""
     _seed_identity(provider)
     broken = uuid.UUID("a9900000-0000-4000-8000-000000000009")
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             path="doc/decisions/2024-01-02-broken.md",
@@ -119,7 +119,7 @@ def test_errata_carry_approvable(
         "## Original text\n\nOld words.\n\n"
         "## Corrected text\n\nNew café.\n"
     ).encode()
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         target = seed(store, path=PATH, content=adr(TARGET))
         erratum_id = seed(
             store,

@@ -15,9 +15,6 @@ export type RecordKind = components["schemas"]["RecordKind"];
 export type ApprovalStateCode = components["schemas"]["ApprovalStateCode"];
 /** Formal decision recorded by a reviewer: accepted or rejected. */
 export type DecisionAction = components["schemas"]["DecisionAction"];
-/** Configuration status of the approval policy of the record's
- *  namespace. */
-export type PolicyStatus = components["schemas"]["PolicyStatus"];
 /** Display status derived from inbound lifecycle links. */
 export type DisplayStatus = components["schemas"]["DisplayStatus"];
 /** Stable machine-readable validation issue code. */
@@ -33,7 +30,7 @@ export type SearchItem = components["schemas"]["SearchItemOut"];
 export type SearchPage = components["schemas"]["SearchPageOut"];
 /** Where a record's content came from. */
 export type ProvenanceOut = components["schemas"]["ProvenanceOut"];
-/** Freshness of a record's owning registration. */
+/** Whether the source of a record is up to date. */
 export type FreshnessOut = components["schemas"]["FreshnessOut"];
 /** One outbound link and how it resolved. */
 export type OutboundLinkOut = components["schemas"]["OutboundLinkOut"];
@@ -51,7 +48,7 @@ export type ErratumForOut = components["schemas"]["ErratumForOut"];
 export type ErratumType = components["schemas"]["ErratumType"];
 /** One published or candidate row of the same ADR. */
 export type SiblingOut = components["schemas"]["SiblingOut"];
-/** The applicable approval policy, or why there is none. */
+/** How the space of the record approves. */
 export type PolicySummaryOut = components["schemas"]["PolicySummaryOut"];
 /** One historical decision event, read-only in phase 05. */
 export type DecisionSummaryOut = components["schemas"]["DecisionSummaryOut"];
@@ -71,13 +68,13 @@ export type DraftFilter = "show" | "hide" | "only";
 export interface SearchParams {
   /** Free text (titles, bodies, UUIDs, paths). */
   q?: string;
-  /** Restrict to one registration id. */
-  source?: string;
+  /** Restrict to one source, by id. */
+  source_id?: string;
   /** Restrict to one project path. */
   project?: string;
-  /** Restrict to these namespaces (repeatable); omitted: every
-   *  namespace the caller can read. */
-  namespace?: string[];
+  /** Restrict to these spaces (repeatable); omitted: every
+   *  space the caller can read. */
+  space?: string[];
   /** Restrict to `published` or `candidate`. */
   state?: RecordState;
   /** Restrict to records whose current content needs approval. */

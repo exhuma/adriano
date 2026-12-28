@@ -15,8 +15,8 @@ const props = defineProps<{
   color?: string;
   /**
    * Full meaning announced to assistive tech and shown as a hover
-   * title, for when `text` has been shortened for space (e.g. "DEV"
-   * standing in for "DEV LOGIN"). Falls back to `text` when omitted.
+   * title, for when `text` has been shortened for space (e.g.
+   * "Changed" for "Changed since acceptance"). Falls back to `text` when omitted.
    */
   ariaLabel?: string;
 }>();

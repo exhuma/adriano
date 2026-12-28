@@ -3,7 +3,7 @@
  * Catalog search landing page.
  *
  * The free-text search field is the primary control. All filters
- * (`q`, the repeatable `namespace`, `source`, `project`, `state`,
+ * (`q`, the repeatable `space`, `source`, `project`, `state`,
  * `needs_approval`, `record_type`,
  * `draft`),
  * the sort order (`sort`; not itself a filter), and pagination live
@@ -24,6 +24,7 @@ import { useRoute } from "vue-router";
 
 import { searchRecords } from "@/api/records";
 import { loadErrorText, loadErrorTitle } from "@/utils/apiErrors";
+import { spacePath } from "@/utils/spacePaths";
 import ActiveFilterRow from "@/components/search/ActiveFilterRow.vue";
 import SearchFilterBar from "@/components/search/SearchFilterBar.vue";
 import SearchResultRow from "@/components/search/SearchResultRow.vue";
@@ -61,7 +62,7 @@ const PAGE_SIZE = 20;
 const route = useRoute();
 const {
   q,
-  namespaces,
+  spaces,
   source,
   project,
   state,
@@ -79,8 +80,7 @@ const {
  *  wrapping it across source lines never leaks a literal newline or
  *  indentation into the rendered (and announced) text. */
 const needsApprovalHint =
-  "pending, rejected, changed since acceptance, or no approval " +
-  "policy configured";
+  "pending, rejected or changed since acceptance";
 
 /** The "Sort by" select's options: "Relevance" is only offered once a
  *  query is set (S-08; it ranks by text match, which is meaningless
@@ -97,19 +97,20 @@ const sortItems = computed<{ title: string; value: SearchSort }[]>(() => {
 
 const {
   facetsFailed,
-  namespaceOptions,
+  spaceOptions,
   sourceOptions,
+  sourceName,
   projectOptions,
 } = useSearchFacets(
   source,
   project,
 );
 
-const { visibleNamespaces, namespaceTitle } = useMe();
+const { visibleSpaces, spaceName } = useMe();
 
-/** A hit's namespace is only worth a line when the caller can see
- *  more than one namespace; otherwise it would repeat on every row. */
-const showNamespaces = computed(() => visibleNamespaces().length > 1);
+/** A hit's space is only worth a line when the caller can see
+ *  more than one space; otherwise it would repeat on every row. */
+const showSpaces = computed(() => visibleSpaces().length > 1);
 
 type LoadState = "loading" | "loaded" | "error";
 
@@ -136,8 +137,8 @@ const committedParams = computed<SearchParams>(() => {
   const pageRaw = typeof query.page === "string" ? Number.parseInt(query.page, 10) : 1;
   return {
     q: rawQ,
-    namespace: readOptionalList(query.namespace),
-    source: typeof query.source === "string" ? query.source : undefined,
+    space: readOptionalList(query.space),
+    source_id: typeof query.source === "string" ? query.source : undefined,
     project: typeof query.project === "string" ? query.project : undefined,
     state: (rawState as RecordState | undefined) ?? undefined,
     needs_approval: query.needs_approval === "true" ? true : undefined,
@@ -156,8 +157,8 @@ const committedParams = computed<SearchParams>(() => {
 const hasActiveFilters = computed(
   () =>
     Boolean(committedParams.value.q) ||
-    (committedParams.value.namespace?.length ?? 0) > 0 ||
-    Boolean(committedParams.value.source) ||
+    (committedParams.value.space?.length ?? 0) > 0 ||
+    Boolean(committedParams.value.source_id) ||
     Boolean(committedParams.value.project) ||
     Boolean(committedParams.value.state) ||
     Boolean(committedParams.value.needs_approval) ||
@@ -177,8 +178,8 @@ const hasActiveFilters = computed(
 const activeChips = computed<ActiveFilterChip[]>(() =>
   activeFilterChips({
     needsApproval: needsApproval.value,
-    namespaces: namespaces.value.map(namespaceTitle),
-    source: source.value,
+    spaces: spaces.value.map(spaceName),
+    source: source.value && sourceName(source.value),
     project: project.value,
     state: state.value,
     recordType: recordType.value,
@@ -192,8 +193,8 @@ function clearFilter(key: FilterKey): void {
     case "needsApproval":
       needsApproval.value = false;
       break;
-    case "namespace":
-      namespaces.value = [];
+    case "space":
+      spaces.value = [];
       break;
     case "source":
       source.value = "";
@@ -221,7 +222,7 @@ function clearFilter(key: FilterKey): void {
  *  `q`. */
 function clearActiveFilters(): void {
   needsApproval.value = false;
-  namespaces.value = [];
+  spaces.value = [];
   source.value = "";
   project.value = "";
   state.value = "";
@@ -244,6 +245,12 @@ async function fetchResults(): Promise<void> {
 }
 
 watch(committedParams, fetchResults, { immediate: true });
+
+/** The space, when the list is limited to one. */
+const onlySpace = computed(() => {
+  const chosen = committedParams.value.space ?? [];
+  return chosen.length === 1 ? chosen[0] : undefined;
+});
 
 const pageCount = computed(() =>
   results.value ? Math.max(1, Math.ceil(results.value.total / results.value.page_size)) : 1,
@@ -324,7 +331,7 @@ const clearActionLabel = computed(() =>
     />
 
     <SearchFilterBar
-      v-model:namespaces="namespaces"
+      v-model:spaces="spaces"
       v-model:source="source"
       v-model:project="project"
       v-model:state="state"
@@ -332,7 +339,7 @@ const clearActionLabel = computed(() =>
       v-model:draft="draft"
       v-model:sort="sort"
       v-model:needs-approval="needsApproval"
-      :namespace-options="namespaceOptions"
+      :space-options="spaceOptions"
       :source-options="sourceOptions"
       :project-options="projectOptions"
       :sort-items="sortItems"
@@ -376,8 +383,14 @@ const clearActionLabel = computed(() =>
         icon="mdi-file-document-outline"
         title="No indexed records yet"
         text="This catalog has not indexed any decision records yet. Once a
-          source is configured and polled, records will appear here."
-      />
+          source was synced, records will appear here."
+      >
+        <template #actions>
+          <v-btn color="primary" variant="tonal" to="/spaces">
+            Go to the spaces
+          </v-btn>
+        </template>
+      </EmptyState>
       <EmptyState
         v-else-if="results.total === 0"
         class="mt-6"
@@ -399,19 +412,28 @@ const clearActionLabel = computed(() =>
       </EmptyState>
 
       <template v-else>
-        <p
-          class="text-body-medium text-medium-emphasis mt-4"
-          aria-hidden="true"
-        >
-          {{ resultSummary }}
-        </p>
+        <div class="d-flex flex-wrap align-center ga-3 mt-4">
+          <p
+            class="text-body-medium text-medium-emphasis my-0"
+            aria-hidden="true"
+          >
+            {{ resultSummary }}
+          </p>
+          <router-link
+            v-if="onlySpace"
+            :to="spacePath(onlySpace)"
+            class="text-body-medium text-primary"
+          >
+            About {{ spaceName(onlySpace) }}
+          </router-link>
+        </div>
 
         <ul class="results-list ma-0 mt-2 pa-0">
           <SearchResultRow
             v-for="(item, index) in results.items"
-            :key="`${item.namespace}:${item.adr_uuid}`"
+            :key="`${item.space}:${item.adr_uuid}`"
             :item="item"
-            :namespace-title="showNamespaces ? namespaceTitle(item.namespace) : null"
+            :space-name="showSpaces ? spaceName(item.space) : null"
             :divided="index > 0"
           />
         </ul>

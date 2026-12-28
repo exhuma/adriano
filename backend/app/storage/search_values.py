@@ -22,8 +22,8 @@ class SearchFilters:
     """
     Search filters; ``None`` / ``False`` means "no filter".
 
-    :param namespaces: Only rows of these namespaces.
-    :param source_id: Registration id.
+    :param spaces: Only rows of these spaces.
+    :param source_id: Id of the source.
     :param project: Project path.
     :param kind: Published or candidate.
     :param needs_approval: Only records whose approval state needs
@@ -33,8 +33,8 @@ class SearchFilters:
         out; ``None`` keeps both.
     """
 
-    namespaces: frozenset[str] | None = None
-    source_id: str | None = None
+    spaces: frozenset[str] | None = None
+    source_id: uuid.UUID | None = None
     project: str | None = None
     kind: RecordState | None = None
     needs_approval: bool = False
@@ -49,7 +49,7 @@ class SearchQuery:
 
     :param text: Free text (titles, bodies, UUIDs, paths); blank or
         ``None`` matches everything.
-    :param filters: Filters, including the namespace filter.
+    :param filters: Filters, including the space filter.
     :param page: 1-based page number.
     :param page_size: Page size, 1 to
         :data:`~app.storage.values.MAX_PAGE_SIZE`.
@@ -70,8 +70,9 @@ class SearchItem:
     One search hit (one row: a published ADR or a candidate).
 
     :param kind: Published or candidate.
-    :param source_id: Registration id.
-    :param namespace: The ADR's namespace.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
+    :param space: The ADR's space.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref of the content.
@@ -91,8 +92,9 @@ class SearchItem:
     """
 
     kind: RecordState
-    source_id: str
-    namespace: str
+    source_id: uuid.UUID
+    source: str
+    space: str
     project: str
     path: str
     ref: str
@@ -112,9 +114,9 @@ class SearchItem:
         """
         The identity of the hit's ADR.
 
-        :returns: ``(namespace, adr_uuid)``.
+        :returns: ``(space, adr_uuid)``.
         """
-        return AdrId(self.namespace, self.adr_uuid)
+        return AdrId(self.space, self.adr_uuid)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,20 +139,22 @@ class SearchPage:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FacetEntry:
     """
-    ADR count for one ``(namespace, source_id, project)`` triple.
+    ADR count for one ``(space, source_id, project)`` triple.
 
-    Used to populate the namespace and source/project filter selects in
+    Used to populate the space and source/project filter selects in
     the UI (:meth:`app.storage.port.CatalogStore.list_facets`); counts
     decisions (one per ADR, published or only proposed as a
     candidate), never errata.
 
-    :param namespace: Namespace of the registration.
-    :param source_id: Registration id.
+    :param space: Space of the source.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path.
     :param count: Number of decision ADRs in this source and project.
     """
 
-    namespace: str
-    source_id: str
+    space: str
+    source_id: uuid.UUID
+    source: str
     project: str
     count: int

@@ -12,7 +12,7 @@ export type NotIndexedPage = components["schemas"]["NotIndexedPageOut"];
 /** A not-indexed entry with the content intake rejected. */
 export type NotIndexedDetail = components["schemas"]["NotIndexedDetailOut"];
 
-/** Where a not-indexed entry is: registration, project, file, ref. */
+/** Where a not-indexed entry is: source, project, file, ref. */
 export interface NotIndexedLocation {
   source_id: string;
   project: string;
@@ -22,17 +22,17 @@ export interface NotIndexedLocation {
 
 /** Query parameters accepted by `GET /api/v1/not-indexed`. */
 export interface NotIndexedParams {
-  /** Restrict to one registration id. */
+  /** Restrict to one source, by id. */
   source_id?: string;
   /** Restrict to one project path. */
   project?: string;
-  /** Restrict to these namespaces (repeatable); omitted: every
-   *  namespace the caller can read. */
-  namespace?: string[];
+  /** Restrict to these spaces (repeatable); omitted: every
+   *  space the caller can read. */
+  space?: string[];
   /** Restrict to entries carrying this reason (an issue code). */
   reason?: string;
-  /** Restrict to entries found by `poll` or `push`. */
-  origin?: "poll" | "push";
+  /** Restrict to entries found by a `sync` or a `push`. */
+  origin?: "sync" | "push";
   /** 1-based page number. */
   page?: number;
   /** Page size, 1 to 50. */

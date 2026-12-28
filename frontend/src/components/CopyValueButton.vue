@@ -15,9 +15,9 @@
  * announcement instead; the visible text stays `aria-hidden` so nothing
  * is announced twice.
  */
-import { onBeforeUnmount, ref } from "vue";
+import { useClipboard } from "@/composables/useClipboard";
 
-const props = defineProps<{
+defineProps<{
   /** Exact value written to the clipboard. */
   value: string;
   /** What the value is, used in the accessible name, e.g. "digest"
@@ -25,45 +25,8 @@ const props = defineProps<{
   label: string;
 }>();
 
-const copied = ref(false);
-/** Text of the screen-reader-only live region; empty outside the
- *  "just copied" window so the next copy -- even of the same value --
- *  is still a change assistive tech picks up. */
-const liveMessage = ref("");
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** Clear any pending "hide the confirmation" timer. Idempotent, so
- *  it is safe to call both before starting a new timer and on
- *  unmount. */
-function clearHideTimer(): void {
-  if (hideTimer !== null) {
-    clearTimeout(hideTimer);
-    hideTimer = null;
-  }
-}
-
-/** Copy `value`, with a brief "Copied!" note on success, announced
- *  through the live region. */
-async function copy(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.value);
-    copied.value = true;
-    liveMessage.value = `${props.label} copied to clipboard.`;
-    clearHideTimer();
-    hideTimer = setTimeout(() => {
-      copied.value = false;
-      liveMessage.value = "";
-      hideTimer = null;
-    }, 2000);
-  } catch {
-    // Clipboard API unavailable (e.g. insecure context); the value
-    // is already visible or in a tooltip, so this is a soft failure.
-  }
-}
-
-// A pending timer otherwise fires after the component is gone,
-// touching refs nothing reads any more.
-onBeforeUnmount(clearHideTimer);
+// A failure is silent here: the value is visible or in a tooltip.
+const { outcome, copy } = useClipboard();
 </script>
 
 <template>
@@ -74,13 +37,13 @@ onBeforeUnmount(clearHideTimer);
       variant="text"
       :title="value"
       :aria-label="
-        copied ? `Copied ${label} to clipboard` : `Copy ${label} to clipboard`
+        outcome === 'copied' ? `Copied ${label} to clipboard` : `Copy ${label} to clipboard`
       "
-      @click="copy"
+      @click="copy(value)"
     />
-    <span v-if="copied" class="text-success" aria-hidden="true">Copied!</span>
+    <span v-if="outcome === 'copied'" class="text-success" aria-hidden="true">Copied!</span>
     <span class="d-sr-only" role="status" aria-live="polite">
-      {{ liveMessage }}
+      {{ outcome === "copied" ? `${label} copied to clipboard.` : "" }}
     </span>
   </span>
 </template>

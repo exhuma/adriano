@@ -27,9 +27,9 @@ match.
 Without words, they are sorted alphabetically by title.
 
 Each result shows its title, source and project, and a few chips.
-A search only finds decisions in the namespaces you may read, and in
-public namespaces, where it finds the published ones.
-You can search signed out when a namespace is public.
+A search only finds decisions in the spaces you may read, and in
+public spaces, where it finds the published ones.
+You can search signed out when a space is public.
 
 * **Candidate** with its ref, if it is a proposal rather than
   the published version.
@@ -51,13 +51,13 @@ Filtering
 The row of controls under the search field narrows the list.
 All filters combine: a result must match every one.
 
-Namespace
-   Show only decisions of one or more namespaces.
-   The filter appears when you can see more than one namespace, and
+Space
+   Show only decisions of one or more spaces.
+   The filter appears when you can see more than one space, and
    offers each of them, public ones included; a count after a name
    tells how many decisions you can see in it.
    Search spans all of them until you choose, and each result names
-   its namespace.
+   its space.
 
 Source and Project
    Show only decisions from one source or one project.
@@ -130,7 +130,7 @@ Nothing found?
 If the list is empty, the page says "No matches for your filters".
 Remove a filter or shorten your words.
 If the catalog says "No indexed records yet", nothing has been
-collected yet; ask an operator to check the
+collected yet; ask a manager of the space to check the
 :doc:`sources-page`.
 
 On a phone

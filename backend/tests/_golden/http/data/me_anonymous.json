@@ -2,22 +2,27 @@
   "body": {
     "display": null,
     "email": null,
-    "issuer": null,
-    "namespaces": [
+    "id": null,
+    "is_admin": false,
+    "may_create_spaces": false,
+    "roles": [],
+    "signed_in": false,
+    "spaces": [
       {
-        "id": "open",
+        "accepts_shared_runners": null,
+        "allow_self_approval": false,
+        "approval_required": true,
+        "description": "",
+        "name": "Open",
         "permissions": [],
-        "public": true,
         "reviewer": {
           "eligible": false,
           "reason": "not signed in: sign in as a reviewer to decide"
         },
-        "title": "Open"
+        "slug": "open",
+        "visibility": "public"
       }
-    ],
-    "roles": [],
-    "signed_in": false,
-    "subject": null
+    ]
   },
   "headers": {
     "content-type": "application/json"

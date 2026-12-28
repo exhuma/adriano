@@ -6,8 +6,7 @@
         "has_content": false,
         "holder_uuid": "d0d0d0d0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "open",
-        "origin": "poll",
+        "origin": "sync",
         "path": "doc/OPEN-HIDDEN-dup.md",
         "project": "platform",
         "reasons": [
@@ -18,36 +17,17 @@
           }
         ],
         "ref": "local",
-        "source_id": "opensrc",
-        "source_url": null
-      },
-      {
-        "first_seen_at": "<timestamp>",
-        "has_content": false,
-        "holder_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
-        "last_seen_at": "<timestamp>",
-        "namespace": "test",
-        "origin": "poll",
-        "path": "doc/a-dup.md",
-        "project": "platform",
-        "reasons": [
-          {
-            "code": "duplicate_uuid",
-            "message": "doc/a-dup.md held",
-            "severity": "error"
-          }
-        ],
-        "ref": "local",
-        "source_id": "central",
-        "source_url": null
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
+        "source_url": null,
+        "space": "open"
       },
       {
         "first_seen_at": "<timestamp>",
         "has_content": false,
         "holder_uuid": "b0b0b0b0-0000-4000-8000-000000000001",
         "last_seen_at": "<timestamp>",
-        "namespace": "second",
-        "origin": "poll",
+        "origin": "sync",
         "path": "doc/CANARY-B-dup.md",
         "project": "platform",
         "reasons": [
@@ -58,8 +38,31 @@
           }
         ],
         "ref": "local",
-        "source_id": "remote",
-        "source_url": null
+        "source": "remote",
+        "source_id": "<uuid-2>",
+        "source_url": null,
+        "space": "second"
+      },
+      {
+        "first_seen_at": "<timestamp>",
+        "has_content": false,
+        "holder_uuid": "a0a0a0a0-0000-4000-8000-000000000001",
+        "last_seen_at": "<timestamp>",
+        "origin": "sync",
+        "path": "doc/a-dup.md",
+        "project": "platform",
+        "reasons": [
+          {
+            "code": "duplicate_uuid",
+            "message": "doc/a-dup.md held",
+            "severity": "error"
+          }
+        ],
+        "ref": "local",
+        "source": "central",
+        "source_id": "<uuid-3>",
+        "source_url": null,
+        "space": "test"
       }
     ],
     "page": 1,

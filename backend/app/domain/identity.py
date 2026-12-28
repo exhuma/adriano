@@ -1,10 +1,10 @@
 """
-Identity of ADRs across namespaces.
+Identity of ADRs across spaces.
 
-An ADR is identified by its namespace and its authored UUID
-(:class:`AdrId`). The same UUID in two namespaces is two ADRs; nothing
-compares UUIDs across namespaces. A namespace id appears in URLs and in
-qualified links (``<namespace>:<uuid>``), so it is restricted to
+An ADR is identified by its space and its authored UUID
+(:class:`AdrId`). The same UUID in two spaces is two ADRs; nothing
+compares UUIDs across spaces. A space id appears in URLs and in
+qualified links (``<space>:<uuid>``), so it is restricted to
 lower-case letters, digits and hyphens (no ``:``).
 """
 
@@ -12,56 +12,56 @@ import re
 import uuid
 from dataclasses import dataclass
 
-#: Allowed namespace ids: at most 63 characters, starting alphanumeric.
-NAMESPACE_PATTERN = r"^[a-z0-9][a-z0-9-]{0,62}$"
+#: Allowed space ids: at most 63 characters, starting alphanumeric.
+SPACE_PATTERN = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
-_NAMESPACE_RE = re.compile(NAMESPACE_PATTERN)
+_SPACE_RE = re.compile(SPACE_PATTERN)
 
 
-def is_namespace_id(text: str) -> bool:
+def is_space_id(text: str) -> bool:
     """
-    Tell whether ``text`` as a whole is a valid namespace id.
+    Tell whether ``text`` as a whole is a valid space id.
 
-    This is the one rule for the namespace part of a qualified id: the
+    This is the one rule for the space part of a qualified id: the
     whole text must match, so a trailing newline is rejected.
 
-    :param text: The candidate namespace id.
-    :returns: ``True`` for a valid namespace id.
+    :param text: The candidate space id.
+    :returns: ``True`` for a valid space id.
     """
-    return _NAMESPACE_RE.fullmatch(text) is not None
+    return _SPACE_RE.fullmatch(text) is not None
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class AdrId:
     """
-    The identity of one ADR: its namespace and its authored UUID.
+    The identity of one ADR: its space and its authored UUID.
 
-    :param namespace: Namespace id.
-    :param uuid: Authored UUID, unique within the namespace.
+    :param space: Space id.
+    :param uuid: Authored UUID, unique within the space.
     """
 
-    namespace: str
+    space: str
     uuid: uuid.UUID
 
     def __str__(self) -> str:
         """
         Render the qualified form stored in ``record.links``.
 
-        :returns: ``<namespace>:<uuid>``.
+        :returns: ``<space>:<uuid>``.
         """
-        return f"{self.namespace}:{self.uuid}"
+        return f"{self.space}:{self.uuid}"
 
     @classmethod
     def parse(cls, text: str) -> AdrId:
         """
-        Parse the qualified form ``<namespace>:<uuid>``.
+        Parse the qualified form ``<space>:<uuid>``.
 
         :param text: The text to parse (the output of :meth:`__str__`).
         :returns: The identity.
-        :raises ValueError: If the namespace or the UUID is malformed,
+        :raises ValueError: If the space or the UUID is malformed,
             or the text is not qualified.
         """
         prefix, separator, rest = text.partition(":")
-        if not separator or not is_namespace_id(prefix):
-            raise ValueError(f"invalid namespace in {text!r}")
+        if not separator or not is_space_id(prefix):
+            raise ValueError(f"invalid space in {text!r}")
         return cls(prefix, uuid.UUID(rest))

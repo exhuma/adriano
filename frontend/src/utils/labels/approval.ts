@@ -10,7 +10,6 @@ import type {
   DecideBlockedCode,
   DecisionAction,
   DivergenceKind,
-  PolicyStatus,
 } from "@/types/approval";
 import type {
   ApprovalStateCode,
@@ -65,36 +64,24 @@ export function approvalStateLabel(
       };
     case "not_required":
       return { icon: "mdi-information-outline", text: "Approval not required" };
-    case "policy_missing":
-      return {
-        icon: "mdi-help-circle-outline",
-        text: "Approval policy not configured",
-        color: "warning",
-      };
   }
 }
 
 /**
  * Explain a record's approval state in one reader-facing sentence,
- * distinguishing an unconfigured/invalid policy from an ordinary
- * pending review so a missing configuration is never mistaken for a
- * reviewer delay. When the content itself cannot be decided (a content
- * problem, not a policy or reviewer one), this overrides the
+ * When the content itself cannot be decided, this overrides the
  * ordinary "Awaiting review" wording, matching the "Blocked" chip
  * from {@link approvalDisplayLabel}. A draft overrides both: nothing
  * else matters until its author removes the draft flag.
  *
  * :param state: Approval state of the record's current content.
- * :param policyStatus: Configuration status of the approval policy of the
- *     record's namespace.
  * :param recordKind: Decision or erratum; picks the wording.
  * :param approvable: Whether the content itself can be decided at
- *     all, independent of policy/reviewer (`ApprovalOut.approvable`).
+ *     all, independent of the space and the reviewer (`ApprovalOut.approvable`).
  * :returns: A one-sentence explanation.
  */
 export function approvalStateExplanation(
   state: ApprovalStateCode,
-  policyStatus: PolicyStatus,
   recordKind: RecordKind = "decision",
   approvable = true,
 ): string {
@@ -107,13 +94,6 @@ export function approvalStateExplanation(
   }
   if (!approvable) {
     return BLOCKED_EXPLANATION;
-  }
-  if (state === "policy_missing" || policyStatus !== "configured") {
-    return policyStatus === "invalid"
-      ? "The configured approval policy is invalid — an operator " +
-        "must fix it."
-      : "No approval policy is configured — an operator must " +
-        "configure one.";
   }
   if (recordKind === "erratum") {
     switch (state) {
@@ -141,7 +121,7 @@ export function approvalStateExplanation(
       return "Changed since acceptance — the accepted version differs " +
         "from the current content.";
     case "not_required":
-      return "Approval not required by policy.";
+      return "This space requires no approval.";
     case "accepted":
       return "Accepted for this exact content.";
     default:
@@ -235,11 +215,9 @@ export function approvalDisplayLabel(
  * Plain-language message for every stable reason the caller cannot
  * decide a record now (`ApprovalOut.decide_blocked_code`). Replaces the raw
  * `decide_blocked_reason`
- * text ("not a reviewer: the approval policy lists neither this
- * user nor any of their roles") rather than showing it verbatim.
+ * text rather than showing it verbatim.
  *
- * `not_eligible` (a reader, or a signed-in user the policy does not
- * list) intentionally gets the shortest, most muted line -- "a muted
+ * `not_eligible` (a reader) intentionally gets the shortest, most muted line -- "a muted
  * 'Only reviewers can approve' style line is enough" (Task 8). Every
  * other code's backend message is fully static, except
  * `not_approvable`, whose nested reader-facing reason has no code of
@@ -259,8 +237,6 @@ export function decideBlockedLabel(
     return null;
   }
   const messages: Record<DecideBlockedCode, string> = {
-    policy_missing:
-      "No approval policy is configured, so nothing can be decided yet.",
     approval_not_required: "This content does not require approval.",
     not_eligible: "Only reviewers can approve this.",
     not_approvable: BLOCKED_EXPLANATION,

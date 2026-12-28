@@ -1,25 +1,27 @@
 /**
- * Business-object types for `GET /api/v1/sources` and
- * `GET /api/v1/facets`, derived from the generated OpenAPI schema in
- * `openapi.ts` (see `scripts/gen-types.mjs`).
+ * Business-object types for the sources and the search facets,
+ * derived from the generated OpenAPI schema (see
+ * `scripts/gen-types.mjs`).
  */
 import type { components } from "@/types/openapi";
 
-/** Stable reason why a registration's configuration is invalid. */
-export type ConfigErrorCode = components["schemas"]["ConfigErrorCode"];
-/** Outcome of the latest poll of a registration. */
-export type PollStatus = components["schemas"]["PollStatus"];
-/** One source registration's configuration and freshness. */
+/** How the latest sync of a source ended. */
+export type SyncStatus = components["schemas"]["SyncStatus"];
+/** How one source is doing. */
 export type SourceOut = components["schemas"]["SourceOut"];
+/** A source as the managers of its space see it. */
+export type ManagedSourceOut = components["schemas"]["ManagedSourceOut"];
+/** What a manager can change about a source. */
+export type SourceChangeIn = components["schemas"]["SourceChangeIn"];
+/** A new source. */
+export type SourceIn = components["schemas"]["SourceIn"];
+/** A push token, without its value. */
+export type PushTokenOut = components["schemas"]["PushTokenOut"];
+/** A new push token with its value. */
+export type NewPushTokenOut = components["schemas"]["NewPushTokenOut"];
+/** A runner and what it can read. */
+export type RunnerOut = components["schemas"]["RunnerOut"];
+/** A new runner with its token. */
+export type NewRunnerOut = components["schemas"]["NewRunnerOut"];
 /** Filter options for the search UI. */
 export type FacetsOut = components["schemas"]["FacetsOut"];
-/** Lifecycle state of a poll job. */
-export type PollJobState = components["schemas"]["PollJobState"];
-/** A poll job of a namespace's ingest runner. */
-export type PollJob = components["schemas"]["PollJobOut"];
-/** Why a poll job failed: a stable code and the server's message. */
-export type JobError = components["schemas"]["JobErrorOut"];
-/** Liveness of a namespace's ingest runner. */
-export type RunnerState = components["schemas"]["RunnerState"];
-/** A namespace's ingest runner and its newest poll jobs. */
-export type NamespaceRunner = components["schemas"]["NamespaceRunnerOut"];

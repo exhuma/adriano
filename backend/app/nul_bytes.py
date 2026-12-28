@@ -16,18 +16,21 @@ deliberately not mapped to an answer globally: that would hide real
 bugs. The middleware sits inside
 :class:`~app.http_headers.CacheHeadersMiddleware`, so its answer
 carries the cache headers like every other answer under ``/api/``.
+The texts of a request body are checked where they are validated
+(:data:`app.domain.nul.WithoutNul`).
 """
 
 from starlette.datastructures import QueryParams
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.domain.nul import NUL
+
 __all__ = ["INVALID_PARAMETER", "NulBytesMiddleware"]
 
 #: The error code of the refusal.
 INVALID_PARAMETER = "invalid_parameter"
 
-_NUL = "\x00"
 _DETAIL = "the request path or a query parameter holds a NUL character"
 
 
@@ -39,11 +42,11 @@ def _holds_nul(scope: Scope) -> bool:
     :returns: ``True`` if the path, or the name or value of a query
         parameter, holds a NUL character.
     """
-    if _NUL in scope["path"]:
+    if NUL in scope["path"]:
         return True
     query = QueryParams(scope["query_string"])
     return any(
-        _NUL in name or _NUL in value for name, value in query.multi_items()
+        NUL in name or NUL in value for name, value in query.multi_items()
     )
 
 

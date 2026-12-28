@@ -1,7 +1,8 @@
 0016: A filesystem source type beside GitLab
 ============================================
 
-:Status: Accepted (authorised deviation from the specification)
+:Status: Superseded by :doc:`0031-spaces-in-the-database`:
+   folders are a type of source that the runners read.
 :Date: 2026-10-19
 
 Context

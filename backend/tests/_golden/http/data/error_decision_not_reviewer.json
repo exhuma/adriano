@@ -1,8 +1,8 @@
 {
   "body": {
     "code": "not_eligible",
-    "detail": "not a reviewer: this namespace's approval policy lists neither this user nor any of their roles",
-    "hint": "ask an operator to list you or one of your roles under the `reviewers` of this namespace's approval policy"
+    "detail": "you don't have the permission to review in this space",
+    "hint": "ask a manager of the space for the permission to review"
   },
   "headers": {
     "content-type": "application/json"

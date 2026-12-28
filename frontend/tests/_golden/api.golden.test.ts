@@ -51,7 +51,7 @@ describe("golden: api client", () => {
     const [, init] = fetchMock.mock.calls[0];
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({
-      "X-Adriano-CSRF": "1",
+      "X-CSRF-Protection": "1",
       "Content-Type": "application/json",
     });
     expect(init.body).toBe('{"k":"v"}');
@@ -61,7 +61,7 @@ describe("golden: api client", () => {
     const fetchMock = respond("{}");
     await api.post("/api/v1/y");
     const [, init] = fetchMock.mock.calls[0];
-    expect(init.headers).toEqual({ "X-Adriano-CSRF": "1" });
+    expect(init.headers).toEqual({ "X-CSRF-Protection": "1" });
     expect(init.body).toBeUndefined();
   });
 

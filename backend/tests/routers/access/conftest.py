@@ -1,39 +1,27 @@
 """
-Fixtures of the per-namespace access tests.
+Fixtures of the per-space access tests.
 
-Overrides the router tests' ``catalog_file`` with namespaces A and B
-and their grants (see :mod:`tests.routers.access.support`).
+They replace the spaces of the router tests by A and B (see
+:mod:`tests.routers.access.support`).
 """
-
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.storage.postgres.store import PostgresStoreProvider
-from tests.routers.access.support import ACCESS, GRANTS, seed_access
-from tests.routers.approval.support import CatalogExtra, as_user, catalog_yaml
+from tests.routers.access.support import SPACE_A, SPACE_B, seed_access
+from tests.routers.approval.support import as_user
+from tests.support.catalog import SpaceSpec
 
 
 @pytest.fixture
-def catalog_file(tmp_path: Path) -> Path:
+def spaces() -> tuple[SpaceSpec, ...]:
     """
-    Write the catalog with namespaces A and B and their grants.
+    Name the spaces A and B.
 
-    :param tmp_path: Pytest temporary directory.
-    :returns: The file path.
+    :returns: The spaces.
     """
-    root = tmp_path / "root"
-    root.mkdir()
-    path = tmp_path / "catalog.yaml"
-    text = catalog_yaml(
-        root,
-        access=ACCESS,
-        namespace_access=GRANTS,
-        extra=CatalogExtra(second="global"),
-    )
-    path.write_text(text, encoding="utf-8")
-    return path
+    return (SPACE_A, SPACE_B)
 
 
 @pytest.fixture
@@ -41,7 +29,7 @@ def seeded(client: TestClient, provider: PostgresStoreProvider) -> TestClient:
     """
     Store the rows of A and B, then sign in as the reader of A.
 
-    :param client: Test client (its lifespan synced the registrations).
+    :param client: Test client.
     :param provider: Store provider.
     :returns: The client, as ``reader-a``.
     """

@@ -2,21 +2,18 @@
   "body": {
     "action": "accepted",
     "actor_display": "Rita",
-    "actor_issuer": "adriano-dev",
-    "actor_subject": "rita",
+    "actor_id": "<uuid-2>",
     "comment": "Looks right.",
     "created_at": "<timestamp>",
     "current_digest": true,
     "digest": "sha256-v1:55004d4d6fc9f77c513b874c48a4c74153e19bcf5c314e96775957552246fcda",
     "id": "<uuid-1>",
-    "policy_id": "global",
-    "policy_version": 3,
     "provenance": {
       "kind": "candidate",
       "path": "doc/decisions/2024-03-01-use-a-catalog.md",
       "project": "platform",
       "ref": "feature/catalog",
-      "source_id": "central",
+      "source": "central",
       "source_url": null
     }
   },

@@ -1,39 +1,41 @@
 {
   "body": {
-    "namespaces": [
-      {
-        "count": 1,
-        "id": "open",
-        "title": "Open"
-      },
-      {
-        "count": 2,
-        "id": "test",
-        "title": "Test"
-      }
-    ],
     "sources": [
       {
         "count": 1,
-        "namespace": "open",
         "projects": [
           {
             "count": 1,
             "project": "platform"
           }
         ],
-        "source_id": "opensrc"
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
+        "space": "open"
       },
       {
         "count": 2,
-        "namespace": "test",
         "projects": [
           {
             "count": 2,
             "project": "platform"
           }
         ],
-        "source_id": "central"
+        "source": "central",
+        "source_id": "<uuid-2>",
+        "space": "test"
+      }
+    ],
+    "spaces": [
+      {
+        "count": 1,
+        "name": "Open",
+        "slug": "open"
+      },
+      {
+        "count": 2,
+        "name": "Test",
+        "slug": "test"
       }
     ]
   },

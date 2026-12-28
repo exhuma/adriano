@@ -69,8 +69,6 @@ spec:
           ports:
             - name: http
               containerPort: 8000
-          # The web holds no source access tokens: those belong to the
-          # runners (runner-default.yaml).
           envFrom:
             - configMapRef:
                 name: adriano
@@ -86,16 +84,16 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: catalog
+            - name: runner-config
               mountPath: /etc/adriano
               readOnly: true
             # Optional internal CA, as in the migrate init container.
             # - name: ca
             #   mountPath: /etc/adriano-ca
             #   readOnly: true
-          # Memory grows with ADRIANO_WORKERS: budget roughly 100 to
-          # 150 MiB per worker plus a base. Raise the limit together
-          # with the worker count.
+          # Memory grows with ADRIANO_WORKERS: budget roughly 200 MiB
+          # per worker (each has a runner process) plus a base. Raise
+          # the limit together with the worker count.
           resources:
             requests:
               cpu: 100m
@@ -127,11 +125,14 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
       volumes:
+        # The runner fetches one repository at a time into it, per
+        # worker.
         - name: tmp
-          emptyDir: {}
-        - name: catalog
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: runner-config
           configMap:
-            name: adriano-catalog
+            name: adriano-runner
         # Optional internal CA: a ConfigMap with the PEM file(s), e.g.
         # kubectl create configmap adriano-ca --from-file=internal-ca.pem
         # - name: ca

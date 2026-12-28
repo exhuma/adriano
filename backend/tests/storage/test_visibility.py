@@ -1,10 +1,10 @@
 """
-Deny paths of the storage port: a hidden namespace never leaves SQL.
+Deny paths of the storage port: a hidden space never leaves SQL.
 
-Namespace ``second`` (registration ``remote``) holds one row of every
+Space ``second`` (source ``remote``) holds one row of every
 kind a read can return: a published ADR with a candidate, a published
 erratum, a candidate-only draft, a decision, a Not indexed entry and
-the registration itself. Each read in :data:`READS` returns what it
+the source itself. Each read in :data:`READS` returns what it
 reveals of ``second``:
 
 - full visibility of ``second`` sees it (the control that keeps the
@@ -46,6 +46,7 @@ from app.storage.port import (
 )
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.storage.conftest import accepted_decision, put_record
+from tests.support.catalog import source_id as id_of
 
 SECOND = "second"
 U1 = uuid.UUID("5ec0d000-0000-4000-8000-000000000001")
@@ -55,22 +56,22 @@ U4 = uuid.UUID("5ec0d000-0000-4000-8000-000000000004")
 U5 = uuid.UUID("5ec0d000-0000-4000-8000-000000000005")
 CANARY = AdrId(SECOND, U1)
 DRAFT = AdrId(SECOND, U3)
-KEY = NotIndexedKey("remote", "platform", "dup.md", "main")
+KEY = NotIndexedKey(id_of("remote"), "platform", "dup.md", "main")
 
 FULL = Visibility.internal([SECOND])
 PUBLISHED_ONLY = Visibility(published=frozenset({SECOND}))
 
-pytestmark = pytest.mark.usefixtures("second_namespace")
+pytestmark = pytest.mark.usefixtures("second_space")
 
 Read = Callable[[CatalogStore, Visibility], list[object]]
 
 
-class _Namespaced(Protocol):
-    """A row that names its namespace."""
+class _Spaced(Protocol):
+    """A row that names its space."""
 
     @property
-    def namespace(self) -> str:
-        """The row's namespace."""
+    def space(self) -> str:
+        """The row's space."""
         ...
 
 
@@ -84,14 +85,14 @@ def _one(row: object | None) -> list[object]:
     return [] if row is None else [row]
 
 
-def _of_second(rows: Iterable[_Namespaced]) -> list[object]:
+def _of_second(rows: Iterable[_Spaced]) -> list[object]:
     """
-    Keep the rows of namespace ``second``.
+    Keep the rows of space ``second``.
 
-    :param rows: Rows with a ``namespace`` attribute.
+    :param rows: Rows with a ``space`` attribute.
     :returns: The rows of ``second``.
     """
-    return [row for row in rows if row.namespace == SECOND]
+    return [row for row in rows if row.space == SECOND]
 
 
 def _search(filters: SearchFilters) -> Read:
@@ -135,13 +136,13 @@ READS: dict[str, Read] = {
     ),
     "list_facets": lambda s, v: _of_second(s.list_facets(visibility=v)),
     "search": _search(SearchFilters()),
-    "search_in_second": _search(SearchFilters(namespaces=frozenset({SECOND}))),
+    "search_in_second": _search(SearchFilters(spaces=frozenset({SECOND}))),
     "list_decisions": lambda s, v: list(s.list_decisions(CANARY, visibility=v)),
     "list_decisions_for": lambda s, v: list(
         s.list_decisions_for([CANARY, DRAFT], visibility=v)
     ),
     "list_not_indexed": lambda s, v: _of_second(
-        s.list_not_indexed(visibility=v)
+        s.list_not_indexed(origin=IntakeKind.SYNC, visibility=v)
     ),
     "page_not_indexed": lambda s, v: _of_second(
         s.page_not_indexed(NotIndexedFilters(), 1, 10, visibility=v).items
@@ -150,14 +151,9 @@ READS: dict[str, Read] = {
     "count_not_indexed": lambda s, v: [
         source
         for source in s.count_not_indexed(visibility=v)
-        if source == "remote"
+        if source == id_of("remote")
     ],
-    "get_registration": lambda s, v: _one(
-        s.get_registration("remote", visibility=v)
-    ),
-    "list_registrations": lambda s, v: _of_second(
-        s.list_registrations(visibility=v)
-    ),
+    "list_sources": lambda s, v: _of_second(s.list_sources(visibility=v)),
 }
 
 #: Reads that return published record rows, or the decisions on them
@@ -183,7 +179,7 @@ PUBLISHED_READS = frozenset(
 @pytest.fixture
 def canaries(provider: PostgresStoreProvider) -> PostgresStoreProvider:
     """
-    Store one row of every kind in namespace ``second``.
+    Store one row of every kind in space ``second``.
 
     :param provider: Store provider on the clean test database.
     :returns: The provider.
@@ -215,8 +211,8 @@ def canaries(provider: PostgresStoreProvider) -> PostgresStoreProvider:
         store.put_not_indexed(
             NotIndexedWrite(
                 key=KEY,
-                namespace=SECOND,
-                origin=IntakeKind.POLL,
+                space=SECOND,
+                origin=IntakeKind.SYNC,
                 reasons=(error(IssueCode.DUPLICATE_UUID, "held"),),
                 holder_uuid=U1,
             )
@@ -252,13 +248,13 @@ def test_full_visibility_sees_the_canary(
 @pytest.mark.parametrize(
     "visibility",
     [Visibility.internal(["test"]), Visibility()],
-    ids=["other-namespace", "empty"],
+    ids=["other-space", "empty"],
 )
 @pytest.mark.parametrize("name", sorted(READS))
-def test_hidden_namespace_reveals_nothing(
+def test_hidden_space_reveals_nothing(
     canaries: PostgresStoreProvider, name: str, visibility: Visibility
 ) -> None:
-    """Ensure no read returns a row of a namespace the caller cannot see."""
+    """Ensure no read returns a row of a space the caller cannot see."""
     revealed = reveal(canaries, name, visibility)
 
     assert revealed == []
@@ -299,7 +295,7 @@ def test_published_visibility_drops_candidate_rows(
         everything = store.list_facets(visibility=FULL)
 
     assert [row.kind for row in rows] == [RecordState.PUBLISHED]
-    assert {(hit.namespace, hit.kind) for hit in hits} == {
+    assert {(hit.space, hit.kind) for hit in hits} == {
         (SECOND, RecordState.PUBLISHED)
     }
     assert U3 not in {hit.adr_uuid for hit in hits}
@@ -329,7 +325,7 @@ def _linker(
 
 
 def test_hidden_linkers_are_redacted(provider: PostgresStoreProvider) -> None:
-    """Ensure hidden linkers keep only namespace, link and draft flag."""
+    """Ensure hidden linkers keep only space, link and draft flag."""
     viewed = AdrId("test", U4)
     with provider.unit_of_work() as store:
         store.upsert_published(put_record(store, adr_uuid=U4, path="v.md"))
@@ -373,15 +369,13 @@ def test_redacted_linker_is_never_a_link_target(
         record = store.get_published(viewed, visibility=reader)
         assert record is not None
         found = build_relationships(
-            store, record, visibility=reader, namespaces=["test"]
+            store, record, visibility=reader, spaces=["test"]
         )
 
     assert [
         (link.resolved, link.restricted) for link in found.outbound_links
     ] == [(False, True)]
-    assert [issue.code for issue in found.issues] == [
-        IssueCode.UNKNOWN_NAMESPACE
-    ]
+    assert [issue.code for issue in found.issues] == [IssueCode.UNKNOWN_SPACE]
 
 
 @pytest.mark.parametrize(

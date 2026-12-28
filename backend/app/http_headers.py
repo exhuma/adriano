@@ -1,16 +1,17 @@
 """
 Cache headers of the API and sign-in responses.
 
-What ``/api/`` and ``/auth/`` answer depends on the session cookie:
-one URL shows a signed-out visitor the public namespaces and a
-signed-in user what they may read (ADR 0028).
+What ``/api/`` and ``/auth/`` answer depends on who asks, which the
+session cookie or the bearer token of an agent says: one URL shows a
+signed-out visitor the public spaces and a signed-in user what they
+may read (ADR 0028).
 :class:`CacheHeadersMiddleware` therefore sets on every response below
 :data:`PRIVATE_PREFIXES`, errors included:
 
 - ``Cache-Control: no-store``, replacing any value a route set, so no
   cache keeps an answer and a browser does not show one after sign-out;
-- ``Vary: Cookie``, added to the response's own ``Vary`` values, for a
-  cache that stores the answer anyway.
+- ``Vary: Cookie, Authorization``, added to the response's own ``Vary``
+  values, for a cache that stores the answer anyway.
 
 Other paths (the SPA, its assets, ``/config.js``, ``/healthz``,
 ``/openapi.json``) keep their own headers. The middleware is plain
@@ -34,7 +35,7 @@ __all__ = [
     "is_below",
 ]
 
-#: Path prefixes whose answers depend on the session cookie.
+#: Path prefixes whose answers depend on who asks.
 PRIVATE_PREFIXES = ("/api", "/auth")
 
 NO_STORE = "no-store"
@@ -105,8 +106,10 @@ class CacheHeadersMiddleware:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["cache-control"] = NO_STORE
-                if "cookie" not in _vary_tokens(headers):
-                    headers.add_vary_header("Cookie")
+                present = _vary_tokens(headers)
+                for name in ("Cookie", "Authorization"):
+                    if name.lower() not in present:
+                        headers.add_vary_header(name)
             await send(message)
 
         await self.app(scope, receive, send_private)

@@ -20,7 +20,7 @@ import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 const props = defineProps<{
   /** Where this record's content came from. */
   provenance: ProvenanceOut;
-  /** Freshness of the owning registration; `null` when the caller may
+  /** How the source is doing; `null` when the caller may
    *  not see source state (the published level). */
   freshness: FreshnessOut | null;
 }>();
@@ -38,7 +38,7 @@ const sourceUrlIsLink = computed(() => {
       <v-list-item>
         <v-list-item-title>Source</v-list-item-title>
         <v-list-item-subtitle class="text-break">
-          {{ provenance.source_id }} / {{ provenance.project }}
+          {{ provenance.source }} / {{ provenance.project }}
         </v-list-item-subtitle>
       </v-list-item>
       <v-list-item>

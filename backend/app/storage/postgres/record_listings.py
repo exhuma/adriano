@@ -5,27 +5,25 @@ Queries that serve views rather than single-row access: the published
 rows that can affect one record's relationships, and the facet counts
 for the filter UI.
 
-Links are stored fully qualified (``<namespace>:<uuid>``, see
+Links are stored fully qualified (``<space>:<uuid>``, see
 :meth:`app.domain.values.Links.to_dict`), so an inbound link is found by
 the viewed record's qualified identity and never matches the same UUID
-in another namespace. Both queries return only rows the caller may see
+in another space. Both queries return only rows the caller may see
 (:func:`~app.storage.postgres.visibility_sql.rows_visible`), with one
-exception: the published rows of hidden namespaces that update or
+exception: the published rows of hidden spaces that update or
 obsolete the viewed record. They change its display status (ADR 0027),
-so they are returned **redacted in SQL**: only their namespace, which
+so they are returned **redacted in SQL**: only their space, which
 of the two links they hold and their draft flag leave the database.
 Their UUID, links, title, path and everything else stay behind, and
 they come back as :class:`~app.domain.relationships.HiddenLink`, apart
 from the summaries, so nothing can mistake them for a link target. The
-store does not know the configuration, so this includes linkers of
-namespaces that are no longer configured; the relationship index drops
-those (:meth:`~app.domain.relationships.LinkScope.admits`), which is
-why the namespace leaves the database. The service withholds it from a
+service withholds the space from a
 caller at the published level (:mod:`app.services.record_relationships`).
 """
 
 from collections.abc import Collection
 
+from purveyor.sources.models import Source
 from sqlalchemy import (
     RowMapping,
     Select,
@@ -57,7 +55,7 @@ def _summary(row: RowMapping) -> RecordSummary:
     :returns: The summary.
     """
     return RecordSummary(
-        adr_id=AdrId(row["namespace"], row["adr_uuid"]),
+        adr_id=AdrId(row["space"], row["adr_uuid"]),
         links=Links.from_dict(row["links"]),
         record_kind=RecordKind(row["record_kind"]),
         draft=row["draft"],
@@ -71,14 +69,14 @@ def _hidden_links(row: RowMapping, self_id: AdrId) -> list[HiddenLink]:
     :param row: A redacted row of :func:`list_relationship_candidates`.
     :param self_id: The viewed record's identity.
     :returns: Its ``updated_by`` and ``obsoleted_by`` links, with its
-        namespace and draft flag only.
+        space and draft flag only.
     """
     held = (
         (LinkType.UPDATES, row["updates_self"]),
         (LinkType.OBSOLETES, row["obsoletes_self"]),
     )
     return [
-        HiddenLink.of(link_type, row["namespace"], self_id, row["draft"])
+        HiddenLink.of(link_type, row["space"], self_id, row["draft"])
         for link_type, holds in held
         if holds
     ]
@@ -94,12 +92,12 @@ def _relationship_rows(
     :param link_targets: Targets of the viewed record's own links.
     :param visibility: What the caller may see.
     :returns: The statement: visible related rows, then hidden linkers
-        with every column but the namespace, link flags and draft
+        with every column but the space, link flags and draft
         replaced by ``NULL``.
     """
     target = str(self_id)
-    targets = [(adr.namespace, adr.uuid) for adr in link_targets]
-    key = tuple_(RECORD.c.namespace, RECORD.c.adr_uuid)
+    targets = [(adr.space, adr.uuid) for adr in link_targets]
+    key = tuple_(RECORD.c.space, RECORD.c.adr_uuid)
     visible = rows_visible(RECORD, visibility)
     updates = RECORD.c.links["updates"].op("?")(target)
     obsoletes = RECORD.c.links["obsoletes"].op("?")(target)
@@ -113,7 +111,7 @@ def _relationship_rows(
     shown = visible.label("visible")
     return (
         select(
-            RECORD.c.namespace,
+            RECORD.c.space,
             shown,
             *(shown_if(visible, RECORD.c[name]) for name in _SHOWN_COLUMNS),
             updates.label("updates_self"),
@@ -125,7 +123,7 @@ def _relationship_rows(
             ~is_adr(self_id),
             or_(and_(visible, related), hidden_linker),
         )
-        .order_by(shown.desc(), RECORD.c.namespace, RECORD.c.adr_uuid)
+        .order_by(shown.desc(), RECORD.c.space, RECORD.c.adr_uuid)
     )
 
 
@@ -147,12 +145,12 @@ def list_relationship_candidates(
     - rows that link to *self_id* via ``updates``, ``obsoletes`` or
       ``corrects`` (inbound links and errata).
 
-    Both come from rows the caller may see. Rows of namespaces the
+    Both come from rows the caller may see. Rows of spaces the
     caller cannot see that update or obsolete *self_id* are returned
     too, but only as their links to *self_id*
     (:class:`~app.domain.relationships.HiddenLink`; see the module
     docstring): the ``CASE`` columns replace everything but their
-    namespace, link flags and draft flag with ``NULL``.
+    space, link flags and draft flag with ``NULL``.
 
     The record's own published row is not returned: the caller adds the
     row being viewed (see :mod:`app.services.record_relationships`).
@@ -166,8 +164,8 @@ def list_relationship_candidates(
         ``updates``, ``obsoletes`` and ``corrects`` links.
     :param visibility: What the caller may see.
     :returns: One summary per matching visible published ADR, ordered
-        by namespace and UUID, and the links of the hidden linkers to
-        *self_id*, ordered only by what they show (namespace, link type,
+        by space and UUID, and the links of the hidden linkers to
+        *self_id*, ordered only by what they show (space, link type,
         draft flag) so their order reveals nothing of their UUIDs.
     """
     stmt = _relationship_rows(self_id, link_targets, visibility)
@@ -178,29 +176,36 @@ def list_relationship_candidates(
             summaries.append(_summary(row))
         else:
             hidden.extend(_hidden_links(row, self_id))
-    hidden.sort(key=lambda link: (link.namespace, link.link_type, link.dormant))
+    hidden.sort(key=lambda link: (link.space, link.link_type, link.dormant))
     return summaries, hidden
 
 
 def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:
     """
-    Count decision ADRs per namespace, source and project, for filter UIs.
+    Count decision ADRs per space, source and project, for filter UIs.
 
-    A registration belongs to one namespace, so counting distinct UUIDs
+    A source belongs to one space, so counting distinct UUIDs
     per group counts distinct ADRs. Errata are not counted, matching
     the default search, and neither are rows the caller cannot see.
 
     :param session: Unit-of-work session.
     :param visibility: What the caller may see.
-    :returns: One entry per group, ordered by namespace, source id and
+    :returns: One entry per group, ordered by space, source and
         project.
     """
-    group = (RECORD.c.namespace, RECORD.c.source_id, RECORD.c.project)
+    group = (
+        RECORD.c.space,
+        Source.position,
+        RECORD.c.source_id,
+        Source.name.label("source"),
+        RECORD.c.project,
+    )
     stmt = (
         select(
             *group,
             func.count(RECORD.c.adr_uuid.distinct()).label("count"),
         )
+        .join(Source, Source.id == RECORD.c.source_id)
         .where(
             RECORD.c.record_kind == RecordKind.DECISION.value,
             rows_visible(RECORD, visibility),
@@ -210,8 +215,9 @@ def list_facets(session: Session, visibility: Visibility) -> list[FacetEntry]:
     )
     return [
         FacetEntry(
-            namespace=row["namespace"],
+            space=row["space"],
             source_id=row["source_id"],
+            source=row["source"],
             project=row["project"],
             count=row["count"],
         )

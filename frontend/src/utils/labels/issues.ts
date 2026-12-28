@@ -59,7 +59,6 @@ export function issueCodeLabel(code: IssueCode): string {
     unknown_field: "The front matter has a field the catalog does not use",
     bad_field_type: "A front-matter field has an unexpected value",
     duplicate_uuid: "Another file already holds this UUID",
-    fetch_failed: "The file could not be read from its repository",
     uuid_mismatch:
       "The UUID in the file is not the UUID that was submitted for it",
     published_ref_not_allowed:
@@ -85,10 +84,10 @@ export function issueCodeLabel(code: IssueCode): string {
     legacy_erratum_format:
       "This uses the old erratum format, which is no longer supported",
     obsolete_kind_field: "The kind field is no longer needed",
-    unknown_namespace:
-      "A link names a namespace that is not configured in this catalog",
-    erratum_target_other_namespace:
-      "An erratum can only correct a decision in its own namespace",
+    unknown_space:
+      "A link names a space that is not configured in this catalog",
+    erratum_target_other_space:
+      "An erratum can only correct a decision in its own space",
   };
   return headlines[code];
 }

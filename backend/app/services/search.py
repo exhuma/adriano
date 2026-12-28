@@ -3,7 +3,7 @@ Read-only catalog search.
 
 Takes a :class:`~app.storage.port.CatalogStore` (already inside a unit
 of work opened by the caller) plus plain values, and returns plain
-dataclasses; nothing here imports FastAPI or a source adapter. Routers
+dataclasses; nothing here imports FastAPI. Routers
 convert the results with ``SomeSchema.model_validate(value)`` (the
 schemas declare ``from_attributes=True``).
 
@@ -23,31 +23,31 @@ when a non-blank query is set, otherwise ``title``; an explicit
 ``relevance`` without a query falls back to ``title`` (there is no
 rank to order by). ``recent`` orders by ``record.updated_at``, which
 moves only when the content digest changes (``last_seen_at`` is the
-poll heartbeat), newest first. Every order ends with title and the
-row key (namespace, UUID, state, ref), so pages are stable.
+heartbeat of the syncs), newest first. Every order ends with title and the
+row key (space, UUID, state, ref), so pages are stable.
 
 **One hit per ADR.** A hit is the row the catalog shows for the ADR:
 its published row, else its most recently updated candidate (see
-:mod:`app.storage.postgres.search`). ``namespace`` and ``adr_uuid``
-address the ADR (``/ns/{namespace}/records/{uuid}``); ``kind`` and
+:mod:`app.storage.postgres.search`). ``space`` and ``adr_uuid``
+address the ADR (``/spaces/{space}/records/{uuid}``); ``kind`` and
 ``ref`` say which row the hit is. The ``state`` filter selects the row
 kind instead (``candidate``: the newest candidate of every ADR). The
-query and the other filters apply to that one row; the ``namespaces``
-filter restricts the hits to the given namespaces.
+query and the other filters apply to that one row; the ``spaces``
+filter restricts the hits to the given spaces.
 
 **Erratum target titles.** An erratum hit carries the title of the
 decision it corrects (``erratum_for_title``). The targets of all
 erratum hits of the page are read with **one** query
 (:meth:`~app.storage.port.CatalogStore.published_titles`) and resolve
 like the detail page's ``erratum_for``: the published ADR with that
-namespace and UUID; a missing or self-targeting link simply yields no
+space and UUID; a missing or self-targeting link simply yields no
 title.
 Targets are not restricted to decisions, so an erratum of an erratum
 shows the corrected erratum's title, as its detail page does (where
 ``erratum_target_is_erratum`` flags it).
 
 **Visibility.** Hits and target titles come only from rows the caller
-may see; a namespace filter naming a hidden namespace matches nothing.
+may see; a space filter naming a hidden space matches nothing.
 """
 
 import uuid
@@ -139,11 +139,12 @@ class CatalogSearchItem:
     """
     One search result row.
 
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace`,
+    :param space: The ADR's space.
+    :param adr_uuid: The ADR's UUID (with :attr:`space`,
         :attr:`kind` and :attr:`ref`, the row key).
     :param title: Display title.
-    :param source_id: Registration id.
+    :param source_id: Id of the source.
+    :param source: Name of the source.
     :param project: Project path.
     :param path: File path inside the project.
     :param ref: Branch/ref of the content.
@@ -158,10 +159,11 @@ class CatalogSearchItem:
         decision it corrects, when that resolves.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     title: str
-    source_id: str
+    source_id: uuid.UUID
+    source: str
     project: str
     path: str
     ref: str
@@ -250,10 +252,11 @@ def _search_item(
     :returns: The search result row.
     """
     return CatalogSearchItem(
-        namespace=item.namespace,
+        space=item.space,
         adr_uuid=item.adr_uuid,
         title=item.title,
         source_id=item.source_id,
+        source=item.source,
         project=item.project,
         path=item.path,
         ref=item.ref,
@@ -288,20 +291,18 @@ def search_records(
     store: CatalogStore,
     request: SearchRequest,
     *,
-    policies: Mapping[str, Policy | None],
+    policies: Mapping[str, Policy],
     visibility: Visibility,
 ) -> CatalogSearchPage:
     """
     Search the catalog rows the caller may see.
 
     Each hit's approval state is evaluated under the policy of its
-    namespace.
+    space.
 
     :param store: Store of the caller's unit of work.
     :param request: Query, filters, page and order.
-    :param policies: The approval policy of each namespace (``None``
-        when missing or invalid; see
-        :meth:`app.catalog_config.CatalogConfig.policies`).
+    :param policies: The approval policy of each visible space.
     :param visibility: What the caller may see.
     :returns: The page.
     :raises ValueError: If the page or page size is out of bounds.

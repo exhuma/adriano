@@ -29,7 +29,7 @@ describe("golden: RecordView", () => {
   beforeEach(() => {
     useMe().clear();
     getRecordDiff.mockResolvedValue({
-      namespace: "platform",
+      space: "platform",
       adr_uuid: "x",
       base: null,
       target: { digest: "d", label: "current revision", decided_at: null },
@@ -52,7 +52,7 @@ describe("golden: RecordView", () => {
     expect(wrapper.text()).not.toContain("This is an erratum for");
   });
 
-  it("requests the record by namespace and uuid props", async () => {
+  it("requests the record by space and uuid props", async () => {
     getRecord.mockResolvedValue(baseDetail());
     await mountRecordView();
     expect(getRecord).toHaveBeenCalledWith(
@@ -67,7 +67,7 @@ describe("golden: RecordView", () => {
     detail.metadata.record_kind = "erratum";
     detail.metadata.title = "Erratum: Consequences";
     detail.erratum_for = {
-      namespace: "platform",
+      space: "platform",
       uuid: "55555555-5555-5555-5555-555555555555",
       title: "Use PostgreSQL",
       resolved: true,
@@ -83,7 +83,7 @@ describe("golden: RecordView", () => {
     detail.metadata.record_kind = "erratum";
     detail.metadata.title = "Erratum: orphan";
     detail.erratum_for = {
-      namespace: "platform",
+      space: "platform",
       uuid: "55555555-5555-5555-5555-555555555555",
       title: null,
       resolved: false,
@@ -111,7 +111,7 @@ describe("golden: RecordView", () => {
     detail.inbound_links = [
       {
         link_type: linkType,
-        source_namespace: "platform",
+        source_space: "platform",
         restricted: false,
         source_uuid: "33333333-3333-3333-3333-333333333333",
         source_title: "Newer ADR",

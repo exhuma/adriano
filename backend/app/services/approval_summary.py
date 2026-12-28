@@ -17,11 +17,7 @@ import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.domain.approval import (
-    ApprovalStateCode,
-    DecisionAction,
-    PolicyStatus,
-)
+from app.domain.approval import ApprovalStateCode, DecisionAction
 
 __all__ = [
     "ApprovalSummary",
@@ -38,21 +34,15 @@ __all__ = [
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PolicySummary:
     """
-    The approval policy of the record's namespace, or why it has none.
+    The approval policy of the record's space.
 
-    :param status: Configured, missing or invalid.
-    :param id: Policy id, when configured.
-    :param version: Policy version, when configured.
-    :param required: Whether approval is required, when configured.
+    :param required: Whether approval is required.
     :param allow_self_approval: Whether authors may decide their own
-        content, when configured.
+        content.
     """
 
-    status: PolicyStatus
-    id: str | None
-    version: int | None
-    required: bool | None
-    allow_self_approval: bool | None
+    required: bool
+    allow_self_approval: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -61,7 +51,7 @@ class DecisionProvenance:
     The decided row as it was at decision time (historical snapshot).
 
     :param kind: ``published`` or ``candidate``.
-    :param source_id: Registration id.
+    :param source: Name of the source.
     :param project: Project path.
     :param ref: Branch/ref.
     :param path: File path.
@@ -69,7 +59,7 @@ class DecisionProvenance:
     """
 
     kind: str | None
-    source_id: str | None
+    source: str | None
     project: str | None
     ref: str | None
     path: str | None
@@ -90,14 +80,10 @@ class DecisionSummary:
     :param current_digest: Whether *digest* is the viewed record's
         current digest.
     :param action: Accepted or rejected.
-    :param actor_issuer: Reviewer token issuer; ``None`` when redacted.
-    :param actor_subject: Reviewer token subject; ``None`` when
-        redacted.
+    :param actor_id: Id of the reviewer; ``None`` when redacted.
     :param actor_display: Reviewer display name, if known and not
         redacted.
     :param comment: Reviewer comment, if any and not redacted.
-    :param policy_id: Applied policy id.
-    :param policy_version: Applied policy version.
     :param provenance: The decided row at decision time; ``None`` when
         redacted.
     :param created_at: Server timestamp of the decision.
@@ -107,12 +93,9 @@ class DecisionSummary:
     digest: str
     current_digest: bool
     action: DecisionAction
-    actor_issuer: str | None
-    actor_subject: str | None
+    actor_id: str | None
     actor_display: str | None
     comment: str | None
-    policy_id: str
-    policy_version: int
     provenance: DecisionProvenance | None
     created_at: datetime.datetime
 
@@ -122,13 +105,13 @@ class RecordRef:
     """
     One row of an ADR, as other records point at it.
 
-    :param namespace: The ADR's namespace.
+    :param space: The ADR's space.
     :param adr_uuid: The ADR's UUID.
     :param ref: Branch/ref of the row (the published row's ref for the
         published row).
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
 
@@ -166,8 +149,8 @@ class CompetingCandidate:
     """
     Another candidate of the ADR with different content.
 
-    :param namespace: The ADR's namespace.
-    :param adr_uuid: The ADR's UUID (with :attr:`namespace` and
+    :param space: The ADR's space.
+    :param adr_uuid: The ADR's UUID (with :attr:`space` and
         :attr:`ref`, the candidate's key).
     :param ref: Branch/ref of the candidate.
     :param path: File path.
@@ -176,7 +159,7 @@ class CompetingCandidate:
     :param approvable: Whether its content can be decided at all.
     """
 
-    namespace: str
+    space: str
     adr_uuid: uuid.UUID
     ref: str
     path: str
@@ -205,7 +188,7 @@ class ApprovalSummary:
     :param divergence: Published/accepted divergence, if any.
     :param competing_candidates: Other candidates of the ADR with
         different content.
-    :param redacted: Whether the caller sees the record's namespace
+    :param redacted: Whether the caller sees the record's space
         only at the published level: the history names no reviewer and
         holds no comment or provenance, and nobody decides.
     """

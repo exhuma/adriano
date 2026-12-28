@@ -17,17 +17,14 @@ from app.config import Settings, get_settings
 from app.errors import ConfigurationError
 from app.http_headers import NO_STORE
 from app.main import create_app
-from app.web import IMMUTABLE, NO_CACHE, render_config_js
+from app.web import IMMUTABLE, NO_CACHE
 from tests.auth_helpers import https_client
 
-AUTHORITY = "https://idp.example.com:8443/realms/adr"
-IDP_ORIGIN = "https://idp.example.com:8443"
-CLIENT_ID = "adriano"
 INDEX_HTML = "<!doctype html><title>spa</title>"
 ASSET = "/assets/index-abc123.js"
 
 #: Keys of ``RuntimeConfig`` in ``frontend/src/config.ts``.
-RUNTIME_CONFIG_KEYS = {"apiBaseUrl", "oidcEnabled"}
+RUNTIME_CONFIG_KEYS = {"apiBaseUrl"}
 
 
 @pytest.fixture
@@ -51,19 +48,13 @@ def spa_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def spa_settings(test_settings: Settings, spa_dir: Path) -> Settings:
     """
-    Build test settings that serve the fake SPA with OIDC configured.
+    Build test settings that serve the fake SPA.
 
     :param test_settings: Settings pointed at the test database.
     :param spa_dir: The fake SPA directory.
     :returns: The settings.
     """
-    return test_settings.model_copy(
-        update={
-            "static_dir": spa_dir,
-            "oidc_authority": AUTHORITY,
-            "oidc_client_id": CLIENT_ID,
-        }
-    )
+    return test_settings.model_copy(update={"static_dir": spa_dir})
 
 
 def _client(settings: Settings) -> TestClient:
@@ -118,31 +109,6 @@ def _directive(csp: str, name: str) -> list[str]:
     raise AssertionError(f"no {name} in {csp}")
 
 
-def test_config_js_is_rendered_from_the_settings(
-    spa_client: TestClient,
-) -> None:
-    """Ensure /config.js says OIDC is enabled and carries no client keys."""
-    response = spa_client.get("/config.js")
-
-    assert response.status_code == 200
-    assert _config_object(response.text) == {
-        "apiBaseUrl": "",
-        "oidcEnabled": True,
-    }
-    assert AUTHORITY not in response.text
-    assert CLIENT_ID not in response.text
-
-
-def test_config_js_without_oidc(spa_settings: Settings) -> None:
-    """Ensure oidcEnabled is false when no authority is configured."""
-    settings = spa_settings.model_copy(update={"oidc_authority": None})
-
-    assert _config_object(render_config_js(settings)) == {
-        "apiBaseUrl": "",
-        "oidcEnabled": False,
-    }
-
-
 def test_config_js_is_javascript_and_never_cached(
     spa_client: TestClient,
 ) -> None:
@@ -156,11 +122,10 @@ def test_config_js_is_javascript_and_never_cached(
 def test_config_js_has_exactly_the_runtime_config_keys(
     spa_client: TestClient,
 ) -> None:
-    """Ensure /config.js has no dev-auth (or any other extra) key."""
+    """Ensure /config.js carries no other key, such as one of the sign-in."""
     script = spa_client.get("/config.js").text
 
     assert set(_config_object(script)) == RUNTIME_CONFIG_KEYS
-    assert "dev" not in script.lower()
     assert "<" not in script
 
 
@@ -172,7 +137,7 @@ def test_csp_names_no_idp_origin(spa_client: TestClient) -> None:
     assert _directive(csp, "frame-src") == ["'none'"]
     assert _directive(csp, "frame-ancestors") == ["'none'"]
     assert _directive(csp, "script-src") == ["'self'"]
-    assert "idp.example.com" not in csp
+    assert "idp" not in csp
 
 
 def test_auth_routes_win_over_the_spa(spa_client: TestClient) -> None:
@@ -180,7 +145,14 @@ def test_auth_routes_win_over_the_spa(spa_client: TestClient) -> None:
     session = spa_client.get("/auth/session")
     script = spa_client.get("/auth/landing.js")
 
-    assert session.json() == {"authenticated": False}
+    assert session.json() == {
+        "signed_in": False,
+        "fixed_user": False,
+        "id": "",
+        "name": "",
+        "is_admin": False,
+        "expires_at": None,
+    }
     assert script.headers["content-type"].startswith("text/javascript")
     assert script.headers["content-security-policy"].startswith(
         "default-src 'self'"
@@ -244,7 +216,6 @@ def test_head_on_a_deep_link_serves_index_headers(
         "/api",
         "/api/unknown",
         "/api/v1/nope",
-        "/auth/dev/nope",
         "/auth/nope",
         "/auth",
         "/healthz/extra",
@@ -352,4 +323,4 @@ def test_only_api_and_auth_answers_are_never_stored(
     ]
     assert not any("vary" in r.headers for r in (page, asset, config))
     assert (api.status_code, api.headers["cache-control"]) == (404, NO_STORE)
-    assert api.headers["vary"] == "Cookie"
+    assert api.headers["vary"] == "Cookie, Authorization"

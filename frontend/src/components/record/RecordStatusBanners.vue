@@ -92,14 +92,14 @@ const lifecycleNotice = computed(() => {
     class="mb-4"
   >
     This decision {{ lifecycleNotice.verb }}, see
-    <template v-for="(link, index) in lifecycleNotice.links" :key="`${link.source_namespace}:${link.source_uuid ?? index}`">
+    <template v-for="(link, index) in lifecycleNotice.links" :key="`${link.source_space}:${link.source_uuid ?? index}`">
       <RestrictedLinkLabel
         v-if="link.restricted"
-        :namespace="link.source_namespace"
+        :space="link.source_space"
       />
       <router-link
-        v-else-if="link.source_namespace && link.source_uuid"
-        :to="recordPath(link.source_namespace, link.source_uuid)"
+        v-else-if="link.source_space && link.source_uuid"
+        :to="recordPath(link.source_space, link.source_uuid)"
         class="text-primary"
       >
         {{ link.source_title }}
@@ -116,7 +116,7 @@ const lifecycleNotice = computed(() => {
   >
     <template v-if="erratumFor.resolved">
       This is an erratum for
-      <router-link :to="recordPath(erratumFor.namespace, erratumFor.uuid)" class="text-primary">
+      <router-link :to="recordPath(erratumFor.space, erratumFor.uuid)" class="text-primary">
         {{ erratumFor.title }}
       </router-link>.
     </template>

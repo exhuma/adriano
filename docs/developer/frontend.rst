@@ -14,31 +14,47 @@ Structure
 Everything below is under ``frontend/src``.
 
 ``views/``
-   One component per route: ``SearchView`` (the landing page, with
-   search terms and filters kept in the query string so a result list
-   is shareable by URL), ``RecordView``, ``SourcesView``,
-   ``AuthCallbackView`` and ``NotFoundView``.
+   One component per route.
    Routes are declared in ``router/index.ts`` and load lazily:
 
    ``/``
-      Search.
-   ``/ns/:ns/records/:uuid``
-      A record or erratum page; ``:ns`` is the namespace id.
-   ``/ns/:ns/records/:uuid/candidates/:ref``
+      Search, the landing page.
+      Search terms and filters are kept in the query string, so a result
+      list is shareable by URL.
+   ``/spaces/:ns/records/:uuid``
+      A record or erratum page; ``:ns`` is the short name of the space.
+   ``/spaces/:ns/records/:uuid/candidates/:ref``
       A candidate of that record; ``:ref`` may contain slashes.
+   ``/spaces``
+      The spaces the caller sees.
+   ``/spaces/:slug`` and ``/spaces/:slug/:section``
+      A space, with a tab for its ``people``, ``sources`` and
+      ``runners``.
+   ``/spaces/:slug/sources/:sourceId/push-tokens``
+      The push tokens of a source.
+   ``/invitation``
+      Accepts an invitation.
+      Its link carries the token in the fragment, which the router
+      removes from the address at once.
+   ``/admin``
+      Shared runners and the appointment of managers.
    ``/sources``
-      Registration status.
+      Status of the sources of all spaces.
    ``/not-indexed`` and ``/not-indexed/entry``
       Documents that cannot be indexed.
 
-   An ADR is addressed by its namespace and UUID everywhere, in links,
+   An ADR is addressed by its space and UUID everywhere, in links,
    in the URL and in the API calls; ``utils/recordPaths.ts`` builds the
    paths.
 
 ``components/``
    Reusable pieces.
-   The ``record/`` and ``search/`` subfolders hold the parts of the
-   record page and the search page.
+   A subfolder holds the parts of one page or area: ``record/``,
+   ``search/``, ``spaces/``, ``sources/``, ``runners/`` and
+   ``notIndexed/``.
+   ``dialogs/`` holds the three dialogs that every form uses: one with
+   fields, one that asks for a confirmation, and one that shows a
+   secret once.
 
    Unstyled components shared with other applications come from the
    git submodule ``frontend/vendor/vue-trellis`` and are imported
@@ -66,7 +82,7 @@ Everything below is under ``frontend/src``.
    pair, so a status is never conveyed by colour alone.
 
 ``auth/``
-   OIDC set-up, the dev sign-in and the re-authentication guard.
+   The routes of the sign-in and the re-authentication guard.
 
 ``plugins/vuetify.ts``
    The Vuetify instance: theme, global defaults and aliases.
@@ -78,8 +94,8 @@ API client and generated types
 ------------------------------
 
 Every request goes through the client in ``api/index.ts``, which
-sends the session cookie and CSRF header, shapes errors into ``ApiError`` and routes
-401 responses to the re-authentication guard.
+sends the session cookie and CSRF header, shapes errors into
+``ApiError`` and routes 401 responses to the re-authentication guard.
 Components never call ``fetch`` directly.
 
 ``src/types/openapi.ts`` is generated from the backend's OpenAPI
@@ -97,77 +113,50 @@ refreshes the committed snapshot ``frontend/openapi.json``.
 When the backend is not running it falls back to that snapshot.
 Commit the snapshot and the generated types together.
 
-The served schema contains the ``/auth/dev/*`` routes only when the
-backend runs with dev auth enabled: ``ADRIANO_DEV_AUTH_ENABLED=true``,
-``ADRIANO_DEV_SHARED_SECRET`` set and ``ADRIANO_SESSION_KEY`` set to a
-valid Fernet key (the application refuses to start with dev auth and
-without the key).
-The committed snapshot contains these routes, so generate it from a
-backend started like this, or the types lose them:
-
-.. code-block:: sh
-
-   cd backend
-   export ADRIANO_DEV_AUTH_ENABLED=true
-   export ADRIANO_DEV_SHARED_SECRET="$(openssl rand -hex 32)"
-   export ADRIANO_SESSION_KEY="$(uv run python -c \
-     'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
-   export ADRIANO_CONFIG_FILE="$PWD/../catalog.demo.yaml"
-   uv run uvicorn app.main:app --port 8100
-
-Run ``npm run gen:types`` in ``frontend/`` while it is running.
-``task dev:backend`` serves the same schema when the ``.env`` file
-sets the three variables (:doc:`getting-started`).
 The hand-written modules in ``types/`` re-export or narrow the
 generated types.
 
-Namespaces and permissions
---------------------------
+Spaces and permissions
+----------------------
 
-``useMe`` holds the caller's ``GET /api/v1/me`` answer: the
-namespaces the caller has a grant on and the public ones, with
-the caller's permissions and reviewer eligibility there.
-A public namespace without a grant has ``public: true`` and no
-permissions; a signed-out visitor gets only those (``signed_in`` is
-false and the identity fields are ``null``).
-Components ask ``can(permission, namespace)`` for an object of one
-namespace (for example the "Poll now" button of a registration) and
-``canAnywhere(permission)`` for page-level controls (for example
-"Poll all").
-Two lists answer "which namespaces":
-``visibleNamespaces()`` holds the namespaces the caller can read and
-the public ones, and feeds the search filter; ``readableNamespaces()``
+``useMe`` holds the caller's ``GET /api/v1/me`` answer: the spaces the
+caller sees, with the caller's permissions and reviewer eligibility
+there.
+A public space the caller can't read has no permissions; a signed-out
+visitor gets only those (``signed_in`` is false and the identity fields
+are ``null``).
+Components ask ``can(permission, space)`` for an object of one
+space (for example the "Sync now" button of a source) and
+``canAnywhere(permission)`` for page-level controls (for example the
+column of these buttons).
+Two lists answer "which spaces":
+``visibleSpaces()`` holds the spaces the caller can read and
+the public ones, and feeds the search filter; ``readableSpaces()``
 holds only those the caller can read in full, and feeds the Not
 indexed filter, whose entries are never public.
-``namespaceTitle(id)`` names every namespace.
+``spaceName(slug)`` names every space.
 Each page shows its filter when its list holds more than one
-namespace.
-The search filter marks a public namespace the caller cannot read
+space.
+The search filter marks a public space the caller cannot read
 with the subtitle "Public" in its options (the ``props.subtitle`` of
 the option), since only its published records can match.
 The search filter adds the facet count to the options the facets list;
-the facets never decide which options or titles appear.
+the facets never decide which options or names appear.
 These checks only decide what to show; the backend enforces access
 (:doc:`security`).
 
-Links into a namespace the caller cannot read arrive as
+Links into a space the caller cannot read arrive as
 ``restricted`` placeholders without a title.
 An outbound placeholder carries the UUID the visible document already
 names; an inbound one has no UUID.
-The record page shows them as a lock icon and the namespace id, never
-as a link; where the API withholds the id (the caller sees the
-record's namespace only at the published level), the text says
-"another namespace".
-The Sources page shows problem details only for registrations of
-namespaces the caller operates, and otherwise the text "Problem
-details are shown to operators of this namespace."
+The record page shows them as a lock icon and the short name of the
+space, never as a link; where the API withholds the name (the caller
+sees the record's space only at the published level), the text says
+"another space".
 
-"Poll now" and "Poll all" request poll jobs (``usePollJobs``): the
-request answers 202 and the page follows the job, with a growing delay
-between reads, until it is ``done`` or ``failed``.
-``GET /api/v1/sources/runners`` feeds one chip per namespace with a
-pollable source (``RunnerStatus``) and the warning that a pending
-poll waits for a runner that is not checked in.
+A source is identified by its id (a UUID) and shown by its name.
+"Sync now" only asks for a sync, so ``useSources`` reads the list again
+every few seconds while a sync is queued or running.
 
 State management
 ----------------
@@ -190,18 +179,13 @@ client's 401 handler.
 Signed-out visitors
    After the session check, a visitor without a session loads
    ``GET /api/v1/me`` anonymously.
-   When it lists at least one namespace (the public ones), the app
+   When it lists at least one space (the public ones), the app
    shows the catalog, the search and record pages, with a Sign in
-   button (``SignInButtons``) in the app bar where the user menu is
+   button (``SignInButton``) in the app bar where the user menu is
    for signed-in users; below ``md`` the collapsed menu holds the
    same entries.
-   The navigation lists only Catalog: there is no link to Sources or
-   Not indexed, and no configuration-problem chip, since that links to
-   Sources.
-   When ``/me`` lists no namespace, ``SignInScreen`` is shown.
-   Sign-in works as for the sign-in screen: OIDC through
-   ``/auth/login?return_to=<path>``, and the dev sign-in dialog where
-   the build allows it (``useAuth().openDevLogin``).
+   The navigation lists only Catalog and Spaces.
+   When ``/me`` lists no space, ``SignInScreen`` is shown.
    A record page at the published level shows "Sign in to compare
    revisions" instead of the diff, and a Sign in button next to the
    note that reviewer names and comments are only shown to readers.
@@ -213,24 +197,14 @@ Session
    loading state, so a reload keeps the user signed in.
    Sign-in navigates to ``/auth/login?return_to=<path>``; sign-out
    posts to ``/auth/logout`` and follows the returned
-   ``end_session_url``.
+   ``sign_out_url``, if there is one.
    The API client sends same-origin credentials and the
-   ``X-Adriano-CSRF: 1`` header on unsafe methods.
-
-Dev sign-in (``auth/devAuth.ts``, ``auth/devPresets.ts``)
-   Reached only through the dynamically imported ``DevLoginDialog``,
-   which is gated by a build-time literal (``import.meta.env.DEV``
-   and ``VITE_DEV_AUTH``).
-   In a production build the bundler removes the dialog and
-   everything only it imports.
-   ``npm run build`` verifies this with
-   ``scripts/check-no-dev-auth.sh``, which fails the build when
-   dev-login markers appear in ``dist/``.
+   ``X-CSRF-Protection: 1`` header on unsafe methods.
 
 Pages that need a session (``meta.requiresSession``)
-   The routes Sources, Not indexed and a Not indexed entry carry
-   ``meta: { requiresSession: true }``: they show internal state that
-   is never public.
+   Every route except search, the record pages, ``/spaces`` and the
+   overview of a space carries ``meta: { requiresSession: true }``: it
+   shows internal state that is never public.
    The app shell does not mount them for a signed-out visitor but
    shows ``SignInScreen`` with a sentence on why, and the sign-in
    returns to the URL that was asked for (``return_to`` is the current
@@ -241,7 +215,7 @@ Pages that need a session (``meta.requiresSession``)
 Re-authentication guard (``auth/reauthGuard.ts``)
    A 401 only means "the session ended" when the app believed the user
    was signed in.
-   ``useAuth`` knows this from the startup check (or a dev login) and
+   ``useAuth`` knows this from the startup check and
    passes it to the guard; for a visitor without a session the guard
    ignores the 401: it never redirects, never counts an attempt and
    never shows the blocking error, so it cannot loop.
@@ -265,22 +239,16 @@ or ``import.meta.env``; components import named values from it.
 In the container, the backend (``app/web.py``) renders ``/config.js``
 from its ``ADRIANO_*`` settings, and ``index.html`` loads it before the
 bundle.
-The file carries only ``apiBaseUrl`` and ``oidcEnabled``; the
-OIDC client settings stay on the server.
+The file carries only ``apiBaseUrl``; the sign-in settings stay on the
+server.
 Operators find the consequences in :doc:`/operator/index`.
 
 In development, ``public/config.js`` is an empty stub, and
 ``config.ts`` falls back to ``VITE_*`` variables such as
 ``VITE_API_BASE_URL``.
-The Vite dev server proxies ``/api``, ``/healthz`` and ``/auth/dev``
+The Vite dev server proxies ``/api``, ``/healthz`` and ``/auth``
 to the backend (``VITE_DEV_PROXY_TARGET``, default
 http://localhost:8100).
-
-The dev-login switch ``VITE_DEV_AUTH`` is deliberately not part of the
-runtime configuration.
-It is a build-time literal, so no container setting can turn dev login
-on in a deployed image.
-Never add it to the rendered ``config.js``.
 
 UI route and Vuetify first
 --------------------------

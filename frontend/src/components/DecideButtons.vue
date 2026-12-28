@@ -16,8 +16,8 @@ import type { DecisionAction, DecisionSummaryOut } from "@/types/approval";
 import type { RecordKind } from "@/types/records";
 
 defineProps<{
-  /** The ADR's namespace id. */
-  namespace: string;
+  /** The ADR's space id. */
+  space: string;
   /** The ADR's UUID, for the decision dialog's submission. */
   adrUuid: string;
   /** The candidate's ref, or `null` when the published row is decided. */
@@ -80,7 +80,7 @@ function onDialogModel(open: boolean): void {
 
     <DecisionDialog
       :model-value="dialogOpen"
-      :namespace="namespace"
+      :space="space"
       :adr-uuid="adrUuid"
       :candidate-ref="candidateRef"
       :action="dialogAction"

@@ -1,23 +1,24 @@
 {
   "body": {
-    "namespaces": [
-      {
-        "count": 1,
-        "id": "open",
-        "title": "Open"
-      }
-    ],
     "sources": [
       {
         "count": 1,
-        "namespace": "open",
         "projects": [
           {
             "count": 1,
             "project": "platform"
           }
         ],
-        "source_id": "opensrc"
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
+        "space": "open"
+      }
+    ],
+    "spaces": [
+      {
+        "count": 1,
+        "name": "Open",
+        "slug": "open"
       }
     ]
   },

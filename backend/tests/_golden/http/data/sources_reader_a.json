@@ -1,59 +1,32 @@
 {
   "body": [
     {
-      "config_error": null,
-      "config_error_code": null,
-      "enabled": true,
-      "id": "central",
-      "intake": [
-        "poll",
-        "push"
-      ],
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-1>",
       "last_attempt_at": "<timestamp>",
-      "last_error": null,
       "last_status": "failed",
       "last_success_at": null,
-      "namespace": "test",
+      "name": "central",
       "not_indexed_count": 1,
-      "published_ref": "local",
+      "problems": null,
+      "space": "test",
       "stale": true,
-      "type": "filesystem"
+      "waiting_for_runner": false
     },
     {
-      "config_error": null,
-      "config_error_code": null,
-      "enabled": true,
-      "id": "other",
-      "intake": [
-        "push"
-      ],
+      "activity": "idle",
+      "adapter": "gitlab",
+      "id": "<uuid-2>",
       "last_attempt_at": null,
-      "last_error": null,
       "last_status": "never",
       "last_success_at": null,
-      "namespace": "test",
+      "name": "other",
       "not_indexed_count": 0,
-      "published_ref": "local",
+      "problems": null,
+      "space": "test",
       "stale": true,
-      "type": "filesystem"
-    },
-    {
-      "config_error": null,
-      "config_error_code": null,
-      "enabled": true,
-      "id": "pollonly",
-      "intake": [
-        "poll"
-      ],
-      "last_attempt_at": null,
-      "last_error": null,
-      "last_status": "never",
-      "last_success_at": null,
-      "namespace": "test",
-      "not_indexed_count": 0,
-      "published_ref": "local",
-      "stale": true,
-      "type": "filesystem"
+      "waiting_for_runner": false
     }
   ],
   "headers": {

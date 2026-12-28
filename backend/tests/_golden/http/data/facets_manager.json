@@ -1,0 +1,63 @@
+{
+  "body": {
+    "sources": [
+      {
+        "count": 2,
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source": "opensrc",
+        "source_id": "<uuid-1>",
+        "space": "open"
+      },
+      {
+        "count": 6,
+        "projects": [
+          {
+            "count": 6,
+            "project": "platform"
+          }
+        ],
+        "source": "remote",
+        "source_id": "<uuid-2>",
+        "space": "second"
+      },
+      {
+        "count": 2,
+        "projects": [
+          {
+            "count": 2,
+            "project": "platform"
+          }
+        ],
+        "source": "central",
+        "source_id": "<uuid-3>",
+        "space": "test"
+      }
+    ],
+    "spaces": [
+      {
+        "count": 2,
+        "name": "Open",
+        "slug": "open"
+      },
+      {
+        "count": 6,
+        "name": "Second",
+        "slug": "second"
+      },
+      {
+        "count": 2,
+        "name": "Test",
+        "slug": "test"
+      }
+    ]
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "status": 200
+}

@@ -21,7 +21,7 @@ const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: "/", component: { template: "<div />" } },
-    { path: "/ns/:ns/records/:uuid", component: { template: "<div />" } },
+    { path: "/spaces/:ns/records/:uuid", component: { template: "<div />" } },
   ],
 });
 
@@ -31,7 +31,7 @@ function mountCard(
   draft = false,
 ) {
   return mount(RecordLinksCard, {
-    props: { namespace: "platform", outboundLinks, inboundLinks, draft },
+    props: { space: "platform", outboundLinks, inboundLinks, draft },
     global: { plugins: [router, vuetify] },
   });
 }
@@ -52,7 +52,7 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
@@ -68,7 +68,7 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
@@ -76,14 +76,14 @@ describe("RecordLinksCard", () => {
       },
     ]);
 
-    expect(wrapper.find(`a[href='/ns/platform/records/${TARGET_UUID}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/spaces/platform/records/${TARGET_UUID}']`).exists()).toBe(true);
   });
 
   it("shows no link for an unresolved target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
@@ -98,17 +98,17 @@ describe("RecordLinksCard", () => {
     const sourceId = "55555555-5555-5555-5555-555555555555";
     const wrapper = mountCard(
       [],
-      [{ link_type: "updated_by", source_namespace: "platform", restricted: false, source_uuid: sourceId, source_title: "v2", draft: false }],
+      [{ link_type: "updated_by", source_space: "platform", restricted: false, source_uuid: sourceId, source_title: "v2", draft: false }],
     );
 
-    expect(wrapper.find(`a[href='/ns/platform/records/${sourceId}']`).exists()).toBe(true);
+    expect(wrapper.find(`a[href='/spaces/platform/records/${sourceId}']`).exists()).toBe(true);
   });
 
   it("shows a short UUID with copy for a resolved-but-untitled target", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
@@ -128,7 +128,7 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
@@ -147,7 +147,7 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "obsoletes",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: false,
@@ -167,7 +167,7 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
-          source_namespace: "platform",
+          source_space: "platform",
           restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
@@ -189,7 +189,7 @@ describe("RecordLinksCard", () => {
     const wrapper = mountCard([
       {
         link_type: "updates",
-        target_namespace: "platform",
+        target_space: "platform",
         restricted: false,
         target_uuid: TARGET_UUID,
         resolved: true,
@@ -217,7 +217,7 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "updated_by",
-          source_namespace: "platform",
+          source_space: "platform",
           restricted: false,
           source_uuid: sourceId,
           source_title: "Use PostgreSQL v2",
@@ -242,7 +242,7 @@ describe("RecordLinksCard", () => {
       [
         {
           link_type: "obsoleted_by",
-          source_namespace: "platform",
+          source_space: "platform",
           restricted: false,
           source_uuid: "55555555-5555-5555-5555-555555555555",
           source_title: "Use PostgreSQL v2",
@@ -250,7 +250,7 @@ describe("RecordLinksCard", () => {
         },
         {
           link_type: "updated_by",
-          source_namespace: "platform",
+          source_space: "platform",
           restricted: false,
           source_uuid: "66666666-6666-6666-6666-666666666666",
           source_title: "Use PostgreSQL v3",
@@ -267,7 +267,7 @@ describe("RecordLinksCard", () => {
   it("marks the outbound links of a draft as having no effect yet", () => {
     const link: OutboundLinkOut = {
       link_type: "obsoletes",
-      target_namespace: "platform",
+      target_space: "platform",
       restricted: false,
       target_uuid: TARGET_UUID,
       resolved: true,
@@ -278,14 +278,14 @@ describe("RecordLinksCard", () => {
     expect(mountCard([link]).text()).not.toContain("Draft");
   });
 
-  describe("namespaces", () => {
+  describe("spaces", () => {
     const PAYMENTS_UUID = "66666666-6666-6666-6666-666666666666";
 
-    it("links a readable target in another namespace and names that namespace", () => {
+    it("links a readable target in another space and names that space", () => {
       const wrapper = mountCard([
         {
           link_type: "updates",
-          target_namespace: "payments",
+          target_space: "payments",
           restricted: false,
           target_uuid: PAYMENTS_UUID,
           resolved: true,
@@ -293,17 +293,17 @@ describe("RecordLinksCard", () => {
         },
       ]);
 
-      const link = wrapper.find(`a[href='/ns/payments/records/${PAYMENTS_UUID}']`);
+      const link = wrapper.find(`a[href='/spaces/payments/records/${PAYMENTS_UUID}']`);
       expect(link.exists()).toBe(true);
       expect(link.text()).toBe("Ledger format");
       expect(wrapper.text()).toContain("in payments");
     });
 
-    it("does not name the namespace of a link within the same namespace", () => {
+    it("does not name the space of a link within the same space", () => {
       const wrapper = mountCard([
         {
           link_type: "updates",
-          target_namespace: "platform",
+          target_space: "platform",
           restricted: false,
           target_uuid: TARGET_UUID,
           resolved: true,
@@ -318,7 +318,7 @@ describe("RecordLinksCard", () => {
       const wrapper = mountCard([
         {
           link_type: "obsoletes",
-          target_namespace: "payments",
+          target_space: "payments",
           restricted: true,
           target_uuid: PAYMENTS_UUID,
           resolved: false,
@@ -328,7 +328,7 @@ describe("RecordLinksCard", () => {
 
       expect(wrapper.find("a").exists()).toBe(false);
       expect(wrapper.find(".mdi-lock-outline").exists()).toBe(true);
-      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).toContain("ADR in space payments (no access)");
       expect(wrapper.text()).not.toContain("Missing target");
       expect(wrapper.text()).not.toContain(PAYMENTS_UUID.slice(0, 8));
       expect(wrapper.find("button").exists()).toBe(false);
@@ -340,7 +340,7 @@ describe("RecordLinksCard", () => {
         [
           {
             link_type: "obsoleted_by",
-            source_namespace: "payments",
+            source_space: "payments",
             restricted: true,
             source_uuid: null,
             source_title: null,
@@ -351,7 +351,7 @@ describe("RecordLinksCard", () => {
 
       expect(wrapper.find("a").exists()).toBe(false);
       expect(wrapper.text()).toContain("Obsoleted by");
-      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).toContain("ADR in space payments (no access)");
     });
 
     it("never shows a draft chip on a restricted placeholder", () => {
@@ -360,7 +360,7 @@ describe("RecordLinksCard", () => {
         [
           {
             link_type: "obsoleted_by",
-            source_namespace: "payments",
+            source_space: "payments",
             restricted: true,
             source_uuid: null,
             source_title: null,
@@ -369,7 +369,7 @@ describe("RecordLinksCard", () => {
         ],
       );
 
-      expect(wrapper.text()).toContain("ADR in namespace payments (no access)");
+      expect(wrapper.text()).toContain("ADR in space payments (no access)");
       expect(wrapper.text()).not.toContain("Draft");
     });
 
@@ -377,7 +377,7 @@ describe("RecordLinksCard", () => {
       const wrapper = mountCard([
         {
           link_type: "updates",
-          target_namespace: "platform",
+          target_space: "platform",
           restricted: false,
           target_uuid: TARGET_UUID,
           resolved: false,
@@ -389,13 +389,13 @@ describe("RecordLinksCard", () => {
       expect(wrapper.find(".mdi-lock-outline").exists()).toBe(false);
     });
 
-    it("links a readable inbound link in another namespace and names it", () => {
+    it("links a readable inbound link in another space and names it", () => {
       const wrapper = mountCard(
         [],
         [
           {
             link_type: "updated_by",
-            source_namespace: "payments",
+            source_space: "payments",
             restricted: false,
             source_uuid: PAYMENTS_UUID,
             source_title: "Ledger v2",
@@ -405,7 +405,7 @@ describe("RecordLinksCard", () => {
       );
 
       expect(
-        wrapper.find(`a[href='/ns/payments/records/${PAYMENTS_UUID}']`).exists(),
+        wrapper.find(`a[href='/spaces/payments/records/${PAYMENTS_UUID}']`).exists(),
       ).toBe(true);
       expect(wrapper.text()).toContain("in payments");
     });

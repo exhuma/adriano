@@ -37,7 +37,7 @@ class Links:
     Outbound relationships of one record, by target identity.
 
     Targets are :class:`~app.domain.identity.AdrId` values: a link
-    authored as a bare UUID targets the linking record's own namespace.
+    authored as a bare UUID targets the linking record's own space.
 
     :param updates: Earlier decisions this record updates.
     :param obsoletes: Decisions this record replaces (includes the
@@ -67,7 +67,7 @@ class Links:
 
         :returns: ``{"updates": [...], "obsoletes": [...],
             "corrects": target-or-None}`` with every target qualified as
-            ``<namespace>:<uuid>``.
+            ``<space>:<uuid>``.
         """
         return {
             "updates": [str(target) for target in self.updates],
@@ -83,7 +83,7 @@ class Links:
         :param data: Stored mapping; missing keys mean no links.
         :returns: The links.
         :raises ValueError: If a stored target is not a qualified
-            ``<namespace>:<uuid>``.
+            ``<space>:<uuid>``.
         """
         updates = cast(Iterable[object], data.get("updates") or [])
         obsoletes = cast(Iterable[object], data.get("obsoletes") or [])

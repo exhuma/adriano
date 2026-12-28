@@ -1,14 +1,12 @@
 /**
  * Ensure the app shell shows the right top-level state: the sign-in
- * screen when signed out (never a dev-login entry point while the
- * build-time gate is off, which it is under the default test
- * environment), the blocking "auth not configured" screen on
- * `/healthz` `auth: "unconfigured"`, and the normal shell once
- * `/api/v1/me` resolves, and a neutral loading state (never the
+ * screen when signed out, the blocking screen while the identity
+ * provider is unreachable, the normal shell once `/api/v1/me`
+ * resolves, and a neutral loading state (never the
  * sign-in screen) while the startup session check is pending. Also
- * covers the xs/sm app-bar layout: the product name, the pages and the
- * DEV LOGIN mode chip stay inline while everything else collapses into
- * `AppBarMenu` (module-ux-principles "UI modes" + "Fitt's/Hick's law").
+ * covers the xs/sm app-bar layout: the product name and the pages stay
+ * inline while everything else collapses into `AppBarMenu`
+ * (module-ux-principles "Fitt's/Hick's law").
  */
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
@@ -42,14 +40,13 @@ const healthState = ref<"checking" | "ok" | "degraded" | "error">("ok");
 const healthPayload = ref<HealthPayload | null>(null);
 const meRef = ref<MeOut | null>(null);
 const meErrorRef = ref<{ kind: string; detail: string } | null>(null);
-const authModeRef = ref<"oidc" | "dev" | null>(null);
 const authErrorRef = ref<string | null>(null);
 const sessionCheckedRef = ref(true);
 
-const devDialogOpenRef = ref(false);
-const signInWithOidc = vi.fn();
+const signIn = vi.fn();
 const signOut = vi.fn();
 const initAuth = vi.fn();
+const restoreSession = vi.fn();
 
 vi.mock("@/composables/useHealth", () => ({
   useHealth: () => ({
@@ -64,20 +61,16 @@ vi.mock("@/composables/useAuth", () => ({
     me: meRef,
     signedIn: computed(() => meRef.value?.signed_in === true),
     canAnywhere: (permission: string) =>
-      meRef.value?.namespaces.some((ns) =>
+      meRef.value?.spaces.some((ns) =>
         (ns.permissions as string[]).includes(permission),
       ) ?? false,
     meError: meErrorRef,
-    authMode: authModeRef,
     authError: authErrorRef,
     sessionChecked: sessionCheckedRef,
-    oidcEnabled: true,
-    devAuthEnabled: false,
-    devDialogOpen: devDialogOpenRef,
     initAuth,
-    signInWithOidc,
-    openDevLogin: vi.fn(),
+    signIn,
     signOut,
+    restoreSession,
   }),
 }));
 
@@ -114,14 +107,13 @@ async function mountApp(
 describe("App", () => {
   beforeEach(() => {
     healthState.value = "ok";
-    healthPayload.value = { status: "ok", database: "ok", auth: "dev" };
+    healthPayload.value = { status: "ok", database: "ok" };
     meRef.value = null;
     meErrorRef.value = null;
-    authModeRef.value = null;
     authErrorRef.value = null;
     sessionCheckedRef.value = true;
     mdAndUpRef.value = true;
-    signInWithOidc.mockReset();
+    signIn.mockReset();
     signOut.mockReset();
   });
 
@@ -130,15 +122,10 @@ describe("App", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the sign-in screen when signed out, with no dev-login entry point", async () => {
+  it("shows the sign-in screen when signed out", async () => {
     const { wrapper } = await mountApp();
 
     expect(wrapper.text()).toContain("Sign in to browse the decision catalog");
-    // The build-time dev-auth gate is off under the default test
-    // environment (VITE_DEV_AUTH is unset), so no dev-login button
-    // or dialog markup is rendered at all.
-    expect(wrapper.text()).not.toContain("Dev sign-in");
-    expect(wrapper.findComponent({ name: "DevLoginDialog" }).exists()).toBe(false);
   });
 
   it("shows a loading state, not the sign-in screen, while the session check is pending", async () => {
@@ -167,7 +154,7 @@ describe("App", () => {
   it("renders the app, not the sign-in screen, when startup restores a session", async () => {
     sessionCheckedRef.value = false;
     const { wrapper } = await mountApp();
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     sessionCheckedRef.value = true;
     await flushPromises();
 
@@ -176,16 +163,18 @@ describe("App", () => {
     expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
   });
 
-  it("shows a blocking screen when /healthz reports auth is unconfigured", async () => {
-    healthPayload.value = { status: "ok", database: "ok", auth: "unconfigured" };
+  it("blocks while the identity provider is unreachable, and checks again", async () => {
+    meErrorRef.value = { kind: "unavailable", detail: "No provider." };
     const { wrapper } = await mountApp();
 
-    expect(wrapper.text()).toContain("Authentication is not configured");
+    expect(wrapper.text()).toContain("No provider.");
     expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
+    await wrapper.findAll("button").find((b) => b.text() === "Check again")!.trigger("click");
+    expect(restoreSession).toHaveBeenCalledOnce();
   });
 
   it("shows the normal shell once signed in", async () => {
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     // The display name/Sign-out pair now lives behind the `UserMenu`
     // activator (Task 2); attach to the document so its teleported
     // `v-menu` content can be found and opened.
@@ -204,7 +193,7 @@ describe("App", () => {
   });
 
   describe("backend health chip", () => {
-    const alice: MeOut = meGranted(["read", "operate"], "platform");
+    const alice: MeOut = meGranted(["read", "manage"], "platform");
 
     it("hides the health chip while the backend is healthy (decision 1)", async () => {
       meRef.value = alice;
@@ -234,7 +223,7 @@ describe("App", () => {
   });
 
   it("puts the brand before the nav links, left-aligned after it", async () => {
-    meRef.value = meGranted(["read", "operate"], "platform");
+    meRef.value = meGranted(["read", "manage"], "platform");
     const { wrapper } = await mountApp();
 
     const text = wrapper.text();
@@ -245,7 +234,7 @@ describe("App", () => {
     expect(brandIndex).toBeGreaterThanOrEqual(0);
     expect(catalogIndex).toBeGreaterThan(brandIndex);
     expect(sourcesIndex).toBeGreaterThan(catalogIndex);
-    // Visible to every signed-in user, not only operators.
+    // Visible to every signed-in user, not only managers.
     expect(text.indexOf("Not indexed")).toBeGreaterThan(sourcesIndex);
   });
 
@@ -253,18 +242,8 @@ describe("App", () => {
     const cases = [
       { name: "no grant", me: meWithPublic([], ["docs"]), sources: false, notIndexed: false },
       { name: "read only", me: meGranted(["read"], "docs"), sources: true, notIndexed: true },
-      { name: "operate only", me: meGranted(["operate"], "docs"), sources: true, notIndexed: false },
-      { name: "read and operate", me: meGranted(["read", "operate"], "docs"), sources: true, notIndexed: true },
+      { name: "manager", me: meGranted(["read", "manage"], "docs"), sources: true, notIndexed: true },
     ];
-
-    beforeEach(() => {
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        auth: "dev",
-        config: "invalid",
-      };
-    });
 
     it.each(cases)("app bar links for $name", async (c) => {
       meRef.value = c.me;
@@ -273,7 +252,6 @@ describe("App", () => {
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text().includes("Sources")).toBe(c.sources);
       expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
-      expect(wrapper.text().includes("Configuration issue")).toBe(c.sources);
     });
 
     it.each(cases)("app bar and collapsed menu on a phone for $name", async (c) => {
@@ -287,23 +265,27 @@ describe("App", () => {
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text().includes("Sources")).toBe(c.sources);
       expect(wrapper.text().includes("Not indexed")).toBe(c.notIndexed);
-      expect(
-        (document.body.textContent ?? "").includes("Configuration issue"),
-      ).toBe(c.sources);
     });
   });
 
-  describe("signed-out visitor on a catalog with a public namespace", () => {
+  it("links the spaces for everybody, and Admin for admins only", async () => {
+    meRef.value = meGranted(["read"], "docs");
+    const { wrapper } = await mountApp();
+    const links = () => wrapper.findAll("nav a").map((link) => link.text());
+
+    expect(links()).toContain("Spaces");
+    expect(links()).not.toContain("Admin");
+
+    meRef.value = { ...meRef.value, is_admin: true };
+    await flushPromises();
+    expect(links()).toContain("Admin");
+  });
+
+  describe("signed-out visitor on a catalog with a public space", () => {
     const visitor = anonymousMe("docs");
 
     beforeEach(() => {
       meRef.value = visitor;
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        auth: "dev",
-        config: "invalid",
-      };
     });
 
     it("shows the catalog with a Sign in button, not the sign-in screen", async () => {
@@ -311,20 +293,18 @@ describe("App", () => {
 
       expect(wrapper.text()).toContain("catalog");
       expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
-      const signIn = wrapper.findAll("button").find((b) => b.text() === "Sign in");
-      expect(signIn).toBeDefined();
-      await signIn!.trigger("click");
-      expect(signInWithOidc).toHaveBeenCalledOnce();
+      const button = wrapper.findAll("button").find((b) => b.text() === "Sign in");
+      expect(button).toBeDefined();
+      await button!.trigger("click");
+      expect(signIn).toHaveBeenCalledOnce();
     });
 
-    it("links only the catalog, and hides the config-problem chip", async () => {
+    it("links only the catalog", async () => {
       const { wrapper } = await mountApp();
 
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text()).not.toContain("Sources");
       expect(wrapper.text()).not.toContain("Not indexed");
-      expect(wrapper.text()).not.toContain("Configuration issue");
-      expect(wrapper.find("[aria-label^='Configuration issue']").exists()).toBe(false);
     });
 
     it("shows a sign-in prompt, not the page, on a route that needs a session", async () => {
@@ -352,11 +332,10 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Catalog");
       expect(document.body.textContent).toContain("Sign in");
       expect(document.body.textContent).not.toContain("Sources");
-      expect(document.body.textContent).not.toContain("Configuration issue");
     });
 
-    it("falls back to the sign-in screen when no namespace is public", async () => {
-      meRef.value = { ...visitor, namespaces: [] };
+    it("falls back to the sign-in screen when no space is public", async () => {
+      meRef.value = { ...visitor, spaces: [] };
       const { wrapper } = await mountApp();
 
       expect(wrapper.text()).toContain("Sign in to browse the decision catalog");
@@ -373,7 +352,7 @@ describe("App", () => {
   });
 
   describe("small-screen app bar (xs/sm)", () => {
-    const alice: MeOut = meGranted(["read", "operate"], "platform");
+    const alice: MeOut = meGranted(["read", "manage"], "platform");
 
     beforeEach(() => {
       mdAndUpRef.value = false;
@@ -399,46 +378,23 @@ describe("App", () => {
       expect(document.body.textContent).toContain("Sign out");
     });
 
-    it("keeps the product name, the pages and a shortened DEV chip visible, collapsing the rest behind 'Open menu'", async () => {
-      authModeRef.value = "dev";
+    it("keeps the product name and the pages visible, collapsing the rest behind 'Open menu'", async () => {
       meRef.value = alice;
       const { wrapper } = await mountApp(document.body);
 
       expect(wrapper.text()).toContain("adriano");
-      expect(wrapper.text()).toContain("DEV");
       expect(wrapper.text()).toContain("Catalog");
       expect(wrapper.text()).not.toContain("Sign out");
-
-      // StatusChip no longer puts `aria-label` on the chip itself
-      // (P11-R-15: not a valid attribute on its generic `<span>`
-      // root). The short "DEV" text is what a sighted user sees
-      // (hidden from assistive tech via `aria-hidden`); the full
-      // "DEV LOGIN" meaning lives in a separate, visually hidden
-      // (`d-sr-only`) span instead -- present in `textContent`
-      // either way, so `wrapper.text()` above only asserts "DEV",
-      // not its absence.
-      const devChip = document.querySelector(".v-chip")!;
-      expect(devChip.getAttribute("aria-label")).toBeNull();
-      const visibleText = devChip.querySelector("span[aria-hidden='true']");
-      expect(visibleText?.textContent).toBe("DEV");
-      const fullText = devChip.querySelector(".d-sr-only");
-      expect(fullText?.textContent).toContain("DEV LOGIN");
 
       expect(
         document.querySelector('button[aria-label="Open menu"]'),
       ).not.toBeNull();
     });
 
-    it("opens to reveal backend status, the configuration warning, the theme choice, and the signed-in user's name/Sign out", async () => {
+    it("opens to reveal backend status, the theme choice, and the signed-in user's name/Sign out", async () => {
       // Degraded, not "ok": decision 1 hides the health row entirely
       // while healthy, so a non-default state is needed to see it.
       healthState.value = "degraded";
-      healthPayload.value = {
-        status: "degraded",
-        database: "ok",
-        auth: "dev",
-        config: "invalid",
-      };
       meRef.value = alice;
       await mountApp(document.body);
 
@@ -449,7 +405,6 @@ describe("App", () => {
       await flushPromises();
 
       expect(document.body.textContent).toContain("Backend degraded");
-      expect(document.body.textContent).toContain("Configuration issue");
       expect(document.body.textContent).toContain("Alice");
       // The theme choice (Task 2, decision 6) merges into the
       // collapsed menu instead of duplicating a second control.

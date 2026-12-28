@@ -1,8 +1,8 @@
 /**
  * Singleton composable for `GET /api/v1/me`: the caller's identity
- * and, per namespace, their permissions and reviewer eligibility.
+ * and, per space, their permissions and reviewer eligibility.
  * A signed-out visitor gets the same answer without an identity
- * (`signed_in` false), listing only the public namespaces.
+ * (`signed_in` false), listing only the public spaces.
  *
  * Module-level state (no Pinia; `module-vue-vuetify` "State
  * management") so every component sees the same identity without
@@ -37,11 +37,11 @@ const signedIn = computed(() => me.value?.signed_in === true);
 export function useMe() {
   /**
    * Fetch and cache the caller's identity. Call after a sign-in
-   * (OIDC or dev) and whenever a check against the policy is
+   * and whenever a check against the policy is
    * needed; a 401 is left to the global re-auth guard (see
    * `src/auth/reauthGuard.ts`), so it clears `me` without setting
    * `error`. Works without a session: the answer then lists the
-   * public namespaces.
+   * public spaces.
    */
   async function load(): Promise<void> {
     loading.value = true;
@@ -63,7 +63,7 @@ export function useMe() {
             kind: "unavailable",
             detail:
               errorDetail(err) ??
-              "The backend cannot authenticate anyone right now.",
+              "The identity provider cannot be reached right now.",
           };
         } else if (err.status !== 401) {
           error.value = {
@@ -89,64 +89,52 @@ export function useMe() {
   }
 
   /**
-   * Whether the signed-in caller holds *permission* on *namespace*.
+   * Whether the caller holds *permission* in *space*.
    *
-   * :param permission: Permission to check (`"read"` or
-   *     `"operate"`).
-   * :param namespace: The namespace id the object belongs to.
+   * :param permission: The permission.
+   * :param space: Short name of the space.
    * :returns: `true` if granted there.
    */
-  function can(permission: Permission, namespace: string): boolean {
+  function can(permission: Permission, space: string): boolean {
     return (
-      me.value?.namespaces.some(
-        (ns) => ns.id === namespace && ns.permissions.includes(permission),
+      me.value?.spaces.some(
+        (entry) =>
+          entry.slug === space && entry.permissions.includes(permission),
       ) ?? false
     );
   }
 
-  /**
-   * Whether the caller holds *permission* on at least one namespace
-   * (for page-level controls, such as "Poll all").
-   */
+  /** Whether the caller holds *permission* in at least one space. */
   function canAnywhere(permission: Permission): boolean {
     return (
-      me.value?.namespaces.some((ns) => ns.permissions.includes(permission)) ??
+      me.value?.spaces.some((entry) => entry.permissions.includes(permission)) ??
       false
     );
   }
 
-  /** The namespaces the caller can read in full, in the order `/me`
-   *  lists them: the ones whose candidates, Not indexed entries and
-   *  reviewers they can see. */
-  function readableNamespaces(): { id: string; title: string }[] {
-    return (me.value?.namespaces ?? [])
-      .filter((ns) => ns.permissions.includes("read"))
-      .map(({ id, title }) => ({ id, title }));
-  }
-
-  /**
-   * The namespaces the caller can see at all: the ones they can read
-   * and the public ones, in the order `/me` lists them. A public
-   * namespace the caller cannot read (`publicOnly`) shows its
-   * published records only.
-   */
-  function visibleNamespaces(): {
-    id: string;
-    title: string;
+  /** The spaces the caller can see, in the order `/me` lists them. One
+   *  they can't read (`publicOnly`) shows its published records only:
+   *  no candidates, Not indexed entries or reviewers. */
+  function visibleSpaces(): {
+    slug: string;
+    name: string;
     publicOnly: boolean;
   }[] {
-    return (me.value?.namespaces ?? [])
-      .filter((ns) => ns.public || ns.permissions.includes("read"))
-      .map(({ id, title, public: isPublic, permissions }) => ({
-        id,
-        title,
-        publicOnly: isPublic && !permissions.includes("read"),
-      }));
+    return (me.value?.spaces ?? []).map(({ slug, name, permissions }) => ({
+      slug,
+      name,
+      publicOnly: !permissions.includes("read"),
+    }));
   }
 
-  /** Title of a namespace `/me` lists (a grant or public), else its id. */
-  function namespaceTitle(namespace: string): string {
-    return me.value?.namespaces.find((ns) => ns.id === namespace)?.title ?? namespace;
+  /** The spaces the caller can read in full. */
+  function readableSpaces(): { slug: string; name: string }[] {
+    return visibleSpaces().filter((entry) => !entry.publicOnly);
+  }
+
+  /** Name of a space `/me` lists, else its short name. */
+  function spaceName(space: string): string {
+    return me.value?.spaces.find((entry) => entry.slug === space)?.name ?? space;
   }
 
   return {
@@ -158,8 +146,8 @@ export function useMe() {
     clear,
     can,
     canAnywhere,
-    readableNamespaces,
-    visibleNamespaces,
-    namespaceTitle,
+    readableSpaces,
+    visibleSpaces,
+    spaceName,
   };
 }

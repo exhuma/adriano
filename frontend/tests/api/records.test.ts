@@ -43,12 +43,12 @@ describe("records api", () => {
     ]);
   });
 
-  it("fetches the ADR page by namespace and UUID", async () => {
+  it("fetches the ADR page by space and UUID", async () => {
     const fetchMock = mockFetch();
 
     await getRecord(NS, UUID);
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/ns/platform/records/${UUID}`);
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/spaces/platform/records/${UUID}`);
   });
 
   it("fetches a candidate with a slashed ref as a path remainder", async () => {
@@ -57,7 +57,7 @@ describe("records api", () => {
     await getRecord(NS, UUID, "feature/a b");
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/ns/platform/records/${UUID}/candidates/feature/a%20b`,
+      `/api/v1/spaces/platform/records/${UUID}/candidates/feature/a%20b`,
     );
   });
 
@@ -67,7 +67,7 @@ describe("records api", () => {
     await getRecordDiff(NS, UUID, { ref: "feature/x", from: "d1" });
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/ns/platform/records/${UUID}/diff?ref=feature%2Fx&from=d1`,
+      `/api/v1/spaces/platform/records/${UUID}/diff?ref=feature%2Fx&from=d1`,
     );
   });
 
@@ -79,10 +79,10 @@ describe("records api", () => {
     await postDecision(NS, UUID, body);
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `/api/v1/ns/platform/records/${UUID}/decisions?ref=feature%2Fx`,
+      `/api/v1/spaces/platform/records/${UUID}/decisions?ref=feature%2Fx`,
     );
     expect(fetchMock.mock.calls[1][0]).toBe(
-      `/api/v1/ns/platform/records/${UUID}/decisions`,
+      `/api/v1/spaces/platform/records/${UUID}/decisions`,
     );
   });
 });

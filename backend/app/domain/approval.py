@@ -1,36 +1,33 @@
 """
-Approval policy, approval-state evaluation and reviewer eligibility.
+Approval policy, approval-state evaluation and self-approval.
 
-Approval evidence is scoped by the ADR (namespace and UUID) and the
-content digest. Each namespace is decided under its own named policy
-(``namespaces[].approval_policy`` in ``catalog.yaml``). The caller
-passes the policy of the record's namespace and only the decision
+Approval evidence is scoped by the ADR (space and UUID) and the
+content digest. The managers of each space choose its :class:`Policy`.
+The caller passes the policy of the record's space and only the decision
 events of one ADR; :func:`evaluate` then derives the state of the
 record's **current digest**. Rules, applied in this order (storage
 queries that filter by state must mirror them):
 
 0. the content is a draft -> ``draft`` (no approval needed, and nobody
    can decide it; see :mod:`app.services.decisions`);
-1. the namespace has no valid policy -> ``policy_missing`` (needs
-   approval);
-2. policy ``required: false`` -> ``not_required`` (no approval needed);
-3. the latest event for the current digest is ``accepted`` ->
+1. the space requires no approval -> ``not_required``;
+2. the latest event for the current digest is ``accepted`` ->
    ``accepted`` (no approval needed);
-4. the latest event for the current digest is ``rejected`` ->
+3. the latest event for the current digest is ``rejected`` ->
    ``rejected`` (needs approval);
-5. an ``accepted`` event exists for another digest ->
+4. an ``accepted`` event exists for another digest ->
    ``changed_since_acceptance`` (needs approval);
-6. otherwise -> ``pending`` (needs approval).
+5. otherwise -> ``pending`` (needs approval).
 
 ``approvable`` (see :func:`app.services.decisions.approval_blocker`)
 does not change the state; it only controls
 :attr:`ApprovalState.can_decide`. A record with bad encoding therefore
 shows ``pending`` and cannot be decided.
 
-Before any policy applies, deciding needs a signed-in caller who reads
-the namespace; :data:`NOT_SIGNED_IN_REASON` and :data:`NO_READ_REASON`
-say why a caller cannot decide otherwise. Both name no reviewer, so
-they may be shown to anyone.
+Deciding needs a signed-in person with the permission to review;
+:data:`NOT_SIGNED_IN_REASON` and :data:`NO_READ_REASON` say why
+a caller cannot decide otherwise. Both name no reviewer, so they may be
+shown to anyone.
 """
 
 import datetime
@@ -41,39 +38,21 @@ from enum import StrEnum
 #: Why an anonymous caller cannot decide.
 NOT_SIGNED_IN_REASON = "not signed in: sign in as a reviewer to decide"
 
-#: Why a caller without ``read`` on a namespace cannot decide there.
-NO_READ_REASON = "no read access to this namespace; deciding needs read"
-
-
-class PolicyStatus(StrEnum):
-    """Configuration status of a namespace's approval policy."""
-
-    CONFIGURED = "configured"
-    MISSING = "missing"
-    INVALID = "invalid"
+#: Why a caller without ``read`` on a space cannot decide there.
+NO_READ_REASON = "no read access to this space; deciding needs read"
 
 
 @dataclass(frozen=True, slots=True)
 class Policy:
     """
-    A named approval policy; namespaces reference it by id.
+    What a space decides about approval.
 
-    Several namespaces may share one policy.
-
-    :param id: Policy identifier recorded with every decision.
-    :param version: Policy version recorded with every decision.
     :param required: Whether approval is required at all.
-    :param reviewer_users: Eligible principals as ``issuer|subject``.
-    :param reviewer_roles: Eligible IdP role names.
     :param allow_self_approval: Whether authors may decide their own
         records.
     """
 
-    id: str
-    version: int
     required: bool = True
-    reviewer_users: frozenset[str] = frozenset()
-    reviewer_roles: frozenset[str] = frozenset()
     allow_self_approval: bool = False
 
 
@@ -102,10 +81,9 @@ class DecisionEventView:
 
 
 class ApprovalStateCode(StrEnum):
-    """The seven approval states of a record's current content."""
+    """The six approval states of a record's current content."""
 
     DRAFT = "draft"
-    POLICY_MISSING = "policy_missing"
     NOT_REQUIRED = "not_required"
     ACCEPTED = "accepted"
     REJECTED = "rejected"
@@ -148,7 +126,7 @@ def _latest(
 
 
 def evaluate(
-    policy: Policy | None,
+    policy: Policy,
     identity_events: Iterable[DecisionEventView],
     current_digest: str,
     approvable: bool,
@@ -158,8 +136,7 @@ def evaluate(
     """
     Evaluate the approval state of a record's current digest.
 
-    :param policy: The policy of the record's namespace, or ``None``
-        when it is missing or invalid.
+    :param policy: The policy of the record's space.
     :param identity_events: All decision events of the record's ADR
         (any digest).
     :param current_digest: Digest string of the record's current content.
@@ -169,8 +146,6 @@ def evaluate(
     """
     if draft:
         return ApprovalState(ApprovalStateCode.DRAFT, False)
-    if policy is None:
-        return ApprovalState(ApprovalStateCode.POLICY_MISSING, True)
     if not policy.required:
         return ApprovalState(ApprovalStateCode.NOT_REQUIRED, False)
     events = list(identity_events)
@@ -214,51 +189,13 @@ def last_decided(
     return _latest(e for e in events if e.action is DecisionAction.REJECTED)
 
 
-def principal(issuer: str, subject: str) -> str:
-    """
-    Build the stable principal string used in reviewer allowlists.
-
-    :param issuer: Token issuer.
-    :param subject: Token subject.
-    :returns: ``issuer|subject``.
-    """
-    return f"{issuer}|{subject}"
-
-
-def is_eligible(
-    policy: Policy | None,
-    issuer: str,
-    subject: str,
-    roles: Iterable[str],
-) -> bool:
-    """
-    Tell whether a caller may record decisions under the policy.
-
-    Read permission never implies review: only the policy's reviewer
-    users and roles are eligible.
-
-    :param policy: The policy of the namespace to decide in, or
-        ``None`` if missing or invalid.
-    :param issuer: Caller's token issuer.
-    :param subject: Caller's token subject.
-    :param roles: Caller's IdP roles.
-    :returns: ``True`` if the caller is a listed user or holds a listed
-        role; always ``False`` without a policy.
-    """
-    if policy is None:
-        return False
-    if principal(issuer, subject) in policy.reviewer_users:
-        return True
-    return not policy.reviewer_roles.isdisjoint(roles)
-
-
 def is_self_approval(
     policy: Policy, reviewer_email: str | None, author: str | None
 ) -> bool:
     """
     Tell whether a decision would be a forbidden self-approval.
 
-    :param policy: The policy of the record's namespace.
+    :param policy: The policy of the record's space.
     :param reviewer_email: The reviewer's verified email, if known.
     :param author: The record author (push request or commit author),
         if known.

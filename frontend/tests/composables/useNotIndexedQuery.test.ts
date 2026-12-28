@@ -65,10 +65,10 @@ describe("useNotIndexedQuery", () => {
   it("applies a select filter at once and resets the page", async () => {
     const { router, api } = await mountQuery("/not-indexed?page=3");
 
-    api.origin.value = "poll";
+    api.origin.value = "sync";
     await flushPromises();
 
-    expect(router.currentRoute.value.query).toEqual({ origin: "poll" });
+    expect(router.currentRoute.value.query).toEqual({ origin: "sync" });
   });
 
   it("debounces the typed project before it reaches the URL", async () => {

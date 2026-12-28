@@ -23,4 +23,4 @@ still to be discussed.
 This sample is a draft (`draft: true`). Nobody can accept or reject
 it, and its `obsoletes` link has no effect yet: "Use a feature-flag
 service for staged rollouts" stays active. Remove the `draft` line
-and poll again to see the link take effect.
+and sync again to see the link take effect.

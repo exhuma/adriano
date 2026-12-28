@@ -2,20 +2,18 @@
 Tests for the push holder rule and the push side of the not-indexed list.
 
 A push is accepted for an unheld UUID or one whose published holder is
-in the same registration and project; anything else is refused with
+in the same source and project; anything else is refused with
 409 ``duplicate_uuid``. Refused pushes that concern a document are
 listed as not indexed (origin ``push``) and cleared by a later
-successful push for the same location, never by a poll not listing
+successful push for the same location, never by a sync that doesn't find
 them.
 """
 
 import uuid
-from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
 
-from app.config import Settings
 from app.domain.identity import AdrId
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
@@ -24,11 +22,12 @@ from tests.routers.approval.support import (
     OTHER_TOKEN,
     adr_text,
     candidate,
-    poll_as_admin,
     push,
+    sync_as_manager,
 )
 from tests.routers.conftest import adr, get_detail, seed
 from tests.storage.conftest import EVERYTHING
+from tests.support.catalog import source_id as id_of
 
 ADR = uuid.UUID("9c1d2e3f-0000-4a4a-9a9a-000000000001")
 HELD_PATH = "doc/decisions/2024-03-01-held.md"
@@ -38,7 +37,7 @@ REF = "feature/catalog"
 
 def _entries(client: TestClient, **params: Any) -> list[dict[str, Any]]:
     """List not-indexed entries as an admin."""
-    sign_in(client, roles=["admin"])
+    sign_in(client, roles=["manager"])
     response = client.get("/api/v1/not-indexed", params=params)
     assert response.status_code == 200
     return response.json()["items"]
@@ -56,7 +55,7 @@ def _entry(client: TestClient, item: dict[str, Any]) -> dict[str, Any]:
 
 def _hold(provider: PostgresStoreProvider, **where: str) -> None:
     """Publish ``ADR`` at a location."""
-    with provider.lock_registration(where.get("source_id", "central")) as s:
+    with provider.unit_of_work() as s:
         seed(s, path=HELD_PATH, content=adr(ADR, title="Held"), **where)
 
 
@@ -80,7 +79,7 @@ def test_a_uuid_held_in_another_project_is_refused_and_queued(
     assert item["origin"] == "push"
     assert item["holder_uuid"] == str(ADR)
     assert [r["code"] for r in item["reasons"]] == ["duplicate_uuid"]
-    assert (item["source_id"], item["project"]) == ("central", "payments")
+    assert (item["source"], item["project"]) == ("central", "payments")
     assert (item["path"], item["ref"]) == (PUSHED_PATH, REF)
     assert str(ADR) in (_entry(client, item)["content"] or "")
 
@@ -88,17 +87,19 @@ def test_a_uuid_held_in_another_project_is_refused_and_queued(
 def test_a_uuid_held_by_another_source_is_refused(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
-    """Ensure holders in other registrations block a push as well."""
+    """Ensure holders in other sources block a push as well."""
     _hold(provider, project="platform")
 
     response = push(
         client,
-        candidate(ADR, source_id="other", path=PUSHED_PATH),
+        candidate(ADR, path=PUSHED_PATH),
         token=OTHER_TOKEN,
     )
 
     assert response.status_code == 409
-    assert _entries(client, source_id="other")[0]["origin"] == "push"
+    assert (
+        _entries(client, source_id=str(id_of("other")))[0]["origin"] == "push"
+    )
 
 
 def test_another_projects_candidate_of_the_ref_is_not_replaced(
@@ -110,18 +111,18 @@ def test_another_projects_candidate_of_the_ref_is_not_replaced(
 
     response = push(
         client,
-        candidate(ADR, source_id="other", path=PUSHED_PATH, ref=REF),
+        candidate(ADR, path=PUSHED_PATH, ref=REF),
         token=OTHER_TOKEN,
     )
 
     assert response.status_code == 409
     assert response.json()["code"] == "duplicate_uuid"
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         kept = store.get_candidate(
             AdrId("test", ADR), REF, visibility=EVERYTHING
         )
     assert kept is not None
-    assert (kept.source_id, kept.project) == ("central", "platform")
+    assert (kept.source, kept.project) == ("central", "platform")
 
 
 def test_the_holders_own_project_may_push_any_ref_and_path(
@@ -251,31 +252,19 @@ def test_a_repeated_refusal_keeps_one_entry(client: TestClient) -> None:
     assert _entry(client, again)["content"] == "still broken"
 
 
-def _write(root: Path, project: str, path: str, text: str) -> None:
-    """Write an ADR into the polled tree."""
-    target = root / project / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-
-
-def test_a_poll_keeps_push_entries_it_does_not_list(
-    client: TestClient, router_settings: Settings, root: Path
-) -> None:
-    """Ensure a poll never clears a push entry for not listing it."""
+def test_a_sync_keeps_push_entries_it_does_not_list(client: TestClient) -> None:
+    """Ensure a sync never clears a push entry for not listing it."""
     push(client, candidate(ADR, content="broken", path="x.md"))
-    _write(root, "platform", HELD_PATH, adr_text(uuid.uuid4()))
 
-    poll_as_admin(client, router_settings)
+    files = {HELD_PATH: adr_text(uuid.uuid4())}
+    sync_as_manager(client, {"platform": files})
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["x.md"]
 
 
-def test_a_poll_clears_the_duplicate_it_now_indexes(
-    client: TestClient, router_settings: Settings, root: Path
-) -> None:
+def test_a_sync_clears_the_duplicate_it_now_indexes(client: TestClient) -> None:
     """Ensure indexing the claimed UUID at that location clears the entry."""
-    _write(root, "platform", HELD_PATH, adr_text(ADR))
-    poll_as_admin(client, router_settings)
+    sync_as_manager(client, {"platform": {HELD_PATH: adr_text(ADR)}})
     refused = push(
         client,
         candidate(ADR, project="payments", path=PUSHED_PATH, ref=REF),
@@ -283,9 +272,7 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
     assert refused.status_code == 409
     assert len(_entries(client, origin="push")) == 1
 
-    (root / "platform" / HELD_PATH).unlink()
-    _write(root, "payments", PUSHED_PATH, adr_text(ADR))
-    poll_as_admin(client, router_settings)
+    sync_as_manager(client, {"payments": {PUSHED_PATH: adr_text(ADR)}})
 
     assert _entries(client, origin="push") == []
     record = get_detail(client, ADR)
@@ -293,8 +280,8 @@ def test_a_poll_clears_the_duplicate_it_now_indexes(
     assert record["metadata"]["kind"] == RecordState.PUBLISHED.value
 
 
-def test_a_poll_clears_an_invalid_push_fixed_and_merged(
-    client: TestClient, router_settings: Settings, root: Path
+def test_a_sync_clears_an_invalid_push_fixed_and_merged(
+    client: TestClient,
 ) -> None:
     """Ensure indexing a document at the location clears any push entry."""
     refused = push(
@@ -309,7 +296,6 @@ def test_a_poll_clears_an_invalid_push_fixed_and_merged(
     assert other.status_code == 422
     assert len(_entries(client, origin="push")) == 2
 
-    _write(root, "platform", HELD_PATH, adr_text(ADR))
-    poll_as_admin(client, router_settings)
+    sync_as_manager(client, {"platform": {HELD_PATH: adr_text(ADR)}})
 
     assert [e["path"] for e in _entries(client, origin="push")] == ["o.md"]

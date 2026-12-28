@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.storage.port import RecordState
 from app.storage.postgres.store import PostgresStoreProvider
 from tests.routers.conftest import adr, seed
+from tests.support.catalog import source_id as id_of
 
 POSTGRES_UUID = uuid.UUID("0b0c2f4e-1a2b-4c3d-8e9f-001122334455")
 GITLAB_UUID = uuid.UUID("1b0c2f4e-1a2b-4c3d-8e9f-001122334455")
@@ -16,7 +17,7 @@ def test_search_by_title_body_and_uuid(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure free text matches the title, the body and the UUID."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             content=adr(
@@ -37,7 +38,7 @@ def test_search_by_title_body_and_uuid(
         assert body["total"] == 1
         item = body["items"][0]
         assert item["title"] == "Use PostgreSQL"
-        assert item["source_id"] == "central"
+        assert item["source"] == "central"
         assert item["project"] == "platform"
         assert item["kind"] == "published"
         assert item["approval_state"] == "pending"
@@ -49,14 +50,14 @@ def test_filters_by_source_project_and_state(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure source/project/state filters each narrow the results."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="central",
             project="platform",
             content=adr(POSTGRES_UUID, title="Platform decision"),
         )
-    with provider.lock_registration("other") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="other",
@@ -64,7 +65,7 @@ def test_filters_by_source_project_and_state(
             path="doc/decisions/2024-01-01-b.md",
             content=adr(GITLAB_UUID, title="Payments decision"),
         )
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             source_id="central",
@@ -77,7 +78,9 @@ def test_filters_by_source_project_and_state(
             ),
         )
 
-    by_source = client.get("/api/v1/records", params={"source": "other"})
+    by_source = client.get(
+        "/api/v1/records", params={"source_id": id_of("other")}
+    )
     by_project = client.get("/api/v1/records", params={"project": "payments"})
     by_state = client.get("/api/v1/records", params={"state": "candidate"})
     unfiltered = client.get("/api/v1/records")
@@ -98,7 +101,7 @@ def test_pagination_is_bounded(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure pagination returns distinct pages and rejects bad bounds."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         for index in range(3):
             seed(
                 store,
@@ -154,7 +157,7 @@ def _seed_in_turn(
     :param documents: ``(path, content)`` pairs.
     """
     for path, content in documents:
-        with provider.lock_registration("central") as store:
+        with provider.unit_of_work() as store:
             seed(store, path=path, content=content)
 
 
@@ -231,7 +234,7 @@ def test_draft_filter_shows_hides_or_keeps_drafts(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure ``draft`` keeps only drafts, leaves them out, or keeps all."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(POSTGRES_UUID, title="Final"))
         seed(
             store,
@@ -252,7 +255,7 @@ def test_drafts_are_not_listed_as_needing_approval(
     client: TestClient, provider: PostgresStoreProvider
 ) -> None:
     """Ensure a draft is searchable but never needs approval."""
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(store, content=adr(POSTGRES_UUID, extra="draft: true\n"))
 
     every = client.get("/api/v1/records").json()

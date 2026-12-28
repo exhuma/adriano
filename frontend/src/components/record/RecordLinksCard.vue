@@ -39,9 +39,9 @@
  * once the draft flag is removed. That is every resolved outbound
  * link of a draft, and each inbound link whose source is a draft.
  *
- * A link to or from another namespace the reader can read names that
- * namespace after the title. One into a namespace the reader cannot
- * read (`restricted`) is a placeholder: a lock icon, the namespace id
+ * A link to or from another space the reader can read names that
+ * space after the title. One into a space the reader cannot
+ * read (`restricted`) is a placeholder: a lock icon, the space id
  * and nothing else, never a link -- the backend withholds the title,
  * the resolution and (inbound) the UUID, and the page must not hint
  * at more.
@@ -55,9 +55,9 @@ import { DRAFT_LINK_LABEL, linkTypeLabel } from "@/utils/labels";
 import { recordPath } from "@/utils/recordPaths";
 
 defineProps<{
-  /** The namespace of the record being viewed; links into another
+  /** The space of the record being viewed; links into another
    *  one name theirs. */
-  namespace: string;
+  space: string;
   /** Outbound `updates`/`obsoletes` links. An erratum's own
    *  `corrects` link is replaced by `erratum_for` and never appears
    *  here. */
@@ -69,7 +69,7 @@ defineProps<{
   draft: boolean;
 }>();
 
-const { namespaceTitle } = useMe();
+const { spaceName } = useMe();
 
 /**
  * Inline style for a link row's subtitle: full opacity when the row
@@ -105,12 +105,12 @@ function linkSubtitleStyle(link: {
         >
           <RestrictedLinkLabel
             v-if="link.restricted"
-            :namespace="link.target_namespace"
+            :space="link.target_space"
           />
           <template v-else-if="link.resolved">
             <span class="d-inline-flex align-center flex-wrap ga-1">
               <router-link
-                :to="recordPath(link.target_namespace, link.target_uuid)"
+                :to="recordPath(link.target_space, link.target_uuid)"
                 class="d-inline-block py-1 text-primary"
               >
                 {{ link.target_title ?? "Untitled" }}
@@ -121,10 +121,10 @@ function linkSubtitleStyle(link: {
                 label="target UUID"
               />
               <span
-                v-if="link.target_namespace !== namespace"
+                v-if="link.target_space !== space"
                 class="text-medium-emphasis"
               >
-                in {{ namespaceTitle(link.target_namespace) }}
+                in {{ spaceName(link.target_space) }}
               </span>
               <StatusChip v-if="draft" v-bind="DRAFT_LINK_LABEL" />
             </span>
@@ -162,20 +162,20 @@ function linkSubtitleStyle(link: {
         >
           <RestrictedLinkLabel
             v-if="link.restricted"
-            :namespace="link.source_namespace"
+            :space="link.source_space"
           />
-          <span v-else-if="link.source_namespace && link.source_uuid" class="d-inline-flex align-center flex-wrap ga-1">
+          <span v-else-if="link.source_space && link.source_uuid" class="d-inline-flex align-center flex-wrap ga-1">
             <router-link
-              :to="recordPath(link.source_namespace, link.source_uuid)"
+              :to="recordPath(link.source_space, link.source_uuid)"
               class="d-inline-block py-1 text-primary"
             >
               {{ link.source_title }}
             </router-link>
             <span
-              v-if="link.source_namespace !== namespace"
+              v-if="link.source_space !== space"
               class="text-medium-emphasis"
             >
-              in {{ namespaceTitle(link.source_namespace) }}
+              in {{ spaceName(link.source_space) }}
             </span>
             <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
           </span>

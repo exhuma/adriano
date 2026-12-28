@@ -2,10 +2,8 @@
 """
 HTTP latency benchmark for the adriano search/browse API (phase 09).
 
-stdlib + httpx only. Signs in through the dev login
-(``POST /auth/dev/login``, so the backend must run with dev auth
-enabled) unless ``--session`` gives a session cookie value, and sends
-the session cookie explicitly on every request (the cookie is
+stdlib + httpx only. ``--session`` is the value of the session cookie of
+a signed-in user, sent explicitly on every request (the cookie is
 ``Secure``, so an http cookie jar would drop it). Run against a backend
 already started by
 ``task bench`` (see ``Taskfile.yml``) or by hand; see
@@ -15,9 +13,9 @@ Scenarios, each run for ``--requests`` after a ``--warmup`` of
 discarded requests, at every concurrency in ``--concurrency``:
 
 - ``free_text``: ``GET /api/v1/records?q=<random vocabulary term>``.
-- ``filtered``: ``GET /api/v1/records?source=&project=&state=``.
+- ``filtered``: ``GET /api/v1/records?source_id=&project=&state=``.
 - ``needs_approval``: ``GET /api/v1/records?needs_approval=true``.
-- ``detail``: ``GET /api/v1/ns/{namespace}/records/{uuid}`` for records
+- ``detail``: ``GET /api/v1/spaces/{space}/records/{uuid}`` for records
   collected from an initial search page.
 - ``sources``: ``GET /api/v1/sources``.
 
@@ -32,7 +30,6 @@ import argparse
 import json
 import random
 import statistics
-import sys
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -44,7 +41,7 @@ from seed_synthetic.text import VOCABULARY
 
 __all__ = ["main"]
 
-#: Name of the session cookie set by the dev login.
+#: Name of the session cookie.
 SESSION_COOKIE = "__Host-adriano-session"
 
 _DEFAULT_PAGE_SIZE = 20
@@ -134,32 +131,6 @@ def _percentile(sorted_values: Sequence[float], pct: float) -> float:
     return sorted_values[index]
 
 
-def dev_session(base_url: str, sub: str, roles: Sequence[str]) -> str:
-    """
-    Sign in through the dev login and return the session cookie value.
-
-    :param base_url: Backend base URL.
-    :param sub: Session subject.
-    :param roles: Role names.
-    :returns: The session cookie value.
-    :raises ValueError: If the dev login is not available or fails.
-    """
-    response = httpx.post(
-        f"{base_url}/auth/dev/login",
-        json={"sub": sub, "roles": list(roles)},
-        headers={"X-Adriano-CSRF": "1"},
-        timeout=30.0,
-    )
-    value = response.cookies.get(SESSION_COOKIE)
-    if response.status_code != 204 or not value:
-        raise ValueError(
-            f"dev login failed (HTTP {response.status_code}); start the "
-            "backend with ADRIANO_DEV_AUTH_ENABLED, ADRIANO_DEV_SHARED_SECRET "
-            "and ADRIANO_SESSION_KEY, or pass --session"
-        )
-    return value
-
-
 def _request(
     client: httpx.Client, path: str, params: dict[str, str]
 ) -> RequestOutcome:
@@ -224,7 +195,7 @@ def _fetch_facet(client: httpx.Client, source_id: str) -> str | None:
     Pick one project of *source_id* from ``GET /api/v1/facets``.
 
     :param client: Authenticated HTTP client.
-    :param source_id: Registration id to look up.
+    :param source_id: Id of the source.
     :returns: A project path, or ``None`` if the source has none.
     """
     response = client.get("/api/v1/facets")
@@ -242,10 +213,10 @@ def _fetch_sample_paths(
     Collect record detail paths to use for the ``detail`` scenario.
 
     :param client: Authenticated HTTP client.
-    :param source_id: Registration id to search.
+    :param source_id: Id of the source to search.
     :param count: Desired number of paths.
     :returns: Up to *count* paths
-        (``/api/v1/ns/{namespace}/records/{uuid}``); one unknown
+        (``/api/v1/spaces/{space}/records/{uuid}``); one unknown
         record's path when the search finds nothing.
     """
     paths: list[str] = []
@@ -254,7 +225,7 @@ def _fetch_sample_paths(
         response = client.get(
             "/api/v1/records",
             params={
-                "source": source_id,
+                "source_id": source_id,
                 "page": str(page),
                 "page_size": str(_DEFAULT_PAGE_SIZE),
             },
@@ -262,31 +233,36 @@ def _fetch_sample_paths(
         response.raise_for_status()
         body = response.json()
         paths.extend(
-            f"/api/v1/ns/{item['namespace']}/records/{item['adr_uuid']}"
+            f"/api/v1/spaces/{item['space']}/records/{item['adr_uuid']}"
             for item in body["items"]
         )
         if page * _DEFAULT_PAGE_SIZE >= body["total"] or not body["items"]:
             break
         page += 1
-    unknown = "/api/v1/ns/none/records/00000000-0000-0000-0000-000000000000"
+    unknown = "/api/v1/spaces/none/records/00000000-0000-0000-0000-000000000000"
     return paths[:count] or [unknown]
 
 
 def build_scenarios(
-    client: httpx.Client, *, source_id: str, project: str | None, seed: int
+    client: httpx.Client, *, source: str, project: str | None, seed: int
 ) -> list[Scenario]:
     """
     Build the fixed scenario list, resolving its fixture data first.
 
     :param client: Authenticated HTTP client, used to fetch fixtures
         (a project name and sample record paths) before timing starts.
-    :param source_id: Registration id used by the filtered scenarios.
+    :param source: Name of the source used by the filtered scenarios.
     :param project: Project path for the ``filtered`` scenario
         (resolved from the facets endpoint when ``None``).
     :param seed: Random seed for picking vocabulary terms per request.
     :returns: The scenarios.
     """
     rng = random.Random(seed)
+    [source_id] = [
+        found["id"]
+        for found in client.get("/api/v1/sources").raise_for_status().json()
+        if found["name"] == source
+    ]
     resolved_project = project or _fetch_facet(client, source_id)
     sample_paths = _fetch_sample_paths(client, source_id, 50)
 
@@ -294,7 +270,7 @@ def build_scenarios(
         return "/api/v1/records", {"q": rng.choice(VOCABULARY)}
 
     def filtered() -> tuple[str, dict[str, str]]:
-        params = {"source": source_id, "state": "published"}
+        params = {"source_id": source_id, "state": "published"}
         if resolved_project:
             params["project"] = resolved_project
         return "/api/v1/records", params
@@ -346,11 +322,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:8100")
     parser.add_argument(
-        "--session", help="session cookie value (else a dev login)"
+        "--session", required=True, help="value of the session cookie"
     )
-    parser.add_argument("--login-sub", default="bench")
-    parser.add_argument("--login-roles", default="bench-reader")
-    parser.add_argument("--source-id", default="synthetic")
+    parser.add_argument("--source", default="synthetic")
     parser.add_argument("--project", default=None)
     parser.add_argument("--requests", type=int, default=400)
     parser.add_argument("--warmup", type=int, default=20)
@@ -360,43 +334,24 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_session(args: argparse.Namespace) -> str:
-    """
-    Return the session cookie value to use: given, or a dev login.
-
-    :param args: Parsed arguments.
-    :returns: The cookie value.
-    :raises ValueError: If no session is given and the dev login fails.
-    """
-    if args.session:
-        return args.session
-    roles = [r.strip() for r in args.login_roles.split(",") if r.strip()]
-    return dev_session(args.base_url, args.login_sub, roles)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     """
     Run the benchmark and print/write its results.
 
     :param argv: Arguments without the program name (default: argv).
-    :returns: Process exit code (0, or 1 on a setup failure).
+    :returns: Process exit code (0).
     """
     args = _parser().parse_args(argv)
-    try:
-        session = _resolve_session(args)
-    except (ValueError, httpx.HTTPError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
     concurrencies = [int(c) for c in args.concurrency.split(",") if c]
     results: list[ScenarioStats] = []
     with httpx.Client(
         base_url=args.base_url,
-        headers={"Cookie": f"{SESSION_COOKIE}={session}"},
+        headers={"Cookie": f"{SESSION_COOKIE}={args.session}"},
         timeout=30.0,
     ) as client:
         scenarios = build_scenarios(
             client,
-            source_id=args.source_id,
+            source=args.source,
             project=args.project,
             seed=args.seed,
         )

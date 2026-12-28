@@ -9,7 +9,7 @@ schema or service refactor which changes any of them fails.
 Regenerate deliberately with ``GOLDEN_UPDATE=1``.
 
 The world is that of the access tests: A (``test``), B (``second``)
-and the public P (``open``); the client is an ``admin`` unless noted.
+and the public P (``open``); the client is a ``manager`` unless noted.
 """
 
 import uuid
@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from app.config import Settings
 from app.main import create_app
 from app.storage.postgres.store import PostgresStoreProvider
 from tests._golden.http.golden import check
@@ -42,6 +43,7 @@ from tests.routers.approval.support import (
     push,
 )
 from tests.routers.conftest import adr, record_path, seed
+from tests.support.catalog import source_id as id_of
 
 _HEADERS = ("location", "www-authenticate", "content-type")
 NEW_ADR = uuid.UUID("f0f0f0f0-0000-4000-8000-000000000001")
@@ -86,9 +88,9 @@ LIST_QUERIES = {
     "default": "",
     "text": "q=Open",
     "text_no_hit": "q=zzzznothing",
-    "namespace_a": "namespace=test",
-    "namespaces_two": "namespace=test&namespace=open",
-    "source": "source=remote",
+    "space_a": "space=test",
+    "spaces_two": "space=test&space=open",
+    "source": f"source_id={id_of('remote')}",
     "project": "project=platform",
     "state_candidate": "state=candidate",
     "state_published": "state=published",
@@ -140,7 +142,7 @@ def test_records_list_bad_params(world: TestClient) -> None:
 
 def test_facets(world: TestClient) -> None:
     """Pin the facets of the admin and of an anonymous caller."""
-    snap("facets_admin", world.get("/api/v1/facets"))
+    snap("facets_manager", world.get("/api/v1/facets"))
     as_user(world, sub="reader", roles=("reader-a",))
     snap("facets_reader_a", world.get("/api/v1/facets"))
     snap("facets_anonymous", _anonymous(world).get("/api/v1/facets"))
@@ -152,32 +154,32 @@ def test_facets(world: TestClient) -> None:
 def test_record_detail_admin(world: TestClient) -> None:
     """Pin the detail of records in A, B and P as the admin."""
     snap("detail_a_pub", world.get(record_path(A_PUB)))
-    snap("detail_b_pub", world.get(record_path(B_PUB, namespace=B)))
-    snap("detail_p_pub", world.get(record_path(P_PUB, namespace=P)))
-    snap("detail_b_draft", world.get(record_path(B_DRAFT, namespace=B)))
-    snap("detail_p_draft", world.get(record_path(P_DRAFT, namespace=P)))
+    snap("detail_b_pub", world.get(record_path(B_PUB, space=B)))
+    snap("detail_p_pub", world.get(record_path(P_PUB, space=P)))
+    snap("detail_b_draft", world.get(record_path(B_DRAFT, space=B)))
+    snap("detail_p_draft", world.get(record_path(P_DRAFT, space=P)))
 
 
 def test_candidate_view(world: TestClient) -> None:
     """Pin the candidate view of a published record and of a draft."""
     snap(
         "candidate_b_feature",
-        world.get(record_path(B_PUB, "feature", namespace=B)),
+        world.get(record_path(B_PUB, "feature", space=B)),
     )
     snap(
         "candidate_p_feature",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
     )
     snap(
         "candidate_b_draft",
-        world.get(record_path(B_DRAFT, "draft", namespace=B)),
+        world.get(record_path(B_DRAFT, "draft", space=B)),
     )
 
 
 def test_record_detail_public_anonymous(world: TestClient) -> None:
     """Pin the published-level view of P and of its linkers."""
     _anonymous(world)
-    snap("detail_p_pub_anonymous", world.get(record_path(P_PUB, namespace=P)))
+    snap("detail_p_pub_anonymous", world.get(record_path(P_PUB, space=P)))
 
 
 def test_record_detail_reader_of_a(world: TestClient) -> None:
@@ -195,28 +197,28 @@ def test_error_payloads(world: TestClient) -> None:
     snap("error_404_unknown", world.get(record_path(UNKNOWN)), 404)
     snap(
         "error_404_hidden_record",
-        world.get(record_path(B_PUB, namespace=B)),
+        world.get(record_path(B_PUB, space=B)),
         404,
     )
     snap(
-        "error_404_unknown_namespace",
-        world.get(record_path(UNKNOWN, namespace="nowhere")),
+        "error_404_unknown_space",
+        world.get(record_path(UNKNOWN, space="nowhere")),
         404,
     )
     snap(
         "error_404_hidden_candidate",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
         404,
     )
     snap(
         "error_403_diff",
-        world.get(f"{record_path(P_PUB, namespace=P)}/diff"),
+        world.get(f"{record_path(P_PUB, space=P)}/diff"),
         403,
     )
     snap(
-        "error_decision_reader_of_other_namespace",
+        "error_decision_reader_of_other_space",
         world.post(
-            f"{record_path(P_PUB, namespace=P)}/decisions",
+            f"{record_path(P_PUB, space=P)}/decisions",
             json={"action": "accepted"},
         ),
     )
@@ -226,7 +228,7 @@ def test_error_payloads(world: TestClient) -> None:
     _anonymous(world)
     snap(
         "error_401_diff",
-        world.get(f"{record_path(P_PUB, namespace=P)}/diff"),
+        world.get(f"{record_path(P_PUB, space=P)}/diff"),
         401,
     )
     snap("error_401_not_indexed", world.get("/api/v1/not-indexed"), 401)
@@ -234,14 +236,14 @@ def test_error_payloads(world: TestClient) -> None:
     snap(
         "error_401_decision",
         world.post(
-            f"{record_path(P_PUB, namespace=P)}/decisions",
+            f"{record_path(P_PUB, space=P)}/decisions",
             json={"action": "accepted"},
         ),
         401,
     )
     snap(
-        "error_401_poll_request",
-        world.post("/api/v1/ns/test/sources/jobs", json={}),
+        "error_401_sync",
+        world.post(f"/api/v1/spaces/test/sources/{UNKNOWN}/sync"),
         401,
     )
 
@@ -256,7 +258,7 @@ def test_error_bad_uuid(world: TestClient) -> None:
     """Pin the validation payload of a malformed record id."""
     snap(
         "error_422_bad_uuid",
-        world.get("/api/v1/ns/test/records/not-a-uuid"),
+        world.get("/api/v1/spaces/test/records/not-a-uuid"),
         422,
     )
 
@@ -267,7 +269,7 @@ def test_error_bad_uuid(world: TestClient) -> None:
 def test_diff(world: TestClient, provider: PostgresStoreProvider) -> None:
     """Pin a diff with and without a prior revision."""
     snap("diff_no_prior", world.get(f"{record_path(A_PUB)}/diff"))
-    with provider.lock_registration("central") as store:
+    with provider.unit_of_work() as store:
         seed(
             store,
             content=adr(
@@ -280,7 +282,7 @@ def test_diff(world: TestClient, provider: PostgresStoreProvider) -> None:
     snap("diff_revised", world.get(f"{record_path(A_PUB)}/diff"))
     snap(
         "diff_candidate",
-        world.get(f"{record_path(B_PUB, namespace=B)}/diff?ref=feature"),
+        world.get(f"{record_path(B_PUB, space=B)}/diff?ref=feature"),
     )
     snap(
         "error_404_diff_unknown_revision",
@@ -337,10 +339,6 @@ def test_put_and_post_candidates(world: TestClient) -> None:
             ),
         ),
     )
-    snap(
-        "error_candidates_unknown_source",
-        push(world, candidate(NEW_ADR, source_id="nope")),
-    )
 
 
 def test_decisions(world: TestClient) -> None:
@@ -377,51 +375,16 @@ def test_decisions(world: TestClient) -> None:
     snap("error_decision_not_reviewer", decide(world, str(NEW_ADR)))
 
 
-# -- sources and poll jobs --------------------------------------------------
+# -- sources ----------------------------------------------------------------
 
 
 def test_sources(world: TestClient) -> None:
-    """Pin the registrations list for the admin and a reader of B."""
-    snap("sources_admin", world.get("/api/v1/sources"))
+    """Pin the sources list for the manager and a reader of B."""
+    snap("sources_manager", world.get("/api/v1/sources"))
     as_user(world, sub="rb", roles=("reader-b",))
     snap("sources_reader_b", world.get("/api/v1/sources"))
     as_user(world, sub="reader", roles=("reader-a",))
     snap("sources_reader_a", world.get("/api/v1/sources"))
-
-
-def test_poll_jobs(world: TestClient) -> None:
-    """Pin job creation, reading, runners and refusals."""
-    created = world.post("/api/v1/ns/test/sources/jobs", json={})
-    snap("poll_job_created", created, 202)
-    location = created.headers["location"]
-    snap("poll_job_read", world.get(location))
-    snap(
-        "poll_job_single_source",
-        world.post(
-            "/api/v1/ns/test/sources/jobs", json={"source_id": "central"}
-        ),
-        202,
-    )
-    snap("poll_runners", world.get("/api/v1/sources/runners"))
-    snap(
-        "error_poll_job_unknown_source",
-        world.post("/api/v1/ns/test/sources/jobs", json={"source_id": "x"}),
-    )
-    snap(
-        "error_poll_job_unknown_job",
-        world.get(f"/api/v1/ns/test/sources/jobs/{uuid.UUID(int=7)}"),
-        404,
-    )
-    snap(
-        "error_poll_job_unknown_namespace",
-        world.post("/api/v1/ns/nowhere/sources/jobs", json={}),
-        404,
-    )
-    as_user(world, sub="reader", roles=("reader-a",))
-    snap(
-        "error_poll_job_reader_cannot_request",
-        world.post("/api/v1/ns/test/sources/jobs", json={}),
-    )
 
 
 # -- not indexed --------------------------------------------------------------
@@ -432,7 +395,7 @@ def test_not_indexed(world: TestClient) -> None:
     snap("not_indexed_list", world.get("/api/v1/not-indexed"))
     snap(
         "not_indexed_list_filtered",
-        world.get("/api/v1/not-indexed?namespace=open&reason=duplicate_uuid"),
+        world.get("/api/v1/not-indexed?space=open&reason=duplicate_uuid"),
     )
     snap(
         "not_indexed_list_origin_push",
@@ -451,13 +414,14 @@ def test_not_indexed(world: TestClient) -> None:
     snap(
         "error_404_not_indexed_unknown_entry",
         world.get(
-            "/api/v1/not-indexed/entry?source_id=central&project=x&path=y&ref=z"
+            f"/api/v1/not-indexed/entry?source_id={id_of('central')}"
+            "&project=x&path=y&ref=z"
         ),
         404,
     )
     snap(
         "error_422_not_indexed_entry_params",
-        world.get("/api/v1/not-indexed/entry?source_id=central"),
+        world.get(f"/api/v1/not-indexed/entry?source_id={id_of('central')}"),
         422,
     )
 
@@ -467,28 +431,28 @@ def test_not_indexed(world: TestClient) -> None:
 
 def test_me(world: TestClient) -> None:
     """Pin the caller description for each kind of caller."""
-    snap("me_admin", world.get("/api/v1/me"))
+    snap("me_manager", world.get("/api/v1/me"))
     as_user(world, sub="rita", roles=("reader-a", "adr-reviewer"))
     snap("me_reviewer", world.get("/api/v1/me"))
-    as_user(world, sub="rb", roles=("reader-b", "operator-a"))
-    snap("me_reader_b_operator_a", world.get("/api/v1/me"))
+    as_user(world, sub="rb", roles=("reader-b", "manager-a"))
+    snap("me_reader_b_manager_a", world.get("/api/v1/me"))
     _nobody(world)
     snap("me_nobody", world.get("/api/v1/me"))
     snap("me_anonymous", _anonymous(world).get("/api/v1/me"))
 
 
-# -- public namespace, anonymous ---------------------------------------------
+# -- public space, anonymous ---------------------------------------------
 
 
 def test_public_anonymous(world: TestClient) -> None:
-    """Pin everything an anonymous caller can reach in the public namespace."""
+    """Pin everything an anonymous caller can reach in the public space."""
     _anonymous(world)
-    snap("anon_records_p", world.get("/api/v1/records?namespace=open"))
+    snap("anon_records_p", world.get("/api/v1/records?space=open"))
     snap("anon_records_all", world.get("/api/v1/records?record_type=all"))
-    snap("anon_p_draft_404", world.get(record_path(P_DRAFT, namespace=P)), 404)
+    snap("anon_p_draft_404", world.get(record_path(P_DRAFT, space=P)), 404)
     snap(
         "anon_p_candidate_404",
-        world.get(record_path(P_PUB, "feature", namespace=P)),
+        world.get(record_path(P_PUB, "feature", space=P)),
         404,
     )
     snap("anon_private_404", world.get(record_path(A_PUB)), 404)
@@ -497,9 +461,9 @@ def test_public_anonymous(world: TestClient) -> None:
 # -- OpenAPI ------------------------------------------------------------------
 
 
-def test_openapi_surface(router_settings: Any) -> None:
+def test_openapi_surface(test_settings: Settings) -> None:
     """Pin the paths, methods and component schema names of the API."""
-    spec = create_app(router_settings).openapi()
+    spec = create_app(test_settings).openapi()
     paths = {
         path: sorted(m for m in methods if m != "parameters")
         for path, methods in spec["paths"].items()

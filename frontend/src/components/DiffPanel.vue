@@ -25,8 +25,8 @@ import { formatDateTime, formatRelativeTime } from "@/utils/dates";
 import { shortDigest } from "@/utils/digest";
 
 const props = defineProps<{
-  /** The ADR's namespace id. */
-  namespace: string;
+  /** The ADR's space id. */
+  space: string;
   /** The ADR's UUID. */
   adrUuid: string;
   /** The candidate's ref; `null` when the published row is shown. */
@@ -35,13 +35,13 @@ const props = defineProps<{
   currentDigest: string;
   /** The record's previous stored digest, if any. */
   previousDigest: string | null;
-  /** Owning source/registration id, for the header. */
-  sourceId: string;
+  /** Name of the source, for the header. */
+  source: string;
   /** Project path within the source, for the header. */
   project: string;
   /** Branch/ref the content came from, for the header. */
   refName: string;
-  /** When the owning registration last indexed successfully, for the
+  /** When the source last indexed successfully, for the
    *  header (`null` if it never has). */
   lastIndexedAt: string | null;
   /** Decision history of the ADR, for the digest selector. */
@@ -120,7 +120,7 @@ async function load(): Promise<void> {
   loadState.value = "loading";
   errorText.value = null;
   try {
-    diff.value = await getRecordDiff(props.namespace, props.adrUuid, {
+    diff.value = await getRecordDiff(props.space, props.adrUuid, {
       ref: props.candidateRef ?? undefined,
       from: fromDigest.value,
       to: toDigest.value,
@@ -140,7 +140,7 @@ watch([fromDigest, toDigest], load);
   <v-card class="mb-4">
     <v-card-title tag="h2" class="text-title-large">Diff</v-card-title>
     <v-card-subtitle class="text-wrap">
-      {{ sourceId }} / {{ project }} @ {{ refName }} — last indexed
+      {{ source }} / {{ project }} @ {{ refName }} — last indexed
       <span :title="formatDateTime(lastIndexedAt) ?? undefined">
         {{ formatRelativeTime(lastIndexedAt) ?? "never" }}
       </span>
