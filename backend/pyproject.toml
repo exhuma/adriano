@@ -1,6 +1,6 @@
 [project]
 name = "adriano-backend"
-version = "2026.12.26a1"
+version = "2026.12.28"
 description = "ADR governance catalog backend (adriano)"
 requires-python = ">=3.14"
 dependencies = [
