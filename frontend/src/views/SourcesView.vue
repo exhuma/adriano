@@ -16,6 +16,7 @@ import LoadingState from "@/components/LoadingState.vue";
 import SourceNotIndexedCell from "@/components/SourceNotIndexedCell.vue";
 import SourceDate from "@/components/sources/SourceDate.vue";
 import SourceProblems from "@/components/sources/SourceProblems.vue";
+import SyncButton from "@/components/sources/SyncButton.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import { useAuth } from "@/composables/useAuth";
 import { useSources } from "@/composables/useSources";
@@ -33,7 +34,11 @@ const managesAny = computed(() => canAnywhere("manage"));
 
 // On a narrow screen (also: 200% zoom) space and kind move below the
 // name, so that the button stays in view without scrolling.
-const { smAndDown } = useDisplay();
+const { smAndDown, xs } = useDisplay();
+
+/** Widest a message may be: it ends before the buttons at the end edge,
+ *  so it covers none of them on a phone. */
+const MESSAGE_MAX_WIDTH = "min(672px, calc(100vw - 156px))";
 
 const headings = computed(() => [
   "Source",
@@ -161,17 +166,11 @@ const rows = computed(() =>
               />
             </td>
             <td v-if="managesAny" class="text-no-wrap">
-              <v-btn
+              <SyncButton
                 v-if="row.managed"
-                color="primary"
-                variant="tonal"
-                prepend-icon="mdi-cloud-sync-outline"
-                :aria-label="`Sync ${row.source.name} now`"
-                :loading="row.source.activity !== 'idle'"
-                @click="sync(row.source)"
-              >
-                Sync now
-              </v-btn>
+                :source="row.source"
+                @sync="sync(row.source)"
+              />
             </td>
           </tr>
           <!-- Below the source, so the table needs no wide column. -->
@@ -194,6 +193,9 @@ const rows = computed(() =>
       color="error"
       location="bottom start"
       timeout="-1"
+      min-width="0"
+      :max-width="MESSAGE_MAX_WIDTH"
+      :vertical="xs"
       @update:model-value="syncError = null"
     >
       {{ syncError }}

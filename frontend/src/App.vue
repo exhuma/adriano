@@ -31,10 +31,12 @@ import SignInScreen from "@/components/SignInScreen.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import UserMenu from "@/components/UserMenu.vue";
 import { useAuth } from "@/composables/useAuth";
+import { useDelayedIndicator } from "@/composables/useDelayedIndicator";
 import { useHealth } from "@/composables/useHealth";
 import { isLoading } from "@/composables/useLoading";
 import { useThemePreference } from "@/composables/useThemePreference";
 
+const showLoadingBar = useDelayedIndicator(() => isLoading.value);
 const { state: healthState } = useHealth();
 
 /** Vuetify breakpoint gate: on md+ the app bar shows every item
@@ -206,7 +208,7 @@ async function handleSignOut(): Promise<void> {
       </v-container>
 
       <v-progress-linear
-        v-if="isLoading"
+        v-if="showLoadingBar"
         absolute
         color="primary"
         indeterminate

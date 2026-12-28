@@ -77,7 +77,11 @@ describe("golden: App shell", () => {
   it("checking the session: neutral loading, no sign-in screen", async () => {
     sessionCheckedRef.value = false;
     const wrapper = await mountApp();
-    expect(wrapper.text()).toContain("Checking your session");
+    // Shown only after a second.
+    await vi.waitFor(
+      () => expect(wrapper.text()).toContain("Checking your session"),
+      { timeout: 3000 },
+    );
     expect(wrapper.text()).not.toContain("Sign in to browse the decision catalog");
   });
 
