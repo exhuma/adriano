@@ -4,7 +4,7 @@ requires-python = ">=3.14"
 
 [[package]]
 name = "adriano-backend"
-version = "2026.12.26a1"
+version = "2026.12.28"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
