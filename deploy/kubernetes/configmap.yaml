@@ -72,7 +72,7 @@ metadata:
 data:
   # Every host, folder and token of the runner, and the spaces that may
   # use them. An empty file reads public repositories from any server.
-  # The format: https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md
+  # The format: https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md
   runner.toml: |
     # The runner reads from no other servers than those named here.
     [hosts."gitlab.example.com"]

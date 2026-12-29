@@ -138,7 +138,7 @@ Runners
    With a job it gets the access token of the source, if that is stored
    in Adriano, so a runner is trusted with the sources it may read.
    The `interface
-   <https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner-interface.md>`__
+   <https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner-interface.md>`__
    is documented by the library.
 
 Frontend

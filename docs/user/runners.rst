@@ -41,7 +41,7 @@ The runner now reads every repository of the space that needs no
 access token.
 For folders and access tokens it needs a configuration file, which the
 `documentation of the runner
-<https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__
+<https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__
 describes.
 
 To make sure that only this runner reads your sources, switch off

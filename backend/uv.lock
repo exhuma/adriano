@@ -45,7 +45,7 @@ requires-dist = [
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "nh3", specifier = ">=0.3.7" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
-    { name = "purveyor", extras = ["postgresql", "runner"], git = "https://github.com/exhuma/purveyor?rev=29a995859b928651ea067eb7b2d1f96599ff061b" },
+    { name = "purveyor", extras = ["postgresql", "runner"], git = "https://github.com/exhuma/purveyor?rev=v0.3.0" },
     { name = "pydantic-settings", specifier = ">=2.16.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "sqlalchemy", specifier = ">=2.1.5" },
@@ -903,8 +903,8 @@ wheels = [
 
 [[package]]
 name = "purveyor"
-version = "0.2.0"
-source = { git = "https://github.com/exhuma/purveyor?rev=29a995859b928651ea067eb7b2d1f96599ff061b#29a995859b928651ea067eb7b2d1f96599ff061b" }
+version = "0.3.0"
+source = { git = "https://github.com/exhuma/purveyor?rev=v0.3.0#75f6a5038830e8a089a95a2b010068426deb1672" }
 dependencies = [
     { name = "alembic" },
     { name = "cryptography" },
