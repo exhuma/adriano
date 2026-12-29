@@ -173,7 +173,7 @@ def seed(
         project=project,
         path=path,
         ref=ref,
-        content=content,
+        read=lambda: content,
         change_token="1:1",
     )
     prepared = prepare_document(document)

@@ -179,7 +179,7 @@ def test_a_document_without_uuid_is_not_a_record(
             project="platform",
             path="doc/decisions/2024-01-02-broken.md",
             ref="local",
-            content=b"not frontmatter at all",
+            read=lambda: b"not frontmatter at all",
         )
     )
     with provider.unit_of_work() as store:

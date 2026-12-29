@@ -46,7 +46,7 @@ def _queue(
             project=project,
             path=path,
             ref=ref,
-            content=content,
+            read=lambda: content,
             source_url=f"https://example.org/{path}",
         )
     )

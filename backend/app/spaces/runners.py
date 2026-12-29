@@ -9,6 +9,7 @@ present ones.
 """
 
 import contextlib
+import functools
 import logging
 import tempfile
 import tomllib
@@ -21,6 +22,7 @@ from purveyor.cipher import Cipher
 from purveyor.sources.models import Source
 from purveyor.spaces.models import Space
 from purveyor.sync import content
+from purveyor.sync.content import StoredFile
 from purveyor.sync.delivery import Problem
 from purveyor.web import RunnerApi
 from purveyor.worker.config import SERVER_ENV, ConfigError, load
@@ -50,11 +52,24 @@ ADR_FILES = "**/" + "-".join(["[0-9]" * 4, "[0-9]" * 2, "[0-9]" * 2]) + "-*.md"
 DEFAULT_REF = "HEAD"
 
 
+def _read(file: StoredFile) -> bytes:
+    """
+    Open one file of a source and read it.
+
+    :param file: A file from the listing of the source.
+    :returns: Its content.
+    :raises purveyor.errors.NotFoundError: If a sync has removed the
+        content since the listing.
+    """
+    with file.open() as stream:
+        return stream.read()
+
+
 def _documents(
     session: Session, source_id: uuid.UUID, space: str
 ) -> Iterator[IncomingDocument]:
     """
-    Read the present files of a source.
+    List the present files of a source, without opening them.
 
     :param session: The session of the sync.
     :param source_id: Id of the source.
@@ -70,7 +85,7 @@ def _documents(
             project=file.collection,
             path=file.path,
             ref=ref,
-            content=file.content,
+            read=functools.partial(_read, file),
             change_token=change_token(file.sha256, file.url, file.author, ref),
             source_url=file.url or None,
             author=file.author or None,

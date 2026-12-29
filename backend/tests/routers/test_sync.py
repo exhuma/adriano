@@ -6,9 +6,12 @@ Every test goes through the HTTP interface for runners
 """
 
 import uuid
+from typing import BinaryIO
 
 import pytest
 from fastapi.testclient import TestClient
+from purveyor.errors import NotFoundError
+from purveyor.sync.content import StoredFile
 
 from app.services import ingest, sync
 from app.storage.port import RecordState
@@ -115,6 +118,72 @@ def test_unchanged_files_are_not_processed_again(
     assert parsed == [C]
     assert set(_records(client)) == {str(ONE), str(TWO)}
     assert problems_of() == [("missing_frontmatter", f"platform/{B}")]
+
+
+def _spy_on_opening(
+    monkeypatch: pytest.MonkeyPatch, *, gone: str | None = None
+) -> list[str]:
+    """
+    Record which files are opened.
+
+    :param monkeypatch: Fixture to patch with.
+    :param gone: Path of a file whose content cannot be opened.
+    :returns: The paths, filled while the test runs.
+    """
+    opened: list[str] = []
+    real = StoredFile.open
+
+    def spy(self: StoredFile) -> BinaryIO:
+        opened.append(self.path)
+        if self.path == gone:
+            raise NotFoundError("the content is gone; list the files again")
+        return real(self)
+
+    monkeypatch.setattr(StoredFile, "open", spy)
+    return opened
+
+
+def test_a_sync_opens_only_the_files_that_changed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure unchanged files are listed but never opened."""
+    opened = _spy_on_opening(monkeypatch)
+    files = {A: adr(ONE), B: adr(TWO)}
+    sync_files(client, {"platform": files})
+    opened.clear()
+
+    sync_files(client, {"platform": files})
+    assert opened == []
+
+    sync_files(client, {"platform": files | {B: adr(TWO, title="New")}})
+    assert opened == [B]
+
+
+def test_promoting_opens_only_the_file_it_looks_for(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure a waiting file is found without opening its neighbours."""
+    sync_files(client, {"platform": {A: adr(ONE)}})
+    other = {B: adr(TWO), C: adr(ONE)}
+    sync_files(client, {"platform": other}, source="other")
+    opened = _spy_on_opening(monkeypatch)
+
+    sync_files(client, {"platform": {}})
+
+    assert opened == [C]
+    assert _records(client)[str(ONE)] == ("other", f"platform/{C}")
+
+
+def test_a_content_that_cannot_be_opened_fails_only_its_document(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure one lost content leaves the other documents alone."""
+    _spy_on_opening(monkeypatch, gone=A)
+
+    sync_files(client, {"platform": {A: adr(ONE), B: adr(TWO)}})
+
+    assert set(_records(client)) == {str(TWO)}
+    assert problems_of() == [("document_failed", f"platform/{A}")]
 
 
 def test_a_moved_file_keeps_its_approval(client: TestClient) -> None:

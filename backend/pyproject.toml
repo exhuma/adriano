@@ -10,7 +10,7 @@ dependencies = [
     "markdown-it-py>=4.2.0",
     "nh3>=0.3.7",
     "psycopg[binary]>=3.3.6",
-    "purveyor[postgresql,runner] @ git+https://github.com/exhuma/purveyor@v0.2.0",
+    "purveyor[postgresql,runner] @ git+https://github.com/exhuma/purveyor@29a995859b928651ea067eb7b2d1f96599ff061b",
     "pydantic-settings>=2.16.0",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.5",

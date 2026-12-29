@@ -235,7 +235,7 @@ def _ingest_published(
                         project=doc.project,
                         path=doc.path,
                         ref=_REF,
-                        content=doc.content,
+                        read=lambda content=doc.content: content,
                     )
                 )
                 if prepared.record is None:
@@ -277,7 +277,7 @@ def _ingest_candidates(
                         project=doc.project,
                         path=doc.path,
                         ref=doc.ref,
-                        content=doc.content,
+                        read=lambda content=doc.content: content,
                     )
                 )
                 ingest_document(store, prepared, RecordState.CANDIDATE)

@@ -43,7 +43,7 @@ def incoming(content: bytes, *, ref: str = "main") -> IncomingDocument:
         project="platform",
         path=PATH,
         ref=ref,
-        content=content,
+        read=lambda: content,
         change_token="1:1",
     )
 
