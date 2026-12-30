@@ -45,11 +45,11 @@ requires-dist = [
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "nh3", specifier = ">=0.3.7" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
-    { name = "purveyor", extras = ["postgresql", "runner"], git = "https://github.com/exhuma/purveyor?rev=a736c002f312dc8a5a4e2cb89e63994726368844" },
+    { name = "purveyor", extras = ["postgresql", "runner"], git = "https://github.com/exhuma/purveyor?rev=cf1f94e5400a7bfb81f0d5058a1ae8ae80897fb6" },
     { name = "pydantic-settings", specifier = ">=2.16.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "sqlalchemy", specifier = ">=2.1.5" },
-    { name = "turnstile", extras = ["postgresql"], git = "https://github.com/exhuma/turnstile?rev=0c3ec880d0fbe81bd39caae72f25bd6729a9f482" },
+    { name = "turnstile", extras = ["postgresql"], git = "https://github.com/exhuma/turnstile?rev=dea32d4dd38d2a003c1b548b29f889fa3235000e" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 
@@ -903,8 +903,8 @@ wheels = [
 
 [[package]]
 name = "purveyor"
-version = "0.3.0"
-source = { git = "https://github.com/exhuma/purveyor?rev=a736c002f312dc8a5a4e2cb89e63994726368844#a736c002f312dc8a5a4e2cb89e63994726368844" }
+version = "0.4.0"
+source = { git = "https://github.com/exhuma/purveyor?rev=cf1f94e5400a7bfb81f0d5058a1ae8ae80897fb6#cf1f94e5400a7bfb81f0d5058a1ae8ae80897fb6" }
 dependencies = [
     { name = "alembic" },
     { name = "cryptography" },
@@ -1502,8 +1502,8 @@ wheels = [
 
 [[package]]
 name = "turnstile"
-version = "0.1.0"
-source = { git = "https://github.com/exhuma/turnstile?rev=0c3ec880d0fbe81bd39caae72f25bd6729a9f482#0c3ec880d0fbe81bd39caae72f25bd6729a9f482" }
+version = "0.2.0"
+source = { git = "https://github.com/exhuma/turnstile?rev=dea32d4dd38d2a003c1b548b29f889fa3235000e#dea32d4dd38d2a003c1b548b29f889fa3235000e" }
 dependencies = [
     { name = "alembic" },
     { name = "certifi" },

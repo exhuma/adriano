@@ -125,12 +125,13 @@ def test_defaults(field: str, expected: object) -> None:
         ("ADRIANO_SESSION_IDLE_MINUTES", "0", None),
         ("ADRIANO_SESSION_MAX_HOURS", "0", None),
         ("ADRIANO_WORKERS", "0", "workers"),
+        ("ADRIANO_OIDC_SIGN_IN_ROLES", " , ", "names no role"),
     ],
 )
 def test_rejected_values(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str, match: str | None
 ) -> None:
-    """Ensure zero lifetimes and zero workers fail."""
+    """Ensure zeros and a list of roles without any role fail."""
     monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=match):

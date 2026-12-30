@@ -97,6 +97,12 @@ def serve(settings: Settings, out: TextIO) -> int:
     except ConfigurationError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return EXIT_USAGE
+    if not settings.oidc_sign_in_roles:
+        print(
+            "warning: everybody with an account at the identity provider can "
+            "sign in; ADRIANO_OIDC_SIGN_IN_ROLES limits this",
+            file=sys.stderr,
+        )
     if settings.migrate_on_start:
         code = migrate(settings, out)
         if code != EXIT_OK:

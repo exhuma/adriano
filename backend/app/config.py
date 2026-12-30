@@ -165,10 +165,15 @@ class Settings(BaseSettings):
             a collection of roles.
         :returns: The non-blank entries, or *value* unchanged when it
             is not a string.
+        :raises ValueError: If a value names no role. Counting it as
+            unset would let everybody in.
         """
         if not isinstance(value, str):
             return value
-        return frozenset(filter(None, map(str.strip, value.split(","))))
+        roles = frozenset(filter(None, map(str.strip, value.split(","))))
+        if value.strip() and not roles:
+            raise ValueError("names no role; remove it or fill it in")
+        return roles
 
     @field_validator("extra_ca_certs", mode="before")
     @classmethod

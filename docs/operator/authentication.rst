@@ -188,6 +188,8 @@ roles in:
    In Keycloak, these are the roles in **Realm settings** (**User
    registration**, **Default roles**), and ``default-roles-<realm>``
    itself.
+   **Default groups** on the same page and the **Mappers** of an identity
+   provider can give roles to new accounts as well.
 #. Set the variable and restart Adriano.
 
 *Check:* somebody without the role gets an error page after the sign-in,
@@ -198,6 +200,8 @@ When somebody loses the role, Adriano notices it as soon as it gets a new
 token of this person from the provider, usually within minutes while they
 use Adriano.
 Their agent tokens stop then, too.
+While the person does not use Adriano, the agent tokens go on working for
+up to 30 days: delete them, as described in :ref:`somebody-leaves`.
 Public spaces stay readable for signed-out visitors.
 
 .. _signed-out-visitors:
@@ -334,10 +338,19 @@ An agent token
 An access token of the identity provider
    It needs the audience in :envvar:`ADRIANO_OIDC_AUDIENCE`.
 
-When somebody leaves, lock their account at the provider, and delete
-their agent tokens as a user with one of the
-:envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
-The tokens would otherwise work until those 30 days are over.
+.. _somebody-leaves:
+
+When somebody leaves
+--------------------
+
+#. Lock their account at the provider.
+#. Delete their agent tokens as a user with one of the
+   :envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
+   The tokens would otherwise work until those 30 days are over.
+#. In each space where they were a manager, let another manager remove
+   them, and delete the runners and push tokens that they may know.
+   These tokens belong to the space or the source, not to a person, so
+   they work until somebody deletes them.
 
 Push tokens for CI
 ------------------

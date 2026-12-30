@@ -122,6 +122,12 @@ It connects to Adriano; Adriano never connects to it.
 
 A reverse proxy in front of Adriano must let ``/api/runner`` through,
 with requests that stay open for up to 30 seconds.
+If you do not know everybody who can sign in, limit there how often one
+address may call ``/api/runner/claims``.
+A runner calls it about twice in a minute, and once more for each source
+that it reads.
+
+One source can have 200 MB, and all sources of a space together 600 MB.
 
 Access tokens
 -------------
