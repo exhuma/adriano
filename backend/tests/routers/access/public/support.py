@@ -131,7 +131,7 @@ def _publish(store: CatalogStore) -> None:
         project="platform",
         path="doc/decisions/2024-01-01-a.md",
         ref="local",
-        content=adr(P_PUB, title=P_TITLE),
+        read=lambda: adr(P_PUB, title=P_TITLE),
         change_token="1:1",
         source_url=P_SOURCE_URL,
     )

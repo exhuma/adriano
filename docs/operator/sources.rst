@@ -76,7 +76,7 @@ The container runs as user ID 10001; the files must be readable by
 that user.
 ``spaces`` takes the short names of spaces, or ``"*"`` for all.
 The complete format is described in the `documentation of the runner
-<https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__.
+<https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__.
 
 .. warning::
 
@@ -102,7 +102,7 @@ It connects to Adriano; Adriano never connects to it.
    the page **Admin**.
 #. Start it with the command that Adriano shows.
    The `documentation of the runner
-   <https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md>`__
+   <https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__
    describes its settings, and how to run it without Docker.
 #. Set :envvar:`ADRIANO_BUILT_IN_RUNNER` to ``false`` if the built-in
    one should not read any more.

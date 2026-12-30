@@ -125,7 +125,7 @@ function mayDelete(runner: RunnerOut): boolean {
           It reads every repository that needs no access token. For folders
           and tokens of its own it needs a
           <a
-            href="https://github.com/exhuma/purveyor/blob/v0.2.0/docs/runner.md#configuration"
+            href="https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md#configuration"
             target="_blank"
             rel="noopener"
             class="text-primary"

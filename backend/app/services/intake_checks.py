@@ -293,7 +293,7 @@ def build_document(
         project=submission.project,
         path=document_path(target, submission),
         ref=submission.ref,
-        content=content,
+        read=lambda: content,
         author=submission.author,
     )
 

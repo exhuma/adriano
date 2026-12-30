@@ -4,7 +4,7 @@
 import { apiBaseUrl } from "@/config";
 import type { ManagedSourceOut } from "@/types/sources";
 
-const RUNNER_IMAGE = "ghcr.io/exhuma/purveyor-runner:0.2.0";
+const RUNNER_IMAGE = "ghcr.io/exhuma/purveyor-runner:0.3.0";
 
 /** Address of the server as others reach it. */
 function serverUrl(): string {

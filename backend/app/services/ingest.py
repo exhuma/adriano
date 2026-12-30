@@ -39,7 +39,8 @@ the per-document findings of :func:`~app.domain.records.parse_record`.
 """
 
 import uuid
-from dataclasses import dataclass, replace
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import nh3
 from markdown_it import MarkdownIt
@@ -71,7 +72,8 @@ class IncomingDocument:
     :param project: Owning project path.
     :param path: File path inside the project.
     :param ref: Branch/ref the content came from.
-    :param content: The exact bytes of the file.
+    :param read: Gives the exact bytes of the file. Called once per
+        document, and only if the document is processed.
     :param change_token: Hash of the synced file (``None`` for pushes).
     :param source_url: Link to the file at the source, if any.
     :param author: Push or commit author, if known.
@@ -82,7 +84,7 @@ class IncomingDocument:
     project: str
     path: str
     ref: str
-    content: bytes
+    read: Callable[[], bytes]
     change_token: str | None = None
     source_url: str | None = None
     author: str | None = None
@@ -102,7 +104,7 @@ class PreparedDocument:
     """
     A parsed, hashed and rendered document, ready to be stored.
 
-    :param document: The delivered document, without its content.
+    :param document: The delivered document.
     :param parsed: Parse and validation result.
     :param digest: Canonical digest string.
     :param text: Canonical text stored as the revision snapshot.
@@ -249,15 +251,14 @@ def prepare_document(document: IncomingDocument) -> PreparedDocument:
     :returns: The prepared document (without a row when it has no
         valid UUID).
     """
-    parsed = parse_record(
-        document.content, filename=document.path, space=document.space
-    )
-    digest = str(content_digest(document.content))
+    raw = document.read()
+    parsed = parse_record(raw, filename=document.path, space=document.space)
+    digest = str(content_digest(raw))
     return PreparedDocument(
-        document=replace(document, content=b""),
+        document=document,
         parsed=parsed,
         digest=digest,
-        text=_canonical_text(document.content),
+        text=_canonical_text(raw),
         record=_record(document, parsed, digest),
     )
 

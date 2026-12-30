@@ -160,7 +160,7 @@ def _submit(raw: bytes) -> None:
         project="platform",
         path=NAME,
         ref="feature",
-        content=raw,
+        read=lambda: raw,
     )
     submission = CandidateSubmission(
         project="platform",
