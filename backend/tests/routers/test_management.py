@@ -182,13 +182,15 @@ def test_an_invitation_makes_one_person_a_member(client: TestClient) -> None:
     assert _permissions(client, "test") is None
 
 
-def test_a_linked_role_gives_permissions(client: TestClient) -> None:
-    """Ensure everybody with a linked role gets its permissions."""
+def test_a_linked_role_gives_permissions(make_client: ClientFactory) -> None:
+    """Ensure everybody with a role that an admin links gets in."""
+    client = make_client(oidc_admin_roles=frozenset({"root"}))
     roles = "/api/v1/spaces/test/roles"
+    sign_in(client, roles=["manager", "root"])
     client.put(roles, json={"role": "/team/a", "permissions": ["read"]})
     sign_in(client, sub="ada", roles=["/team/a"])
     linked = _permissions(client, "test")
-    sign_in(client, roles=["manager"])
+    sign_in(client, roles=["manager", "root"])
     client.delete(roles, params={"role": "/team/a"})
     sign_in(client, sub="ada", roles=["/team/a"])
 

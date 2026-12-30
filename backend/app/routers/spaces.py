@@ -327,6 +327,26 @@ def list_roles(
     ]
 
 
+def _require_linking(library: Library, user: LibraryUser, slug: str) -> None:
+    """
+    Check that a person may change which roles give access to a space.
+
+    A linked role gives permissions to people who are not asked, so that
+    needs an admin of the instance.
+
+    :param library: The services.
+    :param user: The person.
+    :param slug: Short name of the space.
+    :raises ForbiddenError: For a manager who is no admin.
+    """
+    library.spaces.managed(user, slug)
+    if not user.is_admin:
+        raise ForbiddenError(
+            "only an administrator who manages the space may link roles",
+            code="forbidden",
+        )
+
+
 @router.put("/spaces/{space}/roles")
 def link_role(
     space: SpaceSlug, body: RoleIn, user: Person, library: Services
@@ -336,10 +356,11 @@ def link_role(
 
     :param space: Short name of the space.
     :param body: The role and its permissions.
-    :param user: A manager.
+    :param user: A manager who is an admin of the instance.
     :param library: The services.
     :returns: The linked role.
     """
+    _require_linking(library, user, space)
     return RoleOut.model_validate(
         library.spaces.link_role(user, space, body.role, body.permissions)
     )
@@ -357,9 +378,10 @@ def unlink_role(
 
     :param space: Short name of the space.
     :param role: Name of the role; it may contain slashes.
-    :param user: A manager.
+    :param user: A manager who is an admin of the instance.
     :param library: The services.
     """
+    _require_linking(library, user, space)
     library.spaces.unlink_role(user, space, role)
 
 

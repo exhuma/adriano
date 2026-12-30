@@ -191,7 +191,7 @@ Everybody's password is ``password``:
    * - ``reviewer@example.com``
      - read both spaces and decide
    * - ``operator@example.com``
-     - read and manage both spaces
+     - read and manage both spaces; administer the instance
    * - ``admin@example.com``
      - administer the instance; reads no space
 

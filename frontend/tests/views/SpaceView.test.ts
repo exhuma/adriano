@@ -287,6 +287,21 @@ describe("SpaceView", () => {
       "GET /spaces/platform/invitations": [],
     };
 
+    it("lets only an administrator link roles", async () => {
+      serve(people);
+      wrapper = await openPage("/spaces/platform/people");
+      expect(controls("Invite somebody")).toHaveLength(1);
+      expect(controls("Link a role")).toHaveLength(0);
+      wrapper.unmount();
+
+      serve(people);
+      wrapper = await openPage("/spaces/platform/people", {
+        ...meGranted(["manage"], "platform"),
+        is_admin: true,
+      });
+      expect(controls("Link a role")).toHaveLength(1);
+    });
+
     it("invites with a link that is shown once", async () => {
       const { changes } = serve({
         ...people,

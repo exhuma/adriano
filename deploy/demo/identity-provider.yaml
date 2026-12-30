@@ -10,7 +10,7 @@
 #
 #   reader@example.com     reads the platform space
 #   reviewer@example.com   reads both spaces and decides
-#   operator@example.com   manages both spaces
+#   operator@example.com   manages both spaces, administers the instance
 #   admin@example.com      administers the instance, reads no space
 
 # The browser and Adriano have to reach the provider at this address.
@@ -62,7 +62,7 @@ staticPasswords:
     name: Olga Operator
     preferredUsername: operator
     userID: demo-operator
-    groups: [operator]
+    groups: [operator, admin]
     hash: *password
   - email: admin@example.com
     name: Ada Admin

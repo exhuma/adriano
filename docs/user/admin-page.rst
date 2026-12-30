@@ -4,6 +4,8 @@ Administration
 Administrators look after the runners that all spaces share, and help
 when a space has lost its managers.
 Being one gives you no access to the content of any space.
+In a space that you also manage, you can link roles
+(:doc:`people`).
 Your company login decides who is an administrator
 (:doc:`/operator/authentication`).
 
