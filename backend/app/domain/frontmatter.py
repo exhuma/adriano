@@ -20,6 +20,8 @@ from app.domain.nul import NUL
 
 _DELIMITER = "---"
 _END_MARKERS = frozenset({"---", "..."})
+#: Far more than any document needs. An answer of the API can't hold 300.
+_MAX_DEPTH = 50
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
 
 type JsonValue = (
@@ -32,8 +34,36 @@ class _NoDateSafeLoader(yaml.SafeLoader):
     Safe YAML loader that keeps implicit timestamps as strings.
 
     It refuses a NUL character, which YAML can write as an escape and no
-    stored text can hold.
+    stored text can hold. It also refuses aliases (``*name``): a few of
+    them can stand for more data than any memory holds, or for a value
+    that contains itself. Nested values end at :data:`_MAX_DEPTH`.
     """
+
+    _depth = 0
+
+    def compose_node(
+        self, parent: yaml.Node | None, index: object
+    ) -> yaml.Node | None:
+        """
+        Read a node, unless it is an alias or nested too deeply.
+
+        :param parent: The node that contains it.
+        :param index: Its place there.
+        :returns: The node.
+        :raises yaml.composer.ComposerError: For these two.
+        """
+        problem = None
+        if self.check_event(yaml.AliasEvent):
+            problem = "aliases such as *name are not supported"
+        elif self._depth >= _MAX_DEPTH:
+            problem = "the values are nested too deeply"
+        if problem:
+            mark = self.peek_event().start_mark
+            raise yaml.composer.ComposerError(None, None, problem, mark)
+        self._depth += 1
+        node = super().compose_node(parent, index)
+        self._depth -= 1
+        return node
 
     def construct_scalar(self, node: yaml.ScalarNode) -> str:
         """

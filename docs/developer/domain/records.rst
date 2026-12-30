@@ -16,7 +16,7 @@ Discovery
    names match ``YYYY-MM-DD-*.md``
    (:py:obj:`app.spaces.runners.ADR_FILES`); intake accepts only names
    matching ``^\d{4}-\d{2}-\d{2}-(.*)\.md$``
-   (:py:obj:`app.domain.titles.is_adr_filename`).
+   (:mod:`app.domain.titles`).
    Other files, such as a ``README.md`` next to the ADRs, are ignored.
 
 Parsing
@@ -26,7 +26,8 @@ Parsing
    every problem becomes an issue on the document,
    so one broken file never affects another.
    It splits the ``---`` frontmatter, loads it with
-   ``yaml.safe_load``, validates known fields
+   a safe YAML loader that refuses aliases and deep nesting, because a
+   few lines could otherwise fill the memory; it validates known fields
    (:mod:`app.domain.validation`) and derives the title and date.
 
 Title
@@ -305,7 +306,8 @@ Stored at ingest
    decided.
 
 ``bad_yaml`` : error
-   The frontmatter is not valid YAML.
+   The frontmatter is not valid YAML, or it uses aliases (``*name``) or
+   nests values more than 50 levels deep.
    No field is read, so the document also has no UUID and is not
    indexed.
 
