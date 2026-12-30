@@ -78,12 +78,10 @@ When you change :envvar:`ADRIANO_DB_PASSWORD`, change the password in
 Choose the password before the first start: PostgreSQL takes it only
 when it creates the database.
 
-Folders and access tokens
-~~~~~~~~~~~~~~~~~~~~~~~~~
+What the runner may read
+~~~~~~~~~~~~~~~~~~~~~~~~
 
-Skip this if your sources are repositories that need no access token,
-or if the managers enter the tokens in Adriano.
-
+Adriano reads only from the servers and folders that you list.
 Write a configuration file for the built-in runner
 (:doc:`../sources`), for example ``runner.toml``, and mount it with the
 folders it names in a ``docker-compose.override.yml`` next to
@@ -97,6 +95,7 @@ folders it names in a ``docker-compose.override.yml`` next to
          - ./runner.toml:/etc/adriano/runner.toml:ro
          - /srv/adr:/srv/adr:ro
 
+Leave out ``/srv/adr`` if no source is a folder.
 Name the file in ``.env``, and add the tokens it refers to:
 
 .. code-block:: sh

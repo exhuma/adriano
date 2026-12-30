@@ -118,16 +118,22 @@ Move to a new database
    :envvar:`ADRIANO_OIDC_ADMIN_ROLES` and
    :envvar:`ADRIANO_SPACE_CREATOR_ROLES` are new and optional.
    The client at the identity provider stays as it is.
-#. If sources are folders, or need access tokens that must not be
-   stored in Adriano, write the configuration file of the built-in
-   runner (:doc:`sources`) and name it in
-   :envvar:`ADRIANO_RUNNER_CONFIG`.
+   So is :envvar:`ADRIANO_OIDC_SIGN_IN_ROLES`: without it, everybody
+   with an account at the provider may sign in and create spaces
+   (:ref:`who-may-sign-in`).
+#. Write the configuration file of the built-in runner with the servers,
+   folders and access tokens of your sources (:doc:`sources`), and name
+   it in :envvar:`ADRIANO_RUNNER_CONFIG`.
+   The runner reads from nothing else.
    The folder of a source is the project itself, not the folder that
    contains the projects: name one for each project.
 #. Start the new release.
 
 Recreate the spaces and sources
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Do this as an administrator: only they may link roles, and create the
+spaces that the configuration of the runner names.
 
 #. For every namespace in ``catalog.yaml``, create a space with the id
    of the namespace as its short name, so that links between decisions

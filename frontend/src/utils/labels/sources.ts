@@ -54,7 +54,7 @@ export function sourceStatusLabel(source: SourceOut): StatusLabel {
  */
 export function sourceActivityText(source: SourceOut): string | null {
   if (source.waiting_for_runner) {
-    return "Waiting for a runner that can read this source";
+    return "Waiting for a runner whose configuration lists this server or folder";
   }
   switch (source.activity) {
     case "queued":

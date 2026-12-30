@@ -109,6 +109,9 @@ Sign-in at the provider works, but Adriano then refuses it
    *Cause:* Adriano does not accept the access token: its audience or
    issuer does not match, or it is not a JWT signed with RS256 or
    ES256.
+   Or the user has none of the roles in
+   :envvar:`ADRIANO_OIDC_SIGN_IN_ROLES`; the log then has the reason
+   ``no required role``.
 
    *Check:* the container log says ``Token refused`` or
    ``Sign-in failed``.

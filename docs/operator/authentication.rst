@@ -158,6 +158,48 @@ Generate the encryption key once and keep it secret:
 
 All settings are described in :doc:`configuration`.
 
+.. _who-may-sign-in:
+
+Who may sign in
+---------------
+
+.. warning::
+
+   By default, **everybody who has an account at the identity provider
+   can sign in**, create spaces and read the spaces that are open to
+   everybody who is signed in.
+   This includes strangers if people can create their own account
+   there, or sign in with an account of another provider, for example
+   Google.
+   In Keycloak, look at **Realm settings** (**Login**, **User
+   registration**) and at **Identity providers**.
+
+:envvar:`ADRIANO_OIDC_SIGN_IN_ROLES` lets only people with one of these
+roles in:
+
+.. code-block:: sh
+
+   ADRIANO_OIDC_SIGN_IN_ROLES=adr-user
+
+#. Create the role at the provider and give it to the people who may use
+   Adriano, and to service accounts that read with an access token.
+   Do this before you change the setting: it locks everybody else out.
+#. Do not use a role that new accounts get by themselves.
+   In Keycloak, these are the roles in **Realm settings** (**User
+   registration**, **Default roles**), and ``default-roles-<realm>``
+   itself.
+#. Set the variable and restart Adriano.
+
+*Check:* somebody without the role gets an error page after the sign-in,
+and the log has ``Sign-in failed`` with the reason ``no required role``.
+
+Administrators always get in.
+When somebody loses the role, Adriano notices it as soon as it gets a new
+token of this person from the provider, usually within minutes while they
+use Adriano.
+Their agent tokens stop then, too.
+Public spaces stay readable for signed-out visitors.
+
 .. _signed-out-visitors:
 
 Signed-out visitors
@@ -215,7 +257,8 @@ Who may do what
 People manage access in the web UI, for each space on its own
 (:doc:`/user/spaces`, :doc:`/user/people`).
 Everybody who is signed in may create a space, unless
-:envvar:`ADRIANO_SPACE_CREATOR_ROLES` limits it.
+:envvar:`ADRIANO_SPACE_CREATOR_ROLES` limits it, up to the number in
+:envvar:`ADRIANO_SPACES_PER_PERSON`.
 Who creates a space holds every permission in it.
 
 A person gets into a space as a member, through an invitation link, or
@@ -230,9 +273,11 @@ These are the permissions:
    Accept or reject records.
    Includes ``read``.
 ``manage``
-   Change the space and its settings, its members, roles, invitations,
+   Change the space and its settings, its members, invitations,
    sources, runners and push tokens; start a sync; see why a sync
    failed.
+   Linking a role also needs the role of an administrator, because it
+   lets people in without asking them.
    Includes ``read``, but not ``review``.
 
 The managers also decide who else may read the space:
@@ -261,6 +306,8 @@ Administrators
 The holders of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` manage the shared
 runners and can appoint a manager for a space, both on the page
 **Admin** (:doc:`/user/admin-page`).
+They link roles to the spaces that they manage, and may create any number
+of spaces.
 They don't read a space unless it gives them a permission, too.
 Every manager sees an appointed manager in the list of members.
 
@@ -327,6 +374,8 @@ What the API answers
 ``403`` with ``forbidden``
    An agent asked for something that only a person may do, or a member
    of a space for something that needs another permission.
+   Or the user has none of the roles in
+   :envvar:`ADRIANO_OIDC_SIGN_IN_ROLES`.
 ``403`` with ``permission_required``
    The user is signed in, but can read no space at all, or lacks the
    permission to decide.

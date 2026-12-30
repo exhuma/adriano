@@ -117,6 +117,19 @@ def test_creating_spaces_can_be_limited_to_roles(
     assert client.get("/api/v1/me").json()["may_create_spaces"] is True
 
 
+def test_the_operator_limits_the_spaces_of_a_person(
+    make_client: ClientFactory,
+) -> None:
+    """Ensure the configured number counts, and the refusal says it."""
+    client = make_client(spaces_per_person=1)
+    sign_in(client, sub="ada")
+    _create_space(client)
+    refused = client.post("/api/v1/spaces", json={"slug": "b", "name": "B"})
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    assert "1 space" in refused.json()["detail"]
+
+
 @pytest.mark.parametrize(
     ("visibility", "signed_in", "anonymous"),
     [

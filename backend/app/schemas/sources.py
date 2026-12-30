@@ -167,7 +167,7 @@ class RunnerOut(BaseModel):
     created_at: datetime.datetime
     last_seen_at: datetime.datetime | None
     adapters: list[str]
-    hosts: list[str] | None = Field(description="Null: any server.")
+    hosts: list[str] = Field(description="Servers it may read from.")
     folders: list[str]
     credentials: list[str] = Field(description="Names of access tokens.")
 

@@ -4,7 +4,7 @@
 import { apiBaseUrl } from "@/config";
 import type { ManagedSourceOut } from "@/types/sources";
 
-const RUNNER_IMAGE = "ghcr.io/exhuma/purveyor-runner:0.3.0";
+const RUNNER_IMAGE = "ghcr.io/exhuma/purveyor-runner:0.4.0";
 
 /** Address of the server as others reach it. */
 function serverUrl(): string {
@@ -15,7 +15,8 @@ function serverUrl(): string {
 }
 
 /**
- * The command that starts a runner in a container.
+ * The command that starts a runner in a container. Without the file
+ * `runner.toml` beside it, a runner would read nothing.
  *
  * :param token: The token of the runner.
  * :returns: A command for a shell.
@@ -25,7 +26,8 @@ export function runnerCommand(token: string): string {
     "docker run --detach --restart unless-stopped --name adriano-runner",
     `--env PURVEYOR_RUNNER_SERVER=${serverUrl()}/api/runner`,
     `--env PURVEYOR_RUNNER_TOKEN=${token}`,
-    RUNNER_IMAGE,
+    "--volume ./runner.toml:/etc/purveyor/runner.toml:ro",
+    `${RUNNER_IMAGE} --config /etc/purveyor/runner.toml`,
   ].join(" \\\n  ");
 }
 

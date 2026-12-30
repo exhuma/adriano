@@ -80,6 +80,8 @@ Decide as well who runs the instance: the holders of the roles in
 :envvar:`ADRIANO_OIDC_ADMIN_ROLES`.
 Everybody who can sign in may create spaces, unless you list roles in
 :envvar:`ADRIANO_SPACE_CREATOR_ROLES`.
+By default, that is everybody with an account at your identity provider
+(:ref:`who-may-sign-in`).
 
 Registering the client at your identity provider
 ------------------------------------------------

@@ -48,14 +48,14 @@ The built-in runner
 -------------------
 
 Adriano starts a runner of its own.
-Without further settings it reads every repository that needs no
-access token, from any server.
-Give it a configuration file for folders, for access tokens that must
-not be stored in Adriano, and to limit the servers it reads from:
+It reads only from the servers and folders that its configuration file
+lists; without this file it reads nothing.
+The file can also hold the names of access tokens that must not be
+stored in Adriano:
 
 .. code-block:: toml
 
-   # Read from no other servers.
+   # A server to read from. The runner reads from no others.
    [hosts."gitlab.example.com"]
    spaces = ["*"]
 
@@ -76,13 +76,22 @@ The container runs as user ID 10001; the files must be readable by
 that user.
 ``spaces`` takes the short names of spaces, or ``"*"`` for all.
 The complete format is described in the `documentation of the runner
-<https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__.
+<https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md>`__.
 
 .. warning::
 
    The built-in runner runs in the network of Adriano.
-   Unless ``[hosts]`` lists the servers, every manager of a space can
-   make it read from any server that Adriano reaches.
+   If a server is listed with ``"*"``, every manager of a space can read
+   everything on it that needs no access token, and by default everybody
+   who is signed in may create a space.
+   List only servers that all users may read, or name the spaces.
+
+.. warning::
+
+   Create a space before you name it in the configuration.
+   Whoever has a space with this name can use the folder or the token.
+   While the runner is registered, only administrators can create a
+   space with a name from its configuration.
 
 The built-in runner is a *shared* runner: it reads the sources of
 every space, except those whose managers refuse shared runners.
@@ -100,9 +109,13 @@ It connects to Adriano; Adriano never connects to it.
    A manager creates a runner of a space on its **Runners** tab, an
    administrator (:envvar:`ADRIANO_OIDC_ADMIN_ROLES`) a shared one on
    the page **Admin**.
-#. Start it with the command that Adriano shows.
+#. On the other machine, write a configuration file ``runner.toml`` in
+   the same format as above.
+   A runner without one reads nothing.
+#. In the same folder, start the runner with the command that Adriano
+   shows.
    The `documentation of the runner
-   <https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__
+   <https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md>`__
    describes its settings, and how to run it without Docker.
 #. Set :envvar:`ADRIANO_BUILT_IN_RUNNER` to ``false`` if the built-in
    one should not read any more.

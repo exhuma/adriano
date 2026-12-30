@@ -360,7 +360,7 @@ export interface paths {
          *
          *     :param space: Short name of the space.
          *     :param body: The role and its permissions.
-         *     :param user: A manager.
+         *     :param user: A manager who is an admin of the instance.
          *     :param library: The services.
          *     :returns: The linked role.
          */
@@ -372,7 +372,7 @@ export interface paths {
          *
          *     :param space: Short name of the space.
          *     :param role: Name of the role; it may contain slashes.
-         *     :param user: A manager.
+         *     :param user: A manager who is an admin of the instance.
          *     :param library: The services.
          */
         delete: operations["unlink_role_api_v1_spaces__space__roles_delete"];
@@ -624,6 +624,9 @@ export interface paths {
         /**
          * Remove Source
          * @description Remove a source with its records; verdicts stay.
+         *
+         *     The other sources of the space are read again: one of them may have
+         *     a file that waited for the UUID of a removed record.
          *
          *     :param space: Short name of the space.
          *     :param source_id: Id of the source.
@@ -1899,9 +1902,9 @@ export interface components {
             adapters: string[];
             /**
              * Hosts
-             * @description Null: any server.
+             * @description Servers it may read from.
              */
-            hosts: string[] | null;
+            hosts: string[];
             /** Folders */
             folders: string[];
             /**
@@ -2296,9 +2299,9 @@ export interface components {
             adapters: string[];
             /**
              * Hosts
-             * @description Null: any server.
+             * @description Servers it may read from.
              */
-            hosts: string[] | null;
+            hosts: string[];
             /** Folders */
             folders: string[];
             /**

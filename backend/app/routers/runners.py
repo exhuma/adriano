@@ -11,8 +11,9 @@ import uuid
 
 from fastapi import APIRouter
 from purveyor.builtin import BUILT_IN_ID
+from purveyor.runners.capabilities import EVERY_SPACE, Offer
 from purveyor.runners.models import Runner
-from purveyor.runners.service import EVERY_SPACE, Offer, capabilities
+from purveyor.runners.service import capabilities
 
 from app.routers.management import RESPONSES, Person, Services, SpaceSlug
 from app.schemas.sources import NameIn, NewRunnerOut, RunnerOut
@@ -53,7 +54,7 @@ def _runner(runner: Runner, space: str | None = None) -> RunnerOut:
         created_at=runner.created_at,
         last_seen_at=seen,
         adapters=sorted(able.adapters),
-        hosts=None if able.hosts is None else names(able.hosts),
+        hosts=names(able.hosts),
         folders=names(able.folders),
         credentials=names(able.credentials),
     )

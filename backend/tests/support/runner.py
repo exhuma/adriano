@@ -13,8 +13,8 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from httpx import Response
+from purveyor.runners.capabilities import EVERY_SPACE
 from purveyor.runners.models import Runner
-from purveyor.runners.service import EVERY_SPACE
 from purveyor.sources.models import Source
 from purveyor.sync.models import Job, JobState
 from purveyor.tokens import hash_token

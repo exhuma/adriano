@@ -85,12 +85,14 @@ People and agents
    flow with PKCE as a confidential client, token validation, sessions,
    cookies, the CSRF check and agent tokens.
    Its `documentation
-   <https://github.com/exhuma/turnstile/blob/v0.1.0/docs/sign-in.md>`_
+   <https://github.com/exhuma/turnstile/blob/v0.2.0/docs/sign-in.md>`_
    describes how.
    Adriano hands it the settings (:mod:`app.auth.sign_in`), asks it who
    sends a request and decides what they may do (:mod:`app.auth.deps`,
    :mod:`app.auth.access`).
    The web does not start with an incomplete configuration.
+   ``ADRIANO_OIDC_SIGN_IN_ROLES`` keeps out whoever has none of its
+   roles, in the browser and with every kind of token (403).
 
    What a change in Adriano must keep:
 
@@ -138,7 +140,7 @@ Runners
    With a job it gets the access token of the source, if that is stored
    in Adriano, so a runner is trusted with the sources it may read.
    The `interface
-   <https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner-interface.md>`__
+   <https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner-interface.md>`__
    is documented by the library.
 
 Frontend
@@ -174,7 +176,13 @@ Managing
    (:func:`~app.auth.deps.require_person`), and the library checks
    ``manage`` in the space.
    Somebody who is not a member gets 404 there, also in a public space.
-   Whoever may create spaces is set by ``ADRIANO_SPACE_CREATOR_ROLES``.
+   Whoever may create spaces is set by ``ADRIANO_SPACE_CREATOR_ROLES``,
+   and how many by ``ADRIANO_SPACES_PER_PERSON``.
+   The short names in the configuration of a shared runner are reserved
+   for administrators: whoever has such a space can use what the runner
+   offers to it.
+   Linking a role gives access to people who are not asked, so it needs
+   an administrator who also manages the space.
 
 Administrators
    Whoever holds a role of ``ADRIANO_OIDC_ADMIN_ROLES`` manages the
@@ -436,8 +444,9 @@ Secrets
   it and to which servers it may be sent.
 * The built-in runner is a separate process with the same user and
   network as the web.
-  Unless its configuration lists ``[hosts]``, every manager of a space
-  can make it read from any server that Adriano reaches.
+  It reads only from the servers that its configuration lists.
+  Every manager of a space that may use a server can make it read
+  everything there that needs no access token.
 * Secrets never appear in log lines or error messages.
 
 Audit integrity

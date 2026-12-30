@@ -125,6 +125,26 @@ def test_signing_in_at_the_provider_gives_the_users_permissions(
     assert (session["id"], session["is_admin"]) == (me["id"], True)
 
 
+def test_only_people_with_a_configured_role_get_in(
+    make_browser: ClientFactory, provider: FakeProvider
+) -> None:
+    """Ensure somebody without the role gets no session, and an admin one."""
+    browser = make_browser(
+        oidc_sign_in_roles=frozenset({"staff"}), oidc_admin_roles=frozenset()
+    )
+    begin = browser.get("/auth/login", follow_redirects=False)
+    refused = browser.get(
+        "/auth/callback", params=provider.approve(begin.headers["location"])
+    )
+    assert refused.status_code == 403
+    assert not browser.get("/auth/session").json()["signed_in"]
+
+    _sign_in(
+        make_browser(oidc_sign_in_roles=frozenset({"staff"})),
+        provider,
+    )
+
+
 @pytest.mark.parametrize(
     "lifetimes",
     [{"session_idle_minutes": 60}, {"session_max_hours": 1}],
