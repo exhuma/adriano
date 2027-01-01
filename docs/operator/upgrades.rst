@@ -58,6 +58,32 @@ does not serve.
 #. If the release itself cannot be applied, restore the backup and
    go back to the previous version.
 
+Upgrading from 2026.12.28
+-------------------------
+
+The database is upgraded as usual.
+Do this before you start the new release:
+
+#. List every server that your sources use under ``[hosts]`` in the
+   configuration file of each runner (:doc:`sources`), also for the
+   built-in runner (:envvar:`ADRIANO_RUNNER_CONFIG`).
+   A runner no longer reads from a server that is not listed.
+#. Set :envvar:`ADRIANO_OIDC_ADMIN_ROLES` if you have not.
+   Without it, nobody can link a role to a space or open a space to
+   people outside it.
+   Linked roles and open spaces stay as they are.
+#. Decide who may sign in (:ref:`who-may-sign-in`).
+
+Two things look different afterwards:
+
+- A decision that only a decision in another space updates or obsoletes
+  is active again.
+  If it should not be, its team records that
+  (:ref:`other-team-replaces-ours`).
+- A decision whose frontmatter uses YAML aliases is reported as a
+  problem (``bad_yaml``).
+  Write the values out.
+
 Upgrading from a release with a catalog file
 --------------------------------------------
 
