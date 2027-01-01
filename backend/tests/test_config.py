@@ -82,7 +82,9 @@ def test_secrets_stay_out_of_the_representation(
     assert "k3y" not in text
 
 
-@pytest.mark.parametrize("name", ["oidc_admin_roles", "space_creator_roles"])
+@pytest.mark.parametrize(
+    "name", ["oidc_admin_roles", "oidc_sign_in_roles", "space_creator_roles"]
+)
 def test_roles_split_on_commas(
     monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
@@ -98,6 +100,7 @@ def test_roles_split_on_commas(
         ("session_idle_minutes", 480),
         ("session_max_hours", 24),
         ("oidc_admin_roles", frozenset()),
+        ("oidc_sign_in_roles", frozenset()),
         ("oidc_scope", "openid profile email offline_access"),
         ("static_dir", None),
         ("migrate_on_start", True),
@@ -105,6 +108,7 @@ def test_roles_split_on_commas(
         ("workers", 4),
         ("forwarded_allow_ips", None),
         ("space_creator_roles", frozenset()),
+        ("spaces_per_person", 10),
         ("built_in_runner", True),
         ("runner_config", None),
         ("extra_ca_certs", None),
@@ -121,12 +125,13 @@ def test_defaults(field: str, expected: object) -> None:
         ("ADRIANO_SESSION_IDLE_MINUTES", "0", None),
         ("ADRIANO_SESSION_MAX_HOURS", "0", None),
         ("ADRIANO_WORKERS", "0", "workers"),
+        ("ADRIANO_OIDC_SIGN_IN_ROLES", " , ", "names no role"),
     ],
 )
 def test_rejected_values(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str, match: str | None
 ) -> None:
-    """Ensure zero lifetimes and zero workers fail."""
+    """Ensure zeros and a list of roles without any role fail."""
     monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=match):

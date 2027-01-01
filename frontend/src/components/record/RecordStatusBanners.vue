@@ -27,7 +27,6 @@
  */
 import { computed } from "vue";
 
-import RestrictedLinkLabel from "@/components/record/RestrictedLinkLabel.vue";
 import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
 import type { DisplayStatus, ErratumForOut, InboundLinkOut } from "@/types/records";
 import { recordPath } from "@/utils/recordPaths";
@@ -40,10 +39,10 @@ const props = defineProps<{
    *  picks which lifecycle notice, if any, to show. */
   status: DisplayStatus;
   /** Inbound `obsoleted_by` links that take effect (none from a
-   *  draft), used when `status` is `"obsoleted"`. */
+   *  draft or another space), used when `status` is `"obsoleted"`. */
   obsoletedBy: InboundLinkOut[];
   /** Inbound `updated_by` links that take effect (none from a
-   *  draft), used when `status` is `"updated"`. */
+   *  draft or another space), used when `status` is `"updated"`. */
   updatedBy: InboundLinkOut[];
   /** The decision this record corrects, when it is itself an
    *  erratum; `null` for an ordinary decision. */
@@ -93,12 +92,8 @@ const lifecycleNotice = computed(() => {
   >
     This decision {{ lifecycleNotice.verb }}, see
     <template v-for="(link, index) in lifecycleNotice.links" :key="`${link.source_space}:${link.source_uuid ?? index}`">
-      <RestrictedLinkLabel
-        v-if="link.restricted"
-        :space="link.source_space"
-      />
       <router-link
-        v-else-if="link.source_space && link.source_uuid"
+        v-if="link.source_space && link.source_uuid"
         :to="recordPath(link.source_space, link.source_uuid)"
         class="text-primary"
       >

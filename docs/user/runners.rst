@@ -31,18 +31,26 @@ Adriano never connects to it, so it can stand behind a firewall.
 #. On the **Runners** tab, select **New runner**.
 #. Enter a name, for example that of the machine, and select
    **Create runner**.
-#. Copy the command and run it on the machine.
+#. On the machine, write a file ``runner.toml`` with the servers that
+   the runner may read from, for example:
+
+   .. code-block:: toml
+
+      [hosts."git.example.com"]
+      spaces = ["*"]
+
+#. Copy the command and run it in the folder of this file.
    It contains the token of the runner, which Adriano shows only this
    once.
 #. Select **Done**.
    After a few seconds the runner is **Online**.
 
-The runner now reads every repository of the space that needs no
-access token.
-For folders and access tokens it needs a configuration file, which the
-`documentation of the runner
-<https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md>`__
-describes.
+The runner now reads the repositories of the space on these servers that
+need no access token.
+The file can name folders and access tokens, too.
+The `documentation of the runner
+<https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md>`__
+describes its format.
 
 To make sure that only this runner reads your sources, switch off
 **Accept shared runners** on the **Overview** tab.

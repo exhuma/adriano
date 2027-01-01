@@ -262,8 +262,9 @@ def test_serve_migrates_then_execs_uvicorn(
     test_settings: Settings,
     base_engine: Engine,
     exec_calls: list[list[str]],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Ensure `adriano serve` migrates first, then starts Uvicorn."""
+    """Ensure `adriano serve` migrates, warns and starts Uvicorn."""
     settings = test_settings.model_copy(
         update={"workers": 3, "serve_port": 8001}
     )
@@ -288,6 +289,7 @@ def test_serve_migrates_then_execs_uvicorn(
             "4",
         ]
     ]
+    assert "ADRIANO_OIDC_SIGN_IN_ROLES" in capsys.readouterr().err
 
 
 def test_serve_refuses_an_incomplete_sign_in(

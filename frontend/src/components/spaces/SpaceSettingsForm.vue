@@ -7,8 +7,13 @@ import { ref } from "vue";
 import { changeSpace } from "@/api/spaces";
 import ExplainedLabel from "@/components/ExplainedLabel.vue";
 import RadioQuestion from "@/components/RadioQuestion.vue";
+import { useMe } from "@/composables/useMe";
 import { useSubmit } from "@/composables/useSubmit";
-import type { SpaceChangeIn, SpaceOut } from "@/types/spaces";
+import type {
+  SpaceChangeIn,
+  SpaceOut,
+  SpaceVisibility,
+} from "@/types/spaces";
 import { VISIBILITIES } from "@/utils/labels";
 
 const props = defineProps<{
@@ -33,9 +38,20 @@ function settingsOf(space: SpaceOut): SpaceChangeIn {
   };
 }
 
+const { me } = useMe();
 const { busy, error, errors, submit } = useSubmit(["name", "description"]);
 const form = ref(settingsOf(props.space));
 const saved = ref(false);
+
+/** Whether the server lets the caller choose who sees the space like
+ *  this: only an admin opens it to others than its people. */
+function mayChoose(visibility: SpaceVisibility): boolean {
+  return (
+    !!me.value?.is_admin ||
+    visibility === "members" ||
+    visibility === props.space.visibility
+  );
+}
 
 async function save(): Promise<void> {
   saved.value = false;
@@ -75,6 +91,7 @@ async function save(): Promise<void> {
             v-for="(choice, value) in VISIBILITIES"
             :key="value"
             :value="value"
+            :disabled="!mayChoose(value)"
             class="ms-n2 mb-1"
           >
             <template #label>
@@ -85,6 +102,13 @@ async function save(): Promise<void> {
             </template>
           </v-radio>
         </RadioQuestion>
+        <p
+          v-if="!me?.is_admin"
+          class="text-body-medium text-medium-emphasis mt-n4 mb-0"
+        >
+          Only an administrator who also manages the space can open it to
+          others.
+        </p>
 
         <div>
           <h3 class="text-label-large mb-1">Approval</h3>

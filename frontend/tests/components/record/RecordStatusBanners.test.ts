@@ -59,19 +59,6 @@ describe("RecordStatusBanners", () => {
     expect(alert.props("type")).not.toBe("error");
   });
 
-  it("names a restricted superseding decision by its space only, without a link", async () => {
-    const wrapper = await mountBanners({
-      status: "obsoleted",
-      obsoletedBy: [
-        { link_type: "obsoleted_by", source_space: "payments", restricted: true, source_uuid: null, source_title: null, draft: false },
-      ],
-    });
-
-    expect(wrapper.text()).toContain("This decision is obsolete, see");
-    expect(wrapper.text()).toContain("ADR in space payments (no access)");
-    expect(wrapper.find("a").exists()).toBe(false);
-  });
-
   it("shows the updated lifecycle notice distinctly from the obsoleted one", async () => {
     const wrapper = await mountBanners({
       status: "updated",

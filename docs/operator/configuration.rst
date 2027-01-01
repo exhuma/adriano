@@ -136,6 +136,15 @@ Application settings
 
    Roles whose holders may create spaces, separated by commas.
 
+.. envvar:: ADRIANO_SPACES_PER_PERSON
+
+   :Required: no
+   :Default: ``10``
+
+   How many spaces one person may create, at least ``1``.
+   A deleted space counts for 30 more days.
+   There is no limit for administrators.
+
 .. envvar:: ADRIANO_BUILT_IN_RUNNER
 
    :Required: no
@@ -154,8 +163,7 @@ Application settings
    Path inside the container of the configuration file of the built-in
    runner: the servers, folders and access tokens it may use, and for
    which spaces (:doc:`sources`).
-   Without it, the runner reads every repository that needs no access
-   token.
+   Without it, the runner reads nothing.
    A missing or wrong file stops the container at start, with a
    message that names the mistake.
 
@@ -328,10 +336,23 @@ start without them, and names the missing ones.
 
    Roles whose holders are administrators of the instance, separated
    by commas.
-   An administrator manages the shared runners, can appoint a manager
+   Without one, nobody can link roles to a space, or open one to more
+   than its members.
+   An administrator manages the shared runners, links roles to the
+   spaces that they manage, can appoint a manager
    for a space that has none left, and can list and delete the agent
    tokens of every user (:ref:`agents`).
    It gives no access to the content of a space.
+
+.. envvar:: ADRIANO_OIDC_SIGN_IN_ROLES
+
+   :Required: no
+   :Default: none (everybody with an account at the provider)
+   :Example: ``adr-user``
+
+   Roles whose holders may sign in, separated by commas.
+   Administrators always may.
+   See :ref:`who-may-sign-in` before you leave it empty.
 
 Docker Compose settings
 -----------------------

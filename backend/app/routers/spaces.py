@@ -23,7 +23,7 @@ from app.auth.access import CallerAccess, Permission, SpaceAccess
 from app.auth.deps import Caller, get_caller
 from app.config import Settings, get_settings
 from app.domain.approval import NOT_SIGNED_IN_REASON, Policy
-from app.domain.space_settings import SpaceSettings
+from app.domain.space_settings import SpaceSettings, SpaceVisibility
 from app.errors import ConflictError, ForbiddenError, UnknownOrHiddenError
 from app.routers.management import (
     RESPONSES,
@@ -49,7 +49,11 @@ from app.schemas.spaces import (
     TokenIn,
 )
 from app.spaces.library import Library
-from app.spaces.settings import space_as_seen_by, write_settings
+from app.spaces.settings import (
+    read_settings,
+    space_as_seen_by,
+    write_settings,
+)
 from app.storage.postgres.models import DecisionEventRow
 
 router = APIRouter(prefix="/api/v1", tags=["spaces"], responses=RESPONSES)
@@ -190,10 +194,11 @@ def change_space(
 
     :param space: Short name of the space.
     :param body: Everything that can change.
-    :param user: A manager.
+    :param user: A manager; to open the space, also an admin.
     :param library: The services.
     :returns: The space.
     """
+    _require_opening(library, user, space, body.visibility)
     changed = library.spaces.update(
         user,
         space,
@@ -327,6 +332,52 @@ def list_roles(
     ]
 
 
+def _require_opening(
+    library: Library, user: LibraryUser, slug: str, wanted: SpaceVisibility
+) -> None:
+    """
+    Check that a person may let others than its people read a space.
+
+    What such a space holds shows up in the search of everybody, so that
+    needs an admin of the instance. Every manager can close it, and
+    change other settings of an open one.
+
+    :param library: The services.
+    :param user: The person.
+    :param slug: Short name of the space.
+    :param wanted: The new visibility.
+    :raises ForbiddenError: For a manager who is no admin.
+    """
+    if user.is_admin or wanted is SpaceVisibility.MEMBERS:
+        return
+    space = library.spaces.managed(user, slug)
+    if wanted is not read_settings(library.session, space.id).visibility:
+        raise ForbiddenError(
+            "only an administrator who manages the space may open it to others",
+            code="forbidden",
+        )
+
+
+def _require_linking(library: Library, user: LibraryUser, slug: str) -> None:
+    """
+    Check that a person may change which roles give access to a space.
+
+    A linked role gives permissions to people who are not asked, so that
+    needs an admin of the instance.
+
+    :param library: The services.
+    :param user: The person.
+    :param slug: Short name of the space.
+    :raises ForbiddenError: For a manager who is no admin.
+    """
+    library.spaces.managed(user, slug)
+    if not user.is_admin:
+        raise ForbiddenError(
+            "only an administrator who manages the space may link roles",
+            code="forbidden",
+        )
+
+
 @router.put("/spaces/{space}/roles")
 def link_role(
     space: SpaceSlug, body: RoleIn, user: Person, library: Services
@@ -336,10 +387,11 @@ def link_role(
 
     :param space: Short name of the space.
     :param body: The role and its permissions.
-    :param user: A manager.
+    :param user: A manager who is an admin of the instance.
     :param library: The services.
     :returns: The linked role.
     """
+    _require_linking(library, user, space)
     return RoleOut.model_validate(
         library.spaces.link_role(user, space, body.role, body.permissions)
     )
@@ -357,9 +409,10 @@ def unlink_role(
 
     :param space: Short name of the space.
     :param role: Name of the role; it may contain slashes.
-    :param user: A manager.
+    :param user: A manager who is an admin of the instance.
     :param library: The services.
     """
+    _require_linking(library, user, space)
     library.spaces.unlink_role(user, space, role)
 
 

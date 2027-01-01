@@ -117,6 +117,19 @@ def test_creating_spaces_can_be_limited_to_roles(
     assert client.get("/api/v1/me").json()["may_create_spaces"] is True
 
 
+def test_the_operator_limits_the_spaces_of_a_person(
+    make_client: ClientFactory,
+) -> None:
+    """Ensure the configured number counts, and the refusal says it."""
+    client = make_client(spaces_per_person=1)
+    sign_in(client, sub="ada")
+    _create_space(client)
+    refused = client.post("/api/v1/spaces", json={"slug": "b", "name": "B"})
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    assert "1 space" in refused.json()["detail"]
+
+
 @pytest.mark.parametrize(
     ("visibility", "signed_in", "anonymous"),
     [
@@ -126,12 +139,14 @@ def test_creating_spaces_can_be_limited_to_roles(
     ],
 )
 def test_visibility_decides_who_else_sees_a_space(
-    client: TestClient,
+    make_client: ClientFactory,
     visibility: str,
     signed_in: list[str] | None,
     anonymous: list[str] | None,
 ) -> None:
     """Ensure a changed visibility applies to people without permissions."""
+    client = make_client(oidc_admin_roles=frozenset({"root"}))
+    sign_in(client, roles=["manager", "root"])
     change = {
         "name": "Test",
         "description": "Ours",
@@ -149,6 +164,30 @@ def test_visibility_decides_who_else_sees_a_space(
     assert _permissions(client, "test") == signed_in
     client.cookies.clear()
     assert _permissions(client, "test") == anonymous
+
+
+def test_only_admins_open_a_space_to_others(make_client: ClientFactory) -> None:
+    """Ensure a manager can change and close an open space, not open it."""
+    client = make_client(oidc_admin_roles=frozenset({"root"}))
+
+    def change(visibility: str, *roles: str, name: str = "Test") -> int:
+        sign_in(client, roles=["manager", *roles])
+        body = {
+            "name": name,
+            "description": "",
+            "accepts_shared_runners": True,
+            "visibility": visibility,
+            "approval_required": True,
+            "allow_self_approval": False,
+        }
+        return client.put("/api/v1/spaces/test", json=body).status_code
+
+    assert [change("signed_in"), change("public")] == [403, 403]
+    assert change("public", "root") == 200
+    assert change("signed_in") == 403
+    assert change("public", name="Renamed") == 200
+    assert client.get("/api/v1/spaces/test").json()["name"] == "Renamed"
+    assert [change("members"), change("public")] == [200, 403]
 
 
 def test_an_invitation_makes_one_person_a_member(client: TestClient) -> None:
@@ -182,13 +221,15 @@ def test_an_invitation_makes_one_person_a_member(client: TestClient) -> None:
     assert _permissions(client, "test") is None
 
 
-def test_a_linked_role_gives_permissions(client: TestClient) -> None:
-    """Ensure everybody with a linked role gets its permissions."""
+def test_a_linked_role_gives_permissions(make_client: ClientFactory) -> None:
+    """Ensure everybody with a role that an admin links gets in."""
+    client = make_client(oidc_admin_roles=frozenset({"root"}))
     roles = "/api/v1/spaces/test/roles"
+    sign_in(client, roles=["manager", "root"])
     client.put(roles, json={"role": "/team/a", "permissions": ["read"]})
     sign_in(client, sub="ada", roles=["/team/a"])
     linked = _permissions(client, "test")
-    sign_in(client, roles=["manager"])
+    sign_in(client, roles=["manager", "root"])
     client.delete(roles, params={"role": "/team/a"})
     sign_in(client, sub="ada", roles=["/team/a"])
 

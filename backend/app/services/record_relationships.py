@@ -53,14 +53,15 @@ Design decisions worth recording:
   issue only for a caller who reads every space fully;
   anyone else could learn from it which space ids exist.
 - **Hidden linkers.** An ``updates``/``obsoletes`` link from a
-  space the caller cannot read still changes the display status
-  (ADR 0027). The store returns such links redacted and apart from the
+  space the caller cannot read is still listed, but like every link
+  from another space it does not change the display status (ADR 0032).
+  The store returns such links redacted and apart from the
   summaries (:class:`~app.domain.relationships.HiddenLink`), without
   any identity of the linker, so no outbound link can resolve to one.
   They are listed as restricted inbound links with only the link type
   and the space (no UUID, title or draft flag), and a dormant one
   is not listed. Links from a space that no longer exists
-  have no effect at all: its rows are invisible to everyone.
+  are not listed: its rows are invisible to everyone.
 - **No space at the published level.** A caller who sees the
   viewed record's space only at the published level gets these
   placeholders without the space, ordered by link type alone, so

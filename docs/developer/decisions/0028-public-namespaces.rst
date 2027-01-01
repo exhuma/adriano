@@ -7,6 +7,8 @@
    Amended by :doc:`0031-spaces-in-the-database`:
    a manager makes a space public or opens it to
    everybody signed in, instead of the operator.
+   Amended by :doc:`0032-spaces-decide-for-themselves`:
+   that manager must be an administrator, too.
 :Date: 2026-12-13
 
 Context

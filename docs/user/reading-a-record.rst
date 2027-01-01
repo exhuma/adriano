@@ -44,12 +44,6 @@ Banners
 "This decision is obsolete, see ..."
    A newer decision replaced this one.
    Follow the link and read that one instead.
-   If that decision is in a space you cannot read, the banner
-   shows "ADR in space ... (no access)" instead of a
-   link; see `Decisions in other spaces`_.
-   A visitor who sees this decision only at the published level
-   (`What you see without a permission`_) gets the placeholder without a
-   space.
 
 "This decision was updated, see ..."
    A newer decision changed part of this one.
@@ -130,6 +124,8 @@ Referenced by
    obsolete this one.
    A decision that the notice below the title already names is not
    repeated here.
+   "Other space — status unchanged" marks a link from or to another
+   space; see `Decisions in other spaces`_.
 
 Other revisions
    Other versions of the same decision, such as a candidate from
@@ -151,18 +147,18 @@ it is not a link.
 The placeholder looks the same when no space of that name
 exists, for example after a typo in the space's short name, or because
 the space was deleted.
-Such a link changes nothing: no status of the page depends on it.
 Only someone who can read every space sees a warning about an
 unknown space under **Validation issues**.
 
-This also holds in the other direction.
-A decision you cannot read may update or obsolete the one you are
-reading.
-The page still shows the older decision as updated or obsolete,
-because it would otherwise look current.
-The notice below the title says so and shows the newer decision as a
+A link never changes the status of a decision in another space.
+Each team decides itself whether its decisions still hold.
+So **Referenced by** can list a decision of another space that obsoletes
+this one, while this one stays valid: the other team sees it
+differently, or the team of this decision has not followed yet.
+:ref:`other-team-replaces-ours` describes how it does that.
+
+**Referenced by** also lists decisions that you cannot read, as the same
 placeholder.
-You cannot open it.
 Ask someone with access to that space if you need to know why.
 If you see the decision only at the published level, the placeholder
 reads "ADR in another space (no access)" and does not say which

@@ -117,13 +117,13 @@ def test_reader_of_both_sees_links_both_ways(linked: TestClient) -> None:
             "restricted": False,
         }
     ]
-    assert here["status"] == "obsoleted"
+    assert here["status"] == "active"
     assert [
         (link["source_space"], link["source_uuid"], link["restricted"])
         for link in there["inbound_links"]
     ] == [(A, str(A1), False)]
     assert there["outbound_links"][0]["target_title"] == f"A {A1}"
-    assert there["status"] == "updated"
+    assert there["status"] == "active"
 
 
 @pytest.mark.parametrize(

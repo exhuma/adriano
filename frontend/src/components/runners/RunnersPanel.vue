@@ -117,20 +117,21 @@ function mayDelete(runner: RunnerOut): boolean {
       </template>
       <template #created="{ secret }">
         <p class="text-body-medium mt-4 mb-2">
-          This command, which contains the token, starts the runner on any
-          machine that reaches Adriano at this address:
-        </p>
-        <CopyBlock :text="runnerCommand(secret)" label="command" />
-        <p class="text-body-medium mt-4 mb-0">
-          It reads every repository that needs no access token. For folders
-          and tokens of its own it needs a
+          Write a
           <a
-            href="https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md#configuration"
+            href="https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md#configuration"
             target="_blank"
             rel="noopener"
             class="text-primary"
-          >configuration file</a>.
+          >configuration file</a>
+          with the name <code>runner.toml</code>. The runner reads only from
+          the servers and folders that it lists.
         </p>
+        <p class="text-body-medium mt-4 mb-2">
+          In the same folder, start the runner with this command, which
+          contains the token. The machine must reach Adriano at this address:
+        </p>
+        <CopyBlock :text="runnerCommand(secret)" label="command" />
       </template>
     </SecretDialog>
     <ConfirmDialog

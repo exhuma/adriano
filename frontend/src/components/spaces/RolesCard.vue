@@ -20,8 +20,8 @@ const props = defineProps<{
   space: SpaceOut;
   /** The linked roles by name. */
   roles: RoleOut[];
-  /** Whether the caller manages the space. */
-  manages: boolean;
+  /** Whether the caller may link roles. */
+  linkable: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -78,7 +78,8 @@ async function unlink(): Promise<void> {
       <p class="text-body-medium mt-0" :class="roles.length ? 'mb-3' : 'mb-0'">
         <template v-if="!roles.length">No role is linked. </template>
         Everybody who has a linked role in your organisation's sign-in gets
-        its permissions here, without an invitation.
+        its permissions here, without an invitation. Only administrators who
+        manage the space can change this.
       </p>
       <ul v-if="roles.length" class="results-list ma-0 pa-0">
         <AccessRow
@@ -87,7 +88,7 @@ async function unlink(): Promise<void> {
           :name="grant.role"
           :permissions="grant.permissions"
         >
-          <template v-if="manages" #default>
+          <template v-if="linkable" #default>
             <v-btn
               variant="text"
               color="primary"
@@ -108,7 +109,7 @@ async function unlink(): Promise<void> {
         </AccessRow>
       </ul>
     </v-card-text>
-    <v-card-actions v-if="manages" class="px-4 pb-4">
+    <v-card-actions v-if="linkable" class="px-4 pb-4">
       <v-btn
         color="primary"
         variant="tonal"

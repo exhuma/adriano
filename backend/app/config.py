@@ -38,6 +38,9 @@ class Settings(BaseSettings):
         access token.
     :cvar oidc_admin_roles: Roles whose holders run the instance.
         Comma-separated in the environment.
+    :cvar oidc_sign_in_roles: Roles whose holders may sign in, besides
+        the admins. Comma-separated in the environment; empty lets
+        everybody in whom the identity provider lets in.
     :cvar oidc_client_id: Client id of the backend at the IdP.
     :cvar oidc_client_secret: Client secret of the backend at the IdP
         (confidential client). Never logged or served.
@@ -55,6 +58,8 @@ class Settings(BaseSettings):
     :cvar space_creator_roles: Roles whose holders may create spaces.
         Comma-separated in the environment; empty lets everybody who is
         signed in create one.
+    :cvar spaces_per_person: How many spaces somebody may create who is
+        no admin.
     :cvar built_in_runner: Whether each web process starts a runner that
         reads the sources of the spaces that accept shared runners.
     :cvar runner_config: Configuration file of the built-in runner, for
@@ -97,6 +102,7 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_roles_claim: str = "roles"
     oidc_admin_roles: Annotated[frozenset[str], NoDecode] = frozenset()
+    oidc_sign_in_roles: Annotated[frozenset[str], NoDecode] = frozenset()
     oidc_client_id: str | None = None
     oidc_client_secret: SecretStr | None = None
     oidc_scope: str = "openid profile email offline_access"
@@ -106,6 +112,7 @@ class Settings(BaseSettings):
     session_max_hours: int = Field(default=24, ge=1)
 
     space_creator_roles: Annotated[frozenset[str], NoDecode] = frozenset()
+    spaces_per_person: int = Field(default=10, ge=1)
     built_in_runner: bool = True
     runner_config: Path | None = None
 
@@ -143,7 +150,12 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("oidc_admin_roles", "space_creator_roles", mode="before")
+    @field_validator(
+        "oidc_admin_roles",
+        "oidc_sign_in_roles",
+        "space_creator_roles",
+        mode="before",
+    )
     @classmethod
     def _split_roles(cls, value: object) -> object:
         """
@@ -153,10 +165,15 @@ class Settings(BaseSettings):
             a collection of roles.
         :returns: The non-blank entries, or *value* unchanged when it
             is not a string.
+        :raises ValueError: If a value names no role. Counting it as
+            unset would let everybody in.
         """
         if not isinstance(value, str):
             return value
-        return frozenset(filter(None, map(str.strip, value.split(","))))
+        roles = frozenset(filter(None, map(str.strip, value.split(","))))
+        if value.strip() and not roles:
+            raise ValueError("names no role; remove it or fill it in")
+        return roles
 
     @field_validator("extra_ca_certs", mode="before")
     @classmethod

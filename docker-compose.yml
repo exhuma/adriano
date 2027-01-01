@@ -52,9 +52,8 @@ services:
         required: true
       - path: ${ADRIANO_BACKEND_ENV_FILE:-.env}
         required: false
-    # The built-in runner reads public repositories without more
-    # settings. For folders, or tokens that must not be stored in
-    # Adriano, mount a configuration file and the folders in a
+    # The built-in runner reads only from the servers and folders that
+    # its configuration file lists. Mount this file and the folders in a
     # docker-compose.override.yml, and name the file in
     # ADRIANO_RUNNER_CONFIG (see docs/operator/sources.rst).
     depends_on:

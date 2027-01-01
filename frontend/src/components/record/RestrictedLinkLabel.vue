@@ -5,8 +5,7 @@
  * the title, the resolution and the draft flag, and the page must not
  * hint at more. A reader who sees the record's space only at the
  * published level gets no space id either (`null`): the id of a
- * private space is not theirs to learn. Shared by `RecordLinksCard` and `RecordStatusBanners`
- * so the wording exists once.
+ * private space is not theirs to learn.
  */
 defineProps<{
   /** The id of the space the reader cannot read, or `null` when

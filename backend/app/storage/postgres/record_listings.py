@@ -11,8 +11,8 @@ the viewed record's qualified identity and never matches the same UUID
 in another space. Both queries return only rows the caller may see
 (:func:`~app.storage.postgres.visibility_sql.rows_visible`), with one
 exception: the published rows of hidden spaces that update or
-obsolete the viewed record. They change its display status (ADR 0027),
-so they are returned **redacted in SQL**: only their space, which
+obsolete the viewed record. The page lists them as placeholders
+(ADR 0027), so they are returned **redacted in SQL**: only their space, which
 of the two links they hold and their draft flag leave the database.
 Their UUID, links, title, path and everything else stay behind, and
 they come back as :class:`~app.domain.relationships.HiddenLink`, apart

@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.config import Settings, get_settings
 from app.database import get_sessions
 from app.spaces.library import Library
 from app.storage.port import CatalogStoreProvider
@@ -31,7 +32,9 @@ def get_store_provider(
 
 
 def get_library(
-    request: Request, sessions: sessionmaker[Session] = Depends(get_sessions)
+    request: Request,
+    sessions: sessionmaker[Session] = Depends(get_sessions),
+    settings: Settings = Depends(get_settings),
 ) -> Iterator[Library]:
     """
     FastAPI dependency: the management services, in one transaction.
@@ -41,7 +44,12 @@ def get_library(
 
     :param request: The request.
     :param sessions: Creates the sessions.
+    :param settings: Application settings (how many spaces one may create).
     :returns: The services.
     """
     with sessions.begin() as session:
-        yield Library(session, request.app.state.source_cipher)
+        yield Library(
+            session,
+            request.app.state.source_cipher,
+            spaces_per_person=settings.spaces_per_person,
+        )

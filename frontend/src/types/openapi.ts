@@ -254,7 +254,7 @@ export interface paths {
          *
          *     :param space: Short name of the space.
          *     :param body: Everything that can change.
-         *     :param user: A manager.
+         *     :param user: A manager; to open the space, also an admin.
          *     :param library: The services.
          *     :returns: The space.
          */
@@ -360,7 +360,7 @@ export interface paths {
          *
          *     :param space: Short name of the space.
          *     :param body: The role and its permissions.
-         *     :param user: A manager.
+         *     :param user: A manager who is an admin of the instance.
          *     :param library: The services.
          *     :returns: The linked role.
          */
@@ -372,7 +372,7 @@ export interface paths {
          *
          *     :param space: Short name of the space.
          *     :param role: Name of the role; it may contain slashes.
-         *     :param user: A manager.
+         *     :param user: A manager who is an admin of the instance.
          *     :param library: The services.
          */
         delete: operations["unlink_role_api_v1_spaces__space__roles_delete"];
@@ -624,6 +624,9 @@ export interface paths {
         /**
          * Remove Source
          * @description Remove a source with its records; verdicts stay.
+         *
+         *     The other sources of the space are read again: one of them may have
+         *     a file that waited for the UUID of a removed record.
          *
          *     :param space: Short name of the space.
          *     :param source_id: Id of the source.
@@ -1539,11 +1542,11 @@ export interface components {
          * InboundLinkOut
          * @description A link from another record to the one being viewed.
          *
+         *     Only links from the space of the viewed record change ``status``.
          *     ``draft`` is true when the linking record is a draft: the link is
          *     listed but does not change ``status`` yet. ``restricted`` is true
-         *     when the caller cannot read the linking record: the link still
-         *     counts for ``status`` and only names its type and
-         *     ``source_space``; ``source_uuid`` and ``source_title`` are null
+         *     when the caller cannot read the linking record: the link only names
+         *     its type and ``source_space``; ``source_uuid`` and ``source_title`` are null
          *     and ``draft`` is false (a dormant link the caller cannot read is not
          *     listed). ``source_space`` is null too when the caller sees the
          *     viewed record's space only at the published level: it names no
@@ -1899,9 +1902,9 @@ export interface components {
             adapters: string[];
             /**
              * Hosts
-             * @description Null: any server.
+             * @description Servers it may read from.
              */
-            hosts: string[] | null;
+            hosts: string[];
             /** Folders */
             folders: string[];
             /**
@@ -2296,9 +2299,9 @@ export interface components {
             adapters: string[];
             /**
              * Hosts
-             * @description Null: any server.
+             * @description Servers it may read from.
              */
-            hosts: string[] | null;
+            hosts: string[];
             /** Folders */
             folders: string[];
             /**

@@ -166,7 +166,6 @@ Relationships and lifecycle
 Decisions refer to each other.
 A newer decision can **update** an earlier one, or **obsolete** it
 (replace it entirely).
-The two may be in different spaces.
 The catalog works out the consequences for you:
 
 Active
@@ -180,11 +179,12 @@ Obsoleted
    A newer decision replaces it.
    Read the replacement instead.
 
-A decision you cannot read can still mark one you can read as updated
-or obsoleted, because showing the older one as current would mislead
-you.
-The page then names the other space, as a placeholder, instead of
-the decision.
+Only decisions in the same space change this.
+A link from another space is shown on both decisions, marked "Other
+space — status unchanged", because each team decides about its own.
+If you cannot read the other decision, the page names only its space.
+:ref:`other-team-replaces-ours` shows how a team follows a decision of
+another one.
 
 The links of a draft have no effect yet.
 They are listed on both decisions, marked "Draft — no effect yet",

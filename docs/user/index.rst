@@ -25,6 +25,10 @@ Accept or reject a decision
 Write a decision
    :doc:`writing-adrs` describes the file format.
 
+Handle a special case
+   :doc:`common-situations` shows, for example, what to do when a
+   decision of another team replaces yours.
+
 Find out why a file is missing
    :doc:`not-indexed` lists the files the catalog could not index and
    says why.
@@ -64,6 +68,7 @@ Look after an installation
    errata
    reviewing
    writing-adrs
+   common-situations
    not-indexed
    sources-page
    spaces

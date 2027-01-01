@@ -74,14 +74,25 @@ def space_as_seen_by(
     :param held: The permissions the space gives the person.
     :returns: The view.
     """
-    row = session.scalar(
-        select(SpaceSettingsRow)
-        .where(SpaceSettingsRow.space_id == space.id)
-        .execution_options(populate_existing=True)
-    )
-    settings = _settings(row)
+    settings = read_settings(session, space.id)
     permissions = space_access(held, settings, signed_in=True)
     return _seen(space, settings, permissions or frozenset())
+
+
+def read_settings(session: Session, space_id: uuid.UUID) -> SpaceSettings:
+    """
+    Read the present settings of a space.
+
+    :param session: The session.
+    :param space_id: Id of the space.
+    :returns: The settings.
+    """
+    row = session.scalar(
+        select(SpaceSettingsRow)
+        .where(SpaceSettingsRow.space_id == space_id)
+        .execution_options(populate_existing=True)
+    )
+    return _settings(row)
 
 
 def write_settings(

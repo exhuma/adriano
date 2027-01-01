@@ -9,7 +9,8 @@ There are two ways in:
   login.
 
 Somebody who has both holds the permissions of both.
-Only the managers of a space can change its people.
+Only the managers of a space can change its people, and only managers
+who are administrators can link roles.
 
 .. figure:: /_static/screenshots/space-people.png
    :alt: The People tab with two members, an open invitation and a
@@ -70,6 +71,12 @@ Link a role
 A linked role saves you from inviting people one by one, and from
 removing them when they change teams.
 
+Nobody is asked before they get in this way.
+So linking needs an administrator who also manages the space; the
+buttons are missing for everybody else.
+If you are none, invite an administrator with the permission
+**Manage**.
+
 #. On the **People** tab, select **Link a role**.
 #. Enter the name of the role exactly as your company login sends it.
    Your administrators know the names.
@@ -82,7 +89,8 @@ their session is renewed, usually within minutes.
 Change or remove access
 -----------------------
 
-**Change** sets other permissions for a member or a role.
+**Change** sets other permissions for a member or a role (for a role,
+only administrators can do this).
 **Remove** ends a membership.
 The person keeps what a linked role gives them, and the invitations
 they created stop working.

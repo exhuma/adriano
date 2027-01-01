@@ -364,7 +364,7 @@ ROUTES: tuple[Route, ...] = (
         name=" ",
         description="",
         accepts_shared_runners=True,
-        visibility="public",
+        visibility="members",
         approval_required=True,
         allow_self_approval=False,
     ),
@@ -376,10 +376,11 @@ ROUTES: tuple[Route, ...] = (
     ),
     _managed("DELETE", f"/members/{UNKNOWN}", "204 204 204 404"),
     _managed("GET", "/roles", "200 200 200 404", reader=200),
+    # Only a manager who is an admin links roles: see test_management.py.
     _managed(
-        "PUT", "/roles", "200 200 200 404", role="unused", permissions=["read"]
+        "PUT", "/roles", "403 403 403 404", role="unused", permissions=["read"]
     ),
-    _managed("DELETE", "/roles?role=unused", "204 204 204 404"),
+    _managed("DELETE", "/roles?role=unused", "403 403 403 404"),
     _managed("GET", "/invitations", "200 200 200 404"),
     _managed(
         "POST",

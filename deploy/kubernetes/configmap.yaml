@@ -39,6 +39,11 @@ data:
   # Roles whose holders run the instance (comma-separated).
   ADRIANO_OIDC_ADMIN_ROLES: "admin"
 
+  # Roles whose holders may sign in, besides the admins
+  # (comma-separated); empty: everybody with an account at the provider,
+  # so also strangers if they can register there.
+  ADRIANO_OIDC_SIGN_IN_ROLES: ""
+
   # Roles that may create spaces (comma-separated); empty: everybody
   # who is signed in.
   ADRIANO_SPACE_CREATOR_ROLES: ""
@@ -71,10 +76,10 @@ metadata:
     app.kubernetes.io/part-of: adriano
 data:
   # Every host, folder and token of the runner, and the spaces that may
-  # use them. An empty file reads public repositories from any server.
-  # The format: https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md
+  # use them. With an empty file, it reads nothing.
+  # The format: https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md
   runner.toml: |
-    # The runner reads from no other servers than those named here.
+    # A server to read from. The runner reads from no others.
     [hosts."gitlab.example.com"]
     spaces = ["*"]
 

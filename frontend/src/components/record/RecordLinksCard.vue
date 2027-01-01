@@ -40,7 +40,7 @@
  * link of a draft, and each inbound link whose source is a draft.
  *
  * A link to or from another space the reader can read names that
- * space after the title. One into a space the reader cannot
+ * space after the title, with a chip that the status stays as it is. One into a space the reader cannot
  * read (`restricted`) is a placeholder: a lock icon, the space id
  * and nothing else, never a link -- the backend withholds the title,
  * the resolution and (inbound) the UUID, and the page must not hint
@@ -51,7 +51,11 @@ import ShortIdCopy from "@/components/record/ShortIdCopy.vue";
 import StatusChip from "@/components/StatusChip.vue";
 import type { InboundLinkOut, OutboundLinkOut } from "@/types/records";
 import { useMe } from "@/composables/useMe";
-import { DRAFT_LINK_LABEL, linkTypeLabel } from "@/utils/labels";
+import {
+  DRAFT_LINK_LABEL,
+  linkTypeLabel,
+  OTHER_SPACE_LINK_LABEL,
+} from "@/utils/labels";
 import { recordPath } from "@/utils/recordPaths";
 
 defineProps<{
@@ -127,6 +131,10 @@ function linkSubtitleStyle(link: {
                 in {{ spaceName(link.target_space) }}
               </span>
               <StatusChip v-if="draft" v-bind="DRAFT_LINK_LABEL" />
+              <StatusChip
+                v-else-if="link.target_space !== space"
+                v-bind="OTHER_SPACE_LINK_LABEL"
+              />
             </span>
           </template>
           <span
@@ -178,6 +186,10 @@ function linkSubtitleStyle(link: {
               in {{ spaceName(link.source_space) }}
             </span>
             <StatusChip v-if="link.draft" v-bind="DRAFT_LINK_LABEL" />
+            <StatusChip
+              v-else-if="link.source_space !== space"
+              v-bind="OTHER_SPACE_LINK_LABEL"
+            />
           </span>
         </v-list-item-subtitle>
       </v-list-item>

@@ -203,7 +203,7 @@ class RecordStore(Protocol):
         :func:`app.storage.postgres.record_listings.list_relationship_candidates`
         for exactly which rows this returns. Published rows of
         spaces hidden by *visibility* that update or obsolete
-        *self_id* change its display status, so they are returned as
+        *self_id* are listed as placeholders, so they are returned as
         well, but apart and only as those links
         (:class:`~app.domain.relationships.HiddenLink`): their
         space, the link type and their draft flag, without any

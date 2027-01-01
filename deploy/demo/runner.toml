@@ -2,7 +2,7 @@
 # decision records, offered to the space each folder belongs to.
 # `task dev` replaces /app with the folder of the repository.
 #
-# The full format: https://github.com/exhuma/purveyor/blob/v0.3.0/docs/runner.md
+# The full format: https://github.com/exhuma/purveyor/blob/v0.4.0/docs/runner.md
 
 [folders.platform]
 path = "/app/samples/adr-root/platform"

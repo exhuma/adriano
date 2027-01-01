@@ -110,7 +110,10 @@ describe("SpaceView", () => {
       "PUT /spaces/platform": refusal(422, "name: must not be empty"),
     };
     const { changes } = serve(answers);
-    wrapper = await openPage("/spaces/platform");
+    wrapper = await openPage("/spaces/platform", {
+      ...meGranted(["read", "review", "manage"], "platform"),
+      is_admin: true,
+    });
     await fill("Name", " ");
     await fill("Description", "Ours.");
     field("Public").click();
@@ -140,6 +143,14 @@ describe("SpaceView", () => {
     ]);
     expect(shown()).toContain("Saved.");
     expect(document.querySelector("h1")!.textContent!.trim()).toBe("Platform");
+  });
+
+  it("lets only an admin open a space to others", async () => {
+    serve({ "GET /spaces/platform": managed });
+    wrapper = await openPage("/spaces/platform");
+    expect(field("Public").disabled).toBe(true);
+    expect(field("Everybody signed in").disabled).toBe(true);
+    expect(field("Members only").disabled).toBe(false);
   });
 
   it("deletes a space only after its short name was typed", async () => {
@@ -286,6 +297,21 @@ describe("SpaceView", () => {
       "GET /spaces/platform/roles": [],
       "GET /spaces/platform/invitations": [],
     };
+
+    it("lets only an administrator link roles", async () => {
+      serve(people);
+      wrapper = await openPage("/spaces/platform/people");
+      expect(controls("Invite somebody")).toHaveLength(1);
+      expect(controls("Link a role")).toHaveLength(0);
+      wrapper.unmount();
+
+      serve(people);
+      wrapper = await openPage("/spaces/platform/people", {
+        ...meGranted(["manage"], "platform"),
+        is_admin: true,
+      });
+      expect(controls("Link a role")).toHaveLength(1);
+    });
 
     it("invites with a link that is shown once", async () => {
       const { changes } = serve({

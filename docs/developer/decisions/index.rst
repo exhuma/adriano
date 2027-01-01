@@ -46,3 +46,4 @@ the status line then says which entry supersedes it.
    0029-ingest-runner-per-namespace
    0030-shared-sign-in
    0031-spaces-in-the-database
+   0032-spaces-decide-for-themselves

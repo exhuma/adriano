@@ -129,7 +129,7 @@
         "title": "OPEN-HIDDEN candidate"
       }
     ],
-    "status": "obsoleted"
+    "status": "active"
   },
   "headers": {
     "content-type": "application/json"

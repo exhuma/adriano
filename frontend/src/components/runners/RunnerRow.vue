@@ -35,9 +35,7 @@ const offers = computed(() => {
   }
   return [
     `Reads: ${adapters.map(adapterLabel).join(", ")}`,
-    hosts === null
-      ? "From any server"
-      : `From these servers only: ${hosts.join(", ") || "none"}`,
+    `From these servers only: ${hosts.join(", ") || "none"}`,
     ...(folders.length ? [`Folders: ${folders.join(", ")}`] : []),
     ...(credentials.length ? [`Access tokens: ${credentials.join(", ")}`] : []),
   ];

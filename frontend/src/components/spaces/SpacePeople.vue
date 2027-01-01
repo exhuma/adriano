@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Who has which permission in a space: the members, the roles of the
- * identity provider, and the open invitations. Managers change them.
+ * identity provider, and the open invitations. Managers change them, and
+ * the roles only if they are administrators, too.
  */
 import { computed } from "vue";
 
@@ -81,7 +82,7 @@ async function onMemberChanged(userId: string): Promise<void> {
       <RolesCard
         :space="space"
         :roles="data.roles"
-        :manages="manages"
+        :linkable="manages && !!me?.is_admin"
         @changed="onRolesChanged"
       />
     </div>

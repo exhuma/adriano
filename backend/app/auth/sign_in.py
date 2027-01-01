@@ -81,6 +81,7 @@ def build_sign_in(settings: Settings) -> SignIn:
             claims=ClaimNames(
                 roles=(settings.oidc_roles_claim,),
                 admin_roles=settings.oidc_admin_roles,
+                required_roles=settings.oidc_sign_in_roles,
             ),
             tls=trust(settings.extra_ca_certs or ()),
         )
