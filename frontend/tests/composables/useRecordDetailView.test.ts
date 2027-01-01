@@ -175,6 +175,34 @@ describe("useRecordDetailView accepted-candidate note and link filters", () => {
     expect(view.obsoletedByLinks.value.map((l) => l.source_uuid)).toEqual(["aaa"]);
     expect(view.sidebarInboundLinks.value).toEqual([draftLink]);
   });
+
+  it("keeps a link from another space out of the notice too", () => {
+    const own = {
+      link_type: "obsoleted_by" as const,
+      source_space: "platform",
+      restricted: false,
+      source_uuid: "aaa",
+      source_title: "Use gRPC",
+      draft: false,
+    };
+    const foreign = { ...own, source_space: "payments", source_uuid: "ddd" };
+    const hidden = {
+      ...own,
+      source_space: null,
+      restricted: true,
+      source_uuid: null,
+      source_title: null,
+    };
+    const { view } = mountView(
+      baseDetail({
+        status: "obsoleted",
+        inbound_links: [own, foreign, hidden],
+      }),
+    );
+
+    expect(view.obsoletedByLinks.value).toEqual([own]);
+    expect(view.sidebarInboundLinks.value).toEqual([foreign, hidden]);
+  });
 });
 
 describe("useRecordDetailView chip visibility (R-05) and errata link (R-04)", () => {

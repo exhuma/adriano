@@ -214,13 +214,18 @@ export function useRecordDetailView(
     return erratum?.section ? `Section: ${erratum.section}` : null;
   });
 
-  /** The inbound links of one type that take effect: a draft's link
-   *  does not change the status, so the lifecycle notice leaves it
-   *  out. */
+  /** Whether a link changes the status of the record, so that the
+   *  lifecycle notice states it: not from a draft, and not from another
+   *  space (ADR 0032). */
+  function takesEffect(link: InboundLinkOut): boolean {
+    return !link.draft && link.source_space === detail.value?.metadata.space;
+  }
+
+  /** The inbound links of one type that take effect. */
   function effectiveLinks(type: InboundLinkOut["link_type"]): InboundLinkOut[] {
     return detail.value
       ? detail.value.inbound_links.filter(
-          (link) => link.link_type === type && !link.draft,
+          (link) => link.link_type === type && takesEffect(link),
         )
       : [];
   }
@@ -232,7 +237,7 @@ export function useRecordDetailView(
   /** The inbound links for the sidebar's "Referenced by" card: every
    *  link except those of the type the lifecycle notice currently
    *  states (matching `RecordStatusBanners`' own priority, obsoleted
-   *  over updated). A draft's links stay, since the notice never
+   *  over updated). Links without effect stay, since the notice never
    *  lists them. */
   const sidebarInboundLinks = computed(() => {
     if (!detail.value) {
@@ -245,7 +250,7 @@ export function useRecordDetailView(
           ? "updated_by"
           : null;
     return detail.value.inbound_links.filter(
-      (link) => link.draft || link.link_type !== statedType,
+      (link) => !takesEffect(link) || link.link_type !== statedType,
     );
   });
 

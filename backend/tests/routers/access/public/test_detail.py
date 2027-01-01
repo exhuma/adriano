@@ -328,7 +328,7 @@ def _unnamed(link_type: str) -> dict[str, Any]:
 def test_published_level_names_no_linker_space(
     linked_privately: TestClient, who: str
 ) -> None:
-    """Ensure linkers in A and B count, without naming their space."""
+    """Ensure linkers in A and B are listed, without naming their space."""
     client = _as(linked_privately, who)
 
     response = client.get(record_path(P_PUB, space=P))
@@ -336,7 +336,7 @@ def test_published_level_names_no_linker_space(
     assert response.status_code == 200, response.text
     detail = response.json()
     assert (detail["status"], detail["inbound_links"]) == (
-        "obsoleted",
+        "active",
         [_unnamed("obsoleted_by"), _unnamed("updated_by")],
     )
     assert private_leaks(response) == []

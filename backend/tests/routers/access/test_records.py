@@ -82,7 +82,7 @@ def _hidden_linker(link_type: str) -> dict[str, object]:
 
 
 def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
-    """Ensure A's page names only B for links, and B's obsoletes counts."""
+    """Ensure A's page names only B for links, which have no effect."""
     detail = get_detail(seeded, A_PUB)
 
     assert detail["outbound_links"] == [
@@ -99,7 +99,7 @@ def test_links_with_b_are_placeholders(seeded: TestClient) -> None:
         _hidden_linker("obsoleted_by"),
         _hidden_linker("updated_by"),
     ]
-    assert detail["status"] == "obsoleted"
+    assert detail["status"] == "active"
     assert detail["issues"] == []
 
 

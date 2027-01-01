@@ -17,8 +17,10 @@ From the resolved links the index derives, for one record:
 - inbound links: ``updated_by`` / ``obsoleted_by``;
 - errata: erratum records whose ``corrects`` link (authored as
   ``erratum-for``) targets the record;
-- display status: ``obsoleted`` if anything obsoletes it, else
-  ``updated`` if anything updates it, else ``active``.
+- display status: ``obsoleted`` if an ADR of its space obsoletes it,
+  else ``updated`` if one updates it, else ``active``. A link from
+  another space is listed and has no effect: only the people of a
+  space decide what still holds there (ADR 0032).
 
 **Drafts.** The ``updates``/``obsoletes`` links of a draft are
 *dormant*: they are listed (marked :attr:`InboundLink.dormant`) but
@@ -43,15 +45,16 @@ leave the target's display status unchanged until the flag is removed.
   read arrives already redacted by the store, which alone decides
   which linkers those are, as a :class:`HiddenLink`. It has no
   identity of the linker and the index keeps it apart from the
-  summaries, so no outbound link ever resolves to it. It still changes
-  the display status and is listed as a restricted inbound link
-  (:attr:`RelationshipView.restricted_inbound`); a dormant one has no
-  effect and is not listed at all, so a placeholder never reveals a
+  summaries, so no outbound link ever resolves to it. It is listed as
+  a restricted inbound link
+  (:attr:`RelationshipView.restricted_inbound`) and has no effect on
+  the status, because it comes from another space; a dormant one is
+  not listed at all, so a placeholder never reveals a
   draft. Only a reader of the viewed record's space learns the
   linker's space (:meth:`LinkScope.names_linkers`): the published
   level names no space it cannot read (ADR 0028);
-- a hidden link from a space that no longer exists has no
-  effect for any reader (:meth:`LinkScope.admits`): such rows stay in
+- a hidden link from a space that no longer exists is not listed for
+  any reader (:meth:`LinkScope.admits`): such rows stay in
   the database but are invisible to everyone.
 """
 
@@ -129,10 +132,10 @@ class LinkScope:
 
     def admits(self, link: HiddenLink) -> bool:
         """
-        Tell whether a link from a hidden linker may affect the view.
+        Tell whether a link from a hidden linker is listed.
 
         Rows of a deleted space are on their way out, so their links
-        neither change the display status nor show as placeholders.
+        do not show as placeholders.
 
         :param link: A link from an ADR the reader cannot read.
         :returns: ``True`` if the linker's space exists.
@@ -341,8 +344,7 @@ class RelationshipIndex:
         :param summaries: One summary per ADR; links resolve against
             these only.
         :param hidden_links: Links from ADRs the reader cannot read;
-            they only add restricted inbound links and change the
-            display status.
+            they only add restricted inbound links.
         :raises ValueError: If two summaries share an identity.
         """
         self._hidden = tuple(hidden_links)
@@ -425,23 +427,25 @@ class RelationshipIndex:
             inbound=inbound,
             restricted_inbound=restricted,
             errata=errata,
-            status=_status(inbound, restricted),
+            status=_status(adr_id.space, inbound),
             issues=tuple(issue for issue in issues if issue is not None),
         )
 
 
-def _status(
-    inbound: tuple[InboundLink, ...], restricted: tuple[HiddenLink, ...]
-) -> DisplayStatus:
+def _status(space: str, inbound: tuple[InboundLink, ...]) -> DisplayStatus:
     """
-    Derive the display status from inbound links that are not dormant.
+    Derive the display status from the inbound links that take effect.
 
+    :param space: Space of the record. Links from other spaces have no
+        effect.
     :param inbound: Inbound links from records the reader can read.
-    :param restricted: Inbound links from records they cannot read.
     :returns: ``obsoleted`` before ``updated`` before ``active``.
     """
-    types = {link.link_type for link in inbound if not link.dormant}
-    types |= {link.link_type for link in restricted}
+    types = {
+        link.link_type
+        for link in inbound
+        if not link.dormant and link.source.space == space
+    }
     if InboundType.OBSOLETED_BY in types:
         return DisplayStatus.OBSOLETED
     if InboundType.UPDATED_BY in types:

@@ -336,7 +336,8 @@ start without them, and names the missing ones.
 
    Roles whose holders are administrators of the instance, separated
    by commas.
-   Without one, nobody can link roles to a space.
+   Without one, nobody can link roles to a space, or open one to more
+   than its members.
    An administrator manages the shared runners, links roles to the
    spaces that they manage, can appoint a manager
    for a space that has none left, and can list and delete the agent

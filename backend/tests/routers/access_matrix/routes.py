@@ -364,7 +364,7 @@ ROUTES: tuple[Route, ...] = (
         name=" ",
         description="",
         accepts_shared_runners=True,
-        visibility="public",
+        visibility="members",
         approval_required=True,
         allow_self_approval=False,
     ),

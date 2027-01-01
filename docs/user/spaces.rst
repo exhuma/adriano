@@ -56,6 +56,11 @@ select **Save**.
 Who sees the space
 ~~~~~~~~~~~~~~~~~~
 
+Only an administrator who also manages the space can open it to others.
+Every manager can set it back to **Members only**.
+If you need an open space, invite an administrator as a manager
+(:doc:`people`).
+
 Members only
    Only the people and roles on the **People** tab see the space.
    Nobody else learns that it exists.

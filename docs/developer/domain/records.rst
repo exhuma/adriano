@@ -261,9 +261,11 @@ about the target.
 From resolved links the index derives the inbound links
 (*updated by*, *obsoleted by*), the errata of a decision,
 and a display status:
-``obsoleted`` if anything obsoletes the record,
-else ``updated`` if anything updates it,
+``obsoleted`` if an ADR of the same space obsoletes the record,
+else ``updated`` if one updates it,
 else ``active``.
+A link from another space is listed but does not count
+(:doc:`/developer/decisions/0032-spaces-decide-for-themselves`).
 There is no authored status field
 (:doc:`/developer/decisions/0014-derived-display-status`).
 
@@ -274,8 +276,7 @@ but do not count for the display status.
 Whether a linking ADR is a draft is read from its published row,
 like its links.
 
-A hidden ADR that updates or obsoletes the record still changes its
-display status.
+A hidden ADR that updates or obsoletes the record is listed as well.
 The store returns that linker redacted in SQL (its space, the
 link type and the draft flag only), and the page lists it as a
 placeholder; see :doc:`/developer/security`.

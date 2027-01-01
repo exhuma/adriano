@@ -352,15 +352,26 @@ def test_unknown_space_looks_hidden_to_a_reader_of_some() -> None:
     assert view.issues == ()
 
 
-def test_hidden_link_counts_and_is_restricted() -> None:
-    """Ensure a link redacted by the store still obsoletes the target."""
+@pytest.mark.parametrize("link", ["updates", "obsoletes"])
+def test_links_from_another_space_do_not_change_the_status(link: str) -> None:
+    """Ensure nobody outside a space marks its records, with a visible link."""
+    there = summary(OLD_ELSEWHERE, links=Links(**{link: (OLD,)}))
+
+    view = resolve([summary(OLD), there], OLD, READS_EVERYTHING)
+
+    assert [entry.source for entry in view.inbound] == [OLD_ELSEWHERE]
+    assert view.status is DisplayStatus.ACTIVE
+
+
+def test_hidden_link_is_restricted_and_has_no_effect() -> None:
+    """Ensure a link redacted by the store shows as a placeholder only."""
     hidden = HiddenLink(InboundType.OBSOLETED_BY, "elsewhere", OLD, False)
     index = RelationshipIndex([summary(OLD)], [hidden])
 
     view = index.view(OLD, READER_OF_NS)
 
     assert (view.inbound, view.restricted_inbound) == ((), (hidden,))
-    assert view.status is DisplayStatus.OBSOLETED
+    assert view.status is DisplayStatus.ACTIVE
 
 
 def test_dormant_hidden_link_is_not_listed() -> None:

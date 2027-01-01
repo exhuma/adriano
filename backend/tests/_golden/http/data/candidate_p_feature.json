@@ -131,7 +131,7 @@
         "title": "Open decision"
       }
     ],
-    "status": "obsoleted"
+    "status": "active"
   },
   "headers": {
     "content-type": "application/json"

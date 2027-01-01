@@ -297,6 +297,25 @@ describe("RecordLinksCard", () => {
       expect(link.exists()).toBe(true);
       expect(link.text()).toBe("Ledger format");
       expect(wrapper.text()).toContain("in payments");
+      expect(wrapper.text()).toContain("Other space — status unchanged");
+    });
+
+    it("says that an inbound link from another space has no effect", () => {
+      const wrapper = mountCard(
+        [],
+        [
+          {
+            link_type: "obsoleted_by",
+            source_space: "payments",
+            restricted: false,
+            source_uuid: PAYMENTS_UUID,
+            source_title: "Ledger format",
+            draft: false,
+          },
+        ],
+      );
+
+      expect(wrapper.text()).toContain("Other space — status unchanged");
     });
 
     it("does not name the space of a link within the same space", () => {
@@ -312,6 +331,7 @@ describe("RecordLinksCard", () => {
       ]);
 
       expect(wrapper.text()).not.toContain("in platform");
+      expect(wrapper.text()).not.toContain("Other space");
     });
 
     it("shows a restricted outbound link as a lock placeholder, never a link", () => {

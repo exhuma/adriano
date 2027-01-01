@@ -62,3 +62,10 @@ export const DRAFT_LINK_LABEL: StatusLabel = {
   icon: "mdi-file-document-edit-outline",
   text: "Draft — no effect yet",
 };
+
+/** The chip on a link between two spaces: only the people of a space
+ *  decide what still holds there. */
+export const OTHER_SPACE_LINK_LABEL: StatusLabel = {
+  icon: "mdi-information-outline",
+  text: "Other space — status unchanged",
+};

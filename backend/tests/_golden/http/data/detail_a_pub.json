@@ -100,7 +100,7 @@
     },
     "rendered_html": "<p>Body text.</p>\n",
     "siblings": [],
-    "status": "obsoleted"
+    "status": "active"
   },
   "headers": {
     "content-type": "application/json"

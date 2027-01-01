@@ -9,6 +9,7 @@
    :doc:`0005-separate-poll-and-push`, :doc:`0012-push-tokens`,
    :doc:`0021-extra-ca-certificates`, :doc:`0024-not-indexed-list` and
    :doc:`0028-public-namespaces`.
+   Amended by :doc:`0032-spaces-decide-for-themselves`.
 :Date: 2026-12-27
 
 Context

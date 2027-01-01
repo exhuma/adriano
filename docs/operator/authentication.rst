@@ -284,7 +284,10 @@ These are the permissions:
    lets people in without asking them.
    Includes ``read``, but not ``review``.
 
-The managers also decide who else may read the space:
+Each space also says who else may read it.
+A manager can always choose ``members``.
+The other two need a manager who is an administrator as well, because
+the records then appear in the search of people who are not in the space:
 
 ``members``
    Nobody else (the default).
@@ -310,8 +313,8 @@ Administrators
 The holders of :envvar:`ADRIANO_OIDC_ADMIN_ROLES` manage the shared
 runners and can appoint a manager for a space, both on the page
 **Admin** (:doc:`/user/admin-page`).
-They link roles to the spaces that they manage, and may create any number
-of spaces.
+They link roles to the spaces that they manage, open these spaces to
+others, and may create any number of spaces.
 They don't read a space unless it gives them a permission, too.
 Every manager sees an appointed manager in the list of members.
 

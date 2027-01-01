@@ -112,6 +112,9 @@ To link to a decision in another space, write
 
    updates: [platform:113c10a5-faad-4877-bd44-9f9ff69dc2eb]
 
+The link shows on both decisions, but does not change the status of the
+one in the other space: its own team decides about that
+(:ref:`other-team-replaces-ours`).
 Readers who cannot read the other space see a placeholder that
 names it, and nothing else, in place of the link.
 A short name with a typo shows the same placeholder;

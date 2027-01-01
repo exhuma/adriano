@@ -147,11 +147,11 @@ class InboundLinkOut(BaseModel):
     """
     A link from another record to the one being viewed.
 
+    Only links from the space of the viewed record change ``status``.
     ``draft`` is true when the linking record is a draft: the link is
     listed but does not change ``status`` yet. ``restricted`` is true
-    when the caller cannot read the linking record: the link still
-    counts for ``status`` and only names its type and
-    ``source_space``; ``source_uuid`` and ``source_title`` are null
+    when the caller cannot read the linking record: the link only names
+    its type and ``source_space``; ``source_uuid`` and ``source_title`` are null
     and ``draft`` is false (a dormant link the caller cannot read is not
     listed). ``source_space`` is null too when the caller sees the
     viewed record's space only at the published level: it names no

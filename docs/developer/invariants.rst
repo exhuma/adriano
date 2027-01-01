@@ -224,6 +224,21 @@ The links of a draft have no effect
    ``test_draft_obsoletes_is_listed_without_effect``
    (``routers/approval/test_drafts.py``).
 
+Links from another space have no effect
+   An ``updates`` or ``obsoletes`` from another space is listed but
+   never changes the target's display status, hidden or not.
+
+   *Tests:* ``test_links_from_another_space_do_not_change_the_status``,
+   ``test_hidden_link_is_restricted_and_has_no_effect``
+   (``domain/test_relationships.py``).
+
+Only an administrator opens a space
+   A manager who is no administrator can close a space, but not let
+   others than its people read it.
+
+   *Tests:* ``test_only_admins_open_a_space_to_others``
+   (``routers/test_management.py``).
+
 Acceptance follows the digest, never the row
    Identical content on the published ref is accepted with its history;
    edited content is ``changed_since_acceptance``.
@@ -443,7 +458,7 @@ Anything hidden answers 404, like an unknown object
 
 A hidden linker reveals only its space
    A hidden ADR that updates or obsoletes a
-   visible one still changes the visible one's status, but leaves the
+   visible one is listed there, but leaves the
    database redacted: its space, its link type and its draft flag
    only.
    Links into an unreadable space are placeholders, never

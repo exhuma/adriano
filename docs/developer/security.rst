@@ -184,6 +184,10 @@ Managing
    Linking a role gives access to people who are not asked, so it needs
    an administrator who also manages the space.
 
+   Opening a space puts its content into the search of everybody, so
+   it needs such an administrator, too.
+   Every manager can close it again.
+
 Administrators
    Whoever holds a role of ``ADRIANO_OIDC_ADMIN_ROLES`` manages the
    shared runners and can appoint a manager of a space.
@@ -283,9 +287,11 @@ Uniform 404
    Signed-in callers get no hint.
 
 Hidden linkers
-   A hidden ADR that updates or obsoletes a
-   visible one changes the visible one's display status, because
-   hiding it would show a replaced decision as current.
+   The page of a visible ADR also lists a hidden one that updates or
+   obsoletes it.
+   Like every link from another space, it does not change the display
+   status, or whoever has a space could make the ADRs of others look
+   obsolete (decision 0032).
    The storage returns such a linker **redacted in SQL**
    (:mod:`app.storage.postgres.record_listings`): only its space,
    which link type it holds and its draft flag leave the database.
