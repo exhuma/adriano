@@ -10,11 +10,11 @@ dependencies = [
     "markdown-it-py>=4.2.0",
     "nh3>=0.3.7",
     "psycopg[binary]>=3.3.6",
-    "purveyor[postgresql,runner] @ git+https://github.com/exhuma/purveyor@cf1f94e5400a7bfb81f0d5058a1ae8ae80897fb6",
+    "purveyor[postgresql,runner] @ git+https://github.com/exhuma/purveyor@v0.4.0",
     "pydantic-settings>=2.16.0",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.5",
-    "turnstile[postgresql] @ git+https://github.com/exhuma/turnstile@dea32d4dd38d2a003c1b548b29f889fa3235000e",
+    "turnstile[postgresql] @ git+https://github.com/exhuma/turnstile@v0.2.0",
     "uvicorn[standard]>=0.54.0",
 ]
 
